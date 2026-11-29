@@ -130,6 +130,7 @@ describe('SettingsView', () => {
         'Clone roots',
         'Appearance',
         'Default provider',
+        'Keyboard shortcuts',
         'Storage',
         'Erase everything',
       ]);

@@ -1,4 +1,4 @@
-import { memo, useCallback } from 'react';
+import { memo } from 'react';
 import type { Message } from '@delta/wire-gen';
 import { Badge, Card, Collapsible } from '@delta/ui-kit';
 import { formatLocalDateTime } from '../../utils/formatLocalDateTime';
@@ -18,8 +18,6 @@ import {
 
 export interface MessageItemProps {
   message: Message;
-  /** Called when the user selects a text range within this message. */
-  onSelectQuote?: (message: Message, quote: string) => void;
   /**
    * The thread's tool_use ⇄ tool_result linkage. When provided, a `tool_use`
    * block renders together with its result, and a `tool_result` whose call is
@@ -46,7 +44,9 @@ export interface MessageItemProps {
  * to be read in the flow of the conversation, so there is nothing to click. A
  * message that renders only such cards — a tool turn, or a reasoning message a
  * provider delivers on its own — is laid out bare, without the prose bubble.
- * Selecting a text range emits the quote for branching.
+ * Text selected in the rendered blocks is what the transcript's selection
+ * toolbar offers to quote into the composer or to thread from (see
+ * `TranscriptSelectionToolbar`).
  *
  * Claude's transcript delivers tool results as `role: "user"` lines, so a
  * user-role message that carries no human-authored text is a tool-result
@@ -63,21 +63,9 @@ export interface MessageItemProps {
 // updates pay O(1) per unchanged item.
 export const MessageItem = memo(function MessageItem({
   message,
-  onSelectQuote,
   pairing,
   isLatest = false,
 }: MessageItemProps) {
-  const handleMouseUp = useCallback(() => {
-    if (!onSelectQuote) {
-      return;
-    }
-    const selection = window.getSelection();
-    const quote = selection?.toString().trim();
-    if (quote) {
-      onSelectQuote(message, quote);
-    }
-  }, [message, onSelectQuote]);
-
   const timestamp = formatLocalDateTime(message.created_at, true);
   // A genuine human turn is a user-role message with author-written text. A
   // user-role message that only carries tool results (fed back to the model
@@ -332,7 +320,9 @@ export const MessageItem = memo(function MessageItem({
   }
 
   const blocks = (
-    <div className="space-y-1.5" onMouseUp={handleMouseUp}>
+    // `data-message-body` marks where a selection counts as this message's
+    // (`MESSAGE_BODY_ATTRIBUTE` in TranscriptSelectionToolbar).
+    <div className="space-y-1.5" data-message-body="true">
       {renderedBlocks}
     </div>
   );

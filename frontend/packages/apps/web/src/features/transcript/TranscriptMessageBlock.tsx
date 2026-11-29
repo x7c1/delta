@@ -17,8 +17,6 @@ interface TranscriptMessageBlockProps {
   pairing: ToolPairing;
   /** The latest assistant message's uuid; only it shows the richer meta. */
   latestAssistantUuid: string | null;
-  /** Arm a branch from a quote selected in the message. */
-  handleSelectQuote: (msg: Message, quote: string) => void;
   /** The sub-thread chip flashed after a breadcrumb "go up", if any. */
   flashChildId: ThreadId | null;
   /** Set or clear the hovered sub-thread chip's highlight. */
@@ -36,7 +34,6 @@ export function TranscriptMessageBlock({
   childMap,
   pairing,
   latestAssistantUuid,
-  handleSelectQuote,
   flashChildId,
   setHoveredBranchTitle,
   setActiveThread,
@@ -89,7 +86,6 @@ export function TranscriptMessageBlock({
         message={message}
         pairing={pairing}
         isLatest={message.uuid === latestAssistantUuid}
-        onSelectQuote={handleSelectQuote}
       />
       {children.length > 0 && (
         <div className="flex flex-wrap justify-end gap-1.5 px-3 pt-1.5">

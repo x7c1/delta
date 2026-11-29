@@ -2,12 +2,7 @@ import type { Thread } from '@delta/wire-gen';
 import { Badge, Button } from '@delta/ui-kit';
 import { useComposerStore } from '../../store/composerStore';
 import { noticeOf, useLiveStore } from '../../store/liveStore';
-import {
-  Composer,
-  composerDraftKey,
-  type ComposerMode,
-} from '../composer/Composer';
-import { ComposerDraftTargetProvider } from '../composer/composerDraftTarget';
+import { Composer, type ComposerMode } from '../composer/Composer';
 import { ComposerRail } from '../composer/ComposerRail';
 import { ContextUsageMeter } from '../composer/ContextUsageMeter';
 import { PromptTemplateButton } from '../composer/PromptTemplateButton';
@@ -239,50 +234,49 @@ export function TranscriptComposerStack({
           is measured with the rest of the overlay — see {@link ComposerRail}
           for why it must stay in normal flow.
 
-          Being siblings is also why the pair needs a provider around it: the
+          Being siblings is also why the pair sits under a
+          `ComposerDraftTargetProvider` (rendered by `TranscriptPane`): the
           prompt-template button rides the rail but edits the draft inside the
           card, and cannot reach that textarea through props. */}
-      <ComposerDraftTargetProvider draftKey={composerDraftKey(composerMode)}>
-        <div className="flex flex-col">
-          {/* The template button is on the rail in both modes and is what gives
-              the rail its height; the provider tabs join it only for a new
-              session (the provider is fixed once a session runs). The focused
-              session's context-usage meter sits at the right end — only in a
-              thread, since a new session has no snapshot. */}
-          <ComposerRail
-            templateSlot={<PromptTemplateButton />}
-            providerTabs={newSession ? <ProviderTabs /> : null}
-            endSlot={
-              !newSession && contextUsage !== undefined ? (
-                <ContextUsageMeter usedPercentage={contextUsage} />
-              ) : null
-            }
-          />
-          {/* Composer card: the new-session launch pickers (which parameterize
-              the spawn) sit directly above the input they configure. */}
-          <div
-            className={`${FLOATING_CARD_CLASS} space-y-2 px-3 py-2`}
-            data-testid="composer-card"
-          >
-            {/* Why the provider tabs on the rail are disabled, in the server's
-                words. It leads the card's stack, directly under the tabs it
-                explains — the tabs themselves have no room for a reason. */}
-            {newSession && <ProviderUnavailableNotice />}
-            {/* A directory is chosen: show it as a chip with a ✎ to change it
-                (the ✎ reopens the picker without resetting the selection). The
-                chip renders nothing when no directory is selected, so there is
-                no button to (re)open the picker from here — that is done via
-                "New". */}
-            {newSession && <WorkdirChip onEdit={openWorkdirDialog} />}
-            {/* Below the directory chip: when the selected directory is a git
-                repo, an opt-in to start the session in a fresh worktree (with a
-                start-point choice). Renders nothing for a non-git directory. */}
-            {newSession && <WorktreeOptions />}
-            {newSession && <LaunchOptionsPicker />}
-            <Composer mode={composerMode} />
-          </div>
+      <div className="flex flex-col">
+        {/* The template button is on the rail in both modes and is what gives
+            the rail its height; the provider tabs join it only for a new
+            session (the provider is fixed once a session runs). The focused
+            session's context-usage meter sits at the right end — only in a
+            thread, since a new session has no snapshot. */}
+        <ComposerRail
+          templateSlot={<PromptTemplateButton />}
+          providerTabs={newSession ? <ProviderTabs /> : null}
+          endSlot={
+            !newSession && contextUsage !== undefined ? (
+              <ContextUsageMeter usedPercentage={contextUsage} />
+            ) : null
+          }
+        />
+        {/* Composer card: the new-session launch pickers (which parameterize
+            the spawn) sit directly above the input they configure. */}
+        <div
+          className={`${FLOATING_CARD_CLASS} space-y-2 px-3 py-2`}
+          data-testid="composer-card"
+        >
+          {/* Why the provider tabs on the rail are disabled, in the server's
+              words. It leads the card's stack, directly under the tabs it
+              explains — the tabs themselves have no room for a reason. */}
+          {newSession && <ProviderUnavailableNotice />}
+          {/* A directory is chosen: show it as a chip with a ✎ to change it
+              (the ✎ reopens the picker without resetting the selection). The
+              chip renders nothing when no directory is selected, so there is
+              no button to (re)open the picker from here — that is done via
+              "New". */}
+          {newSession && <WorkdirChip onEdit={openWorkdirDialog} />}
+          {/* Below the directory chip: when the selected directory is a git
+              repo, an opt-in to start the session in a fresh worktree (with a
+              start-point choice). Renders nothing for a non-git directory. */}
+          {newSession && <WorktreeOptions />}
+          {newSession && <LaunchOptionsPicker />}
+          <Composer mode={composerMode} />
         </div>
-      </ComposerDraftTargetProvider>
+      </div>
     </>
   );
 }

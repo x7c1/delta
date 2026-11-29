@@ -13,7 +13,7 @@ import {
   it,
   vi,
 } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { MAIN_THREAD_ID } from '@delta/api-mocks';
 import { useComposerStore } from '../../store/composerStore';
 import { findAllQuoteRanges } from './branchHighlight';
@@ -31,14 +31,14 @@ describe('TranscriptPane', () => {
   beforeEach(resetTranscriptPaneState);
 
   it('clears a pending branch and collapses the selection on a stationary click even when the engine has not collapsed the selection yet', async () => {
-    // A passage was selected for "Branch from selected text" (a pending
-    // branchOrigin on the active thread). A stationary plain click in the
-    // conversation drops it, so dismissing no longer requires the composer's ✕.
+    // Thread was pressed on a selected passage (a pending branchOrigin on the
+    // active thread). A stationary plain click in the conversation drops it,
+    // so dismissing no longer requires the composer's ✕.
     // Some engines (WebKit) defer collapsing the native selection until AFTER
     // the click fires — so even though getSelection() still reports a
     // non-collapsed selection here, a stationary click must clear the origin
-    // AND explicitly collapse the selection (removeAllRanges) so the release's
-    // mouseup re-arm has nothing to pick back up.
+    // AND explicitly collapse the selection (removeAllRanges) so the stale
+    // selection (and the selection toolbar over it) goes too.
     useComposerStore.setState({
       branchOrigin: {
         parentThreadId: MAIN_THREAD_ID,
@@ -95,8 +95,8 @@ describe('TranscriptPane', () => {
   it('keeps a pending branch when the click is preceded by pointer movement (drag-select end)', async () => {
     // The mouseup that finishes a drag-select also fires a click, but the
     // pointer travelled from the mousedown point — that is a drag, the gesture
-    // that just set the branch origin. It must NOT immediately undo it. The
-    // detection is by pointer movement, not by a mocked isCollapsed.
+    // that makes a selection to thread from. It must NOT undo a pending branch.
+    // The detection is by pointer movement, not by a mocked isCollapsed.
     const origin = {
       parentThreadId: MAIN_THREAD_ID,
       semanticParentUuid: 'm-user' as const,
@@ -117,8 +117,8 @@ describe('TranscriptPane', () => {
 
   it('keeps a pending branch when the click is a double/triple-click selection (detail > 1)', async () => {
     // A double/triple-click word/paragraph select fires a click with detail > 1
-    // and no pointer travel. That gesture just armed the origin, so its own
-    // click must not immediately undo it.
+    // and no pointer travel. That gesture just made a selection, so its own
+    // click must not undo a pending branch.
     const origin = {
       parentThreadId: MAIN_THREAD_ID,
       semanticParentUuid: 'm-user' as const,
@@ -135,8 +135,35 @@ describe('TranscriptPane', () => {
     expect(useComposerStore.getState().branchOrigin).toEqual(origin);
   });
 
+  it('threads from a selection with the toolbar, and a stationary click then dismisses it', async () => {
+    // The whole path: select a passage, press Thread, then dismiss the pending
+    // branch with a plain click.
+    renderPane();
+    const message = await screen.findByText('What is a delta?');
+    act(() => {
+      const range = document.createRange();
+      range.selectNodeContents(message);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Thread' }));
+    expect(useComposerStore.getState().branchOrigin).toEqual({
+      parentThreadId: MAIN_THREAD_ID,
+      semanticParentUuid: 'uuid-u1',
+      locatorQuote: 'What is a delta?',
+    });
+
+    fireEvent.mouseDown(message, { clientX: 100, clientY: 100 });
+    fireEvent.click(message, { clientX: 100, clientY: 100, detail: 1 });
+
+    expect(useComposerStore.getState().branchOrigin).toBeNull();
+    expect(window.getSelection()!.isCollapsed).toBe(true);
+  });
+
   it('paints the pending branch quote in the body via the branch-origin highlight', async () => {
-    // While a branch is pending, its selected passage stays highlighted (the
+    // While a branch is pending, the passage it quotes stays highlighted (the
     // CSS Custom Highlight API), so it is visible even after focus moves to the
     // composer textarea and the native selection fades. The effect searches the
     // rendered message bodies for the branchOrigin quote; in jsdom the highlight

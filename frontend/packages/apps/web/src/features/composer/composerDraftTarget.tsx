@@ -42,16 +42,19 @@ export interface ComposerDraftTargetProviderProps {
 }
 
 /**
- * Shares the composer's textarea with the controls stacked AROUND it — today
- * the prompt-template button, which rides the rail above the card and so cannot
- * reach the textarea through props.
+ * Shares the composer's textarea with the controls AROUND it — the
+ * prompt-template button, which rides the rail above the card, and the
+ * transcript's selection toolbar, whose Quote adds to the draft — none of which
+ * can reach the textarea through props.
  *
  * The rail and the card are siblings by construction (the rail must stay in
  * normal flow above the card so the bottom overlay measures it — see
- * {@link ComposerRail}), so the only place that can hold something both of them
- * see is a provider wrapping the pair. It owns the refs and the composer fills
- * them in; a composer rendered with no provider above it (component tests that
- * exercise the input alone) simply keeps its own local ref.
+ * {@link ComposerRail}), and the selection toolbar floats elsewhere in the
+ * pane, so the only place that can hold something all of them see is a
+ * provider wrapping them (the transcript pane renders it). It owns the refs and
+ * the composer fills them in; a composer rendered with no provider above it
+ * (component tests that exercise the input alone) simply keeps its own local
+ * ref.
  */
 export function ComposerDraftTargetProvider({
   draftKey,

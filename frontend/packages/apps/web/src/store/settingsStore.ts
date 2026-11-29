@@ -16,6 +16,7 @@ export type SettingsCategoryId =
   | 'clone-roots'
   | 'appearance'
   | 'default-provider'
+  | 'keyboard-shortcuts'
   | 'storage'
   | 'erase-everything';
 
@@ -38,6 +39,7 @@ const SETTINGS_CATEGORY_IDS: readonly SettingsCategoryId[] = [
   'clone-roots',
   'appearance',
   'default-provider',
+  'keyboard-shortcuts',
   'storage',
   'erase-everything',
 ];
@@ -75,6 +77,13 @@ const VISUAL_EFFECTS_SETTINGS: readonly VisualEffectsSetting[] = [
   'off',
 ];
 
+/**
+ * The default on a fresh install for the transcript selection shortcuts (`Q`
+ * to quote the selected text, `B` to thread from it). Single-letter keys can
+ * collide with browser or app keybindings, so taking them is opt-in.
+ */
+export const DEFAULT_SELECTION_SHORTCUTS = false;
+
 export interface SettingsState {
   /**
    * Which Settings category the dialog shows in its right pane. Persisted to
@@ -103,6 +112,15 @@ export interface SettingsState {
    */
   defaultProvider: AgentProvider;
   setDefaultProvider: (provider: AgentProvider) => void;
+  /**
+   * Whether `Q` (Quote) and `B` (Thread) act on the text selected in the
+   * transcript while its selection toolbar is shown. Persisted to
+   * localStorage; a non-boolean value falls back to
+   * {@link DEFAULT_SELECTION_SHORTCUTS} on rehydration. The toolbar's
+   * buttons work either way.
+   */
+  selectionShortcuts: boolean;
+  setSelectionShortcuts: (enabled: boolean) => void;
 }
 
 /** localStorage key for the persisted settings dialog state slice. */
@@ -117,6 +135,8 @@ export const useSettingsStore = create<SettingsState>()(
       setVisualEffects: (visualEffects) => set({ visualEffects }),
       defaultProvider: DEFAULT_PROVIDER,
       setDefaultProvider: (defaultProvider) => set({ defaultProvider }),
+      selectionShortcuts: DEFAULT_SELECTION_SHORTCUTS,
+      setSelectionShortcuts: (selectionShortcuts) => set({ selectionShortcuts }),
     }),
     {
       name: SETTINGS_STORAGE_KEY,
@@ -136,6 +156,9 @@ export const useSettingsStore = create<SettingsState>()(
         // never be missing here and get silently rejected by this check.
         if (!AGENT_PROVIDERS.includes(state.defaultProvider)) {
           state.defaultProvider = DEFAULT_PROVIDER;
+        }
+        if (typeof state.selectionShortcuts !== 'boolean') {
+          state.selectionShortcuts = DEFAULT_SELECTION_SHORTCUTS;
         }
       },
     },

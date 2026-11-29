@@ -13,9 +13,13 @@ import { useThreadMessagesQuery } from '@delta/api-client';
 import { Badge, Panel } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import { NEW_SESSION_FOCUS, useNavStore } from '../../store/navStore';
-import { useComposerStore } from '../../store/composerStore';
+import {
+  NEW_SESSION_DRAFT_KEY,
+  useComposerStore,
+} from '../../store/composerStore';
 import { noticeOf, useLiveStore } from '../../store/liveStore';
-import type { ComposerMode } from '../composer/Composer';
+import { composerDraftKey, type ComposerMode } from '../composer/Composer';
+import { ComposerDraftTargetProvider } from '../composer/composerDraftTarget';
 import {
   useSendActivity,
   type SendActivitySurface,
@@ -41,14 +45,16 @@ import { useBottomOverlayReserve } from './useBottomOverlayReserve';
 import { useTopRegionReserve } from './useTopRegionReserve';
 import { TranscriptTopRegion } from './TranscriptTopRegion';
 import { TranscriptMessageBlock } from './TranscriptMessageBlock';
+import { TranscriptSelectionToolbar } from './TranscriptSelectionToolbar';
 import { TranscriptTailCards } from './TranscriptTailCards';
 
 /**
  * Pointer travel (px, per axis) between `mousedown` and `click` under which a
  * click counts as stationary — a plain click rather than the release of a
- * drag-select. Kept small so a genuine drag (which arms a pending branch) is
- * never mistaken for a plain dismiss click, while the sub-pixel jitter a real
- * "stationary" click can carry still reads as stationary.
+ * drag-select. Kept small so a genuine drag (which leaves a selection for the
+ * selection toolbar to act on) is never mistaken for a plain dismiss click,
+ * while the sub-pixel jitter a real "stationary" click can carry still reads as
+ * stationary.
  */
 const CLICK_DRAG_SLOP_PX = 6;
 
@@ -277,15 +283,11 @@ export function TranscriptPane({
     return null;
   }, [renderedMessages]);
 
-  // Stabilize the per-message `onSelectQuote` callback so MessageItem (memoized)
-  // does not re-render every item on unrelated state churn (timeline scrub,
-  // branch-chip hover, bottom-reserve measurement, etc.). The dependency list
-  // is just the active thread id and the zustand setter (both stable across
-  // those updates), so the callback identity flips only when the user actually
-  // navigates to a different thread — exactly when a fresh closure is needed.
+  // The selection toolbar's Thread action: arm a pending branch from the text
+  // selected in a message.
   const activeThreadId = activeThread?.id ?? null;
-  const handleSelectQuote = useCallback(
-    (msg: Message, quote: string) => {
+  const handleThreadFromSelection = useCallback(
+    (messageUuid: string, quote: string) => {
       if (!activeThreadId) {
         return;
       }
@@ -294,7 +296,7 @@ export function TranscriptPane({
       // conversation can be picked up from a selected passage.
       setBranchOrigin({
         parentThreadId: activeThreadId,
-        semanticParentUuid: msg.uuid,
+        semanticParentUuid: messageUuid,
         locatorQuote: quote,
       });
     },
@@ -344,8 +346,8 @@ export function TranscriptPane({
   const [flashChildId, setFlashChildId] = useState<ThreadId | null>(null);
 
   // A plain click anywhere in the transcript body drops a pending branch
-  // selection (the "Branch from selected text" affordance), so dismissing it no
-  // longer requires hunting for the composer's ✕. Whether *this* click ended a
+  // (armed by the selection toolbar's Thread), so dismissing it no longer
+  // requires hunting for the composer's ✕. Whether *this* click ended a
   // drag-select is detected directly, not inferred from selection state: some
   // engines defer collapsing the native selection until AFTER the click fires
   // (WebKit especially, when the click lands on the selected text itself), so a
@@ -353,13 +355,13 @@ export function TranscriptPane({
   // never dismiss. Instead, record the pointer position on `mousedown` and, on
   // `click`, keep the pending branch only when the pointer moved past a small
   // slop (a real drag) or the click was a double/triple-click (`detail > 1`,
-  // which just armed the origin via word/paragraph select). Otherwise dismiss:
-  // clear the origin, clear the highlight, and explicitly collapse the native
-  // selection so engines that defer the collapse still drop the stale selected
-  // text — otherwise the release's `mouseup` re-arm in MessageItem would pick it
-  // straight back up. Attached via the body ref (like the scroll listener) since
-  // the shared Panel body does not take an onClick. `branchOrigin` is read live
-  // from the store so the listener does not need re-binding as it changes.
+  // which just made a word/paragraph selection). Otherwise dismiss: clear the
+  // origin, clear the highlight, and explicitly collapse the native selection so
+  // engines that defer the collapse still drop the stale selected text — and
+  // with it the selection toolbar. Attached via the body ref (like the scroll
+  // listener) since the shared Panel body does not take an onClick.
+  // `branchOrigin` is read live from the store so the listener does not need
+  // re-binding as it changes.
   useEffect(() => {
     const el = bodyRef.current;
     if (!el) {
@@ -384,10 +386,10 @@ export function TranscriptPane({
       }
       // Collapse any lingering native selection, outside the branch gate:
       // Chromium deselects on a plain click natively but WebKit does not
-      // always, and a stale selection would both keep its highlight and
-      // re-arm the branch on the next in-message mouseup. Out of the gate so
-      // a click still deselects when the branch was dismissed some other way
-      // (e.g. the composer's ✕, which leaves the selection alone).
+      // always, and a stale selection would both keep its highlight and keep
+      // the selection toolbar up. Out of the gate so a click still deselects
+      // when the branch was dismissed some other way (e.g. the composer's ✕,
+      // which leaves the selection alone).
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed) {
         selection.removeAllRanges();
@@ -477,7 +479,7 @@ export function TranscriptPane({
   const highlightTitle = hoveredBranchTitle ?? flashTitle;
 
   // The pending-branch quote to keep highlighted: while a branch is being
-  // composed (a text passage was selected for "Branch from selected text"), its
+  // composed (Thread was pressed on a selected passage), its
   // quote stays marked even after focus leaves for the composer textarea and the
   // native selection fades — so it is always clear what the pending branch is
   // anchored to. Scoped to the active thread it was selected from, mirroring the
@@ -668,6 +670,16 @@ export function TranscriptPane({
     </div>
   );
 
+  // The toolbar over text selected in a message (Quote / Thread). Offered only
+  // while a thread's composer is there to receive either action: the new-session
+  // screen has no transcript, and a resume-impossible session no composer.
+  const selectionToolbar = composerMode?.kind === 'thread' && (
+    <TranscriptSelectionToolbar
+      bodyRef={bodyRef}
+      onThread={handleThreadFromSelection}
+    />
+  );
+
   const topRegion = (
     <TranscriptTopRegion
       timelineExpanded={timelineExpanded}
@@ -685,188 +697,206 @@ export function TranscriptPane({
   );
 
   return (
-    <Panel
-      bodyRef={bodyRef}
-      // Reserve bottom space for the floating composer overlay so the last turn
-      // rests just above it instead of behind it. The reserve is MEASURED from
-      // the overlay's actual height (see the effect above) and applied as the
-      // body's `padding-bottom`, so it tracks the composer as it auto-grows — the
-      // tail stays readable however tall the input gets. Until the first
-      // measurement lands (and whenever there is no overlay) it falls back to the
-      // fixed `--delta-composer-body-reserve` token, so the body never
-      // under-reserves on first paint.
-      //
-      // In the COLLAPSED state the top row's two cards (breadcrumb,
-      // {Thread + pane toggle} cluster) float as independent absolute
-      // overlays over the body, so they carry no layout height — the
-      // body must reserve an equivalent top gap, otherwise the first
-      // message would render under them on initial paint. The reserve
-      // is `Math.max(breadcrumbHeight, rightClusterHeight)`. In the
-      // EXPANDED state the same mechanism reserves space for the single
-      // pinned container instead — the container is also `absolute`
-      // (so it stays glued to the top across conversation scroll, the
-      // v19 fix) and carries no layout height inside the body; the
-      // reserve is the container's measured height. Both feeds use the
-      // same `--delta-top-region-reserve` CSS variable (driven by the
-      // ResizeObserver effect on `breadcrumbOverlayRef` +
-      // `rightClusterOverlayRef` when collapsed, on `expandedContainerRef`
-      // when expanded), so the body's `padding-top` and the
-      // `scroll-margin-top` rule on `article[data-message-uuid]` (index.css)
-      // — used by timeline-jump `scrollIntoView({ block: 'start' })` to
-      // land the destination article just BELOW the pinned region —
-      // both track whichever state is live.
-      //
-      // `scrollbar-none` hides the body's scrollbar entirely (it still scrolls
-      // via wheel/trackpad): the conversation reads as a clean page, and the
-      // floating composer card already sits over the right edge where a bar
-      // would otherwise run. `scrollbar-none` is declared after Panel's
-      // default `scrollbar-hover`, so it wins when both are present.
-      bodyClassName="scrollbar-none"
-      bodyStyle={{
-        paddingTop: 'var(--delta-top-region-reserve, 0)',
-        paddingBottom:
-          bottomReserve !== null
-            ? `${bottomReserve}px`
-            : 'var(--delta-composer-body-reserve)',
-        ...(topRegionReserve !== null
-          ? ({
-              '--delta-top-region-reserve': `${topRegionReserve}px`,
-            } as CSSProperties)
-          : {}),
-      }}
-      header={
-        // The new-session screen pins the PR / Repository / Directory tabs to
-        // the Panel's sticky header (Panel header lives outside the scroll
-        // region), so they stay put while the active tab's list scrolls
-        // underneath. The "New session" label is dropped — the tabs convey it.
-        newSession ? (
-          <NewSessionTabBar />
-        ) : // `undefined` (not `null`) so Panel drops the header bar entirely.
-        // The breadcrumb / timeline / pane-toggle are rendered in flow at
-        // the top of the body via `topRegion`; on the main thread there is no
-        // breadcrumb but the timeline + pane toggle still ride along.
-        undefined
+    // Shares the composer's textarea with everything in the pane that edits its
+    // draft from outside the composer card: the rail's prompt-template button
+    // and the selection toolbar's Quote. It wraps the whole pane (rather than
+    // just the composer stack) because the toolbar lives in the overlay beside
+    // the stack, and it is rendered unconditionally so the Panel below never
+    // remounts as the composer comes and goes. The key equals the composer's
+    // own (`composerDraftKey`) whenever a composer is shown.
+    <ComposerDraftTargetProvider
+      draftKey={
+        composerMode ? composerDraftKey(composerMode) : NEW_SESSION_DRAFT_KEY
       }
-      overlay={bottomOverlay}
     >
-      {topRegion}
-      {newSession && (
-        <div className="space-y-4 px-3 pt-3 pb-2" data-testid="new-session-empty">
-          {/* The active tab's content (PR / Repository / Directory). The
-              tab strip itself sits in the Panel's sticky header above; this
-              body only renders the chosen tab. The composer card below
-              stays where it was — the tabs only decide HOW the
-              `newSessionWorkdir` etc. get populated, not the send body. */}
-          <NewSessionPanel />
-          {/* The auto-open modal picker is retired (the Directory tab
-              exposes Recent + Browse inline), but the standalone Dialog is
-              still available so the WorkdirChip's pencil button — which
-              calls `openWorkdirDialog` — can reopen a focused picker for a
-              quick change. The composer card writes both the chip and the
-              chip's edit affordance into the bottom overlay. */}
-          <WorkdirDialog
-            open={workdirDialogOpen}
-            dismissable={!workdirMandatory}
-            onClose={() => {
-              closeWorkdirDialog();
-              // Dismissing the picker without a directory cancels the
-              // new-session intent and returns to the previously-focused
-              // session — but only when there is one to return to. With no
-              // sessions, new-session is the mandatory default, so
-              // cancelNewSession() is a no-op and we stay. Read the live
-              // store value to avoid a stale closure.
-              if (!useComposerStore.getState().newSessionWorkdir) {
-                cancelNewSession();
-              }
-            }}
-          />
-        </div>
-      )}
-
-      {!newSession && messagesQuery.isLoading && (
-        <p className="px-3 py-4 text-secondary text-fg-subtle">Loading transcript…</p>
-      )}
-
-      {!newSession &&
-        !messagesQuery.isLoading &&
-        messages.length === 0 &&
-        pendingCount === 0 && (
-          <p className="px-3 py-4 text-secondary text-fg-subtle">
-            No messages yet. Send the first message below.
-          </p>
+      <Panel
+        bodyRef={bodyRef}
+        // Reserve bottom space for the floating composer overlay so the last turn
+        // rests just above it instead of behind it. The reserve is MEASURED from
+        // the overlay's actual height (see the effect above) and applied as the
+        // body's `padding-bottom`, so it tracks the composer as it auto-grows — the
+        // tail stays readable however tall the input gets. Until the first
+        // measurement lands (and whenever there is no overlay) it falls back to the
+        // fixed `--delta-composer-body-reserve` token, so the body never
+        // under-reserves on first paint.
+        //
+        // In the COLLAPSED state the top row's two cards (breadcrumb,
+        // {Thread + pane toggle} cluster) float as independent absolute
+        // overlays over the body, so they carry no layout height — the
+        // body must reserve an equivalent top gap, otherwise the first
+        // message would render under them on initial paint. The reserve
+        // is `Math.max(breadcrumbHeight, rightClusterHeight)`. In the
+        // EXPANDED state the same mechanism reserves space for the single
+        // pinned container instead — the container is also `absolute`
+        // (so it stays glued to the top across conversation scroll, the
+        // v19 fix) and carries no layout height inside the body; the
+        // reserve is the container's measured height. Both feeds use the
+        // same `--delta-top-region-reserve` CSS variable (driven by the
+        // ResizeObserver effect on `breadcrumbOverlayRef` +
+        // `rightClusterOverlayRef` when collapsed, on `expandedContainerRef`
+        // when expanded), so the body's `padding-top` and the
+        // `scroll-margin-top` rule on `article[data-message-uuid]` (index.css)
+        // — used by timeline-jump `scrollIntoView({ block: 'start' })` to
+        // land the destination article just BELOW the pinned region —
+        // both track whichever state is live.
+        //
+        // `scrollbar-none` hides the body's scrollbar entirely (it still scrolls
+        // via wheel/trackpad): the conversation reads as a clean page, and the
+        // floating composer card already sits over the right edge where a bar
+        // would otherwise run. `scrollbar-none` is declared after Panel's
+        // default `scrollbar-hover`, so it wins when both are present.
+        bodyClassName="scrollbar-none"
+        bodyStyle={{
+          paddingTop: 'var(--delta-top-region-reserve, 0)',
+          paddingBottom:
+            bottomReserve !== null
+              ? `${bottomReserve}px`
+              : 'var(--delta-composer-body-reserve)',
+          ...(topRegionReserve !== null
+            ? ({
+                '--delta-top-region-reserve': `${topRegionReserve}px`,
+              } as CSSProperties)
+            : {}),
+        }}
+        header={
+          // The new-session screen pins the PR / Repository / Directory tabs to
+          // the Panel's sticky header (Panel header lives outside the scroll
+          // region), so they stay put while the active tab's list scrolls
+          // underneath. The "New session" label is dropped — the tabs convey it.
+          newSession ? (
+            <NewSessionTabBar />
+          ) : // `undefined` (not `null`) so Panel drops the header bar entirely.
+          // The breadcrumb / timeline / pane-toggle are rendered in flow at
+          // the top of the body via `topRegion`; on the main thread there is no
+          // breadcrumb but the timeline + pane toggle still ride along.
+          undefined
+        }
+        overlay={
+          <>
+            {bottomOverlay}
+            {/* After the composer stack, so it paints above it where they meet. */}
+            {selectionToolbar}
+          </>
+        }
+      >
+        {topRegion}
+        {newSession && (
+          <div className="space-y-4 px-3 pt-3 pb-2" data-testid="new-session-empty">
+            {/* The active tab's content (PR / Repository / Directory). The
+                tab strip itself sits in the Panel's sticky header above; this
+                body only renders the chosen tab. The composer card below
+                stays where it was — the tabs only decide HOW the
+                `newSessionWorkdir` etc. get populated, not the send body. */}
+            <NewSessionPanel />
+            {/* The auto-open modal picker is retired (the Directory tab
+                exposes Recent + Browse inline), but the standalone Dialog is
+                still available so the WorkdirChip's pencil button — which
+                calls `openWorkdirDialog` — can reopen a focused picker for a
+                quick change. The composer card writes both the chip and the
+                chip's edit affordance into the bottom overlay. */}
+            <WorkdirDialog
+              open={workdirDialogOpen}
+              dismissable={!workdirMandatory}
+              onClose={() => {
+                closeWorkdirDialog();
+                // Dismissing the picker without a directory cancels the
+                // new-session intent and returns to the previously-focused
+                // session — but only when there is one to return to. With no
+                // sessions, new-session is the mandatory default, so
+                // cancelNewSession() is a no-op and we stay. Read the live
+                // store value to avoid a stale closure.
+                if (!useComposerStore.getState().newSessionWorkdir) {
+                  cancelNewSession();
+                }
+              }}
+            />
+          </div>
         )}
 
-      {renderedMessages.map((message) => (
-        <TranscriptMessageBlock
-          key={message.uuid}
-          message={message}
-          childMap={childMap}
-          pairing={pairing}
-          latestAssistantUuid={latestAssistantUuid}
-          handleSelectQuote={handleSelectQuote}
-          flashChildId={flashChildId}
-          setHoveredBranchTitle={setHoveredBranchTitle}
-          setActiveThread={setActiveThread}
-        />
-      ))}
+        {!newSession && messagesQuery.isLoading && (
+          <p className="px-3 py-4 text-secondary text-fg-subtle">Loading transcript…</p>
+        )}
 
-      {/* The provisional live assistant bubble, appended at the tail while the
-          turn streams. It mirrors MessageItem's assistant styling (left, plain
-          bubble) and renders the partial text as Markdown via the same shared
-          AssistantMarkdown component as the persisted message, so streamed
-          prose looks identical live and after handoff. It carries its own
-          testid so it never inflates message-item counts. Chunks are
-          line-grained, so partial Markdown is usually coherent; any transient
-          oddness while a code fence/table is still building resolves on the
-          next chunk. The blinking caret renders as a SIBLING after the
-          Markdown (not inside its text), so an in-progress final line never
-          corrupts Markdown parsing. It is dropped on turn end, when the
-          persisted message takes over. */}
-      {showStreaming && streaming && (
-        <div className="pt-1.5 pb-2">
-          <article
-            className="px-3 text-body"
-            data-role="assistant"
-            data-testid="streaming-message"
-          >
-            <div className="rounded-lg bg-surface-elevated px-3 py-2 text-fg">
-              <div className="flex items-end">
-                <AssistantMarkdown text={streaming.text} />
-                {/* The blinking caret signals "still generating", so it shows
-                    only while the stream is in progress (!done). Once the final
-                    chunk has arrived the bubble lingers (caret-less) until the
-                    persisted message lands and suppression swaps it out, so a
-                    completed reply never shows a misleading "generating" caret
-                    during the handoff. */}
-                {!streaming.done && (
-                  <span
-                    className="ml-0.5 inline-block animate-caret-blink text-fg-muted"
-                    aria-hidden="true"
-                  >
-                    ▌
-                  </span>
-                )}
+        {!newSession &&
+          !messagesQuery.isLoading &&
+          messages.length === 0 &&
+          pendingCount === 0 && (
+            <p className="px-3 py-4 text-secondary text-fg-subtle">
+              No messages yet. Send the first message below.
+            </p>
+          )}
+
+        {renderedMessages.map((message) => (
+          <TranscriptMessageBlock
+            key={message.uuid}
+            message={message}
+            childMap={childMap}
+            pairing={pairing}
+            latestAssistantUuid={latestAssistantUuid}
+            flashChildId={flashChildId}
+            setHoveredBranchTitle={setHoveredBranchTitle}
+            setActiveThread={setActiveThread}
+          />
+        ))}
+
+        {/* The provisional live assistant bubble, appended at the tail while the
+            turn streams. It mirrors MessageItem's assistant styling (left, plain
+            bubble) and renders the partial text as Markdown via the same shared
+            AssistantMarkdown component as the persisted message, so streamed
+            prose looks identical live and after handoff. It carries its own
+            testid so it never inflates message-item counts. Chunks are
+            line-grained, so partial Markdown is usually coherent; any transient
+            oddness while a code fence/table is still building resolves on the
+            next chunk. The blinking caret renders as a SIBLING after the
+            Markdown (not inside its text), so an in-progress final line never
+            corrupts Markdown parsing. It is dropped on turn end, when the
+            persisted message takes over. */}
+        {showStreaming && streaming && (
+          <div className="pt-1.5 pb-2">
+            <article
+              className="px-3 text-body"
+              data-role="assistant"
+              data-testid="streaming-message"
+            >
+              <div className="rounded-lg bg-surface-elevated px-3 py-2 text-fg">
+                <div className="flex items-end">
+                  <AssistantMarkdown text={streaming.text} />
+                  {/* The blinking caret signals "still generating", so it shows
+                      only while the stream is in progress (!done). Once the final
+                      chunk has arrived the bubble lingers (caret-less) until the
+                      persisted message lands and suppression swaps it out, so a
+                      completed reply never shows a misleading "generating" caret
+                      during the handoff. */}
+                  {!streaming.done && (
+                    <span
+                      className="ml-0.5 inline-block animate-caret-blink text-fg-muted"
+                      aria-hidden="true"
+                    >
+                      ▌
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
-          </article>
-        </div>
-      )}
+            </article>
+          </div>
+        )}
 
-      {/* A running-subagent indicator at the conversation tail: a subagent runs
-          in its own (untailed) transcript, so without this the pane would look
-          idle while it works. Shown only for an active thread (not the
-          new-session screen). */}
-      {!newSession && activeThread !== null && subagents !== null && (
-        <SubagentRunningIndicator subagents={subagents} />
-      )}
+        {/* A running-subagent indicator at the conversation tail: a subagent runs
+            in its own (untailed) transcript, so without this the pane would look
+            idle while it works. Shown only for an active thread (not the
+            new-session screen). */}
+        {!newSession && activeThread !== null && subagents !== null && (
+          <SubagentRunningIndicator subagents={subagents} />
+        )}
 
-      <TranscriptTailCards
-        activeThread={activeThread}
-        readOnly={readOnly}
-        spawning={spawning}
-        providerHasTerminal={providerHasTerminal}
-        providerHasAllowForSession={providerHasAllowForSession}
-      />
-    </Panel>
+        <TranscriptTailCards
+          activeThread={activeThread}
+          readOnly={readOnly}
+          spawning={spawning}
+          providerHasTerminal={providerHasTerminal}
+          providerHasAllowForSession={providerHasAllowForSession}
+        />
+      </Panel>
+    </ComposerDraftTargetProvider>
   );
 }

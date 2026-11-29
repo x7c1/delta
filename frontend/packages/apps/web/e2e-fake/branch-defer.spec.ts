@@ -32,19 +32,21 @@ test('a mid-turn branch send is queued, then dispatched with its quote on turn e
   const messages = page.getByTestId('message-item');
   await expect(messages).toHaveCount(2);
 
-  // Select the assistant passage, as a user highlighting it would —
-  // MessageItem reads window.getSelection() on mouseup to set the branch
-  // origin.
+  // Select the assistant passage, then press Thread on the selection toolbar
+  // to set the branch origin.
   const passage = messages.nth(1);
   await passage.evaluate((article) => {
-    const content = article.querySelector('[class*="space-y"]') ?? article;
+    const content = article.querySelector('[data-message-body]') ?? article;
     const range = document.createRange();
     range.selectNodeContents(content);
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
-    content.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
   });
+  await page
+    .getByTestId('selection-toolbar')
+    .getByRole('button', { name: 'Thread' })
+    .click();
   await expect(page.getByText('Branch from selected text')).toBeVisible();
 
   // Send the branch follow-up mid-turn. The POST creates the branch child
