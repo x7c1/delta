@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  DEFAULT_SELECTION_SHORTCUTS,
   DEFAULT_SETTINGS_CATEGORY,
   DEFAULT_VISUAL_EFFECTS_SETTING,
   SETTINGS_STORAGE_KEY,
@@ -13,6 +14,7 @@ describe('settingsStore', () => {
       activeCategory: DEFAULT_SETTINGS_CATEGORY,
       visualEffects: DEFAULT_VISUAL_EFFECTS_SETTING,
       defaultProvider: DEFAULT_PROVIDER,
+      selectionShortcuts: DEFAULT_SELECTION_SHORTCUTS,
     });
     localStorage.removeItem(SETTINGS_STORAGE_KEY);
   });
@@ -145,5 +147,31 @@ describe('settingsStore', () => {
     );
     await useSettingsStore.persist.rehydrate();
     expect(useSettingsStore.getState().defaultProvider).toBe('codex');
+  });
+
+  describe('selectionShortcuts', () => {
+    it('defaults to off on a fresh state', () => {
+      expect(useSettingsStore.getState().selectionShortcuts).toBe(false);
+      expect(DEFAULT_SELECTION_SHORTCUTS).toBe(false);
+    });
+
+    it('setSelectionShortcuts updates and persists the switch', () => {
+      useSettingsStore.getState().setSelectionShortcuts(true);
+      expect(useSettingsStore.getState().selectionShortcuts).toBe(true);
+      const parsed = JSON.parse(
+        localStorage.getItem(SETTINGS_STORAGE_KEY) ?? '{}',
+      );
+      expect(parsed.state.selectionShortcuts).toBe(true);
+    });
+
+    it('falls back to off when a non-boolean value is rehydrated', async () => {
+      useSettingsStore.setState({ selectionShortcuts: true });
+      localStorage.setItem(
+        SETTINGS_STORAGE_KEY,
+        JSON.stringify({ state: { selectionShortcuts: 'yes' }, version: 0 }),
+      );
+      await useSettingsStore.persist.rehydrate();
+      expect(useSettingsStore.getState().selectionShortcuts).toBe(false);
+    });
   });
 });

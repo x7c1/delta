@@ -90,6 +90,7 @@ test('Settings registers a prompt template and lists it by label', async ({
     'Clone roots',
     'Appearance',
     'Default provider',
+    'Keyboard shortcuts',
     'Storage',
     'Erase everything',
   ]);
@@ -171,6 +172,7 @@ test('Settings dialog keeps a fixed frame across category switches', async ({
     { id: 'clone-roots', section: 'clone-roots-section' },
     { id: 'appearance', section: 'appearance-section' },
     { id: 'default-provider', section: 'default-provider-section' },
+    { id: 'keyboard-shortcuts', section: 'keyboard-shortcuts-section' },
     { id: 'storage', section: 'storage-section' },
     { id: 'erase-everything', section: 'storage-erase' },
   ];

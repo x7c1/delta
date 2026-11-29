@@ -36,11 +36,12 @@ test('clicking a branch chip switches the pane to the branch trunk', async ({
  * Sending a branch from selected text switches the pane to the freshly-created
  * child thread — it must not revert to main.
  *
- * Selecting a range in a message sets the branch origin; the next Send creates a
- * new child thread server-side and the pane drills into it. This regresses a bug
- * where the send refreshed only the session list (not the focused session's
- * thread tree), so the new child was absent from the cached threads and the
- * workspace reconciled the active thread back to main.
+ * Selecting a range in a message and pressing Thread on the selection toolbar
+ * sets the branch origin; the next Send creates a new child thread server-side
+ * and the pane drills into it. This regresses a bug where the send refreshed
+ * only the session list (not the focused session's thread tree), so the new
+ * child was absent from the cached threads and the workspace reconciled the
+ * active thread back to main.
  */
 test('sending a branch from selected text switches the pane to the new branch', async ({
   page,
@@ -53,19 +54,23 @@ test('sending a branch from selected text switches the pane to the new branch', 
   const current = page.locator('[aria-current="page"]');
   await expect(current).toHaveCount(0);
 
-  // Select a message's text and release the mouse over it, as a user
-  // highlighting a passage would — MessageItem reads window.getSelection() on
-  // mouseup to set the branch origin.
+  // Select a message's text, then press Thread on the selection toolbar. The
+  // toolbar follows the selection itself, so a programmatic selection brings it
+  // up like a mouse one would.
   const message = page.locator('[data-testid="message-item"]').first();
   await message.evaluate((article) => {
-    const content = article.querySelector('[class*="space-y"]') ?? article;
+    const content = article.querySelector('[data-message-body]') ?? article;
     const range = document.createRange();
     range.selectNodeContents(content);
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
-    content.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
   });
+
+  await page
+    .getByTestId('selection-toolbar')
+    .getByRole('button', { name: 'Thread' })
+    .click();
 
   // The composer now shows the branch banner.
   await expect(page.getByText('Branch from selected text')).toBeVisible();

@@ -25,15 +25,15 @@ import type { MessageItemProps } from './MessageItem';
 import { resetTimelineExpandedForTests } from './useTimelineExpanded';
 import { TranscriptPane } from './TranscriptPane';
 
-// Capture every onSelectQuote reference TranscriptPane hands the message rows.
-// A stub MessageItem replaces the real component so we can assert the parent's
-// callback identity directly, without the heavy Markdown / Collapsible subtree
+// Capture every props object TranscriptPane hands the message rows. A stub
+// MessageItem replaces the real component so we can assert the parent's prop
+// identities directly, without the heavy Markdown / Collapsible subtree
 // re-rendering on every probe. The stub renders a placeholder so the parent's
 // keyed list still mounts in order.
-const capturedOnSelectQuote: Array<MessageItemProps['onSelectQuote']> = [];
+const capturedProps: MessageItemProps[] = [];
 vi.mock('./MessageItem', () => ({
   MessageItem: (props: MessageItemProps) => {
-    capturedOnSelectQuote.push(props.onSelectQuote);
+    capturedProps.push(props);
     return (
       <div
         data-testid="message-item-stub"
@@ -68,9 +68,9 @@ function renderPane(threads = mockThreads, activeThreadId = MAIN_THREAD_ID) {
   );
 }
 
-describe('TranscriptPane onSelectQuote stability (v24)', () => {
+describe('TranscriptPane message-row prop stability', () => {
   beforeEach(() => {
-    capturedOnSelectQuote.length = 0;
+    capturedProps.length = 0;
     useNavStore.setState({
       activeThreadId: MAIN_THREAD_ID,
       focusedSessionId: NEW_SESSION_FOCUS,
@@ -97,12 +97,11 @@ describe('TranscriptPane onSelectQuote stability (v24)', () => {
     resetTimelineExpandedForTests();
   });
 
-  it('keeps the onSelectQuote reference stable across a branch-chip hover', async () => {
+  it('hands the message rows the same props across a branch-chip hover', async () => {
     // Branch-chip hover sets the local `hoveredBranchTitle` state, which is the
-    // canonical "unrelated state churns, parent re-renders" probe. With v24's
-    // useCallback, the captured onSelectQuote identity must be `===` after the
-    // hover; without it, the inline arrow handed a fresh closure to every row,
-    // defeating MessageItem's React.memo bail-out.
+    // canonical "unrelated state churns, parent re-renders" probe. Every prop
+    // the parent hands a row must keep its identity across the hover (`===`),
+    // so MessageItem's React.memo shallow compare bails out.
     renderPane();
 
     // Wait until the transcript has mounted with at least one stub message item.
@@ -112,11 +111,9 @@ describe('TranscriptPane onSelectQuote stability (v24)', () => {
       ).toBeGreaterThan(0);
     });
 
-    // The most recent captured handler for the first message row. Hover-driven
-    // re-renders push new entries to `capturedOnSelectQuote`; we compare the
-    // first row's callback identity across the boundary.
-    const beforeRef = capturedOnSelectQuote[0];
-    expect(beforeRef).toBeTypeOf('function');
+    const firstUuid = capturedProps[0].message.uuid;
+    const before = capturedProps[0];
+    const mountCount = capturedProps.length;
 
     // Drive an unrelated state update on TranscriptPane: hover over the branch
     // chip the mock dataset already sprouts in the main thread. This sets
@@ -125,17 +122,18 @@ describe('TranscriptPane onSelectQuote stability (v24)', () => {
     const chip = await screen.findByRole('button', { name: /^Enter / });
     fireEvent.mouseEnter(chip);
 
-    // After the hover-triggered re-render lands, the parent should have handed
-    // the SAME function instance back to the stubbed MessageItem for the first
-    // row. Identity (`===`) is the contract memo's shallow compare relies on.
+    // The stub is not memoized, so the hover re-render captures fresh props
+    // objects; their contents must be the very same values as before.
     await waitFor(() => {
-      expect(capturedOnSelectQuote.length).toBeGreaterThan(
-        // At least one fresh capture after the initial mount batch.
-        1,
-      );
+      expect(capturedProps.length).toBeGreaterThan(mountCount);
     });
-    const afterRef =
-      capturedOnSelectQuote[capturedOnSelectQuote.length - 1];
-    expect(afterRef).toBe(beforeRef);
+    const after = [...capturedProps]
+      .reverse()
+      .find((props) => props.message.uuid === firstUuid)!;
+    expect(after).not.toBe(before);
+    expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort());
+    for (const key of Object.keys(before) as (keyof MessageItemProps)[]) {
+      expect(after[key]).toBe(before[key]);
+    }
   });
 });

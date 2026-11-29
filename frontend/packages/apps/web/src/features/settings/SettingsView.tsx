@@ -12,6 +12,7 @@ import { PromptTemplatesSection } from './PromptTemplatesSection';
 import { CloneRootsSection } from './CloneRootsSection';
 import { AppearanceSection } from './AppearanceSection';
 import { DefaultProviderSection } from './DefaultProviderSection';
+import { KeyboardShortcutsSection } from './KeyboardShortcutsSection';
 
 /**
  * The settings modal: hosts the registry of per-provider CLI launch options,
@@ -77,6 +78,12 @@ export function SettingsView() {
       // The Default provider section reads a persisted preference only; no data
       // fetch, so the `active` prop is ignored.
       render: () => <DefaultProviderSection />,
+    },
+    {
+      id: 'keyboard-shortcuts',
+      label: 'Keyboard shortcuts',
+      // A persisted preference only; no data fetch, so `active` is ignored.
+      render: () => <KeyboardShortcutsSection />,
     },
     {
       id: 'storage',

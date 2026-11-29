@@ -160,10 +160,10 @@ describe('TranscriptPane', () => {
     });
 
     it('holds the reserve and skips the re-scroll while a branch is being composed', async () => {
-      // Selecting text for "Branch from selected text" sets branchOrigin and
+      // Pressing Thread on selected text sets branchOrigin and
       // makes the overlay taller (the banner renders inside it). Folding that
       // into the reserve and re-scrolling would shift the transcript the instant
-      // text is selected — moving the very selection the user is adjusting. So
+      // Thread is pressed — moving the very selection the user is adjusting. So
       // while a branch is pending, the overlay's resize is ignored: the reserve
       // stays put and the body is not re-stuck to the bottom.
       renderPane();

@@ -354,6 +354,19 @@ describe('ThreadTimelineOverlay keyboard navigation', () => {
     expect(playheadPx()).toBe(`${240 + LANE_LEFT_PAD_PX}px`);
   });
 
+  it('lets Shift+ArrowLeft / Shift+ArrowRight through to extend the text selection', async () => {
+    // Shift+Arrow extends a selection in the transcript (and the selection
+    // toolbar follows it), so the timeline must neither step nor claim it.
+    renderThreeLargeTurns();
+    await screen.findAllByTestId('thread-timeline-dot');
+    await waitForPlayheadAt(`${240 + LANE_LEFT_PAD_PX}px`);
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      const event = pressKey(key, { shiftKey: true });
+      expect(event.defaultPrevented).toBe(false);
+      expect(playheadPx()).toBe(`${240 + LANE_LEFT_PAD_PX}px`);
+    }
+  });
+
   it('attaches no keydown listener while the timeline is collapsed', () => {
     // Override the describe-level beforeEach (which seeds the expanded
     // preference to 'true') back to the collapsed state. No cache reset is

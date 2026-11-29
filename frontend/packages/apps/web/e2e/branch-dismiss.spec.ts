@@ -2,9 +2,10 @@ import { test, expect, type Locator } from '@playwright/test';
 import { useManualEventControl } from './support/app';
 
 /**
- * A pending branch selection (the "Branch from selected text" banner) is
- * dismissed by a plain click anywhere in the transcript body — whether the
- * click lands on empty space or directly on the still-highlighted text.
+ * A pending branch (the "Branch from selected text" banner, armed by pressing
+ * Thread on the selection toolbar) is dismissed by a plain click anywhere in
+ * the transcript body — whether the click lands on empty space or directly on
+ * the still-highlighted text.
  *
  * The dismissal must not depend on when the browser collapses the native
  * selection relative to the click: a click on the selected text itself can
@@ -28,7 +29,7 @@ async function messageGeometry(message: Locator): Promise<{
   padLeftX: number;
 }> {
   return await message.evaluate((article) => {
-    const content = article.querySelector('[class*="space-y"]') ?? article;
+    const content = article.querySelector('[data-message-body]') ?? article;
     const range = document.createRange();
     range.selectNodeContents(content);
     // The first client rect is the first visual line, tight around its glyphs;
@@ -47,13 +48,21 @@ async function messageGeometry(message: Locator): Promise<{
   });
 }
 
-/** Drag-select across a message's first line to arm a pending branch. */
-async function dragSelect(message: Locator): Promise<void> {
+/**
+ * Drag-select across a message's first line, then press Thread on the selection
+ * toolbar to arm a pending branch.
+ */
+async function dragSelectAndThread(message: Locator): Promise<void> {
+  const page = message.page();
   const geo = await messageGeometry(message);
-  await message.page().mouse.move(geo.lineLeft + 2, geo.lineMidY);
-  await message.page().mouse.down();
-  await message.page().mouse.move(geo.lineRight - 2, geo.lineMidY, { steps: 12 });
-  await message.page().mouse.up();
+  await page.mouse.move(geo.lineLeft + 2, geo.lineMidY);
+  await page.mouse.down();
+  await page.mouse.move(geo.lineRight - 2, geo.lineMidY, { steps: 12 });
+  await page.mouse.up();
+  await page
+    .getByTestId('selection-toolbar')
+    .getByRole('button', { name: 'Thread' })
+    .click();
 }
 
 test('a plain click in the transcript dismisses a pending branch selection', async ({
@@ -73,9 +82,10 @@ test('a plain click in the transcript dismisses a pending branch selection', asy
     .locator('[data-testid="message-item"]')
     .filter({ hasText: 'List the files here.' });
 
-  // 1. Drag-selecting message text arms the banner (and the release click, which
-  //    carries the drag's pointer travel, does NOT dismiss it).
-  await dragSelect(message);
+  // 1. Drag-selecting message text and pressing Thread arms the banner (and the
+  //    drag's release click, which carries its pointer travel, does NOT
+  //    dismiss the selection it made).
+  await dragSelectAndThread(message);
   await expect(banner).toBeVisible();
 
   // 2. A plain click on a textless gap (the message's left padding column)
@@ -87,7 +97,7 @@ test('a plain click in the transcript dismisses a pending branch selection', asy
   // 3. Re-select, then plain-click DIRECTLY on the selected text — the confirmed
   //    cross-engine failure case (the engine may defer collapsing the selection
   //    past the click). It must dismiss all the same.
-  await dragSelect(message);
+  await dragSelectAndThread(message);
   await expect(banner).toBeVisible();
 
   const onText = await messageGeometry(message);

@@ -223,4 +223,22 @@ describe('SettingsView', () => {
       expect(useSettingsStore.getState().visualEffects).toBe('off');
     });
   });
+
+  describe('Keyboard shortcuts section', () => {
+    it('shows the selection shortcuts off by default and writes the store when toggled', () => {
+      renderSettings();
+      fireEvent.click(
+        screen.getByTestId('settings-category-keyboard-shortcuts'),
+      );
+      const checkbox = within(
+        screen.getByTestId('selection-shortcuts-option'),
+      ).getByRole('checkbox');
+      expect(checkbox).not.toBeChecked();
+
+      fireEvent.click(checkbox);
+
+      expect(checkbox).toBeChecked();
+      expect(useSettingsStore.getState().selectionShortcuts).toBe(true);
+    });
+  });
 });

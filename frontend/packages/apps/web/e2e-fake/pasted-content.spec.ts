@@ -139,17 +139,20 @@ test('a branch whose echo is pasted-content-tagged still gets its quote frame', 
   const messages = page.getByTestId('message-item');
   await expect(messages).toHaveCount(2);
 
-  // Select the assistant passage to set the branch origin (see
-  // `branch-defer.spec.ts`).
+  // Select the assistant passage and press Thread to set the branch origin
+  // (see `branch-defer.spec.ts`).
   await messages.nth(1).evaluate((article) => {
-    const content = article.querySelector('[class*="space-y"]') ?? article;
+    const content = article.querySelector('[data-message-body]') ?? article;
     const range = document.createRange();
     range.selectNodeContents(content);
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
-    content.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
   });
+  await page
+    .getByTestId('selection-toolbar')
+    .getByRole('button', { name: 'Thread' })
+    .click();
   await expect(page.getByText('Branch from selected text')).toBeVisible();
 
   // A branch body long enough to be wrapped. Sent mid-turn it is held

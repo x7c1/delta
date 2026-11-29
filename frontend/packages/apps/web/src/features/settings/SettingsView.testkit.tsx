@@ -24,6 +24,7 @@ import { THEME_PREFERENCE_STORAGE_KEY } from '../../hooks/useTheme';
 import { useNavStore } from '../../store/navStore';
 import {
   DEFAULT_SETTINGS_CATEGORY,
+  DEFAULT_SELECTION_SHORTCUTS,
   DEFAULT_VISUAL_EFFECTS_SETTING,
   SETTINGS_STORAGE_KEY,
   useSettingsStore,
@@ -133,6 +134,7 @@ export function resetSettingsState(): void {
     activeCategory: DEFAULT_SETTINGS_CATEGORY,
     visualEffects: DEFAULT_VISUAL_EFFECTS_SETTING,
     defaultProvider: 'claude',
+    selectionShortcuts: DEFAULT_SELECTION_SHORTCUTS,
   });
   localStorage.removeItem(SETTINGS_STORAGE_KEY);
   // The ThemeProvider reads matchMedia + localStorage at mount; default to

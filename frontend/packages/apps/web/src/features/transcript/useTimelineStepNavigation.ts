@@ -6,6 +6,7 @@ import {
   normalizeWheelDeltaPx,
   stepsForCumulativePx,
 } from './timelineWheel';
+import { isEditableEventTarget } from './isEditableEventTarget';
 
 /**
  * Shared inputs for the wheel / keyboard step-navigation hooks. Everything
@@ -236,12 +237,13 @@ export function useTimelineKeyboardStepNavigation({
     const onKeyDown = (event: KeyboardEvent) => {
       // Only plain ArrowLeft / ArrowRight are ours. A Ctrl / Meta / Alt
       // chord belongs to the browser or OS (Alt+Arrow word-jump, Cmd+Arrow
-      // line-edge, ...), and a key some earlier handler already claimed
-      // (`defaultPrevented`) stays claimed.
+      // line-edge, ...), Shift+Arrow extends the text selection in the
+      // transcript (which the selection toolbar follows), and a key some
+      // earlier handler already claimed (`defaultPrevented`) stays claimed.
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
         return;
       }
-      if (event.ctrlKey || event.metaKey || event.altKey) {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
         return;
       }
       if (event.defaultPrevented) {
@@ -282,31 +284,6 @@ export function useTimelineKeyboardStepNavigation({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [expanded, setActiveMessageIndex]);
-}
-
-/**
- * Whether a keydown targeting this element is text entry the timeline's
- * keyboard navigation must never hijack: form controls (`input`,
- * `textarea`, `select`) and anything inside a contentEditable region.
- * `isContentEditable` is inherited — an element inside an editable
- * ancestor reports `true` — so the single property read covers "anything
- * inside" without walking ancestors. Non-element targets (`window`,
- * `document`) are trivially not editable.
- *
- * The `textarea` case covers both the composer AND xterm's hidden helper
- * textarea (`.xterm-helper-textarea` in TerminalPane), which is how all
- * keyboard input reaches the terminal — so arrow keys typed into the
- * terminal are never swallowed by the timeline.
- */
-function isEditableEventTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) {
-    return false;
-  }
-  const tag = target.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-    return true;
-  }
-  return target instanceof HTMLElement && target.isContentEditable;
 }
 
 /**
