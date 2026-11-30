@@ -130,7 +130,11 @@ export interface TranscriptSelectionToolbarProps {
  * - **Quote** — add the selected text to the composer's draft as a Markdown
  *   quote, at the start of the line after the caret's (see
  *   {@link insertQuote}), and put the caret after it.
- * - **Thread** — arm a pending branch from the selection (`onThread`).
+ * - **Thread** — arm a pending branch from the selection (`onThread`), then
+ *   focus the composer's textarea so the branch's message can be typed at
+ *   once. The draft is left as it is, and so is the caret where the user last
+ *   left it; a textarea that never held the caret gets it at the end of the
+ *   draft.
  *
  * Selecting text does nothing else by itself, so a selection made only to copy
  * stays just that. The toolbar follows the selection itself (`selectionchange`,
@@ -258,9 +262,31 @@ export function TranscriptSelectionToolbar({
   const thread = useCallback(
     (current: TranscriptSelection) => {
       hide();
-      onThread(current.messageUuid, current.text);
+      // Render the armed branch synchronously, so focus lands on the textarea
+      // shown with it.
+      flushSync(() => onThread(current.messageUuid, current.text));
+      const textarea = target?.textareaRef.current;
+      if (!target || !textarea) {
+        return;
+      }
+      if (target.everFocusedRef.current) {
+        // Keep the caret where the user left it, whatever focusing does to it.
+        const { selectionStart, selectionEnd, selectionDirection } = textarea;
+        textarea.focus();
+        textarea.setSelectionRange(
+          selectionStart,
+          selectionEnd,
+          selectionDirection ?? undefined,
+        );
+      } else {
+        // A textarea that never held the caret reports offset 0; put the
+        // caret at the end of the draft, as Quote does.
+        textarea.focus();
+        const end = textarea.value.length;
+        textarea.setSelectionRange(end, end);
+      }
     },
-    [hide, onThread],
+    [hide, onThread, target],
   );
 
   useEffect(() => {
