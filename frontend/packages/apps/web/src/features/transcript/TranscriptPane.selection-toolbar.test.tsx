@@ -146,6 +146,45 @@ describe('TranscriptPane selection toolbar', () => {
       locatorQuote: USER_TEXT,
     });
     expect(screen.queryByTestId('selection-toolbar')).toBeNull();
+    // The composer takes focus, so the branch's message can be typed at once.
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+  });
+
+  it('puts the caret at the end of an untouched draft on Thread, leaving the draft as it is', async () => {
+    useComposerStore.setState({ drafts: { [MAIN_THREAD_ID]: 'my note' } });
+    await renderAndSelect();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thread' }));
+
+    expect(useComposerStore.getState().branchOrigin).not.toBeNull();
+    expect(draft()).toBe('my note');
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+    expect(document.activeElement).toBe(textarea);
+    expect(textarea.selectionStart).toBe('my note'.length);
+    expect(textarea.selectionEnd).toBe('my note'.length);
+  });
+
+  it('keeps the caret where the user left it on Thread', async () => {
+    useComposerStore.setState({ drafts: { [MAIN_THREAD_ID]: 'my note' } });
+    renderPane();
+    const textarea = (await screen.findByRole(
+      'textbox',
+    )) as HTMLTextAreaElement;
+    act(() => {
+      textarea.focus();
+      textarea.setSelectionRange(2, 2);
+      textarea.blur();
+    });
+    selectTextOf(await screen.findByText(USER_TEXT));
+    await screen.findByTestId('selection-toolbar');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thread' }));
+
+    expect(useComposerStore.getState().branchOrigin).not.toBeNull();
+    expect(draft()).toBe('my note');
+    expect(document.activeElement).toBe(textarea);
+    expect(textarea.selectionStart).toBe(2);
+    expect(textarea.selectionEnd).toBe(2);
   });
 
   it('adds the selection to the draft as a quote when Quote is pressed', async () => {
@@ -212,6 +251,7 @@ describe('TranscriptPane selection toolbar', () => {
         locatorQuote: USER_TEXT,
       });
       expect(draft()).toBe('');
+      expect(document.activeElement).toBe(screen.getByRole('textbox'));
     });
 
     it('does nothing while focus is in the composer, even with the setting on', async () => {

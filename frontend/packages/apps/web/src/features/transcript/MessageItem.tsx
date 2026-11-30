@@ -10,6 +10,7 @@ import {
 } from './claudeFormat';
 import { MessageMeta } from './MessageMeta';
 import { MessageTimestamp } from './MessageTimestamp';
+import { MESSAGE_BODY_ATTRIBUTE } from './TranscriptSelectionToolbar';
 import {
   messageRendersNothing,
   messageRendersProse,
@@ -320,9 +321,9 @@ export const MessageItem = memo(function MessageItem({
   }
 
   const blocks = (
-    // `data-message-body` marks where a selection counts as this message's
-    // (`MESSAGE_BODY_ATTRIBUTE` in TranscriptSelectionToolbar).
-    <div className="space-y-1.5" data-message-body="true">
+    // `MESSAGE_BODY_ATTRIBUTE` marks where a selection counts as this
+    // message's: the selection toolbar looks for message bodies by it.
+    <div className="space-y-1.5" {...{ [MESSAGE_BODY_ATTRIBUTE]: 'true' }}>
       {renderedBlocks}
     </div>
   );
