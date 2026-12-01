@@ -420,8 +420,13 @@ export function WorkspaceScreen() {
 
   // Reconcile the active thread against the focused session's threads. Default
   // to the session's main when none is set; fall back to main when a persisted
-  // active thread does not belong to this session. Skip while the threads query
-  // is in flight so a freshly-branched child (not yet refetched) is not reverted.
+  // active thread, or one the session switch shortcut restored (see
+  // `lastThreadBySession` in `navStore`), does not belong to this session.
+  // Skip while the threads query is in flight so a freshly-branched child (not
+  // yet refetched) is not reverted, and a restored thread is not replaced
+  // while the session's threads are still loading. Only threads of the focused
+  // session itself are judged against: threads still held for another session
+  // (the one just left) say nothing about whether this one has the thread.
   useEffect(() => {
     if (!focusedItem || threadsQuery.isFetching) {
       return;
@@ -431,8 +436,10 @@ export function WorkspaceScreen() {
       setActiveThread(main);
       return;
     }
+    const focusedId = focusedItem.session.id;
     if (
       threads.length > 0 &&
+      threads.every((thread) => thread.session_id === focusedId) &&
       !threads.some((thread) => thread.id === activeThreadId)
     ) {
       setActiveThread(main);
