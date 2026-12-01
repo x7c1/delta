@@ -80,6 +80,19 @@ export interface NavState {
    */
   activeThreadJumpTarget: ThreadJumpTarget | null;
   /**
+   * Per session, the thread that was active when the focus last left it.
+   * Written on every way of leaving a session — a card or sub-thread click,
+   * starting a new session, the workspace reconciling focus, the session
+   * switch shortcut — but read back only by
+   * {@link NavState.switchSessionByShortcut}: every other way into a session
+   * opens its main.
+   *
+   * In memory only, never persisted: a reload starts with nothing remembered.
+   * A remembered thread that the session no longer has is left to the
+   * workspace's active-thread reconciliation, which replaces it with main.
+   */
+  lastThreadBySession: Record<SessionId, ThreadId>;
+  /**
    * Whether the settings overlay is shown. When set, the settings dialog is
    * layered on top of the workspace (the center conversation pane stays in
    * place beneath it) and the navigator highlights its settings entry. Opened
@@ -131,12 +144,27 @@ export interface NavState {
    * click). Switching to a different session clears the active thread (the
    * workspace reconciles it to that session's main) and dismisses the settings
    * overlay — picking a conversation closes the modal layered over it.
-   * Re-focusing the same session is a true no-op.
+   * Re-focusing the same session is a true no-op. The thread active in the
+   * session being left is remembered (see {@link lastThreadBySession}), but
+   * this setter never restores one: the session it focuses opens on main.
    *
    * Programmatic focus resolution must use {@link reconcileFocusedSession}
-   * instead.
+   * instead, and the session switch shortcut uses
+   * {@link switchSessionByShortcut}.
    */
   setFocusedSession: (sessionId: FocusedSession) => void;
+  /**
+   * Focus a session from the Ctrl+Tab / Ctrl+Shift+Tab session switch
+   * shortcut. The same user navigation as {@link setFocusedSession} (it
+   * remembers the thread of the session being left, clears any pending jump
+   * intent and dismisses the settings overlay), except that the active thread
+   * becomes the one remembered for the session it focuses, in the same write,
+   * so the restored thread reaches {@link activeThreadId} without passing
+   * through main. A session with nothing remembered opens on main, through
+   * the workspace's reconciliation, as on any other focus change.
+   * Re-focusing the same session is a true no-op.
+   */
+  switchSessionByShortcut: (sessionId: SessionId) => void;
   /**
    * Focus a session because the WORKSPACE resolved what focus should be — a
    * tracked spawn registering, or a persisted/absent focus being reconciled
@@ -145,19 +173,22 @@ export interface NavState {
    * overlay: these calls land asynchronously (whenever the session list
    * refetch resolves), so letting them dismiss the overlay would tear down a
    * dialog the user opened moments earlier, at a moment nothing about the
-   * user's own actions predicts.
+   * user's own actions predicts. Like every focus change it remembers the
+   * thread of the session being left (see {@link lastThreadBySession}).
    */
   reconcileFocusedSession: (sessionId: FocusedSession) => void;
   /**
    * Enter the new-session state, stashing the current focus so it can be
    * restored on cancel. Only stashes when not already in new-session, so
-   * repeated entries don't overwrite the real previous focus.
+   * repeated entries don't overwrite the real previous focus. Remembers the
+   * thread of the session being left (see {@link lastThreadBySession}).
    */
   startNewSession: () => void;
   /**
    * Dismiss the new-session intent, returning to the previously-focused session
    * if there is a real one to return to; otherwise a no-op (the empty initial
-   * screen keeps new-session as the mandatory default).
+   * screen keeps new-session as the mandatory default). The session returned
+   * to opens on main, even when a thread is remembered for it.
    */
   cancelNewSession: () => void;
   /**
@@ -303,17 +334,40 @@ function restoreTerminalOpenBySession(raw: unknown): Record<SessionId, boolean> 
 }
 
 /**
+ * {@link NavState.lastThreadBySession} with the thread active in the focused
+ * session recorded against it, as the focus is about to leave that session.
+ * Unchanged when no real session is focused or no thread is active in it yet.
+ */
+function rememberLeftThread(
+  state: NavState,
+): Record<SessionId, ThreadId> {
+  const left = state.focusedSessionId;
+  if (
+    left === null ||
+    left === NEW_SESSION_FOCUS ||
+    state.activeThreadId === null ||
+    state.lastThreadBySession[left] === state.activeThreadId
+  ) {
+    return state.lastThreadBySession;
+  }
+  return { ...state.lastThreadBySession, [left]: state.activeThreadId };
+}
+
+/**
  * The session-scoped state a real focus change drops: the active thread (the
  * workspace reconciles it to the newly focused session's main) and any pending
  * cross-lane jump intent, which only ever describes the session being left.
- * Shared by the user-driven and workspace-driven focus setters, which differ
- * only in whether they also dismiss the settings overlay.
+ * The thread active in the session being left is remembered first (see
+ * {@link NavState.lastThreadBySession}). Shared by every focus change; the
+ * callers differ in whether they also dismiss the settings overlay, and the
+ * session switch shortcut then restores the remembered thread over the null.
  */
-function focusChange(sessionId: FocusedSession) {
+function focusChange(state: NavState, sessionId: FocusedSession) {
   return {
     focusedSessionId: sessionId,
     activeThreadId: null,
     activeThreadJumpTarget: null,
+    lastThreadBySession: rememberLeftThread(state),
   };
 }
 
@@ -333,6 +387,7 @@ export const useNavStore = create<NavState>()(
       preNewSessionFocus: null,
       activeThreadId: null,
       activeThreadJumpTarget: null,
+      lastThreadBySession: {},
       settingsOpen: false,
       terminalOpenBySession: {},
       terminalOpenWithoutSession: false,
@@ -346,11 +401,25 @@ export const useNavStore = create<NavState>()(
             : // A user-driven focus change dismisses the settings overlay —
               // picking a conversation closes the modal layered over the
               // workspace.
-              { ...focusChange(sessionId), settingsOpen: false },
+              { ...focusChange(state, sessionId), settingsOpen: false },
+        ),
+      switchSessionByShortcut: (sessionId) =>
+        set((state) =>
+          state.focusedSessionId === sessionId
+            ? state
+            : {
+                ...focusChange(state, sessionId),
+                // Restored in the same write as the focus change, so the
+                // active thread never passes through main on the way back.
+                activeThreadId: state.lastThreadBySession[sessionId] ?? null,
+                settingsOpen: false,
+              },
         ),
       reconcileFocusedSession: (sessionId) =>
         set((state) =>
-          state.focusedSessionId === sessionId ? state : focusChange(sessionId),
+          state.focusedSessionId === sessionId
+            ? state
+            : focusChange(state, sessionId),
         ),
       startNewSession: () =>
         set((state) => ({
@@ -358,9 +427,7 @@ export const useNavStore = create<NavState>()(
             state.focusedSessionId === NEW_SESSION_FOCUS
               ? state.preNewSessionFocus
               : state.focusedSessionId,
-          focusedSessionId: NEW_SESSION_FOCUS,
-          activeThreadId: null,
-          activeThreadJumpTarget: null,
+          ...focusChange(state, NEW_SESSION_FOCUS),
           // Starting a new session closes the settings overlay.
           settingsOpen: false,
         })),
@@ -440,7 +507,8 @@ export const useNavStore = create<NavState>()(
     {
       name: NAV_STORAGE_KEY,
       storage: createJSONStorage(() => localStorage),
-      // Persist only the layout values, never the action functions.
+      // Persist only the layout values, never the action functions, nor the
+      // in-memory `lastThreadBySession` (a reload remembers no threads).
       partialize: (state): PersistedNav => ({
         focusedSessionId: state.focusedSessionId,
         activeThreadId: state.activeThreadId,

@@ -16,6 +16,7 @@ afterEach(() => {
     preNewSessionFocus: null,
     activeThreadId: null,
     activeThreadJumpTarget: null,
+    lastThreadBySession: {},
     settingsOpen: false,
     terminalOpenBySession: {},
     terminalOpenWithoutSession: false,
@@ -381,5 +382,100 @@ describe('navStore terminal open state', () => {
     expect(open(true)).toBe(true);
     useNavStore.getState().setFocusedSession('sess-a');
     expect(open(true)).toBe(false);
+  });
+});
+
+describe('navStore remembered threads', () => {
+  /** Focus `sessionId` with `threadId` active in it, as the workspace does. */
+  function viewThread(sessionId: string, threadId: number) {
+    useNavStore.getState().setFocusedSession(sessionId);
+    useNavStore.getState().setActiveThread(threadId);
+  }
+
+  it('restores the thread a session was left on when the shortcut returns to it', () => {
+    viewThread('a', 12);
+    useNavStore.getState().switchSessionByShortcut('b');
+    expect(useNavStore.getState().activeThreadId).toBeNull();
+    useNavStore.getState().setActiveThread(20);
+
+    useNavStore.getState().switchSessionByShortcut('a');
+    expect(useNavStore.getState().focusedSessionId).toBe('a');
+    expect(useNavStore.getState().activeThreadId).toBe(12);
+  });
+
+  it('remembers the thread whatever way the focus left the session', () => {
+    const leave: Record<string, () => void> = {
+      'a card click': () => useNavStore.getState().setFocusedSession('b'),
+      'the workspace reconcile': () =>
+        useNavStore.getState().reconcileFocusedSession('b'),
+      'starting a new session': () =>
+        useNavStore.getState().startNewSession(),
+      'the shortcut': () =>
+        useNavStore.getState().switchSessionByShortcut('b'),
+    };
+    for (const [way, leaveA] of Object.entries(leave)) {
+      useNavStore.setState({ lastThreadBySession: {} });
+      viewThread('a', 12);
+      leaveA();
+      expect(useNavStore.getState().lastThreadBySession, way).toEqual({
+        a: 12,
+      });
+      useNavStore.getState().switchSessionByShortcut('a');
+      expect(useNavStore.getState().activeThreadId, way).toBe(12);
+    }
+  });
+
+  it('opens main (a null active thread) on a card click even with a thread remembered', () => {
+    viewThread('a', 12);
+    useNavStore.getState().setFocusedSession('b');
+    useNavStore.getState().setFocusedSession('a');
+    expect(useNavStore.getState().activeThreadId).toBeNull();
+    expect(useNavStore.getState().lastThreadBySession).toEqual({ a: 12 });
+  });
+
+  it('opens main when a new session is cancelled back to a session with a thread remembered', () => {
+    viewThread('a', 12);
+    useNavStore.getState().startNewSession();
+    useNavStore.getState().cancelNewSession();
+    expect(useNavStore.getState().focusedSessionId).toBe('a');
+    expect(useNavStore.getState().activeThreadId).toBeNull();
+  });
+
+  it('leaves the active thread for the workspace to set to main when nothing is remembered', () => {
+    viewThread('a', 12);
+    useNavStore.getState().switchSessionByShortcut('b');
+    expect(useNavStore.getState().focusedSessionId).toBe('b');
+    expect(useNavStore.getState().activeThreadId).toBeNull();
+  });
+
+  it('clears the pending jump intent and closes the settings overlay on the shortcut', () => {
+    viewThread('a', 12);
+    useNavStore.getState().setFocusedSession('b');
+    useNavStore.getState().setActiveThreadWithJumpTarget(21, 'uuid-x');
+    useNavStore.getState().openSettings();
+
+    useNavStore.getState().switchSessionByShortcut('a');
+    expect(useNavStore.getState().activeThreadJumpTarget).toBeNull();
+    expect(useNavStore.getState().settingsOpen).toBe(false);
+    expect(useNavStore.getState().activeThreadId).toBe(12);
+  });
+
+  it('is a true no-op when the shortcut targets the focused session', () => {
+    viewThread('a', 12);
+    const before = useNavStore.getState();
+    useNavStore.getState().switchSessionByShortcut('a');
+    expect(useNavStore.getState()).toBe(before);
+  });
+
+  it('never writes the remembered threads to localStorage', () => {
+    viewThread('a', 12);
+    useNavStore.getState().switchSessionByShortcut('b');
+    expect(useNavStore.getState().lastThreadBySession).toEqual({ a: 12 });
+
+    const raw = localStorage.getItem(NAV_STORAGE_KEY);
+    expect(raw).not.toBeNull();
+    const persisted = JSON.parse(raw as string).state;
+    expect(persisted).not.toHaveProperty('lastThreadBySession');
+    expect(JSON.stringify(persisted)).not.toContain('"a":12');
   });
 });

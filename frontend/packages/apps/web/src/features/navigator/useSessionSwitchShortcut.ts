@@ -20,6 +20,12 @@ import {
  * key moves between sessions wherever the focus is. Each keydown, a repeat
  * included, moves one row; at either end of the list it does nothing.
  *
+ * The move reopens the thread that was active when the focus last left the
+ * session it lands on, however it left (see `lastThreadBySession` in
+ * `navStore`), so a sub-thread the user was reading is there again on the way
+ * back; a session with nothing remembered opens on main. Only this shortcut
+ * restores: a card click and every other way into a session open main.
+ *
  * @param orderedIds The loaded sessions' ids in the order the list shows them.
  *   Only these count: the shortcut never fetches another page.
  * @param scrollToIndex Bring the row at an index of `orderedIds` into view.
@@ -59,8 +65,7 @@ export function useSessionSwitchShortcut(
       if (target === null || target === nav.focusedSessionId) {
         return;
       }
-      // The same focus change a click on the card makes.
-      nav.setFocusedSession(target);
+      nav.switchSessionByShortcut(target);
       scroll(ids.indexOf(target));
     };
     window.addEventListener('keydown', onKeyDown, { capture: true });
