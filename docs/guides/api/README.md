@@ -194,7 +194,7 @@ what `delta-server open-url` calls.
     local transcript file is gone, so `claude --resume <id>` has nothing to
     replay), `worktree_unrecoverable` (resuming a session whose working
     directory is gone, when the session identifies no branch to rebuild it
-    from — see
+    from or the directory lies inside the repository's checkout — see
     [`POST /api/sessions/{id}/open`](sessions.md#post-apisessionsidopen)),
     `session_spawning` (a *branch* send whose target session was
     accepted but has not bound yet, so it has ingested no message to branch

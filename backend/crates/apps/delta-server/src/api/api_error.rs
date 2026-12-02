@@ -492,9 +492,11 @@ impl IntoResponse for ApiError {
                     // message naming the missing directory.
                     Error::LaunchDirMissing(_) => (StatusCode::INTERNAL_SERVER_ERROR, None),
                     // A resume of a session whose directory is gone and that
-                    // names no branch to rebuild it from: a conflict with the
-                    // state of the session and its repository, not a server
-                    // fault, so `409` with a stable code. Nothing was created.
+                    // names no branch to rebuild it from, or whose directory
+                    // lies inside its repository's checkout: a conflict with
+                    // the state of the session and its repository, not a
+                    // server fault, so `409` with a stable code. Nothing was
+                    // created.
                     Error::WorktreeUnrecoverable { .. } => {
                         (StatusCode::CONFLICT, Some(WORKTREE_UNRECOVERABLE_CODE))
                     }
