@@ -9,9 +9,10 @@
  *
  * `worktree_unrecoverable` means resuming a closed session found its working
  * directory gone and could not rebuild it as a worktree, because the session
- * identifies no branch to check out there. Nothing was created; callers show
- * the server's message, which names the directory and the reason, as they do
- * for any other failed open.
+ * identifies no branch to check out there or the directory lies inside the
+ * repository's own checkout. Nothing was created; callers show the server's
+ * message, which names the directory and the reason: for a failed open as for
+ * any other, and for a send to the closed session on its failed chip.
  *
  * `session_spawning` means a request named a session whose launch has not bound
  * yet. Two requests meet it: a **branch** send, which has no message to branch

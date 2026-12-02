@@ -14,6 +14,7 @@ use crate::error::{Error, Result};
 use crate::interactor::InteractorCore;
 use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
 
+use super::is_at_or_below;
 use super::worktree_launch_dir::check_ref_name;
 
 /// The repository and branch a vanished worktree is rebuilt from.
@@ -36,9 +37,12 @@ where
     ///
     /// The session must identify the branch through its spawn-time snapshot:
     /// `repo_root` and `branch_at_launch` both recorded, the repository still a
-    /// git repository, and the branch present locally or on `origin`. Whether
-    /// Delta created the `cwd` does not matter. Otherwise the resume is refused
-    /// with [`Error::WorktreeUnrecoverable`] before anything is created.
+    /// git repository, and the branch present locally or on `origin`. The
+    /// `cwd` must also lie outside `repo_root`: a `cwd` at or below it belongs
+    /// to the repository's own checkout, and a worktree built there would nest
+    /// inside the user's working tree. Whether Delta created the `cwd` does not
+    /// matter. Otherwise the resume is refused with
+    /// [`Error::WorktreeUnrecoverable`] before anything is created.
     ///
     /// The checkout is [`GitWorktree::restore_worktree_checkout`]. When git
     /// refuses it (the branch is checked out in another worktree that still
@@ -104,6 +108,17 @@ where
         if check_ref_name(&branch).is_err() {
             return Err(unrecoverable(format!(
                 "its branch {branch:?} is not a valid branch name"
+            )));
+        }
+        // A session launched in (a subdirectory of) the working tree
+        // `repo_root` names lost a directory of that checkout, not a worktree
+        // cut from it: `git worktree add` there would nest a worktree inside
+        // the user's working tree. For a plain spawn in a linked worktree,
+        // `repo_root` is that worktree, not the main clone.
+        if is_at_or_below(&repo_root, &session.cwd) {
+            return Err(unrecoverable(format!(
+                "it lies inside the checkout {repo_root} it was launched in, \
+                 not in a worktree cut from it"
             )));
         }
         if self.git_worktree.repo_root(&repo_root).await?.is_none() {

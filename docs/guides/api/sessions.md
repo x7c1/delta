@@ -159,7 +159,11 @@ pruned first. A local branch is checked out as it is, without fetching, so
 commits never pushed are restored and `origin` need not have the branch or be
 reachable; when only `origin/<branch>` is left, the branch is fetched and a
 local branch tracking it is created. A directory
-that still exists is resumed in as it is, without touching git.
+that still exists is resumed in as it is, without touching git. A directory
+that is `repo_root` itself or lies below it belongs to the checkout the
+session was launched in (the repository's main checkout, or, for a plain spawn
+in a linked worktree, that worktree), not to a worktree cut from it, so it is
+never rebuilt: a worktree there would nest inside the user's working tree.
 
 - **204 No Content** — the session is now open.
 - **404** — no session with that id.
@@ -167,11 +171,12 @@ that still exists is resumed in as it is, without touching git.
   another project directory, so it cannot be resumed (body
   `code: "resume_unavailable"`); it is left closed and no pane is spawned.
 - **409** — the session's working directory is gone and cannot be rebuilt,
-  because the session does not identify a branch to check out there: it
+  because the session does not identify a branch to check out there (it
   recorded no `repo_root` or no `branch_at_launch`, the `branch_at_launch` is
   not a valid branch name, the `repo_root` no longer exists or is not a git
-  repository, or the branch exists neither locally nor
-  on `origin` (body `code: "worktree_unrecoverable"`). The message names the
+  repository, or the branch exists neither locally nor on `origin`), or
+  because the directory lies inside the `repo_root` checkout (body
+  `code: "worktree_unrecoverable"`). The message names the
   directory and the reason. Nothing is created and the session stays closed.
 - **500** — for a Claude session, asking tmux whether the remembered pane is
   still running, rebuilding a vanished worktree (git refused the checkout —

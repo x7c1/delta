@@ -47,7 +47,13 @@ const LAUNCH = {
  * records here was decided by the submit path alone, at the moment the POST
  * resolved.
  */
-function mountSubmit(): { submit: () => Promise<unknown> } {
+function mountSubmit(
+  args: Parameters<ReturnType<typeof useSubmitSend>>[0] = {
+    target: { kind: 'new-session', ...LAUNCH },
+    text: 'start fresh',
+    body: newSessionSendBody('start fresh', LAUNCH),
+  },
+): { submit: () => Promise<unknown> } {
   const box: { current: ReturnType<typeof useSubmitSend> | null } = {
     current: null,
   };
@@ -71,11 +77,7 @@ function mountSubmit(): { submit: () => Promise<unknown> } {
       if (submitSend === null) {
         throw new Error('submit callback not mounted');
       }
-      return submitSend({
-        target: { kind: 'new-session', ...LAUNCH },
-        text: 'start fresh',
-        body: newSessionSendBody('start fresh', LAUNCH),
-      });
+      return submitSend(args);
     },
   };
 }
@@ -259,5 +261,56 @@ describe('useSubmitSend new-session terminal carry-over', () => {
       terminalOpenWithoutSession: true,
     });
     expect(await sendAndFocusSpawn()).toBe(false);
+  });
+});
+
+describe('useSubmitSend failed chip reason', () => {
+  beforeEach(() => {
+    useLiveStore.setState({ sending: [], localSends: {}, spawns: [] });
+  });
+
+  /** Send to a thread of a closed session, refused with `code` and `message`. */
+  async function sendRefusedWith(
+    status: number,
+    code: string,
+    message: string,
+  ): Promise<string | undefined> {
+    server.use(
+      http.post('*/api/sends', () =>
+        HttpResponse.json({ error: message, code }, { status }),
+      ),
+    );
+    const { submit } = mountSubmit({
+      target: { kind: 'thread', sessionId: SESSION_ID, threadId: 1 },
+      text: 'carry on',
+      body: { thread_id: 1, text: 'carry on' },
+    });
+    await act(async () => {
+      await submit().catch(() => {});
+    });
+    const sending = useLiveStore.getState().sending;
+    expect(sending).toHaveLength(1);
+    expect(sending[0]?.status).toBe('failed');
+    return sending[0]?.reason;
+  }
+
+  // Resuming the closed session would rebuild its vanished worktree, and the
+  // server refused: its message says why (no branch recorded, the branch gone,
+  // the directory inside the repository's own checkout), which the chip's
+  // generic copy cannot.
+  it('keeps a worktree_unrecoverable message on the failed chip', async () => {
+    const message =
+      "the session's directory /repos/delta/web is gone and cannot be " +
+      'rebuilt as a worktree: it lies inside the checkout /repos/delta it ' +
+      'was launched in, not in a worktree cut from it';
+    expect(await sendRefusedWith(409, 'worktree_unrecoverable', message)).toBe(
+      message,
+    );
+  });
+
+  it('keeps the generic copy for any other refusal', async () => {
+    expect(
+      await sendRefusedWith(409, 'session_spawning', 'session is spawning'),
+    ).toBeUndefined();
   });
 });

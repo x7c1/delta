@@ -80,9 +80,11 @@ export interface SendingItem {
   dropOnResolve?: true;
   /**
    * What the server said was wrong, when the rejection named something the
-   * generic failure copy cannot say — today a launch option the provider's
-   * adapter refuses (`launch_option_rejected`), whose message names the
-   * offending field or config key path. Shown verbatim under the failed chip's
+   * generic failure copy cannot say — a launch option the provider's adapter
+   * refuses (`launch_option_rejected`), whose message names the offending
+   * field or config key path, or a closed session whose vanished worktree
+   * cannot be rebuilt (`worktree_unrecoverable`), whose message names the
+   * directory and why. Shown verbatim under the failed chip's
    * headline, the way a `spawn_failed` reason is; absent for every failure
    * whose message says no more than "it failed".
    */

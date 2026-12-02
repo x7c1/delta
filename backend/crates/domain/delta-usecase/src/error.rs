@@ -356,12 +356,13 @@ pub enum Error {
     LaunchDirMissing(String),
 
     /// A closed session's directory is gone and the worktree it was cannot be
-    /// rebuilt there, because the session does not identify a branch to check
-    /// out: it recorded no repository or no branch at launch, the recorded
-    /// branch name is not a valid one, its repository no longer exists or is
-    /// not a git repository, or the branch exists neither locally nor on
-    /// `origin`. Raised by a resume before anything is
-    /// created, so no worktree and no pane are left behind.
+    /// rebuilt there: the session does not identify a branch to check out (it
+    /// recorded no repository or no branch at launch, the recorded branch name
+    /// is not a valid one, its repository no longer exists or is not a git
+    /// repository, or the branch exists neither locally nor on `origin`), or
+    /// the directory lies inside the repository's own checkout, where a
+    /// worktree would nest in the user's working tree. Raised by a resume
+    /// before anything is created, so no worktree and no pane are left behind.
     ///
     /// A resume (`POST /api/sessions/{id}/open`) returns it as the response
     /// body with a stable code; the message names the directory and the
