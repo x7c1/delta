@@ -12,32 +12,43 @@ const REPO: &str = "/repos/delta";
 /// The branch the session records.
 const BRANCH: &str = "feature/resume";
 
-/// Resume a closed session in [`GONE`] whose snapshot records `repo_root` and
-/// `branch_at_launch`, against `git`, and assert it is refused with
-/// [`Error::WorktreeUnrecoverable`] naming the directory and `reason` — with no
-/// worktree, no pane and no settings created, and the session left closed.
+/// [`assert_refused_in`] for a session in [`GONE`], outside its repository.
 async fn assert_refused(
     git: FakeGitWorktree,
     repo_root: Option<&str>,
     branch_at_launch: Option<&str>,
     reason: &str,
-) {
-    let ix =
-        interactor_with_workspace_and_git(FakeWorkspace::default().with_missing_dir(GONE), git);
+) -> TestInteractor {
+    assert_refused_in(GONE, git, repo_root, branch_at_launch, reason).await
+}
+
+/// Resume a closed session in the vanished `cwd` whose snapshot records
+/// `repo_root` and `branch_at_launch`, against `git`, and assert it is refused
+/// with [`Error::WorktreeUnrecoverable`] naming the directory and `reason` —
+/// with no worktree, no pane and no settings created, and the session left
+/// closed. Returns the interactor for further assertions.
+async fn assert_refused_in(
+    cwd: &str,
+    git: FakeGitWorktree,
+    repo_root: Option<&str>,
+    branch_at_launch: Option<&str>,
+    reason: &str,
+) -> TestInteractor {
+    let ix = interactor_with_workspace_and_git(FakeWorkspace::default().with_missing_dir(cwd), git);
     let id = SessionId::from("sess-G");
-    closed_session_with_snapshot(&ix, &id, GONE, repo_root, branch_at_launch).await;
+    closed_session_with_snapshot(&ix, &id, cwd, repo_root, branch_at_launch).await;
 
     let err = ix
         .open_session(&id)
         .await
-        .expect_err("a session that names no branch is not resumed");
+        .expect_err("the resume is refused");
     assert!(
-        matches!(err, Error::WorktreeUnrecoverable { ref dir, .. } if dir == GONE),
+        matches!(err, Error::WorktreeUnrecoverable { ref dir, .. } if dir == cwd),
         "the vanished directory is named, got: {err:?}"
     );
     let message = err.to_string();
     assert!(
-        message.contains(GONE) && message.contains(reason),
+        message.contains(cwd) && message.contains(reason),
         "the message names the directory and why ({reason:?}): {message}"
     );
 
@@ -61,6 +72,7 @@ async fn assert_refused(
         ix.bound_pane(&id).await.is_none(),
         "the session stays closed"
     );
+    ix
 }
 
 #[tokio::test]
@@ -121,4 +133,46 @@ async fn a_session_whose_branch_name_is_flag_shaped_is_refused() {
         "not a valid branch name",
     )
     .await;
+}
+
+/// Assert the refusal came before any branch lookup.
+fn assert_no_branch_lookup(ix: &TestInteractor) {
+    assert!(
+        ix.git_worktree_fake()
+            .has_branch_calls
+            .lock()
+            .unwrap()
+            .is_empty(),
+        "no branch is looked up"
+    );
+}
+
+/// A session launched in a subdirectory of the repository's main checkout
+/// lost a directory of that checkout: rebuilding it would nest a linked
+/// worktree inside the user's working tree, so the resume is refused.
+#[tokio::test]
+async fn a_session_in_a_subdirectory_of_the_checkout_is_refused() {
+    let ix = assert_refused_in(
+        "/repos/delta/frontend/gone",
+        FakeGitWorktree::default().with_repo(REPO, REPO),
+        Some(REPO),
+        Some(BRANCH),
+        "inside the checkout /repos/delta it was launched in",
+    )
+    .await;
+    assert_no_branch_lookup(&ix);
+}
+
+/// A session launched at the checkout's root is refused the same way.
+#[tokio::test]
+async fn a_session_at_the_checkout_root_is_refused() {
+    let ix = assert_refused_in(
+        REPO,
+        FakeGitWorktree::default().with_repo(REPO, REPO),
+        Some(REPO),
+        Some(BRANCH),
+        "inside the checkout /repos/delta it was launched in",
+    )
+    .await;
+    assert_no_branch_lookup(&ix);
 }

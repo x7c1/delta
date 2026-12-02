@@ -210,8 +210,9 @@ export function SendActivityStrip({
     message: string;
     actions: ReactNode;
     /**
-     * What the server said happened, when it could name it (a refused launch
-     * option's `SendingItem.reason`).
+     * What the server said happened, when it could name it (the
+     * `SendingItem.reason` of a refused launch option, or of a closed session
+     * whose worktree cannot be rebuilt).
      * Shown verbatim *under* the generic line rather than replacing it: that
      * line says what to do, this says what happened.
      */

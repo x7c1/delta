@@ -148,3 +148,25 @@ async fn open_session_in_an_existing_cwd_requests_no_checkout() {
     assert_eq!(created.len(), 1, "the session resumes");
     assert_eq!(created[0].workdir, WORKTREE);
 }
+
+/// A `cwd` that only shares a string prefix with the repository root
+/// (`<repo_root>-wt`) lies outside the checkout: it is rebuilt as any other
+/// linked worktree is.
+#[tokio::test]
+async fn open_session_rebuilds_a_sibling_sharing_the_repository_roots_prefix() {
+    let sibling = format!("{REPO}-wt");
+    let workspace = FakeWorkspace::default().with_missing_dir(&sibling);
+    let git = FakeGitWorktree::default()
+        .with_repo(REPO, REPO)
+        .with_checkouts_creating_dirs_in(workspace.missing_dirs_handle());
+    let ix = interactor_with_workspace_and_git(workspace, git);
+    let id = SessionId::from("sess-W");
+    closed_session_with_snapshot(&ix, &id, &sibling, Some(REPO), Some(BRANCH)).await;
+
+    ix.open_session(&id).await.unwrap();
+
+    let checked_out = ix.git_worktree_fake().checked_out.lock().unwrap().clone();
+    assert_eq!(checked_out.len(), 1, "one worktree is checked out");
+    assert_eq!(checked_out[0].worktree_path, sibling);
+    assert!(ix.bound_pane(&id).await.is_some(), "the session is open");
+}

@@ -163,15 +163,17 @@ export function useSubmitSend(): (args: {
             // saying what to do instead.
             invalidateSessions(queryClient);
           }
-          // A refused launch option is the one send failure whose message says
-          // something the chip's own copy cannot: it names the field, or the
-          // config key path, the selection got wrong. Carry it onto the chip so
-          // the user can fix the registry row instead of guessing which of
-          // their ticked options the server disliked.
+          // Two send failures carry a message that says something the chip's
+          // own copy cannot, so it goes onto the chip. A refused launch option
+          // names the field, or the config key path, the selection got wrong,
+          // so the user can fix the registry row instead of guessing which of
+          // their ticked options the server disliked. A closed session whose
+          // worktree cannot be rebuilt names why it cannot be resumed.
           failSending(
             id,
             error instanceof ApiError &&
-              error.code === 'launch_option_rejected'
+              (error.code === 'launch_option_rejected' ||
+                error.code === 'worktree_unrecoverable')
               ? error.message
               : undefined,
           );
