@@ -1,9 +1,10 @@
 //! Stopping a Claude session's in-flight turn from the browser.
 //!
 //! The browser's Stop control does what pressing `Escape` in the pane does —
-//! Delta injects that keystroke, then `Ctrl+C` to empty the composer — and
-//! then ends the turn on Delta's side at once, without waiting for a signal
-//! Claude Code may never send.
+//! Delta injects that keystroke, then keys that empty the composer without
+//! arming Claude Code's exit (as `Ctrl+C` would) — and then ends the turn on
+//! Delta's side at once, without waiting for a signal Claude Code may never
+//! send.
 //!
 //! Waiting is not an option because of the case this exists for: the user
 //! presses Escape in the pane after the prompt submitted (so
@@ -20,9 +21,9 @@
 //! One control covers both cases with the same meaning: when Claude is really
 //! working, the Escape interrupts it; when Delta has merely lost track of a
 //! turn Claude already abandoned, the keys land on an idle composer and the
-//! strip recovers. Either way the `Ctrl+C` leaves the composer empty for the
-//! queued send typed next: Claude Code does not clear the prompt it restored,
-//! and that send would otherwise be spliced into it.
+//! strip recovers. Either way the clearing keys leave the composer empty for
+//! the queued send typed next: Claude Code does not clear the prompt it
+//! restored, and that send would otherwise be spliced into it.
 //!
 //! The turn ends exactly as an ingested interrupt marker ends it — a
 //! [`TurnStatus::Interrupted`] turn end, i.e. [`TurnInput::Interrupt`] from
@@ -68,8 +69,8 @@ where
     W: Workspace,
     G: GitWorktree,
 {
-    /// Stop this Claude session's in-flight turn: press `Escape` and then
-    /// `Ctrl+C` in its pane, then end the turn on Delta's side.
+    /// Stop this Claude session's in-flight turn: press `Escape` in its pane
+    /// and clear its composer, then end the turn on Delta's side.
     ///
     /// Returns the events to broadcast, in order: the
     /// [`SessionEvent::TurnInterrupted`] for the stopped turn, then the
@@ -82,7 +83,7 @@ where
     ///
     /// The next queued send is dispatched at once, exactly as the transcript
     /// tail does after ingesting an interrupt marker. It lands in an empty
-    /// composer because of the `Ctrl+C` (see
+    /// composer because of the clearing keys (see
     /// [`press_escape_and_clear_composer`](Self::press_escape_and_clear_composer)).
     pub(in crate::interactor) async fn stop_turn(&mut self) -> Result<Vec<SessionEvent>> {
         let pane = self.stoppable_turn_pane()?;
@@ -100,8 +101,8 @@ where
             session_id = %self.id,
             from = ?from,
             thread_id = %thread_id,
-            "turn stopped by the user: Escape and Ctrl+C sent to the pane and the \
-             turn ended without waiting for an interrupt marker"
+            "turn stopped by the user: Escape and composer-clearing keys sent to the \
+             pane and the turn ended without waiting for an interrupt marker"
         );
 
         let mut events = vec![SessionEvent::TurnInterrupted {
