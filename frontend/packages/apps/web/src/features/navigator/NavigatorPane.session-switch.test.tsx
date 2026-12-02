@@ -12,6 +12,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import { act } from '@testing-library/react';
 import type { SessionListItem } from '@delta/wire-gen';
@@ -19,6 +20,30 @@ import { LINUX_SHELL, MACOS_SHELL } from '../../shell';
 import { useLiveStore } from '../../store/liveStore';
 import { useNavStore } from '../../store/navStore';
 import { makeItem, renderPane, server } from './NavigatorPane.testkit';
+
+// jsdom lays out nothing, so whether a move brings its card into view is
+// checked as the call the pane makes to the list's virtualizer. The real
+// virtualizer stays in place; its `scrollToIndex` is only recorded on the way.
+const { virtualizerScrolls } = vi.hoisted(() => ({
+  virtualizerScrolls: [] as number[],
+}));
+vi.mock('@tanstack/react-virtual', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-virtual')>();
+  const wrapped = new WeakSet<object>();
+  const useVirtualizer: typeof actual.useVirtualizer = (options) => {
+    const virtualizer = actual.useVirtualizer(options);
+    if (!wrapped.has(virtualizer)) {
+      wrapped.add(virtualizer);
+      const scrollToIndex = virtualizer.scrollToIndex;
+      virtualizer.scrollToIndex = (index, scrollOptions) => {
+        virtualizerScrolls.push(index);
+        scrollToIndex(index, scrollOptions);
+      };
+    }
+    return virtualizer;
+  };
+  return { ...actual, useVirtualizer };
+});
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {
@@ -63,6 +88,7 @@ beforeEach(() => {
     spawns: [],
   });
   useNavStore.setState({ focusedSessionId: null, activeThreadId: null });
+  virtualizerScrolls.length = 0;
 });
 
 describe.each([
@@ -87,6 +113,21 @@ describe.each([
 
     pressCtrlTab(document.body, true);
     expect(focused()).toBe('alpha');
+  });
+
+  it('scrolls the list to the row it moves to, and not when it stays', () => {
+    useNavStore.setState({ focusedSessionId: 'alpha' });
+    renderPane([alpha, beta, gamma]);
+
+    pressCtrlTab();
+    pressCtrlTab();
+    expect(focused()).toBe('gamma');
+    pressCtrlTab();
+    expect(focused()).toBe('gamma');
+    pressCtrlTab(document.body, true);
+    expect(focused()).toBe('beta');
+
+    expect(virtualizerScrolls).toEqual([1, 2, 1]);
   });
 
   it('stays on the last row on Ctrl+Tab and on the first row on Ctrl+Shift+Tab', () => {
