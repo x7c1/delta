@@ -3,14 +3,15 @@
 //! Claude Code can end a turn without any signal Delta sees (Escape pressed
 //! after the prompt submitted but before any reply streamed: no `Stop` hook,
 //! no transcript interrupt marker), leaving the turn machine `InFlight` and
-//! every later send `queued` forever. `stop_turn` presses Escape and then
-//! Ctrl+C in the pane (emptying the composer Claude Code restored the prompt
-//! into), ends the turn the way an ingested interrupt marker does, announces
-//! `TurnInterrupted`, and dispatches the next queued send.
+//! every later send `queued` forever. `stop_turn` presses Escape in the pane,
+//! clears the composer Claude Code restored the prompt into without arming
+//! its exit, ends the turn the way an ingested interrupt marker does,
+//! announces `TurnInterrupted`, and dispatches the next queued send.
 //!
-//! The success paths are pinned here — both `InFlight` variants, a failed
-//! key injection, and the late interrupt marker Claude Code writes when the
-//! stop interrupted a streaming reply. The refusals live in
+//! The success paths are pinned here — the keys sent whatever the composer
+//! holds, both `InFlight` variants, a failed key injection, and the late
+//! interrupt marker Claude Code writes when the stop interrupted a streaming
+//! reply. The refusals live in
 //! `stopping_a_turn_is_refused_without_an_in_flight_turn`.
 
 use delta_model::{SendStatus, SessionId, ThreadId};
@@ -34,14 +35,19 @@ fn assert_stopped(events: &[SessionEvent], session: &SessionId, thread: ThreadId
     );
 }
 
-/// Assert exactly one injection, `Escape` then `C-c`, went to the seeded
-/// session's pane.
+/// The seeded session's pane.
+const PANE: &str = "delta-seed:0.0";
+
+/// Assert exactly one injection went to the seeded session's pane: the
+/// interrupting `Escape`, then `Space`, `Escape`, `Escape` to clear the
+/// composer — never `C-c`, which arms Claude Code's exit (see
+/// `press_escape_and_clear_composer`).
 fn assert_stop_keys_injected(ix: &TestInteractor) {
     let keyed = ix.tmux_fake().keyed.lock().unwrap().clone();
     assert_eq!(keyed.len(), 1, "exactly one key injection, got {keyed:?}");
     let (pane, keys) = &keyed[0];
-    assert_eq!(pane, "delta-seed:0.0");
-    assert_eq!(keys, &["Escape", "C-c"]);
+    assert_eq!(pane, PANE);
+    assert_eq!(keys, &["Escape", "Space", "Escape", "Escape"]);
 }
 
 /// Seed a session whose turn carries a Delta send that echoed, with a second
@@ -65,10 +71,43 @@ async fn in_flight_send_with_a_queued_one(ix: &TestInteractor) -> (SessionId, Th
     (session, main, first.id, second.id)
 }
 
+/// What the pane shows below the stopped turn's output, by what the composer
+/// holds: nothing, a restored single-line prompt, or a multi-line one.
+const COMPOSERS: [(&str, &str); 3] = [
+    ("empty", "● Counting\n  1\n  2\n───\n❯ \n───\n"),
+    ("single line", "───\n❯ first\n───\n"),
+    (
+        "multi-line",
+        "───\n❯ first line\n  second line\n  third line\n───\n",
+    ),
+];
+
+/// The keys do not depend on what the composer holds: one sequence clears
+/// both an empty composer and one holding a prompt of any number of lines,
+/// so the stop never reads the pane to pick one.
+#[tokio::test]
+async fn the_stop_sends_the_same_keys_whatever_the_composer_holds() {
+    for (composer, screen) in COMPOSERS {
+        let ix = interactor();
+        let (session, ..) = in_flight_send_with_a_queued_one(&ix).await;
+        ix.tmux_fake().show_in_pane(PANE, screen);
+
+        ix.stop_turn(&session)
+            .await
+            .unwrap_or_else(|e| panic!("{composer} composer: {e:?}"));
+
+        assert_stop_keys_injected(&ix);
+        assert!(
+            ix.tmux_fake().captured.lock().unwrap().is_empty(),
+            "{composer} composer: the stop does not read the pane"
+        );
+    }
+}
+
 /// The reproduced case: a Delta send echoed (the turn is `InFlight` carrying
-/// it), then Claude dropped the prompt silently. The stop presses Escape and
-/// Ctrl+C, ends the turn, settles the send as delivered, and types the send
-/// queued behind it.
+/// it), then Claude dropped the prompt silently. The stop presses Escape,
+/// clears the composer, ends the turn, settles the send as delivered, and
+/// types the send queued behind it.
 #[tokio::test]
 async fn stopping_a_turn_carrying_a_send_dispatches_the_queued_send() {
     let ix = interactor();

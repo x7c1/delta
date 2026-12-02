@@ -16,8 +16,8 @@ import { sendMessage, startNewSession } from './support/app';
  * that never ends on its own. A second send queues behind it. Clicking Stop
  * makes Delta inject Escape into the pane, which the fake consumes writing
  * nothing (`await_escape`), exactly like the real TUI when no reply had
- * streamed — so only Delta's own turn end clears the strip. The Ctrl+C that
- * follows empties the fake's composer, and the queued send is then typed and
+ * streamed — so only Delta's own turn end clears the strip. The keys that
+ * follow empty the fake's composer, and the queued send is then typed and
  * answered.
  */
 test('stopping a turn that never ends on its own clears the spinner and dispatches the queued send', async ({

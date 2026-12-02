@@ -11,10 +11,13 @@
 //! Stopping a turn also has to leave the composer empty, which the Escape alone
 //! does not: when Claude Code drops a prompt that had submitted but drew no
 //! reply yet, it restores that prompt into the composer, and the Escape does
-//! not clear it, so stopping a turn presses `Ctrl+C` after the `Escape`.
+//! not clear it, so stopping a turn follows the `Escape` with keys that clear
+//! the composer (see [`press_escape_and_clear_composer`]).
+//!
+//! [`press_escape_and_clear_composer`]: SessionContext::press_escape_and_clear_composer
 
 use crate::error::Result;
-use crate::interactor::question_keys::cancel_keys;
+use crate::interactor::question_keys::{cancel_keys, Key};
 use crate::interactor::session_actor::actor::SessionContext;
 use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
 
@@ -33,35 +36,50 @@ where
         self.tmux.send_keys(pane, &names).await
     }
 
-    /// Inject `Escape`, then `Ctrl+C`, into `pane`: interrupt whatever Claude
-    /// is doing and leave its composer empty.
+    /// Inject `Escape`, `Space`, `Escape`, `Escape` into `pane`: interrupt
+    /// whatever Claude is doing and leave its composer empty, without arming
+    /// Claude Code's exit.
     ///
-    /// The `Escape` interrupts a streaming reply. The `Ctrl+C` clears the
-    /// composer whole, however many lines it holds and wherever its cursor
-    /// sits — unlike `C-u`, which clears only the cursor's line — because
-    /// Claude Code (verified on 2.1.316) restores a prompt it dropped before
-    /// any reply streamed into the composer, and the next send typed there
-    /// would be spliced into it. On an already empty composer Claude Code
-    /// takes the `Ctrl+C` as the first of the two presses that exit it, and
-    /// shows a hint for about two seconds; the next keystroke (such as the
-    /// queued send Delta types next) disarms it.
+    /// The first `Escape` — the pinned [`cancel_keys`] sequence — interrupts
+    /// a streaming reply. The rest clears the composer, because Claude Code
+    /// restores a prompt it dropped before any reply streamed into the
+    /// composer, and the next send typed there would be spliced into it.
+    /// Claude Code clears a composer holding text whole — however many lines
+    /// it holds and wherever its cursor sits — on a second `Escape` pressed
+    /// shortly after the first; `C-u` would clear only the cursor's line. On
+    /// an empty composer, though, that double `Escape` opens the rewind menu
+    /// once the conversation has a message, so a `Space` is typed first: the
+    /// composer then always holds text when the double `Escape` arrives, and
+    /// is empty after it.
     ///
-    /// The two keys must reach the TUI as separate keystrokes:
+    /// `Ctrl+C` is not used, although it clears the composer too: Claude Code
+    /// takes every `Ctrl+C` — on an empty composer or one holding text — as the
+    /// first of the two presses that exit it, shows "Press Ctrl-C again to
+    /// exit", and a `Ctrl+C` the user presses in the pane while that hint shows
+    /// ends the session. No other keystroke, typed text included, disarms it.
+    ///
+    /// Observed on Claude Code 2.1.334, with the keys sent as
+    /// [`TmuxDriver::send_keys`] sends them: an interrupted streaming reply, a
+    /// restored prompt, and a multi-line composer with the cursor mid-text all
+    /// end with an empty composer, no exit hint and no rewind menu, and a
+    /// single `Escape` the user presses in the pane right after does not open
+    /// the rewind menu either. A side effect: Claude Code saves a composer
+    /// cleared this way to its prompt history, so a restored prompt appears
+    /// there again, with the `Space` inserted at the cursor.
+    ///
+    /// The keys must reach the TUI as separate keystrokes:
     /// [`TmuxDriver::send_keys`] sends each one on its own, whereas an `ESC`
-    /// byte immediately followed by `0x03` is read as `Meta+C` and neither
-    /// interrupts nor clears.
+    /// byte immediately followed by another byte is read as a `Meta`
+    /// combination.
     ///
     /// [`TmuxDriver::send_keys`]: crate::ports::TmuxDriver::send_keys
     pub(in crate::interactor) async fn press_escape_and_clear_composer(
         &self,
         pane: &str,
     ) -> Result<()> {
-        let mut names: Vec<&str> = cancel_keys().iter().map(|key| key.tmux_name()).collect();
-        names.push(CLEAR_COMPOSER_KEY);
+        let mut keys = cancel_keys();
+        keys.extend([Key::Space, Key::Escape, Key::Escape]);
+        let names: Vec<&str> = keys.iter().map(|key| key.tmux_name()).collect();
         self.tmux.send_keys(pane, &names).await
     }
 }
-
-/// The tmux `send-keys` name of the keystroke that empties Claude Code's
-/// composer (`Ctrl+C`).
-const CLEAR_COMPOSER_KEY: &str = "C-c";
