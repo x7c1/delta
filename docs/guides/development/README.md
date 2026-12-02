@@ -285,12 +285,11 @@ icon looks larger than its neighbours; the other formats are full-bleed.
 macOS 26 reads the installed app's tile from an `Assets.car` instead, compiled
 from the Icon Composer icon `icons/icon.icon`: an app with only an `.icns` gets
 a glass finish drawn over it there, which blurs the triangles' edges.
-`scripts/build-assets-car.sh` compiles it with Xcode's `actool` (26 or later)
-into `backend/target/icon-composer/Assets.car` before `make desktop-build`
-bundles on macOS, and `tauri.macos.conf.json` lists that file, so the Tauri CLI
-copies it rather than running `actool` itself (its own call fails under
-tauri-action on CI; the script says why). The `.icns` stays for macOS before
-26, and for the dev build, which is not an `.app` bundle.
+`tauri.macos.conf.json` lists `icons/icon.icon`, and the Tauri CLI compiles it
+with Xcode's `actool` (26 or later) when it bundles on macOS (2.12.6 or later:
+earlier versions' `actool` call fails under tauri-action on CI). The `.icns`
+stays for macOS before 26, and for the dev build, which is not an `.app`
+bundle.
 `icons/128x128@2x.png` is listed by `tauri.macos.conf.json` only, for the macOS
 bundle: Tauri's Debian bundler installs an `@2x` PNG under the hicolor theme as
 `256x256@2`, a 256 px icon for scale 2, which GNOME Shell takes as a 512 px icon
@@ -309,7 +308,7 @@ identifier.
 `make desktop-build` (and so `make desktop`) needs the Tauri CLI, installed once:
 
 ```bash
-cargo install tauri-cli --version '^2' --locked
+cargo install tauri-cli --version '^2.12.6' --locked
 ```
 
 On Linux, every build of `delta-desktop` links with whatever `cc` is first on
