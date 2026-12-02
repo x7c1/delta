@@ -9,13 +9,15 @@
 //! editor over stdin:
 //!
 //! - `0x15` (`C-u`) clears the pending buffer, and so does `0x03` (`C-c`),
-//!   which Delta's Stop presses after its Escape to empty the composer,
 //! - `0x7f`/`0x08` (backspace) deletes one byte,
 //! - `0x0d` (Enter) submits the buffer as a prompt (an empty submit is
 //!   ignored, mirroring a TUI ignoring Enter on an empty input),
 //! - `0x1b` (Escape) starts a CSI scan that may resolve to the
 //!   bracketed-paste start marker; an Escape that is not part of a CSI
-//!   resolves to an interrupt,
+//!   resolves to an interrupt, and the second of two such Escapes in a row
+//!   clears a non-empty buffer, as Claude Code's "Esc again to clear" does
+//!   (Delta's Stop presses `Escape`, `Space`, `Escape`, `Escape` to empty
+//!   the composer),
 //! - anything else accumulates into the buffer.
 //!
 //! Inside a bracketed-paste region every byte is accumulated verbatim

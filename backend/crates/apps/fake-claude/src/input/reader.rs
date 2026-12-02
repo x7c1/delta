@@ -5,7 +5,7 @@ use std::io::Read;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
-use super::decode::{step, Mode};
+use super::decode::{lone_escape, step, Mode};
 use super::line_buffer::LineBuffer;
 use super::InputEvent;
 
@@ -98,7 +98,7 @@ fn decode_with_timeout(
             }
             Err(RecvTimeoutError::Timeout) => match mode {
                 Mode::EscSeen => {
-                    if events.send(InputEvent::Interrupt).is_err() {
+                    if events.send(lone_escape(&mut buffer)).is_err() {
                         return;
                     }
                     mode = Mode::Normal;
@@ -120,7 +120,7 @@ fn decode_with_timeout(
                 // `EscSeen` resolves as an Interrupt; in-flight CSI/paste
                 // bytes are dropped.
                 if matches!(mode, Mode::EscSeen) {
-                    let _ = events.send(InputEvent::Interrupt);
+                    let _ = events.send(lone_escape(&mut buffer));
                 }
                 return;
             }
@@ -161,6 +161,39 @@ mod tests {
             .recv_timeout(TEST_ESCAPE_TIMEOUT * 4)
             .expect("decoder should emit Interrupt after the escape-time timeout");
         assert_eq!(Decoded::from(event), Decoded::Interrupt);
+    }
+
+    #[test]
+    fn two_escapes_resolved_by_the_timeout_clear_the_buffer() {
+        // Delta sends each key of its Stop on its own, so every Escape
+        // resolves through the timeout; the second still clears the buffer.
+        let (bytes, events) = spawn_decoder_with_timeout();
+        for &b in b"restored" {
+            bytes.send(b).unwrap();
+        }
+        for _ in 0..2 {
+            bytes.send(0x1b).unwrap();
+            std::thread::sleep(TEST_ESCAPE_TIMEOUT * 2);
+        }
+        for &b in b"next\r" {
+            bytes.send(b).unwrap();
+        }
+        let decoded: Vec<Decoded> = (0..3)
+            .map(|_| {
+                let event = events
+                    .recv_timeout(TEST_ESCAPE_TIMEOUT * 4)
+                    .expect("decoder should emit both Interrupts and the Prompt");
+                Decoded::from(event)
+            })
+            .collect();
+        assert_eq!(
+            decoded,
+            vec![
+                Decoded::Interrupt,
+                Decoded::Interrupt,
+                Decoded::Prompt("next".to_owned())
+            ]
+        );
     }
 
     #[test]
