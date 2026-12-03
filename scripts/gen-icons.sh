@@ -85,7 +85,7 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 grep -q "rx=\"$SOURCE_RX\"" "$SOURCE" \
   || die "$SOURCE no longer has rx=\"$SOURCE_RX\"; update SOURCE_RX (the badge is placed from it)"
 cargo tauri --version >/dev/null 2>&1 \
-  || die "cargo tauri not found (one-time: cargo install tauri-cli --version '^2' --locked)"
+  || die "cargo tauri not found (one-time: cargo install tauri-cli --version '^2.12.6' --locked)"
 command -v python3 >/dev/null 2>&1 || die "python3 not found (it puts the .icns entries in a stable order)"
 
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/delta-gen-icons.XXXXXX")"
@@ -199,9 +199,9 @@ write_set "$SOURCE" installed "$INSTALLED_DIR"
 
 # macOS 26 draws the tile of an app whose icon is only an .icns in a shape and
 # with a glass finish of its own over the picture, which blurs the triangles'
-# edges in the Dock. An Icon Composer icon (`icon.icon`, a directory that
-# scripts/build-assets-car.sh compiles with Xcode's actool into the Assets.car
-# the bundle carries, named in Info.plist's CFBundleIconName) is drawn as it is
+# edges in the Dock. An Icon Composer icon (`icon.icon`, a directory that the
+# Tauri CLI compiles with Xcode's actool into the Assets.car the bundle
+# carries, named in Info.plist's CFBundleIconName) is drawn as it is
 # described: here the source's
 # background colour as the tile's fill, and the triangles, without the
 # background, as one layer over the whole canvas, with the glass, the specular
