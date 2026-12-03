@@ -127,7 +127,7 @@ const clampedTextClass = 'min-w-0 flex-1 line-clamp-1 wrap-break-word text-fg';
  * the usual Cancel.
  *
  * The header carries a "Stop" control for a running Claude turn: the server
- * presses Escape in the session's pane (then Ctrl+C to empty its composer) and
+ * presses Escape in the session's pane (then empties its composer) and
  * ends the turn without waiting for Claude Code to confirm it. That also recovers a turn Delta still shows
  * running after Claude ended it without a signal (Escape pressed in the pane
  * before any reply streamed fires no `Stop` hook and writes no interrupt

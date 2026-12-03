@@ -69,8 +69,15 @@ fn decode_stream(mut reader: impl Read, events: &Sender<InputEvent>) {
     // pre-bracketed-paste behavior where a lone ESC immediately emitted an
     // interrupt).
     if matches!(mode, Mode::EscSeen) {
-        let _ = events.send(InputEvent::Interrupt);
+        let _ = events.send(lone_escape(&mut buffer));
     }
+}
+
+/// Resolve an `ESC` that turned out not to start a CSI: the buffer sees the
+/// keypress (see [`LineBuffer::press_escape`]) and the engine an interrupt.
+pub(super) fn lone_escape(buffer: &mut LineBuffer) -> InputEvent {
+    buffer.press_escape();
+    InputEvent::Interrupt
 }
 
 /// Advance the decoder by one byte, appending any events the byte produced
@@ -122,7 +129,7 @@ pub(super) fn step(
                 // current byte is the next instruction and is re-fed through
                 // the decoder so a `\r` after an Escape still submits, etc.
                 *mode = Mode::Normal;
-                produced.push(InputEvent::Interrupt);
+                produced.push(lone_escape(buffer));
                 // Bounded recursion: `Normal` only re-enters `EscSeen` on a
                 // fresh ESC, which itself needs another byte before it can
                 // recurse — so this terminates after at most one re-step.
@@ -286,17 +293,60 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_c_after_an_escape_discards_the_restored_prompt() {
-        // Delta's Stop: Escape, then Ctrl+C as its own keystroke, then the
-        // next send. The prompt left in the buffer must not prefix it.
-        let mut bytes = b"restored prompt".to_vec();
-        bytes.extend([0x1b, 0x03]);
-        bytes.extend(b"next message\r");
+    fn ctrl_c_discards_the_buffer() {
+        // The real TUI clears the whole composer on `C-c`, as the fake does.
         assert_eq!(
-            decode(&bytes),
+            decode(b"stale\x03fresh\r"),
+            vec![Decoded::Prompt("fresh".to_owned())]
+        );
+    }
+
+    /// Delta's Stop: Escape, Space, Escape, Escape, each its own keystroke,
+    /// then the next send typed into the pane.
+    fn stopped_then(buffer: &[u8]) -> Vec<u8> {
+        let mut bytes = buffer.to_vec();
+        bytes.extend([0x1b, b' ', 0x1b, 0x1b]);
+        bytes.extend(b"next message\r");
+        bytes
+    }
+
+    #[test]
+    fn the_stop_keys_discard_the_restored_prompt() {
+        // The prompt left in the buffer must not prefix the next send.
+        assert_eq!(
+            decode(&stopped_then(b"restored\nprompt")),
             vec![
                 Decoded::Interrupt,
+                Decoded::Interrupt,
+                Decoded::Interrupt,
                 Decoded::Prompt("next message".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn the_stop_keys_leave_an_empty_buffer_empty() {
+        // The Space they type is cleared too.
+        assert_eq!(
+            decode(&stopped_then(b"")),
+            vec![
+                Decoded::Interrupt,
+                Decoded::Interrupt,
+                Decoded::Interrupt,
+                Decoded::Prompt("next message".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_single_escape_keeps_the_buffer() {
+        // Only a second Escape in a row clears; input in between disarms it.
+        assert_eq!(
+            decode(b"ab\x1bc\x1bd\r"),
+            vec![
+                Decoded::Interrupt,
+                Decoded::Interrupt,
+                Decoded::Prompt("abcd".to_owned())
             ]
         );
     }

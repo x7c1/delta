@@ -11,6 +11,8 @@ use super::cancel_keys;
 /// `Right` to advance past a multi-select question (to the next tab or the
 /// Submit tab), `Enter` to record a single-select choice / submit a review, and
 /// `Escape` to cancel the whole call (see [`cancel_keys`]).
+/// Stopping a turn reuses `Space` and `Escape` to clear the composer (see
+/// `press_escape_and_clear_composer` in `escape_pane.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
     Down,

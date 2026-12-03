@@ -451,8 +451,8 @@ deliberately does not duplicate it.
 
 Stop a Claude session's running turn. Delta injects `Escape` into the session's
 pane — the same keystroke the user would press in the terminal, and the one a
-dispatched send's cancel injects — then `Ctrl+C` to empty the composer, and
-then ends the turn on its own side at once, without waiting for Claude Code to
+dispatched send's cancel injects — then keys that empty the composer, and then
+ends the turn on its own side at once, without waiting for Claude Code to
 confirm it.
 
 Not waiting is the point. When Claude is streaming a reply, the Escape
@@ -465,11 +465,14 @@ That happens whether the Escape comes from this endpoint or from the user in
 the pane, so this endpoint is also how a turn left "in progress" that way is
 recovered: the keys then land on an idle composer.
 
-The `Ctrl+C` is there because Claude Code puts a prompt it dropped that way back
-into the composer, and the next send typed there would be spliced into it.
-`Ctrl+C` clears the composer whole. On a composer that is already empty, Claude
-Code instead shows "Press Ctrl-C again to exit" for about two seconds; the next
-send typed into the pane dismisses it.
+The composer is emptied because Claude Code puts a prompt it dropped that way
+back into the composer, and the next send typed there would be spliced into it.
+The keys are `Space`, `Escape`, `Escape`: a second `Escape` in a row clears a
+composer holding text whole, and the `Space` makes sure it holds some, since a
+double `Escape` on an empty composer opens Claude Code's rewind menu instead.
+`Ctrl+C` is not used: Claude Code takes any `Ctrl+C` as the first of the two
+presses that exit it, so a `Ctrl+C` the user pressed in the pane right after
+Stop would end the session.
 
 The turn ends exactly as an ingested interrupt marker would end it: the turn
 returns to idle, a send the turn carried is settled as delivered, and
