@@ -37,8 +37,6 @@ on:
       - backend/Cargo.lock
       - .github/workflows/bundle.yml
       - Makefile
-      # Compiles the Assets.car the macOS bundle carries.
-      - scripts/build-assets-car.sh
       - frontend/**
   workflow_dispatch:
     inputs:
@@ -192,15 +190,14 @@ jobs:
         run: cargo build --release -p delta-update-helper
         working-directory: backend
 
-      # tauri.macos.conf.json takes the app's Assets.car from
-      # backend/target/icon-composer/, as `make desktop-build` builds it: the
-      # Tauri CLI's own actool call fails under this action (see the script).
-      - name: Build the app's Assets.car
-        if: runner.os == 'macOS'
-        run: scripts/build-assets-car.sh
-
       # Given no token, releaseId, tagName or releaseName, the action only
       # builds: it can create, change or upload to no Release or tag.
+      #
+      # projectPath has no package.json, so the action installs the newest
+      # @tauri-apps/cli 2.x from npm (`npm install -g @tauri-apps/cli@v2`) and
+      # runs that. On macOS it compiles icons/icon.icon into the Assets.car
+      # with actool, which needs 2.12.6 or later under this action (the fix of
+      # tauri-apps/tauri#16386).
       #
       # On the macOS runner, `hdiutil create` in the dmg step now and then fails
       # with "Resource busy" while something else on the runner still holds the
@@ -232,10 +229,11 @@ jobs:
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
           uploadUpdaterJson: false
 
-      # The app must carry the Assets.car and name its icon in Info.plist, or
-      # macOS 26 falls back to the .icns and draws it blurred. Fail instead of
-      # shipping that. The bundler removes the Delta.app it builds for the
-      # .dmg, so the check reads the app inside the .dmg.
+      # The app must carry the Assets.car the Tauri CLI compiled from
+      # icons/icon.icon and name its icon in Info.plist, or macOS 26 falls
+      # back to the .icns and draws it blurred. Fail instead of shipping that.
+      # The bundler removes the Delta.app it builds for the .dmg, so the check
+      # reads the app inside the .dmg.
       - name: Check the app's Icon Composer icon
         if: runner.os == 'macOS'
         env:
