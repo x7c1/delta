@@ -264,9 +264,27 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # release.yml's sign and assets jobs download these by name (delta-*).
+      #
+      # The artifact service now and then fails the upload on its side (for
+      # example "Failed to CreateArtifact: Unable to make request: ETIMEDOUT")
+      # though the bundles built fine. So a failed upload is retried once by
+      # the next step, which overwrites an artifact of the same name the first
+      # attempt may have left. A real failure (no files to upload) fails the
+      # retry too.
       - name: Upload the bundles
+        id: upload
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: delta-${{ matrix.name }}
           path: ${{ steps.paths.outputs.list }}
           if-no-files-found: error
+
+      - name: Upload the bundles (retry)
+        if: steps.upload.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: delta-${{ matrix.name }}
+          path: ${{ steps.paths.outputs.list }}
+          if-no-files-found: error
+          overwrite: true
