@@ -101,10 +101,10 @@ ts-rs = "12"
 semver = "1"
 # The HTTPS client the release feed asks GitHub with. No default features: no
 # OpenSSL and no bundled webpki roots reach the desktop bundle; TLS is rustls
-# with the `ring` provider, verifying against the operating system's trust
+# with the `aws-lc-rs` provider, verifying against the operating system's trust
 # store through `rustls-platform-verifier` (see `crates/gateway/release-feed`).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12", "logging"] }
 rustls-platform-verifier = "0.7"
 # Verifies a downloaded release asset against the sha256 digest GitHub states
 # for it, computed while the file streams in.

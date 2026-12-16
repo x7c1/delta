@@ -23,7 +23,7 @@
 //!
 //! # TLS
 //!
-//! The client is `reqwest` over rustls with the `ring` provider — no OpenSSL
+//! The client is `reqwest` over rustls with the `aws-lc-rs` provider — no OpenSSL
 //! is linked — and verifies certificates through `rustls-platform-verifier`,
 //! i.e. against the operating system's trust store (the Keychain on macOS, the
 //! system CA store on Linux). Roots bundled into the binary would reject a

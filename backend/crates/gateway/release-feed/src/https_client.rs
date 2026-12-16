@@ -24,7 +24,7 @@ pub(crate) enum Schemes {
     PlainFirstHop,
 }
 
-/// A client builder over rustls with the `ring` provider, verifying
+/// A client builder over rustls with the `aws-lc-rs` provider, verifying
 /// certificates against the operating system's trust store, that refuses an
 /// `http://` URL and a redirect to one ([`Schemes::HttpsOnly`]): a redirect
 /// to plain HTTP would hand the download, or the feed's answer, to anyone on
@@ -32,11 +32,7 @@ pub(crate) enum Schemes {
 pub(crate) fn https_client_builder(
     schemes: Schemes,
 ) -> Result<reqwest::ClientBuilder, ClientBuildError> {
-    // rustls deprecates the `ring` provider because it has no post-quantum key
-    // exchange. This client deliberately stays on `ring` (see the crate
-    // docs), which keeps the TLS handshake to GitHub unchanged.
-    #[allow(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let tls = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()?
         .with_platform_verifier()?
