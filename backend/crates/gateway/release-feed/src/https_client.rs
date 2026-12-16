@@ -32,6 +32,10 @@ pub(crate) enum Schemes {
 pub(crate) fn https_client_builder(
     schemes: Schemes,
 ) -> Result<reqwest::ClientBuilder, ClientBuildError> {
+    // rustls deprecates the `ring` provider because it has no post-quantum key
+    // exchange. This client deliberately stays on `ring` (see the crate
+    // docs), which keeps the TLS handshake to GitHub unchanged.
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let tls = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()?
