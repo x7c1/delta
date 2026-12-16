@@ -61,4 +61,4 @@ drop the two exemptions:
 
 ### Before merge (verified outside the check command)
 
-- [ ] On Linux Wayland, a `.deb` of this branch installed with `sudo apt install` shows IME preedit text in the terminal while composing, focuses the running window on a second launch, and follows window resizes (needs a person: the password and the IME).
+- [x] On Linux Wayland, a `.deb` of this branch installed with `sudo apt install` shows IME preedit text in the terminal while composing, focuses the running window on a second launch, and follows window resizes (needs a person: the password and the IME).
