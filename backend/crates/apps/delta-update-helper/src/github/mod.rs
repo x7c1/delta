@@ -40,7 +40,7 @@ pub enum Schemes {
     PlainFirstHop,
 }
 
-/// An HTTPS client of the helper's own: rustls with the `ring` provider,
+/// An HTTPS client of the helper's own: rustls with the `aws-lc-rs` provider,
 /// sending no token. Nothing about it comes from the environment, which is
 /// root's but was set up by whoever started the helper:
 ///
@@ -75,7 +75,7 @@ impl Github {
             .map_err(|err| unavailable("could not start the async runtime", err.into()))?;
         let roots = trust_anchors(ca_file)
             .map_err(|err| unavailable("could not read the system's CA certificates", err))?;
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let tls = rustls::ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(|err| unavailable("could not set up TLS", err.into()))?
