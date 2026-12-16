@@ -59,4 +59,4 @@ these require.
 
 ### Before merge (verified outside the check command)
 
-- [ ] On Linux, the installed desktop bundle shows the notice for a newer release, and the update helper downloads and installs it (needs a person: the helper asks for the administrator password).
+- [x] On Linux, the installed desktop bundle shows the notice for a newer release, and the update helper downloads and installs it (needs a person: the helper asks for the administrator password).
