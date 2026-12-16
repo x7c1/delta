@@ -52,13 +52,13 @@ update-installer = { workspace = true }
 # on (src/activation_token.rs): `gdkx11` for X11, and `gdkwayland-sys` for
 # Wayland, which has no safe binding.
 [target.'cfg(target_os = "linux")'.dependencies]
-gdkwayland-sys = "0.18"
-gdkx11 = "0.18"
-glib = "0.18"
-gtk = "0.18"
+gdkwayland-sys = "0.19"
+gdkx11 = "0.19"
+glib = "0.22"
+gtk = "0.19"
 # Turns the input method's uncommitted text back on in the webview
 # (src/ime_preedit.rs). Pinned to the version wry uses, so no second copy is built.
-webkit2gtk = { version = "=2.0.2", features = ["v2_28"] }
+webkit2gtk = { version = "=3.1.0", features = ["v2_28"] }
 # Single-instance over the session D-Bus. macOS uses the shell's own lock
 # (src/single_instance), as the plugin's socket there is in the shared `/tmp`.
 tauri-plugin-single-instance = "2"
