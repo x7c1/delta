@@ -75,6 +75,10 @@ impl Github {
             .map_err(|err| unavailable("could not start the async runtime", err.into()))?;
         let roots = trust_anchors(ca_file)
             .map_err(|err| unavailable("could not read the system's CA certificates", err))?;
+        // rustls deprecates the `ring` provider because it has no post-quantum key
+        // exchange. This client deliberately stays on `ring` (see the crate
+        // docs), which keeps the TLS handshake to GitHub unchanged.
+        #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let tls = rustls::ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
