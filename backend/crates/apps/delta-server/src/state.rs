@@ -13,6 +13,8 @@ use delta_usecase::{
     ReleaseUpdate, SessionEvent,
 };
 
+use crate::board_api::BoardLocks;
+use crate::board_tokens::BoardTokens;
 use crate::comms_log::{CommsLogHub, CommsSubscription};
 use crate::one_time_codes::{OneTimeCodes, CODE_LIFETIME};
 use crate::serve::ServerStopped;
@@ -102,6 +104,13 @@ pub struct AppState {
     /// present it. Held as an `Arc<str>` mirroring [`Self::auth_token`], so
     /// cloning the state is cheap.
     hook_secret: Arc<str>,
+    /// The board token of each session that holds one, the credential every
+    /// `/board/*` request must present, enforced by
+    /// [`crate::board_auth_guard`]. Kept in memory only.
+    board_tokens: Arc<BoardTokens>,
+    /// One lock per board file, held across a change's read, apply and write
+    /// so two callers changing one board at once lose neither change.
+    board_locks: Arc<BoardLocks>,
     /// Where this server keeps its files, for `GET /api/storage`. Paths only,
     /// fixed at startup; the sizes are read on each request.
     storage: Arc<StorageInventory>,
@@ -236,6 +245,8 @@ impl AppState {
             auth_token: Arc::from(auth_token),
             one_time_codes: Arc::new(OneTimeCodes::new(CODE_LIFETIME)),
             hook_secret: Arc::from(hook_secret),
+            board_tokens: Arc::new(BoardTokens::new()),
+            board_locks: Arc::new(BoardLocks::new()),
             storage: Arc::new(storage),
             // An unwired log: `/comms` then serves an always-idle stream, which
             // is exactly right for a state whose interactor records nowhere.
@@ -399,6 +410,18 @@ impl AppState {
     /// hook requests they drive through the router.
     pub fn hook_secret(&self) -> &str {
         &self.hook_secret
+    }
+
+    /// The board tokens: [`BoardTokens::mint`] gives a session the
+    /// credential of the board API (`/board/*`), [`BoardTokens::revoke`]
+    /// takes it away.
+    pub fn board_tokens(&self) -> &BoardTokens {
+        &self.board_tokens
+    }
+
+    /// The per-file locks the board API holds while it changes a board.
+    pub(crate) fn board_locks(&self) -> &BoardLocks {
+        &self.board_locks
     }
 
     /// Where this server keeps its files, for `GET /api/storage`.

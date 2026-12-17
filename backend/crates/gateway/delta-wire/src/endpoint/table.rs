@@ -5,6 +5,10 @@
 
 use super::declare_endpoints::declare_endpoints;
 use super::{Endpoint, EndpointSpec, Method};
+use crate::board_api::{
+    WireBoard, WireBoardListResponse, WireBoardOpsRequest, WireBoardOpsResponse,
+    WireCreateBoardRequest,
+};
 use crate::hooks::{
     MessageDisplayPayload, PermissionRequestPayload, PermissionRequestResponse, PostToolUsePayload,
     PreToolUsePayload, SessionEndPayload, SessionStartPayload, StatusLinePayload, StopPayload,
@@ -348,6 +352,32 @@ declare_endpoints! {
     /// was kept, and `409 erase_in_progress` while an erase is already
     /// running.
     EraseEverything: POST "/api/storage/erase", response = WireEraseResponse;
+
+    // Board API: an agent's boards, authenticated by a per-session board token
+    // rather than the bearer token. `path` names a board relative to the
+    // session's working directory.
+
+    /// The `.board.json` files under the session's working directory, each
+    /// with its id and title or why it cannot be read. Skips hidden
+    /// directories, `node_modules` and `target`, follows no symbolic link, and
+    /// stops after 10,000 directory entries.
+    ListBoards: GET "/board/boards", response = WireBoardListResponse;
+
+    /// Creates an empty board with a minted id at a new path. Refused with a
+    /// `409` when the file exists, a `400` when its directory does not.
+    CreateBoard: POST "/board/boards",
+        request = WireCreateBoardRequest,
+        response = WireBoard;
+
+    /// The board at `?path=`.
+    GetBoard: GET "/board/board", response = WireBoard;
+
+    /// Applies a batch of operations to the board at `?path=` atomically and
+    /// writes it; answers the board and what each operation did. Nothing is
+    /// written when any operation is refused.
+    ApplyBoardOps: POST "/board/board/ops",
+        request = WireBoardOpsRequest,
+        response = WireBoardOpsResponse;
 
     // Streams. Each upgrades to a WebSocket, so the declared response type is
     // the shape of one frame on the socket rather than a response body.

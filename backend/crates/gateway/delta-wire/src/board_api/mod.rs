@@ -1,0 +1,39 @@
+//! Request and response shapes of the board API (`/board/*`).
+//!
+//! The board API is how an agent reads and changes the boards — diagrams of
+//! boxes and arrows saved as `.board.json` files — in its session's working
+//! directory. It is a surface of its own, beside the browser's `/api/*`: it
+//! takes a per-session board token instead of the per-run bearer token, so
+//! its shapes live apart from [`crate::rest`].
+//!
+//! Each module owns the wire form of one shape. The board itself and what an
+//! operation did are converted `From` the domain values of
+//! [`delta_model::Board`]; an operation flows inward and converts into a
+//! domain [`delta_model::BoardOp`]. All of these are exported to TypeScript by
+//! the `export-ts` binary.
+//!
+//! The wire spells an operation and its result in kebab case (`add-node`,
+//! `node-added`), the way the agent's command line names them.
+
+mod board;
+pub use board::WireBoard;
+mod board_applied;
+pub use board_applied::WireBoardApplied;
+mod board_edge;
+pub use board_edge::WireBoardEdge;
+mod board_entry;
+pub use board_entry::WireBoardEntry;
+mod board_error_body;
+pub use board_error_body::WireBoardErrorBody;
+mod board_list_response;
+pub use board_list_response::WireBoardListResponse;
+mod board_node;
+pub use board_node::WireBoardNode;
+mod board_op;
+pub use board_op::WireBoardOp;
+mod board_ops_request;
+pub use board_ops_request::WireBoardOpsRequest;
+mod board_ops_response;
+pub use board_ops_response::WireBoardOpsResponse;
+mod create_board_request;
+pub use create_board_request::WireCreateBoardRequest;

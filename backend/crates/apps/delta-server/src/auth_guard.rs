@@ -31,7 +31,7 @@
 //!
 //! ## Exemptions
 //!
-//! Three kinds of path are exempt from *this* (bearer) guard:
+//! Four kinds of path are exempt from *this* (bearer) guard:
 //!
 //! - `/hooks/*` is the Claude Code control plane — `curl` POSTs from Claude
 //!   Code, not the browser, so there is no place to carry a bearer token. It is
@@ -39,7 +39,14 @@
 //!   [`crate::hook_auth_guard`], which requires the `hs` secret Delta renders
 //!   into the hook URLs. This guard defers hooks to that one rather than
 //!   demanding a bearer token they cannot carry.
-//! - `/health` is an unauthenticated liveness probe (exempt from both guards).
+//! - `/board/*` is the board API an agent calls. It must not be opened by the
+//!   per-run token, which the agent must never hold, so it has its own
+//!   per-session credential, the board token, checked in
+//!   [`crate::board_auth_guard`]. Deferring it here is what keeps the two
+//!   credentials apart: this guard never accepts a board token, and that one
+//!   never accepts the per-run token.
+//! - `/health` is an unauthenticated liveness probe (exempt from every auth
+//!   guard).
 //! - The exchange endpoint (`POST /api/auth/exchange`) is how a page that has
 //!   no token yet obtains one, so it cannot require one. It authenticates the
 //!   caller by the one-time code instead, and stays behind the Origin/Host
@@ -62,20 +69,26 @@ use axum::response::{IntoResponse, Response};
 
 use delta_wire::endpoint::{Endpoint, ExchangeAuthCode};
 
+use crate::board_auth_guard::BOARD_PATH_PREFIX;
 use crate::state::AppState;
 
 /// Rejects a request that does not present the per-run token, except on the
-/// exempt `/hooks/*`, `/health` and exchange paths. Everything else is passed
-/// to `next`.
+/// exempt `/hooks/*`, `/board/*`, `/health` and exchange paths. Everything else
+/// is passed to `next`.
 pub(crate) async fn guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let path = request.uri().path();
     // Defer the Claude Code control plane and the health probe (see module
     // docs): hooks are `curl`ed by Claude Code with no place to carry a bearer
     // token, so they authenticate through their own `hs` secret in
-    // `crate::hook_auth_guard` instead; `/health` is an unauthenticated liveness
-    // probe. The exchange is how a page without a token gets one; it is
-    // authenticated by its one-time code.
-    if path == "/health" || path.starts_with("/hooks/") || path == ExchangeAuthCode::PATH {
+    // `crate::hook_auth_guard` instead; the board API takes a board token,
+    // checked in `crate::board_auth_guard`; `/health` is an unauthenticated
+    // liveness probe. The exchange is how a page without a token gets one; it
+    // is authenticated by its one-time code.
+    if path == "/health"
+        || path.starts_with("/hooks/")
+        || path.starts_with(BOARD_PATH_PREFIX)
+        || path == ExchangeAuthCode::PATH
+    {
         return next.run(request).await;
     }
 

@@ -109,7 +109,7 @@ async fn accepts_a_websocket_upgrade_with_a_token_query_param() {
 
 #[tokio::test]
 async fn exempts_hooks_and_health_from_the_bearer_token() {
-    // `/health` (a liveness probe) is exempt from both guards, and `/hooks/*`
+    // `/health` (a liveness probe) is exempt from every auth guard, and `/hooks/*`
     // (the Claude Code control plane, `curl`ed with no place to carry a bearer
     // token) is exempt from *this* bearer guard — it authenticates through its
     // own `hs` secret instead (see the `hooks` group's `rejects_a_hook_without_

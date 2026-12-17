@@ -14,6 +14,9 @@
 //!   [`WireThread`], [`WireMessage`], [`WireSend`], …).
 //! - The [`hooks`] module owns the Claude Code hook payloads (`/hooks/*`),
 //!   which are never exported to TypeScript (see its module docs).
+//! - The [`board_api`] module owns the `/board/*` request and response shapes:
+//!   the API an agent reads and changes the boards in its working directory
+//!   through.
 //! - The [`endpoint`] module owns the inventory of routes those shapes travel
 //!   over, which is what makes this crate the whole contract rather than half
 //!   of it: the server mounts its handlers through that table and refuses to
@@ -48,6 +51,7 @@ pub use send::WireSend;
 mod send_status;
 pub use send_status::WireSendStatus;
 mod agent_provider;
+pub mod board_api;
 pub mod rest;
 pub use agent_provider::WireAgentProvider;
 mod session;

@@ -16,6 +16,7 @@ use axum::Router;
 use delta_wire::endpoint;
 
 use crate::api;
+use crate::board_api;
 use crate::comms;
 use crate::hooks;
 use crate::pty;
@@ -116,6 +117,11 @@ fn api_router(state: AppState) -> Router {
         .bind(endpoint::RemoveOrphanWorktree, api::remove_orphan_worktree)
         .bind(endpoint::DeleteSnapshot, api::delete_snapshot)
         .bind(endpoint::EraseEverything, api::erase_everything)
+        // Board API: an agent's boards, behind the board-token guard.
+        .bind(endpoint::ListBoards, board_api::list_boards)
+        .bind(endpoint::CreateBoard, board_api::create_board)
+        .bind(endpoint::GetBoard, board_api::get_board)
+        .bind(endpoint::ApplyBoardOps, board_api::apply_board_ops)
         // Streams.
         .bind(endpoint::SessionEventStream, ws::ws_handler)
         .bind(endpoint::PtyStream, pty::pty_handler)
