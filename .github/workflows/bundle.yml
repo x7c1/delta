@@ -46,8 +46,39 @@ on:
         required: true
 
 jobs:
+  # The platforms to build. A pull request builds Linux only: macOS runners are
+  # often not assigned for long enough that the job is cancelled unrun, which
+  # would leave a failed check on every pull request. A release and a manual
+  # run build every platform. The list is computed here because a matrix
+  # `include` entry that an `exclude` removed comes back as a new combination,
+  # so the matrix itself cannot drop one per event.
+  platforms:
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && startsWith(github.head_ref, 'release/')) }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      include: ${{ steps.list.outputs.include }}
+    steps:
+      - id: list
+        env:
+          EVENT: ${{ github.event_name }}
+          # Apple silicon only: Intel Macs are not supported.
+          PLATFORMS: >-
+            [{"name": "macos-aarch64", "runner": "macos-26",
+              "target": "aarch64-apple-darwin", "bundles": "dmg"},
+             {"name": "linux-x86_64", "runner": "ubuntu-22.04",
+              "target": "x86_64-unknown-linux-gnu", "bundles": "deb"}]
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            filter='map(select(.name != "macos-aarch64"))'
+          else
+            filter='.'
+          fi
+          echo "include=$(jq -c "$filter" <<<"$PLATFORMS")" >> "$GITHUB_OUTPUT"
+
   bundle:
     name: bundle (${{ matrix.name }})
+    needs: platforms
     # The release PR opens as a draft on a `release/...` branch, and is not
     # built until someone marks it ready for review (docs/guides/release.md).
     # Only a pull_request event matches: when release.yml calls this workflow,
@@ -72,22 +103,7 @@ jobs:
       # One broken platform must not hide whether the others still bundle.
       fail-fast: false
       matrix:
-        # A pull request builds Linux only: macOS runners are often not assigned
-        # for long enough that the job is cancelled unrun, which would leave a
-        # failed check on every pull request. A release and a manual run still
-        # build macOS.
-        exclude:
-          - name: ${{ github.event_name == 'pull_request' && 'macos-aarch64' || 'none' }}
-        include:
-          # Apple silicon only: Intel Macs are not supported.
-          - name: macos-aarch64
-            runner: macos-26
-            target: aarch64-apple-darwin
-            bundles: dmg
-          - name: linux-x86_64
-            runner: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            bundles: deb
+        include: ${{ fromJSON(needs.platforms.outputs.include) }}
 
     steps:
       # The pull_request run builds the event's merge ref; the other two build
