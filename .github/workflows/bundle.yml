@@ -72,6 +72,12 @@ jobs:
       # One broken platform must not hide whether the others still bundle.
       fail-fast: false
       matrix:
+        # A pull request builds Linux only: macOS runners are often not assigned
+        # for long enough that the job is cancelled unrun, which would leave a
+        # failed check on every pull request. A release and a manual run still
+        # build macOS.
+        exclude:
+          - name: ${{ github.event_name == 'pull_request' && 'macos-aarch64' || 'none' }}
         include:
           # Apple silicon only: Intel Macs are not supported.
           - name: macos-aarch64
