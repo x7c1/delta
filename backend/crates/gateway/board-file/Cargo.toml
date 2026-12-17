@@ -1,0 +1,16 @@
+[package]
+name = "board-file"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+delta-model = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+# The temporary file `write` renames over the target, created in the target's
+# own directory so the rename stays on one filesystem. Tests use it for
+# scratch directories too.
+tempfile = { workspace = true }

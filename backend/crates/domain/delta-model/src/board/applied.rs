@@ -1,0 +1,21 @@
+//! What one operation did to a board.
+
+use super::{EdgeId, NodeId};
+
+/// What one [`BoardOp`](super::BoardOp) did, in the order of the batch, so a caller can tell
+/// the agent which ids were minted and what a removal took with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Applied {
+    /// A node was added with this id (given or minted).
+    NodeAdded { id: NodeId },
+    /// A node was changed.
+    NodeSet { id: NodeId },
+    /// A node was removed, together with the edges listed (in board order).
+    NodeRemoved { id: NodeId, edges: Vec<EdgeId> },
+    /// An edge was added with this minted id.
+    EdgeAdded { id: EdgeId },
+    /// An edge was changed.
+    EdgeSet { id: EdgeId },
+    /// An edge was removed.
+    EdgeRemoved { id: EdgeId },
+}
