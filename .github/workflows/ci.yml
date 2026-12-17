@@ -156,10 +156,14 @@ jobs:
   # the Keychain on macOS) on macOS too, and nothing else in CI runs it there:
   # `backend` runs on Linux and the macOS bundle job only builds. Its tests
   # include a real TLS handshake against a loopback server.
+  #
+  # It runs on a push to main only, never on a pull request: macOS runners are
+  # often not assigned for long enough that the job is cancelled unrun, which
+  # would hold every pull request's `all-green`. Skipped on a pull request, it
+  # passes there; a macOS break shows on main's run instead.
   release-feed-macos:
     name: release-feed (macOS)
-    # See `workflow-pins`: a draft release PR is not judged.
-    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && startsWith(github.head_ref, 'release/')) }}
+    if: ${{ github.event_name == 'push' }}
     runs-on: macos-latest
     timeout-minutes: 20
     defaults:
@@ -458,7 +462,7 @@ jobs:
 
   # Aggregates every job's result. This is the required check in the default branch's ruleset.
   # When adding a job, add it to needs as well, with the draft release PR
-  # condition of `workflow-pins`. A skipped job passes here, so this check
+  # condition of `workflow-pins` (`release-feed-macos` has its own condition). A skipped job passes here, so this check
   # passes on a draft release PR, whose jobs are all skipped.
   all-green:
     if: always()
