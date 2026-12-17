@@ -17,7 +17,7 @@ use crate::{render, WriteError};
 /// keeps its permissions; a new one is created readable by everyone and
 /// writable by its owner.
 ///
-/// Answers the text written, which is [`render`] of `board`.
+/// Answers the text written, which is [`render()`] of `board`.
 pub fn write(path: impl AsRef<Path>, board: &Board) -> Result<String, WriteError> {
     let path = path.as_ref();
     let io = |source| WriteError::Io {
