@@ -453,6 +453,10 @@ impl IntoResponse for ApiError {
                     // can fix it, so 400 with the message naming the offending
                     // field.
                     Error::InvalidPromptTemplate(_) => (StatusCode::BAD_REQUEST, None),
+                    // A board layout the server does not keep (a blank or
+                    // long engine, a layout that is not an object or is over
+                    // the limit): 400 with the message naming which.
+                    Error::InvalidBoardLayout(_) => (StatusCode::BAD_REQUEST, None),
                     // A selected launch option the provider's adapter will not
                     // apply (a Delta-owned field, the same field twice, or two
                     // selected Codex `config` rows disagreeing about one

@@ -2,6 +2,7 @@ import type { SessionId, ThreadId } from '@delta/model';
 import type {
   AuthExchangeRequest,
   AuthExchangeResponse,
+  BoardLayout,
   BoardListResponse,
   BoardResponse,
   CloneRepositoryRequest,
@@ -32,6 +33,7 @@ import type {
   QuestionCancelRequest,
   RemoveWorktreeRequest,
   RepositoriesResponse,
+  SaveBoardLayoutRequest,
   CloneRoot,
   CloneRootsResponse,
   LatestReleaseResponse,
@@ -327,6 +329,29 @@ export class ApiClient {
       return null;
     }
     return (await response.json()) as BoardResponse;
+  }
+
+  /**
+   * `GET /api/boards/{board_id}/layout` — the layout the board pane last kept
+   * for a board, by the board's own id, or `null` when none is kept (`404`).
+   */
+  getBoardLayout(boardId: string): Promise<BoardLayout | null> {
+    const path = `/api/boards/${encodeURIComponent(boardId)}/layout`;
+    return this.request<BoardLayout>(path).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 404) {
+        return null;
+      }
+      throw error;
+    });
+  }
+
+  /** `PUT /api/boards/{board_id}/layout` — keep a board's layout (`204`). */
+  saveBoardLayout(boardId: string, body: SaveBoardLayoutRequest): Promise<void> {
+    return this.requestNoContent(`/api/boards/${encodeURIComponent(boardId)}/layout`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
   }
 
   /** `GET /api/threads/{id}/messages` — a thread's messages, ordered by seq. */

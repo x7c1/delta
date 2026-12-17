@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Board, BoardEdge } from '@delta/wire-gen';
 import {
+  LAYOUT_ENGINE,
   drawingBounds,
+  keptLayout,
   layout,
   midpoint,
+  previousFromKept,
   type BoardLayout,
   type Size,
 } from './layout';
@@ -108,6 +111,55 @@ describe('layout', () => {
     const two = await layout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), null);
 
     expect([...two.nodes]).toEqual([...one.nodes]);
+  });
+});
+
+describe('kept layouts', () => {
+  /** A layout through the JSON it is kept as, and back. */
+  function roundTrip(placed: BoardLayout): BoardLayout | null {
+    return previousFromKept(
+      LAYOUT_ENGINE,
+      JSON.parse(JSON.stringify(keptLayout(placed))) as unknown,
+    );
+  }
+
+  it('keeps each node’s rectangle and nothing else', async () => {
+    const placed = await layout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), null);
+
+    const kept = keptLayout(placed);
+
+    expect(Object.keys(kept)).toEqual(['nodes']);
+    expect(Object.keys(kept.nodes).sort()).toEqual(
+      CHAIN_AND_BRANCH.nodes.map((node) => node.id).sort(),
+    );
+    expect(roundTrip(placed)?.nodes).toEqual(placed.nodes);
+  });
+
+  it('moves no node when an unchanged board starts from its kept layout', async () => {
+    const first = await layout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), null);
+
+    const again = await layout(
+      CHAIN_AND_BRANCH,
+      sizes(CHAIN_AND_BRANCH),
+      roundTrip(first),
+    );
+
+    expect(moved(first, again, 0.5)).toEqual([]);
+  });
+
+  it('ignores a layout kept under another engine', () => {
+    expect(previousFromKept('another/1', { nodes: {} })).toBeNull();
+  });
+
+  it.each([
+    ['not an object', []],
+    ['no nodes', {}],
+    ['nodes not an object', { nodes: [] }],
+    ['a node not a rectangle', { nodes: { a: [0, 0, 10, 10] } }],
+    ['a coordinate not a number', { nodes: { a: { x: '0', y: 0, width: 1, height: 1 } } }],
+    ['a size below zero', { nodes: { a: { x: 0, y: 0, width: -1, height: 1 } } }],
+  ])('ignores a malformed layout: %s', (_, kept) => {
+    expect(previousFromKept(LAYOUT_ENGINE, kept)).toBeNull();
   });
 });
 

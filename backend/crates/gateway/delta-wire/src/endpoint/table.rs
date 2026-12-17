@@ -15,7 +15,7 @@ use crate::hooks::{
     UserPromptSubmitPayload, UserPromptSubmitResponse,
 };
 use crate::rest::{
-    WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse,
+    WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse, WireBoardLayout,
     WireCloneRepositoryRequest, WireCloneRoot, WireCloneRootsResponse, WireCreateCloneRootRequest,
     WireCreateLaunchOptionRequest, WireCreatePromptTemplateRequest, WireCreateSendRequest,
     WireDeleteSnapshotRequest, WireEraseResponse, WireGitBranchesResponse, WireGitRepoResponse,
@@ -25,10 +25,10 @@ use crate::rest::{
     WireProvidersResponse, WirePrunePreviewResponse, WirePruneSessionsRequest,
     WirePruneSessionsResponse, WirePullRequestsResponse, WireQuestionAnswerRequest,
     WireQuestionCancelRequest, WireRemoveWorktreeRequest, WireRepositoriesResponse,
-    WireSendResponse, WireSendsResponse, WireSessionsResponse, WireStorageResponse,
-    WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload, WireUpdateInstall,
-    WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest, WireVersionResponse,
-    WireWorkdirListResponse, WireWorkdirRecentResponse,
+    WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse, WireSessionsResponse,
+    WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload,
+    WireUpdateInstall, WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest,
+    WireVersionResponse, WireWorkdirListResponse, WireWorkdirRecentResponse,
 };
 use crate::{WireCommsFrame, WireSessionEvent};
 
@@ -155,6 +155,18 @@ declare_endpoints! {
     /// revision is answered `304` with no body, so a pane revalidating an
     /// unchanged board reads nothing.
     GetSessionBoard: GET "/api/sessions/{id}/board", response = WireBoardResponse;
+
+    /// The layout the board pane last saved for the board with this id
+    /// (the `id` in its file, not a path), so a reload draws the same
+    /// picture. `404` when none is kept. Not tied to a session: every session
+    /// showing the board shares it.
+    GetBoardLayout: GET "/api/boards/{board_id}/layout", response = WireBoardLayout;
+
+    /// Keeps the board pane's layout of the board with this id, replacing any
+    /// kept before (the last write wins), and answers `204`. The layout is
+    /// opaque to the server.
+    SaveBoardLayout: PUT "/api/boards/{board_id}/layout",
+        request = WireSaveBoardLayoutRequest;
 
     /// One thread's messages, oldest first.
     ListThreadMessages: GET "/api/threads/{id}/messages", response = WireMessagesResponse;

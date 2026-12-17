@@ -72,7 +72,7 @@ mod session_event;
 pub use session_event::SessionEvent;
 mod session_store;
 pub use session_store::{
-    CloneRoot, CloneRootStore, LaunchOptionStore, MessageStore, PermissionStore,
+    BoardLayoutStore, CloneRoot, CloneRootStore, LaunchOptionStore, MessageStore, PermissionStore,
     PromptTemplateStore, RecentWorkdir, RememberedPaneStore, RepositoryCloneRow,
     RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageRow, SessionRecordStore,
     SessionStore, SubagentLaunchStore, ThreadStore,

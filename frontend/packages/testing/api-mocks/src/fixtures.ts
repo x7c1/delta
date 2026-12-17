@@ -1,4 +1,5 @@
 import type {
+  BoardLayout,
   LaunchOption,
   Message,
   PendingPermission,
@@ -172,6 +173,12 @@ export interface MockStore {
    * board.
    */
   boardFiles: Record<string, MockBoardFile[]>;
+  /**
+   * The board pane's kept layouts, keyed by board id, which
+   * `/api/boards/{board_id}/layout` reads and replaces. Not per session, as
+   * on the server.
+   */
+  boardLayouts: Record<string, BoardLayout>;
 }
 
 /**
@@ -390,5 +397,6 @@ export function seedData(): MockStore {
         },
       ],
     },
+    boardLayouts: {},
   };
 }

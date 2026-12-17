@@ -11,6 +11,7 @@
 mod agent_event;
 mod agent_permission;
 mod answer_question;
+mod board_layouts;
 mod cancel_question;
 mod cancel_send;
 mod context;
@@ -44,6 +45,7 @@ mod text_digest;
 mod turn_input;
 mod workdir;
 
+pub use board_layouts::{MAX_BOARD_LAYOUT_BYTES, MAX_BOARD_LAYOUT_ENGINE_BYTES};
 pub use core_release::CoreRelease;
 pub use hooks::PermissionWait;
 pub use interactor_core::InteractorCore;

@@ -55,7 +55,8 @@ pub use error::{Error, Result};
 pub use interactor::{
     AttachablePane, BoxedInteractor, CoreRelease, ExternalHandler, ExternalHandlerId,
     HookEndpointChange, Interactor, PendingPermission, PendingQuestion, PermissionDecision,
-    PermissionWait, ReadoptionSummary, RunningSubagent, SessionLiveState, VSCODE_HANDLER_ID,
+    PermissionWait, ReadoptionSummary, RunningSubagent, SessionLiveState, MAX_BOARD_LAYOUT_BYTES,
+    MAX_BOARD_LAYOUT_ENGINE_BYTES, VSCODE_HANDLER_ID,
 };
 pub use launch_config::{
     LaunchConfig, DEFAULT_SESSION_COMMAND, ECHO_DEADLINE, LAUNCH_PREP_DEADLINE,
@@ -67,18 +68,18 @@ pub use pane_token::PaneToken;
 pub use pane_token_minter::PaneTokenMinter;
 pub use ports::{
     pane_for, AssetDownloadError, AssetDownloader, AsyncEventReceiver, AsyncEventSink,
-    BinaryDetector, BoardCredential, BoardCredentialIssuer, BranchDeletion, CloneRoot,
-    CloneRootStore, CommsDirection, CommsEntry, CommsFrameKind, CommsLogSink, DirEntry, DirListing,
-    DownloadProgress, ExternalOpener, FeedCause, GhCli, GitRepoInfo, GitWorktree, InstallError,
-    InstalledApp, LaunchOptionStore, MessageDisplayHook, MessageStore, NewSession, NullCommsLog,
-    PermissionStore, PromptTemplateStore, PublishedRelease, RateLimitWindow, RecentWorkdir,
-    ReleaseAsset, ReleaseFeed, ReleaseFeedError, RememberedPane, RememberedPaneStore,
-    RemoteBranches, RepositoryCloneRow, RunningSubagentLaunch, SendStore, SessionEndHook,
-    SessionEvent, SessionHistoryStore, SessionPageRow, SessionRecordStore, SessionStartHook,
-    SessionStore, SignedAsset, SpawningSession, StatusSnapshot, StopHook, SubagentLaunchStore,
-    ThreadStore, TmuxDriver, Transcript, TranscriptError, TranscriptMessage, TranscriptRead,
-    TranscriptRefusal, UnparsableTranscriptLine, UpdateInstaller, UserPromptSubmitHook, Workspace,
-    WorktreeInspection, WorktreeRemoval, WorktreeStartPoint,
+    BinaryDetector, BoardCredential, BoardCredentialIssuer, BoardLayoutStore, BranchDeletion,
+    CloneRoot, CloneRootStore, CommsDirection, CommsEntry, CommsFrameKind, CommsLogSink, DirEntry,
+    DirListing, DownloadProgress, ExternalOpener, FeedCause, GhCli, GitRepoInfo, GitWorktree,
+    InstallError, InstalledApp, LaunchOptionStore, MessageDisplayHook, MessageStore, NewSession,
+    NullCommsLog, PermissionStore, PromptTemplateStore, PublishedRelease, RateLimitWindow,
+    RecentWorkdir, ReleaseAsset, ReleaseFeed, ReleaseFeedError, RememberedPane,
+    RememberedPaneStore, RemoteBranches, RepositoryCloneRow, RunningSubagentLaunch, SendStore,
+    SessionEndHook, SessionEvent, SessionHistoryStore, SessionPageRow, SessionRecordStore,
+    SessionStartHook, SessionStore, SignedAsset, SpawningSession, StatusSnapshot, StopHook,
+    SubagentLaunchStore, ThreadStore, TmuxDriver, Transcript, TranscriptError, TranscriptMessage,
+    TranscriptRead, TranscriptRefusal, UnparsableTranscriptLine, UpdateInstaller,
+    UserPromptSubmitHook, Workspace, WorktreeInspection, WorktreeRemoval, WorktreeStartPoint,
 };
 pub use pull_request::PullRequest;
 pub use pull_request_lens::PullRequestLens;
@@ -113,8 +114,8 @@ pub use worktree_spec::WorktreeSpec;
 // depend on the use-case surface without reaching across to delta-model for
 // these identifiers and value types.
 pub use delta_model::{
-    LaunchOption, LaunchOptionPreset, Message, MessageUuid, PromptTemplate, ProviderAvailability,
-    Send, Session, SessionId, Thread, ThreadId,
+    BoardId, BoardLayout, LaunchOption, LaunchOptionPreset, Message, MessageUuid, PromptTemplate,
+    ProviderAvailability, Send, Session, SessionId, Thread, ThreadId,
 };
 
 // Re-export the neutral persistence-pipeline effect type. It originates in

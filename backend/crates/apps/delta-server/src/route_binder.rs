@@ -14,7 +14,7 @@
 use std::collections::BTreeSet;
 
 use axum::handler::Handler;
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 
 use delta_wire::endpoint::{route_label, Endpoint, Method, ENDPOINTS};
@@ -52,6 +52,7 @@ impl RouteBinder {
         let method_router = match E::METHOD {
             Method::Get => get(handler),
             Method::Post => post(handler),
+            Method::Put => put(handler),
             Method::Patch => patch(handler),
             Method::Delete => delete(handler),
         };

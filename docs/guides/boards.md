@@ -65,8 +65,15 @@ when it is first shown; after that the pane keeps your pan and zoom.
 When the agent changes the board, the pane redraws it with the change, keeping
 the rest of the picture where it was: the nodes glide to their new places and
 the arrows reappear once they arrive. With your system's reduced-motion
-setting on, the nodes move without the animation. Delta remembers each board's
-layout until you reload the page; after a reload it lays the board out afresh.
+setting on, the nodes move without the animation.
+
+Delta remembers each board's layout across reloads, so the board you come back
+to is the picture you left. It keeps the last layout of each board in its own
+database, by the board's id, not in the board file: a renamed or moved board
+keeps its layout, and every session showing the same board shares it. The
+layout is this Delta's only — another machine, or a fresh installation, lays
+the board out afresh. When the board changed while the page was closed, the
+pane starts from the kept layout and places only what is new.
 
 A change made outside Delta — your editor, `git checkout`, a pull — appears
 within a few seconds while the pane is open, and when you come back to the
