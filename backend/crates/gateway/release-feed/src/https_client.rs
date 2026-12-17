@@ -100,6 +100,74 @@ pub(crate) mod tests {
         server.await.unwrap();
     }
 
+    /// Whether `err`, or one of its sources, is rustls refusing the peer's
+    /// certificate. `std::io::Error` hides the error it wraps from
+    /// `source()`, so the walk goes into it through `get_ref()` instead.
+    fn is_untrusted_certificate(err: &(dyn std::error::Error + 'static)) -> bool {
+        let mut source = Some(err);
+        while let Some(err) = source {
+            if matches!(
+                err.downcast_ref::<rustls::Error>(),
+                Some(rustls::Error::InvalidCertificate(_))
+            ) {
+                return true;
+            }
+            source = match err.downcast_ref::<std::io::Error>() {
+                Some(io) => io.get_ref().map(|inner| inner as _),
+                None => err.source(),
+            };
+        }
+        false
+    }
+
+    /// Serve one TLS handshake on a loopback port with a certificate signed
+    /// by nobody the operating system trusts, generated here; hands back an
+    /// `https://` URL for it. The handshake is expected to fail, so the
+    /// server ignores how it ends.
+    fn serve_self_signed_tls() -> (String, std::thread::JoinHandle<()>) {
+        let rcgen::CertifiedKey { cert, signing_key } =
+            rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_owned()]).unwrap();
+        let key = rustls::pki_types::PrivatePkcs8KeyDer::from(signing_key.serialize_der());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let config = rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert.der().clone()], key.into())
+            .unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("https://{}/latest", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut conn = rustls::ServerConnection::new(Arc::new(config)).unwrap();
+            while conn.is_handshaking() {
+                if conn.complete_io(&mut socket).is_err() {
+                    break;
+                }
+            }
+        });
+        (url, server)
+    }
+
+    /// The app's client runs a real handshake with the `aws-lc-rs` provider
+    /// and the platform verifier on the OS the test runs on, and refuses a
+    /// certificate the OS does not trust. It fails on the certificate, not
+    /// earlier: building the client, refusing the URL or connecting.
+    #[tokio::test]
+    async fn a_certificate_the_os_does_not_trust_is_refused_in_the_handshake() {
+        let (url, server) = serve_self_signed_tls();
+        let client = https_client_builder(Schemes::HttpsOnly)
+            .unwrap()
+            .no_proxy()
+            .build()
+            .unwrap();
+        let err = client.get(&url).send().await.unwrap_err();
+        assert!(is_untrusted_certificate(&err), "{err:?}");
+        tokio::task::spawn_blocking(move || server.join().unwrap())
+            .await
+            .unwrap();
+    }
+
     #[tokio::test]
     async fn a_plain_http_url_is_refused_before_any_request() {
         let client = https_client_builder(Schemes::HttpsOnly)
