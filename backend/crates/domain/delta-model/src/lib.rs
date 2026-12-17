@@ -3,8 +3,9 @@
 //! Delta starts agent sessions, each driven by one provider (Claude Code or
 //! Codex), and reconstructs a thread graph over each session's conversation.
 //! This crate holds the provider-neutral value types that model that domain:
-//! identifiers, sessions, messages, threads, the outgoing-send queue, and
-//! permission requests. It performs no I/O, owns no async runtime, and knows
+//! identifiers, sessions, messages, threads, the outgoing-send queue,
+//! permission requests, and the boards the user and the agent draw together
+//! beside the conversation. It performs no I/O, owns no async runtime, and knows
 //! nothing about how the data is stored or transported.
 //!
 //! There is no serde here and no database mapping: how these types appear in a
@@ -15,6 +16,11 @@
 
 mod agent_provider;
 pub use agent_provider::AgentProvider;
+mod board;
+pub use board::{
+    Applied, Board, BoardError, BoardId, BoardOp, Edge, EdgeId, IdKind, IdMint, Node, NodeId,
+    TextField, MAX_BOARD_ID_BYTES,
+};
 mod content;
 pub use content::ContentBlock;
 mod error;
