@@ -17,6 +17,8 @@ mod app;
 mod auth_guard;
 mod board_api;
 mod board_auth_guard;
+mod board_credentials;
+mod board_plugin;
 mod board_tokens;
 mod claude_version;
 mod comms;
@@ -40,6 +42,7 @@ mod version;
 mod ws;
 
 pub use app::router;
+pub use board_credentials::BoardCredentials;
 pub use board_tokens::BoardTokens;
 pub use claude_version::log_claude_version;
 pub use comms_log::{CommsLogHub, CommsSubscription, COMMS_RING_CAPACITY};

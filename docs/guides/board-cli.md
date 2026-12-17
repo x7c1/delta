@@ -11,6 +11,11 @@ text an agent reads, with every id visible.
 - It is part of the server binary: `delta-server board …`, and in a desktop
   install `delta-desktop board …`, since the desktop app runs the server in its
   own process. Inside a session it goes by `delta-board`.
+- Delta installs it into every Claude session it launches: the session loads
+  Delta's board plugin (`claude --plugin-dir`), which puts `delta-board` on
+  the session's `PATH` and adds the `delta:board` skill telling the agent when
+  and how to use it, and the session settings let `delta-board` run without a
+  permission prompt. Codex sessions do not get it.
 - It finds the server and the session's credential in a credentials file named
   by `DELTA_BOARD_CREDENTIALS`, and runs only inside a delta session.
 - A board is named by a path as the agent sees it, relative to the current
@@ -47,7 +52,28 @@ says that it runs only inside a delta session and exits `1`.
 
 The shape is `board_client::Credentials`, written with its `render` function,
 so the server that writes the file and the command that reads it share one
-definition.
+definition. The server writes the file each time it launches Claude for the
+session and removes it when the session ends. At start it removes every file an
+earlier run left, so a session whose pane outlived a restart of the server has
+no credential — the command says it runs only inside a delta session — until
+Delta launches it again (closing and reopening it). Who writes the file, its
+mode and why only its path is on a command line are in
+[security.md](security.md#the-loopback-trust-boundary).
+
+## The board plugin
+
+At start the server writes a Claude Code plugin directory,
+`<data dir>/settings/<port>-board-plugin/`, replacing whatever an earlier run
+left, and hands it to every Claude session it launches with `--plugin-dir`:
+
+- `.claude-plugin/plugin.json` names the plugin `delta`, so the skill is
+  `delta:board`.
+- `skills/board/SKILL.md` is the board skill. Its text is
+  `backend/crates/gateway/board-client/skill/SKILL.md`, embedded at build
+  time.
+- `bin/delta-board` is a `sh` script (mode `0755`) that runs the server's own
+  executable with `board` and its arguments — the desktop binary in a desktop
+  install, which dispatches `board` itself.
 
 ## Board paths
 

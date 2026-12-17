@@ -66,6 +66,12 @@ impl BoardTokens {
         found
     }
 
+    /// Whether no session holds a token.
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.lock().is_empty()
+    }
+
     /// The registry, taking over a poisoned lock rather than propagating it:
     /// every update is a single map operation, so a panic elsewhere cannot
     /// leave the map half-changed.

@@ -28,6 +28,7 @@ use delta_usecase::SessionSettingsFile;
 use serde_json::json;
 
 use crate::data_layout::DataLayout;
+use crate::shell_quote::shell_quote;
 
 /// The session settings for one server: the JSON handed to
 /// `claude --settings`, and the files its command entries read.
@@ -39,6 +40,11 @@ pub struct SessionSettings {
     /// written next to the settings file whenever it is written.
     pub files: Vec<SessionSettingsFile>,
 }
+
+/// The permission rules the settings allow: the board command a session's
+/// agent draws boards with (installed by Delta's board plugin), bare and with
+/// arguments.
+const ALLOWED_TOOL_RULES: [&str; 2] = ["Bash(delta-board)", "Bash(delta-board *)"];
 
 /// The endpoints the command entries call, each through its own `curl`
 /// configuration file.
@@ -146,6 +152,13 @@ pub fn render_session_settings(
         // theme the user has set globally. Passed via `--settings`, so this only
         // applies to Delta's sessions and never touches the user's own config.
         "theme": "dark",
+        // Let the board command run without a permission prompt. It is
+        // Delta's own (the board plugin's `bin/delta-board`), and it reaches
+        // only the boards of the session's working directory, with the
+        // session's own board token.
+        "permissions": {
+            "allow": ALLOWED_TOOL_RULES,
+        },
         // Claude Code pipes a JSON snapshot of session state (selected model,
         // context-window usage, rate limits, cost, workspace) to this command's
         // stdin on every status-line refresh. None of that is in the transcript
@@ -226,13 +239,6 @@ pub fn render_session_settings(
         })
         .collect();
     SessionSettings { json, files }
-}
-
-/// `value` as one single-quoted shell word: inside single quotes nothing is
-/// special, and a `'` in the value closes the quote, adds an escaped `'` and
-/// reopens it.
-fn shell_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', r"'\''"))
 }
 
 /// `value` as a double-quoted `curl` configuration value, in which `\` and `"`
@@ -331,6 +337,17 @@ mod tests {
         assert_eq!(
             parsed["hooks"]["SessionEnd"][0]["hooks"][0]["url"],
             "http://127.0.0.1:9999/hooks/session-end?hs=sekret"
+        );
+    }
+
+    #[test]
+    fn allows_exactly_the_board_command() {
+        let rendered = render(9999, "sekret");
+        let parsed: serde_json::Value = serde_json::from_str(&rendered).unwrap();
+
+        assert_eq!(
+            parsed["permissions"],
+            json!({ "allow": ["Bash(delta-board)", "Bash(delta-board *)"] }),
         );
     }
 
@@ -438,18 +455,7 @@ mod tests {
     }
 
     #[test]
-    fn a_quoted_value_survives_the_shell_and_curl_unchanged() {
-        assert_eq!(shell_quote("plain"), "'plain'");
-        assert_eq!(shell_quote("it's"), r"'it'\''s'");
+    fn a_quoted_value_survives_curl_unchanged() {
         assert_eq!(curl_config_quote(r#"a"b\c"#), r#""a\"b\\c""#);
-
-        // The shell reads the quoted word back as the original value.
-        let value = "/data/Delta's dir/$HOME `x` \\ \"q\"";
-        let output = std::process::Command::new("sh")
-            .arg("-c")
-            .arg(format!("printf %s {}", shell_quote(value)))
-            .output()
-            .unwrap();
-        assert_eq!(String::from_utf8(output.stdout).unwrap(), value);
     }
 }

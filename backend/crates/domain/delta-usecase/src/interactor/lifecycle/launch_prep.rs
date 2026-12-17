@@ -145,7 +145,8 @@ where
         }
         match &launching.target {
             LaunchTarget::Pane(pane) => {
-                self.prepare_pane_launch(launching, pane, self_sender).await
+                self.prepare_pane_launch(session_id, launching, pane, self_sender)
+                    .await
             }
             LaunchTarget::Adapter(spec) => {
                 self.prepare_adapter_launch(session_id, launching, spec, self_sender)
@@ -179,11 +180,15 @@ where
     ///    afterwards has no hook left to bind it. The reply can also say
     ///    [`LaunchApproval::Abandon`] (the acceptance was rolled back while the
     ///    preparation ran), which ends the launch here with no pane created.
-    /// 4. Launch the agent in its tmux pane.
+    /// 4. Issue the session its board credential and compose the `claude`
+    ///    argv around it (see [`Self::claude_command`]). A credentials file
+    ///    that cannot be written fails the launch here, with no pane created.
+    /// 5. Launch the agent in its tmux pane.
     ///
     /// [`PendingSpawn`]: crate::interactor::session_actor::runtime::PendingSpawn
     async fn prepare_pane_launch(
         &self,
+        session_id: &SessionId,
         launching: &LaunchingSpawn,
         pane: &PaneLaunch,
         self_sender: &mpsc::WeakUnboundedSender<SessionInput>,
@@ -199,8 +204,9 @@ where
         if await_recorded_spawn(self_sender, launching).await == LaunchApproval::Abandon {
             return Ok(());
         }
+        let command = self.claude_command(session_id, &launching.workdir, &pane.args)?;
         self.tmux
-            .create_session(launching.token.as_str(), &launching.workdir, &pane.command)
+            .create_session(launching.token.as_str(), &launching.workdir, &command)
             .await
     }
 

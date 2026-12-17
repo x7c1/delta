@@ -517,6 +517,7 @@ impl IntoResponse for ApiError {
                     | Error::Transcript(_)
                     | Error::Store(_)
                     | Error::Workspace(_)
+                    | Error::BoardCredential { .. }
                     | Error::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, None),
                 };
                 // The whole cause chain: an error whose kind is kept as a

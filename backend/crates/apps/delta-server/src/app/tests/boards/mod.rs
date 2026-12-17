@@ -8,6 +8,7 @@ mod cli;
 mod credential;
 mod listing;
 mod paths;
+mod session_credentials;
 
 use super::*;
 use axum::http::StatusCode;

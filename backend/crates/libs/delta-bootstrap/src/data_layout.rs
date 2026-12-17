@@ -15,6 +15,13 @@
 //!   sessions/                 left by older versions (per-spawn working
 //!                             directories); no longer created
 //!   settings/<port>.json      the Claude Code session settings (hook URLs)
+//!   settings/<port>-board-plugin/
+//!                             the board plugin every Claude session loads
+//!                             (`--plugin-dir`): the board skill and the
+//!                             `delta-board` command, rewritten at start
+//!   settings/<port>-board-credentials/<session>.json
+//!                             a session's board credentials (0600, in a
+//!                             0700 directory), removed when the session ends
 //!   tmux.conf                 the configuration Delta's tmux server loads
 //!   updates/                  the desktop app's downloaded, verified release
 //! ```
@@ -148,6 +155,35 @@ impl DataLayout {
         self.settings_dir().join(format!("{port}-{endpoint}.curl"))
     }
 
+    /// The board plugin directory a server on `port` writes at start and
+    /// hands every Claude session it launches with `claude --plugin-dir`: the
+    /// board skill and the `delta-board` command. Next to
+    /// [`Self::session_settings`], and namespaced by port like it.
+    pub fn board_plugin(&self, port: u16) -> PathBuf {
+        self.settings_dir().join(format!("{port}-board-plugin"))
+    }
+
+    /// The owner-only directory holding the board credentials files of the
+    /// sessions a server on `port` launched (see [`Self::board_credentials`]).
+    pub fn board_credentials_dir(&self, port: u16) -> PathBuf {
+        self.settings_dir()
+            .join(format!("{port}-board-credentials"))
+    }
+
+    /// The board credentials file of `session`, launched by a server on
+    /// `port`: the server's URL, the session's board token and its working
+    /// directory, which the session's `delta-board` reads.
+    ///
+    /// The file name is the session id when it is made of ASCII letters,
+    /// digits and `-` alone (every id Delta mints or Claude Code reports);
+    /// any other id is hex-encoded and prefixed with `_`, which no plain name
+    /// contains, so no id can reach outside the directory or share another
+    /// id's file.
+    pub fn board_credentials(&self, port: u16, session: &str) -> PathBuf {
+        self.board_credentials_dir(port)
+            .join(format!("{}.json", credentials_file_stem(session)))
+    }
+
     /// The directory holding one session settings file per port.
     pub fn settings_dir(&self) -> PathBuf {
         self.dir.join(SETTINGS_DIR)
@@ -216,6 +252,20 @@ impl DataLayout {
     }
 }
 
+/// The file stem of a session's board credentials file; see
+/// [`DataLayout::board_credentials`].
+fn credentials_file_stem(session: &str) -> String {
+    let plain = !session.is_empty()
+        && session
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+    if plain {
+        return session.to_owned();
+    }
+    let hex: String = session.bytes().map(|byte| format!("{byte:02x}")).collect();
+    format!("_{hex}")
+}
+
 /// Set `dir`'s mode to [`DATA_DIR_MODE`] when it is a real directory whose mode
 /// differs; a missing path or a symlink is left alone.
 fn make_owner_only(dir: &Path) -> io::Result<()> {
@@ -242,6 +292,36 @@ mod tests {
     fn open_dir(dir: &Path) {
         std::fs::create_dir_all(dir).unwrap();
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    fn board_paths_sit_next_to_the_session_settings() {
+        let layout = DataLayout::new("/data");
+        assert_eq!(
+            layout.board_plugin(7878),
+            Path::new("/data/settings/7878-board-plugin")
+        );
+        assert_eq!(
+            layout.board_credentials(7878, "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"),
+            Path::new(
+                "/data/settings/7878-board-credentials/0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.json"
+            )
+        );
+    }
+
+    #[test]
+    fn an_unusual_session_id_cannot_leave_the_credentials_dir() {
+        let layout = DataLayout::new("/data");
+        let dir = layout.board_credentials_dir(1);
+        for (session, stem) in [
+            ("../x", "_2e2e2f78"),
+            ("a/b", "_612f62"),
+            ("", "_"),
+            ("_41", "_5f3431"),
+        ] {
+            let path = layout.board_credentials(1, session);
+            assert_eq!(path, dir.join(format!("{stem}.json")), "{session:?}");
+        }
     }
 
     #[test]
