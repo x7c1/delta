@@ -116,3 +116,7 @@ minisign-verify = "=0.3.2"
 # (its bundle identifier and version) before it replaces the running app; the
 # version Tauri itself builds on.
 plist = "1"
+# Generates a self-signed certificate at test time, for tests that serve TLS on
+# a loopback port (the release feed's client must refuse it). The `aws-lc-rs`
+# provider rustls already uses; no PEM support.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
