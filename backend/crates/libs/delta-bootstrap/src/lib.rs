@@ -20,6 +20,9 @@ pub use error::{Error, Result};
 mod settings;
 pub use settings::{render_session_settings, SessionSettings};
 
+mod shell_quote;
+pub use shell_quote::shell_quote;
+
 mod launch_option_vocabulary;
 pub use launch_option_vocabulary::{
     is_launch_option_dangerous, launch_option_cardinality, GatewayLaunchOptionVocabulary,

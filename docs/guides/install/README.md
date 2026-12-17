@@ -64,7 +64,11 @@ It holds:
   file for every port the app has used, and beside each, the
   `settings/<port>-<endpoint>.curl` files the settings' status line and
   `SessionStart` hook read their hook URL from, so the hook secret stays off
-  their command lines.
+  their command lines. Beside them, `settings/<port>-board-plugin/` is the
+  plugin that gives every Claude session the board command, rewritten at
+  each start, and `settings/<port>-board-credentials/` holds one owner-only
+  file per running Claude session with its board credential, removed when the
+  session ends.
 - `tmux.conf`, the configuration of Delta's tmux server.
 - `updates/`, a newer release the desktop app downloaded and verified, with
   its signature (`<file>.minisig`) beside it, kept until it is installed; a download of another version replaces it, and the

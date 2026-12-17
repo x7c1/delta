@@ -449,6 +449,17 @@ pub enum Error {
     #[error("workspace error: {0}")]
     Workspace(String),
 
+    /// Issuing `session` its board credential failed (its credentials file
+    /// could not be written, say). Fails the launch, like a settings write
+    /// that fails. `cause` is part of the text rather than the `source`: a
+    /// failed fresh launch reports only the error's text on its
+    /// `spawn_failed`. Surfaced as `500`.
+    #[error("could not issue the board credential of session {session}: {cause}")]
+    BoardCredential {
+        session: String,
+        cause: Box<dyn std::error::Error + Send + Sync>,
+    },
+
     /// An internal coordination failure: a session actor went away before
     /// answering (only reachable during tear-down, or after an actor panic).
     /// Surfaced as `500`.

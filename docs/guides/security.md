@@ -71,12 +71,32 @@ the local machine, five guards defend the surface:
   token gets `401`, as does one whose session no longer exists. Board tokens are
   minted from the same CSPRNG as the bearer token, compared in constant time,
   replaced when a session's token is minted again, and held in memory only, so
-  a restart drops them. Within the working directory, a board path is refused
-  unless it is relative, has no `.`, `..` or empty component, ends in
-  `.board.json`, and passes through no symbolic link, each existing component
-  checked without following links before any file is opened; the board file
-  writer refuses a symbolic-link target as a last line of defense. The rules
-  are in [the board API guide](api/boards.md#board-paths).
+  a restart drops them. The token reaches the agent through a **credentials
+  file**: every time Delta launches Claude for a session (a fresh spawn or a
+  resume) the server mints the session's token — a resume's new token makes
+  the old one stop working — and writes it, with the server's URL and the
+  session's working directory, to
+  `<data dir>/settings/<port>-board-credentials/<session id>.json`, mode
+  **0600** in a **0700** directory, before the pane starts; a file that cannot
+  be written fails the launch. The pane is started with
+  `DELTA_BOARD_CREDENTIALS=<that file>` in its environment, and the board
+  command refuses a file any other user could read. The file's *path* is on
+  the pane's command line (`env DELTA_BOARD_CREDENTIALS=<path> claude …`),
+  which every local process can see, because one settings file serves every
+  session and so cannot carry a per-session variable; the path is no secret,
+  and the token stays in the owner-only file. When the session closes, is
+  deleted, its pane is found gone or its launch fails, the server revokes the
+  token and removes the file; at start it removes every credentials file an
+  earlier run left, whose tokens died with that run. The session settings
+  allow the board command without a permission prompt (`Bash(delta-board)` and
+  `Bash(delta-board *)` in `permissions.allow`) and allow nothing else: the
+  command reaches only the session's own boards. Within the working directory,
+  a board path is refused unless it is relative, has no `.`, `..` or empty
+  component, ends in `.board.json`, and passes through no symbolic link, each
+  existing component checked without following links before any file is
+  opened; the board file writer refuses a symbolic-link target as a last line
+  of defense. The rules are in
+  [the board API guide](api/boards.md#board-paths).
 - **Scoped trust seeding** — the subject of the next section: Delta pre-accepts
   Claude Code's workspace-trust dialog only for worktrees it created itself,
   and only when you already trust what is in them or confirm it.

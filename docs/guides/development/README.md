@@ -174,6 +174,8 @@ writes from it, in one place (`delta_bootstrap::DataLayout`):
   delta-hook-state.json    the hook secret and the desktop app's port, kept across restarts
   settings/<port>.json     the Claude Code settings handed to `claude --settings`
   settings/<port>-<endpoint>.curl  the hook URL a command entry of those settings reads with `curl -K`, owner-only (it carries the hook secret)
+  settings/<port>-board-plugin/      the board plugin handed to `claude --plugin-dir`: the board skill and `bin/delta-board`, rewritten at start
+  settings/<port>-board-credentials/ one board credentials file per launched Claude session, owner-only, removed when the session ends
   tmux.conf                the configuration Delta's tmux server starts with
   updates/                 the newer release the desktop app downloaded and verified (created by the download; emptied of releases not newer than the running one at startup)
 ```

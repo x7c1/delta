@@ -5,15 +5,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use anyhow::Context as _;
 use tokio::sync::{broadcast, watch};
 
 use delta_bootstrap::{AppInteractor, Config};
 use delta_usecase::{
-    AsyncEventReceiver, AsyncEventSink, CommsLogSink, NewerRelease, NotOffered, ReleaseCheck,
-    ReleaseUpdate, SessionEvent,
+    AsyncEventReceiver, AsyncEventSink, BoardCredentialIssuer, CommsLogSink, NewerRelease,
+    NotOffered, ReleaseCheck, ReleaseUpdate, SessionEvent,
 };
 
 use crate::board_api::BoardLocks;
+use crate::board_credentials::BoardCredentials;
 use crate::board_tokens::BoardTokens;
 use crate::comms_log::{CommsLogHub, CommsSubscription};
 use crate::one_time_codes::{OneTimeCodes, CODE_LIFETIME};
@@ -104,10 +106,13 @@ pub struct AppState {
     /// present it. Held as an `Arc<str>` mirroring [`Self::auth_token`], so
     /// cloning the state is cheap.
     hook_secret: Arc<str>,
-    /// The board token of each session that holds one, the credential every
-    /// `/board/*` request must present, enforced by
-    /// [`crate::board_auth_guard`]. Kept in memory only.
-    board_tokens: Arc<BoardTokens>,
+    /// The board token of each session that holds one, and the credentials
+    /// files that hand the tokens to the sessions. The token is the credential
+    /// every `/board/*` request must present, enforced by
+    /// [`crate::board_auth_guard`], and is kept in memory only. A session's
+    /// credential is withdrawn when an event this state publishes says it
+    /// ended (see [`publish`]).
+    board: Arc<BoardCredentials>,
     /// One lock per board file, held across a change's read, apply and write
     /// so two callers changing one board at once lose neither change.
     board_locks: Arc<BoardLocks>,
@@ -157,12 +162,27 @@ impl AppState {
         let comms_log = Arc::new(CommsLogHub::new());
         let interactor =
             delta_bootstrap::build(config, Arc::clone(&comms_log) as Arc<dyn CommsLogSink>).await?;
-        let state = Self::from_interactor(
+        // Every Claude session this server launches gets the board plugin and
+        // a credentials file of its own (see `board_credentials`). The plugin's
+        // `delta-board` runs this very executable with `board`.
+        let board = Arc::new(BoardCredentials::with_files(
+            config.data_layout(),
+            config.port,
+        ));
+        let executable = std::env::current_exe()
+            .context("could not locate the server executable the board plugin runs")?;
+        board
+            .prepare(&executable)
+            .context("could not prepare the board plugin and credentials directory")?;
+        let interactor = interactor
+            .with_board_credential_issuer(Arc::clone(&board) as Arc<dyn BoardCredentialIssuer>);
+        let state = Self::assemble(
             interactor,
             &config.tmux_socket,
             &config.auth_token,
             &config.hook_secret,
             StorageInventory::from_config(config),
+            board,
         )
         .with_comms_log(comms_log)
         .with_child_env(config.child_env.clone())
@@ -220,12 +240,34 @@ impl AppState {
     /// [`AppState`] type — no generics leak into the transport layer. The spawn
     /// configuration (base workdir, hook settings) lives inside the Interactor;
     /// `storage` names the paths `GET /api/storage` reports.
+    ///
+    /// Such a state keeps board tokens but hands no session a credential: the
+    /// interactor launches `claude` without the board plugin.
     pub fn from_interactor(
         interactor: AppInteractor,
         tmux_socket: &str,
         auth_token: &str,
         hook_secret: &str,
         storage: StorageInventory,
+    ) -> Self {
+        Self::assemble(
+            interactor,
+            tmux_socket,
+            auth_token,
+            hook_secret,
+            storage,
+            Arc::new(BoardCredentials::in_memory()),
+        )
+    }
+
+    /// [`Self::from_interactor`] with the board credentials given.
+    fn assemble(
+        interactor: AppInteractor,
+        tmux_socket: &str,
+        auth_token: &str,
+        hook_secret: &str,
+        storage: StorageInventory,
+        board: Arc<BoardCredentials>,
     ) -> Self {
         let (events, _) = broadcast::channel(EVENT_CHANNEL_CAPACITY);
         // Wire the interactor's async event seam here — before the interactor is
@@ -245,7 +287,7 @@ impl AppState {
             auth_token: Arc::from(auth_token),
             one_time_codes: Arc::new(OneTimeCodes::new(CODE_LIFETIME)),
             hook_secret: Arc::from(hook_secret),
-            board_tokens: Arc::new(BoardTokens::new()),
+            board,
             board_locks: Arc::new(BoardLocks::new()),
             storage: Arc::new(storage),
             // An unwired log: `/comms` then serves an always-idle stream, which
@@ -416,7 +458,13 @@ impl AppState {
     /// credential of the board API (`/board/*`), [`BoardTokens::revoke`]
     /// takes it away.
     pub fn board_tokens(&self) -> &BoardTokens {
-        &self.board_tokens
+        self.board.tokens()
+    }
+
+    /// The board credentials: the tokens, and the credentials file each
+    /// session Delta launched reads its token from.
+    pub fn board_credentials(&self) -> &BoardCredentials {
+        &self.board
     }
 
     /// The per-file locks the board API holds while it changes a board.
@@ -516,7 +564,7 @@ impl AppState {
     /// a failure for the caller.
     pub fn broadcast(&self, events: impl IntoIterator<Item = SessionEvent>) {
         for event in events {
-            let _ = self.events.send(event);
+            publish(&self.events, &self.board, event);
         }
     }
 
@@ -541,9 +589,10 @@ impl AppState {
             .expect("async event mutex poisoned")
             .take()?;
         let events = self.events.clone();
+        let board = Arc::clone(&self.board);
         Some(tokio::spawn(async move {
             while let Some(event) = rx.recv().await {
-                let _ = events.send(event);
+                publish(&events, &board, event);
             }
         }))
     }
@@ -614,6 +663,7 @@ impl AppState {
     pub fn spawn_transcript_tail(&self) -> tokio::task::JoinHandle<()> {
         let interactor = Arc::clone(&self.interactor);
         let events = self.events.clone();
+        let board = Arc::clone(&self.board);
         tokio::spawn(async move {
             let mut ticker = tokio::time::interval(TRANSCRIPT_POLL_INTERVAL);
             loop {
@@ -638,7 +688,7 @@ impl AppState {
                     .dispatch_ready_resumes(now, SWEEP_TICK_BOUND)
                     .await
                 {
-                    let _ = events.send(event);
+                    publish(&events, &board, event);
                 }
                 let resumes_done = Instant::now();
                 // Liveness reap: reap fresh spawns that never bound and
@@ -648,7 +698,7 @@ impl AppState {
                 // into). `Instant::now()` is the live clock here; tests drive
                 // `reap_stale_spawns` directly with an injected `now`.
                 for event in interactor.reap_stale_spawns(now, SWEEP_TICK_BOUND).await {
-                    let _ = events.send(event);
+                    publish(&events, &board, event);
                 }
                 let reap_done = Instant::now();
                 // Echo watchdog: release any send whose keystrokes vanished
@@ -661,7 +711,7 @@ impl AppState {
                 // observable. `Instant::now()` is the live clock here; tests
                 // drive `sweep_echo_deadlines` directly with an injected `now`.
                 for event in interactor.sweep_echo_deadlines(now, SWEEP_TICK_BOUND).await {
-                    let _ = events.send(event);
+                    publish(&events, &board, event);
                 }
                 let echo_sweep_done = Instant::now();
                 // Transcript poll. Nothing is broadcast from here: every session's
@@ -689,4 +739,24 @@ impl AppState {
             }
         })
     }
+}
+
+/// Send `event` to every subscriber, first withdrawing the board credential of
+/// a session it says ended.
+///
+/// Every event the server broadcasts passes through here — the request
+/// handlers' batches, the async event seam's drain and the background tick's
+/// sweeps — so every path that ends a session (a close, a removal, a pane
+/// found gone, a failed launch) revokes its token and removes its credentials
+/// file, without each path doing so itself.
+///
+/// A send error only means there are currently no subscribers, which is not a
+/// failure for the caller.
+fn publish(
+    events: &broadcast::Sender<SessionEvent>,
+    board: &BoardCredentials,
+    event: SessionEvent,
+) {
+    board.withdraw_if_ended(&event);
+    let _ = events.send(event);
 }

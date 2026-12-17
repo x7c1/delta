@@ -8,6 +8,7 @@ mod call_journal;
 mod factory;
 mod fake_agent;
 mod fake_binary_detector;
+mod fake_board_credential_issuer;
 mod fake_external_opener;
 mod fake_gh_cli;
 mod fake_git_worktree;
@@ -36,6 +37,9 @@ pub(crate) use factory::{
 };
 pub(crate) use fake_agent::{ConnectGate, FakeAgentFactory, FAKE_AGENT_CAPABILITIES};
 pub(crate) use fake_binary_detector::FakeBinaryDetector;
+pub(crate) use fake_board_credential_issuer::{
+    FakeBoardCredentialIssuer, IssuedCredential, FAKE_BOARD_PLUGIN_DIR,
+};
 pub(crate) use fake_external_opener::FakeExternalOpener;
 pub(crate) use fake_gh_cli::{FakeGhCli, CLONE_MARKER};
 pub(crate) use fake_git_worktree::{FakeGitWorktree, Scripted, WorktreeGate, FAKE_HEAD_COMMIT};

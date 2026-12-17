@@ -30,6 +30,10 @@ pub use credentials::{Credentials, CREDENTIALS_VAR};
 
 mod http_response;
 mod output;
+
+mod skill;
+pub use skill::SKILL;
+
 mod usage;
 mod workspace;
 

@@ -9,8 +9,8 @@ use crate::agent::{AgentAdapterFactory, LaunchOptionVocabulary};
 use crate::launch_config::LaunchConfig;
 use crate::pane_token_minter::PaneTokenMinter;
 use crate::ports::{
-    AsyncEventSink, BinaryDetector, ExternalOpener, GhCli, GitWorktree, SessionEvent, SessionStore,
-    TmuxDriver, Transcript, Workspace,
+    AsyncEventSink, BinaryDetector, BoardCredentialIssuer, ExternalOpener, GhCli, GitWorktree,
+    SessionEvent, SessionStore, TmuxDriver, Transcript, Workspace,
 };
 use crate::pull_request_lens::PullRequestLens;
 
@@ -143,6 +143,17 @@ pub struct InteractorCore<T, X, S, W, G> {
     /// parameters untouched. The default constructor wires a stub reporting
     /// every binary as absent; production wiring installs the real PATH probe.
     pub(in crate::interactor) binary_detector: Arc<dyn BinaryDetector>,
+    /// Issues each Claude launch (a fresh spawn or a resume) the session's
+    /// board credential, which the launch hands to `claude` as
+    /// `--plugin-dir` and an environment variable naming the credentials file.
+    /// Held as a trait object for the same reason as [`Self::gh_cli`].
+    ///
+    /// `None` by default — the domain tests and any configuration that does
+    /// not serve the board API launch `claude` without the board command.
+    /// The server wires its issuer through
+    /// [`Interactor::with_board_credential_issuer`]. Adapter-backed sessions
+    /// (Codex) never ask for one.
+    pub(in crate::interactor) board_credentials: Option<Arc<dyn BoardCredentialIssuer>>,
     /// The Codex launch binary this server would spawn (`codex` by default,
     /// overridden by `DELTA_CODEX_BIN`). Stored so the availability endpoint
     /// probes the *same* binary a Codex spawn would use, rather than a divergent
