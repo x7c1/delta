@@ -6,7 +6,7 @@ The Delta server is a local process that wraps one or more AI agent sessions
 and exposes them to a browser UI. Each provider is driven through its own
 adapter: Claude Code runs in a tmux pane (driven via `send-keys`, observed
 through JSONL transcripts and HTTP hooks), while Codex runs as a
-`codex app-server` subprocess spoken to over JSON-RPC. The server handles three
+`codex app-server` subprocess spoken to over JSON-RPC. The server handles four
 kinds of traffic, and this directory has one page per area:
 
 - The **browser REST surface** (`/api/*`) — the request/response queries and
@@ -34,6 +34,9 @@ kinds of traffic, and this directory has one page per area:
   provider's transport.
 - **[hooks.md](hooks.md)** — the control plane (`/hooks/*`): HTTP hooks
   Claude Code fires during a session.
+- **[boards.md](boards.md)** — the board API (`/board/*`): how an agent reads
+  and changes the boards (`.board.json` diagrams) in its session's working
+  directory, with a per-session board token instead of the bearer token.
 
 The JSON shapes shared across those surfaces (`Session`, `Thread`, `Message`,
 `ContentBlock`, `Send`) live in **[shapes.md](shapes.md)**.
@@ -93,7 +96,9 @@ same-origin paths.
 ## Authentication
 
 Every route except `/health`, `/hooks/*` (which carry the hook secret, see
-[hooks.md](hooks.md)) and `POST /api/auth/exchange` requires the server's
+[hooks.md](hooks.md)), `/board/*` (which carry a board token, see
+[boards.md](boards.md#the-board-token)) and `POST /api/auth/exchange` requires
+the server's
 per-run bearer token: `Authorization: Bearer <token>` on REST calls, a
 `token=<token>` query parameter on the live-channel upgrades (a browser cannot
 set headers there). A request without the valid token gets `401` with no body.

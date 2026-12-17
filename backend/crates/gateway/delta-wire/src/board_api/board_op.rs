@@ -1,0 +1,207 @@
+//! One change to a board, as an agent sends it.
+
+use delta_model::{BoardOp, EdgeId, NodeId};
+use serde::{Deserialize, Deserializer};
+use ts_rs::TS;
+
+/// One change to a board, internally tagged by `op`:
+///
+/// - `{"op": "add-node", "id"?, "label", "note"?}` appends a node. With no
+///   `id`, one is minted (`n-<token>`); give one when a later operation of
+///   the same batch must name the node.
+/// - `{"op": "set-node", "id", "label"?, "note"?}` changes a node's label
+///   and/or note. A missing field is left as it is; `"note": null` clears the
+///   note.
+/// - `{"op": "remove-node", "id"}` removes a node and every edge touching it.
+/// - `{"op": "add-edge", "from", "to", "label"?}` appends an edge with a
+///   minted id (`e-<token>`).
+/// - `{"op": "set-edge", "id", "label"}` replaces an edge's label; `null`
+///   clears it.
+/// - `{"op": "remove-edge", "id"}` removes an edge.
+///
+/// A field an operation does not define is refused rather than ignored, so a
+/// misspelled field cannot be silently dropped.
+///
+/// Wire twin of the domain [`BoardOp`].
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[serde(tag = "op", rename_all = "kebab-case", deny_unknown_fields)]
+#[ts(rename = "BoardOp")]
+pub enum WireBoardOp {
+    AddNode {
+        #[serde(default)]
+        #[ts(optional)]
+        id: Option<String>,
+        label: String,
+        #[serde(default)]
+        #[ts(optional)]
+        note: Option<String>,
+    },
+    SetNode {
+        id: String,
+        #[serde(default)]
+        #[ts(optional)]
+        label: Option<String>,
+        /// Missing: leave the note. `null`: clear it. A string: replace it.
+        #[serde(default, deserialize_with = "present")]
+        #[ts(optional)]
+        note: Option<Option<String>>,
+    },
+    RemoveNode {
+        id: String,
+    },
+    AddEdge {
+        from: String,
+        to: String,
+        #[serde(default)]
+        #[ts(optional)]
+        label: Option<String>,
+    },
+    SetEdge {
+        id: String,
+        /// Required; `null` clears the label.
+        #[serde(deserialize_with = "nullable")]
+        label: Option<String>,
+    },
+    RemoveEdge {
+        id: String,
+    },
+}
+
+/// A field that was given, as `Some`, so that `null` (`Some(None)`) stays
+/// distinct from a missing field (`None`, from `#[serde(default)]`).
+fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(deserializer).map(Some)
+}
+
+/// A field that must be given but may be `null`. Naming a deserializer makes
+/// serde require the field, where a plain `Option` would read a missing one as
+/// `None`.
+fn nullable<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    Option::<String>::deserialize(deserializer)
+}
+
+impl From<WireBoardOp> for BoardOp {
+    fn from(op: WireBoardOp) -> Self {
+        match op {
+            WireBoardOp::AddNode { id, label, note } => BoardOp::AddNode {
+                id: id.map(NodeId::from),
+                label,
+                note,
+            },
+            WireBoardOp::SetNode { id, label, note } => BoardOp::SetNode {
+                id: id.into(),
+                label,
+                note,
+            },
+            WireBoardOp::RemoveNode { id } => BoardOp::RemoveNode { id: id.into() },
+            WireBoardOp::AddEdge { from, to, label } => BoardOp::AddEdge {
+                from: from.into(),
+                to: to.into(),
+                label,
+            },
+            WireBoardOp::SetEdge { id, label } => BoardOp::SetEdge {
+                id: EdgeId::from(id),
+                label,
+            },
+            WireBoardOp::RemoveEdge { id } => BoardOp::RemoveEdge { id: id.into() },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn op(json: &str) -> BoardOp {
+        serde_json::from_str::<WireBoardOp>(json).unwrap().into()
+    }
+
+    #[test]
+    fn every_operation_reads_into_its_domain_twin() {
+        assert_eq!(
+            op(r#"{"op":"add-node","label":"Order"}"#),
+            BoardOp::AddNode {
+                id: None,
+                label: "Order".to_owned(),
+                note: None,
+            },
+        );
+        assert_eq!(
+            op(r#"{"op":"add-node","id":"order","label":"Order","note":"n"}"#),
+            BoardOp::AddNode {
+                id: Some("order".into()),
+                label: "Order".to_owned(),
+                note: Some("n".to_owned()),
+            },
+        );
+        assert_eq!(
+            op(r#"{"op":"remove-node","id":"order"}"#),
+            BoardOp::RemoveNode { id: "order".into() },
+        );
+        assert_eq!(
+            op(r#"{"op":"add-edge","from":"a","to":"b","label":"buys"}"#),
+            BoardOp::AddEdge {
+                from: "a".into(),
+                to: "b".into(),
+                label: Some("buys".to_owned()),
+            },
+        );
+        assert_eq!(
+            op(r#"{"op":"remove-edge","id":"e-1"}"#),
+            BoardOp::RemoveEdge { id: "e-1".into() },
+        );
+    }
+
+    #[test]
+    fn set_node_tells_a_missing_note_from_a_null_one() {
+        assert_eq!(
+            op(r#"{"op":"set-node","id":"a","label":"A"}"#),
+            BoardOp::SetNode {
+                id: "a".into(),
+                label: Some("A".to_owned()),
+                note: None,
+            },
+        );
+        assert_eq!(
+            op(r#"{"op":"set-node","id":"a","note":null}"#),
+            BoardOp::SetNode {
+                id: "a".into(),
+                label: None,
+                note: Some(None),
+            },
+        );
+        assert_eq!(
+            op(r#"{"op":"set-node","id":"a","note":"text"}"#),
+            BoardOp::SetNode {
+                id: "a".into(),
+                label: None,
+                note: Some(Some("text".to_owned())),
+            },
+        );
+    }
+
+    #[test]
+    fn set_edge_requires_its_label_and_reads_null_as_clearing_it() {
+        assert_eq!(
+            op(r#"{"op":"set-edge","id":"e-1","label":null}"#),
+            BoardOp::SetEdge {
+                id: "e-1".into(),
+                label: None,
+            },
+        );
+        assert!(serde_json::from_str::<WireBoardOp>(r#"{"op":"set-edge","id":"e-1"}"#).is_err());
+    }
+
+    #[test]
+    fn an_unknown_field_or_operation_is_refused() {
+        assert!(serde_json::from_str::<WireBoardOp>(
+            r#"{"op":"add-node","label":"A","colour":"red"}"#
+        )
+        .is_err());
+        assert!(
+            serde_json::from_str::<WireBoardOp>(r#"{"op":"remove-edge","id":"e","from":"a"}"#)
+                .is_err()
+        );
+        assert!(serde_json::from_str::<WireBoardOp>(r#"{"op":"rename-node","id":"a"}"#).is_err());
+    }
+}

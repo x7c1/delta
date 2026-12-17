@@ -1,0 +1,55 @@
+//! What one operation did, as the board API reports it.
+
+use delta_model::Applied;
+use serde::Serialize;
+use ts_rs::TS;
+
+/// What one operation of a batch did, internally tagged by `kind`, in the
+/// order of the batch: the id a node or edge was added with (given or
+/// minted), and the edges a node removal took with it.
+///
+/// Wire twin of the domain [`Applied`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+#[ts(rename = "BoardApplied")]
+pub enum WireBoardApplied {
+    NodeAdded { id: String },
+    NodeSet { id: String },
+    NodeRemoved { id: String, edges: Vec<String> },
+    EdgeAdded { id: String },
+    EdgeSet { id: String },
+    EdgeRemoved { id: String },
+}
+
+impl From<&Applied> for WireBoardApplied {
+    fn from(applied: &Applied) -> Self {
+        match applied {
+            Applied::NodeAdded { id } => WireBoardApplied::NodeAdded { id: id.0.clone() },
+            Applied::NodeSet { id } => WireBoardApplied::NodeSet { id: id.0.clone() },
+            Applied::NodeRemoved { id, edges } => WireBoardApplied::NodeRemoved {
+                id: id.0.clone(),
+                edges: edges.iter().map(|edge| edge.0.clone()).collect(),
+            },
+            Applied::EdgeAdded { id } => WireBoardApplied::EdgeAdded { id: id.0.clone() },
+            Applied::EdgeSet { id } => WireBoardApplied::EdgeSet { id: id.0.clone() },
+            Applied::EdgeRemoved { id } => WireBoardApplied::EdgeRemoved { id: id.0.clone() },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_node_removal_serializes_with_the_edges_it_took() {
+        let applied = Applied::NodeRemoved {
+            id: "a".into(),
+            edges: vec!["e-1".into(), "e-2".into()],
+        };
+        assert_eq!(
+            serde_json::to_value(WireBoardApplied::from(&applied)).unwrap(),
+            serde_json::json!({ "kind": "node-removed", "id": "a", "edges": ["e-1", "e-2"] }),
+        );
+    }
+}

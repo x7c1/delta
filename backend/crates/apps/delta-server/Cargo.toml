@@ -16,6 +16,10 @@ embed-web = ["dep:include_dir", "dep:tower", "dep:sha2", "dep:base64"]
 delta-usecase = { workspace = true }
 delta-bootstrap = { workspace = true }
 delta-wire = { workspace = true }
+# The board API (`/board/*`): the board model an agent's operations apply to,
+# and the file format boards are read and written in.
+delta-model = { workspace = true }
+board-file = { workspace = true }
 # The current instant the bulk removal and the erase cut off at, and the comms
 # log's Unix milliseconds.
 delta-time = { workspace = true }
@@ -42,7 +46,6 @@ async-trait = { workspace = true }
 # The test that a `log` record reaches the installed subscriber.
 log = { workspace = true }
 delta-attribution = { workspace = true }
-delta-model = { workspace = true }
 delta-sqlite = { workspace = true }
 delta-transcript = { workspace = true }
 # The static-web route tests embed a fixture directory through the same code
