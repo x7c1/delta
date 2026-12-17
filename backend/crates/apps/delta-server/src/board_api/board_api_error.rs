@@ -22,6 +22,7 @@ const INVALID_CODE: &str = "board_invalid";
 const OPS_REFUSED_CODE: &str = "board_ops_refused";
 const IO_CODE: &str = "board_io";
 const INTERNAL_CODE: &str = "board_internal";
+const SESSION_NOT_FOUND_CODE: &str = "session_not_found";
 
 /// Why a board request failed. The single place the board API maps its
 /// failures onto status codes and error bodies.
@@ -30,6 +31,9 @@ pub(crate) enum BoardApiError {
     /// The session the board token was minted for no longer exists (`401`,
     /// no body, like a refused token).
     SessionGone,
+    /// The session the browser named in the path does not exist (`404`, as
+    /// the other `/api/sessions/{id}/…` routes answer it).
+    UnknownSession(SessionId),
     /// The board path breaks a rule (`400`).
     Path(PathRule),
     /// No board file is at the path (`404`).
@@ -53,8 +57,9 @@ pub(crate) enum BoardApiError {
         path: PathBuf,
         source: std::io::Error,
     },
-    /// The session store could not be read while looking up the session the
-    /// board token was minted for (`500`, logged).
+    /// The session store could not be read while looking up the request's
+    /// session — the one its board token was minted for, or the one the
+    /// browser named in the path (`500`, logged).
     SessionLookup {
         session: SessionId,
         source: delta_usecase::Error,
@@ -65,7 +70,8 @@ pub(crate) enum BoardApiError {
 }
 
 impl BoardApiError {
-    /// The error [`board_file::read`] reported for the board at `path`.
+    /// The error [`board_file::read`] or [`board_file::read_with_text`]
+    /// reported for the board at `path`.
     pub(super) fn from_read(path: &BoardPath, err: ReadError) -> Self {
         match err {
             ReadError::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
@@ -102,6 +108,10 @@ impl IntoResponse for BoardApiError {
         };
         let (status, body) = match self {
             BoardApiError::SessionGone => return StatusCode::UNAUTHORIZED.into_response(),
+            BoardApiError::UnknownSession(session) => (
+                StatusCode::NOT_FOUND,
+                body(format!("no session {session}"), SESSION_NOT_FOUND_CODE),
+            ),
             BoardApiError::Path(rule) => (
                 StatusCode::BAD_REQUEST,
                 WireBoardErrorBody {

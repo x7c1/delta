@@ -135,7 +135,7 @@ fn execute(
             Ok(output::created_text(&created, &workspace.display(&path)))
         }
         Command::Show { board, node } => {
-            let shown = server.board(&workspace.board_path(&board)?)?;
+            let shown = server.board(&workspace.board_path(&board)?)?.board;
             match node {
                 None => Ok(output::board_text(&shown)),
                 Some(id) => output::node_text(&shown, &id),

@@ -1,11 +1,14 @@
 //! The board API (`/board/*`): its credential, the paths it reaches, the
-//! changes it makes to board files, its listing, and the agent's board command
-//! (`board_client`) run against it. Each submodule covers one of these; this
-//! module holds the helpers they share.
+//! changes it makes to board files and the events they send, its listing, the
+//! agent's board command (`board_client`) run against it, and the browser's
+//! read-only view of the same boards (`/api/sessions/{id}/…`). Each submodule
+//! covers one of these; this module holds the helpers they share.
 
+mod browser;
 mod changes;
 mod cli;
 mod credential;
+mod events;
 mod listing;
 mod paths;
 mod session_credentials;
@@ -96,6 +99,16 @@ fn board_file_at(cwd: &Path, relative: &str, id: &str, title: &str) {
 
 fn read(path: impl AsRef<Path>) -> String {
     std::fs::read_to_string(path).unwrap()
+}
+
+/// The revision a board file holding `text` has: the hex SHA-256 of its bytes,
+/// computed here independently of the server's own code.
+fn revision_of(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 fn listed_paths(listing: &serde_json::Value) -> Vec<&str> {

@@ -14,6 +14,16 @@ directory. It is a surface of its own, beside the browser's `/api/*`:
   symbolic link.
 - Four endpoints: list the boards, create one, read one, and apply a batch of
   operations to one.
+- Reading a board, and applying operations to one, answers the file's
+  **revision**, a digest of its bytes, so a reader can tell versions of a
+  board apart whoever wrote them.
+
+The browser reads the same boards through two read-only `/api/*` endpoints
+that name the session in the path ([Browser endpoints](#browser-endpoints)),
+and hears of a write through the board API as a
+[`board_changed` event](#the-board_changed-event) on `/ws`. A change made
+outside Delta is not announced; the pane showing a board revalidates it by
+its revision.
 
 An agent does not call these endpoints itself: it runs the board command,
 `delta-board`, which sends them with its session's credential
@@ -77,6 +87,7 @@ A failure carries the server's error shape — a readable `error` and a stable
 | `400` | `board_parent_missing` | A board is created in a directory that does not exist. |
 | `401` | — | No live board token (no body). |
 | `404` | `board_not_found` | No regular file is at the path. |
+| `404` | `session_not_found` | A [browser endpoint](#browser-endpoints) named a session that does not exist. |
 | `409` | `board_exists` | A board is created where a file already is. |
 | `422` | `board_unreadable` | The file is not a board this server reads. Never written. |
 | `422` | `board_invalid` | A new board breaks a rule of the model (an empty title). |
@@ -127,7 +138,7 @@ Creates an empty board. The id is minted: `b-` and eight hex digits.
 { "path": "docs/orders.board.json", "title": "Orders" }
 ```
 
-- **201** — the new board (the shape of `GET /board/board`).
+- **201** — the new board (the shape of `board` in `GET /board/board`).
 - **400** — the path breaks a rule, or its directory does not exist (no
   directory is created).
 - **409** — a file is already at the path.
@@ -136,19 +147,23 @@ Creates an empty board. The id is minted: `b-` and eight hex digits.
 
 ### `GET /board/board`
 
-The board at `?path=<board path>`.
+The board at `?path=<board path>`, and the [revision](#revisions) of its
+file.
 
 - **200**:
 
   ```json
   {
-    "id": "b-3f9a1c2d",
-    "title": "Orders",
-    "nodes": [
-      { "id": "customer", "label": "Customer", "note": "buys books" },
-      { "id": "order", "label": "Order", "note": null }
-    ],
-    "edges": [{ "id": "e-7c21a0b4", "from": "customer", "to": "order", "label": null }]
+    "board": {
+      "id": "b-3f9a1c2d",
+      "title": "Orders",
+      "nodes": [
+        { "id": "customer", "label": "Customer", "note": "buys books" },
+        { "id": "order", "label": "Order", "note": null }
+      ],
+      "edges": [{ "id": "e-7c21a0b4", "from": "customer", "to": "order", "label": null }]
+    },
+    "revision": "5d41402abc4b2a76b9719d911017c592ae6f1c1e5a5b1c2f3e4d5c6b7a8f9e0d"
   }
   ```
 
@@ -185,8 +200,8 @@ The operations:
 An unknown operation or field is refused (plain-text `422` from the
 framework), so a misspelled field is never silently dropped.
 
-- **200** — the board as written, and what each operation did, in the order of
-  the batch:
+- **200** — the board as written, what each operation did, in the order of
+  the batch, and the [revision](#revisions) of the file as written:
 
   ```json
   {
@@ -195,7 +210,8 @@ framework), so a misspelled field is never silently dropped.
       { "kind": "node-added", "id": "customer" },
       { "kind": "node-added", "id": "order" },
       { "kind": "edge-added", "id": "e-7c21a0b4" }
-    ]
+    ],
+    "revision": "9c1185a5c5e9fc54612808977ee8f548b2258d31f2b7c4a1d0e3f6a9b8c7d6e5"
   }
   ```
 
@@ -210,3 +226,73 @@ Two changes of one board never lose each other: the server holds the board
 file's lock across the read, the apply and the write, so the second waits for
 the first. A read takes no lock; a write replaces the file atomically, so a
 reader sees the board before or after a change.
+
+## Revisions
+
+A board's revision is the lowercase hex SHA-256 of its file's bytes. It
+changes exactly when the file does, whoever wrote it — the agent through this
+API, an editor, a branch switch or a pull — and two reads of an unchanged file
+answer the same one. Treat it as opaque: compare it, never parse it.
+
+`GET /board/board`, `POST /board/board/ops` and the browser's
+`GET /api/sessions/{id}/board` answer it as `revision`, and the
+[`board_changed` event](#the-board_changed-event) carries the revision a write
+produced, so every reader can tell versions apart. `POST /board/boards`
+answers the new board alone; its revision arrives in the event.
+
+## Browser endpoints
+
+The browser reads a session's boards — to show one beside the session's
+conversation — through two endpoints under `/api/`. They take the per-run
+bearer token like every `/api/*` route (a board token opens neither, `401`),
+name the session in the path, and act in that session's working directory with
+exactly the [path rules](#board-paths) and [errors](#errors) above: the server
+runs the same code as for the agent's `/board/*` and differs only in how it
+finds the session. A session that does not exist is `404` with `code`
+`session_not_found`, as the other `/api/sessions/{id}/…` routes answer. There
+is no browser write endpoint yet.
+
+### `GET /api/sessions/{id}/boards`
+
+The same listing as [`GET /board/boards`](#get-boardboards).
+
+### `GET /api/sessions/{id}/board`
+
+The board at `?path=<board path>`, as
+[`GET /board/board`](#get-boardboard) answers it, with its revision also in
+the `ETag` header as a strong entity tag (`"<revision>"`).
+
+A request whose `If-None-Match` names the current revision (quoted or not;
+`*` matches any) is answered **304** with no body and the same `ETag`, so
+revalidating a board that has not changed sends no board back. A request with
+any other revision, or none, gets the board.
+
+## The `board_changed` event
+
+After every successful write through the board API — `POST /board/boards` and
+`POST /board/board/ops` — the server sends a `board_changed` event on the
+[`/ws` stream](live-channels.md#boards):
+
+```json
+{ "kind": "board_changed",
+  "session_id": "sess-1",
+  "path": "docs/orders.board.json",
+  "revision": "9c1185a5c5e9fc54612808977ee8f548b2258d31f2b7c4a1d0e3f6a9b8c7d6e5" }
+```
+
+- It is sent after the file is written and the board's lock released, for the
+  session whose board token made the request. `path` is relative to that
+  session's working directory, as the request named it; `revision` is the
+  revision written.
+- A failed or refused request sends nothing.
+- Other sessions that work in the same directory are not told; a pane showing
+  the board for one of them catches up when it revalidates.
+
+A board changed from outside Delta — a branch switch, a pull, an editor — is
+not announced: Delta does not watch the file system. Watching the working
+directory would take a new dependency and, on Linux, one inotify watch per
+directory, which a large repository (`node_modules`) can exhaust; and the only
+reader that needs a fresh board is the pane that shows it. So a write through
+Delta is pushed, and anything else is pulled by that one pane: it revalidates
+the board it shows with `If-None-Match` on focus and every few seconds while
+it is visible, and an unchanged board costs a `304`.

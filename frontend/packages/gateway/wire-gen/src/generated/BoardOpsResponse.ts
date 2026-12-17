@@ -3,7 +3,8 @@ import type { Board } from "./Board";
 import type { BoardApplied } from "./BoardApplied";
 
 /**
- * Response for `POST /board/board/ops`: the board as written, and what each
- * operation of the batch did, in the order of the batch.
+ * Response for `POST /board/board/ops`: the board as written, what each
+ * operation of the batch did, in the order of the batch, and the revision of
+ * the file as written (see [`super::WireBoardResponse`]).
  */
-export type BoardOpsResponse = { board: Board, applied: Array<BoardApplied>, };
+export type BoardOpsResponse = { board: Board, applied: Array<BoardApplied>, revision: string, };

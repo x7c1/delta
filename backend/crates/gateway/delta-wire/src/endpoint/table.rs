@@ -6,7 +6,7 @@
 use super::declare_endpoints::declare_endpoints;
 use super::{Endpoint, EndpointSpec, Method};
 use crate::board_api::{
-    WireBoard, WireBoardListResponse, WireBoardOpsRequest, WireBoardOpsResponse,
+    WireBoard, WireBoardListResponse, WireBoardOpsRequest, WireBoardOpsResponse, WireBoardResponse,
     WireCreateBoardRequest,
 };
 use crate::hooks::{
@@ -144,6 +144,17 @@ declare_endpoints! {
 
     /// The session's sends, with the turn each one produced.
     ListSends: GET "/api/sessions/{id}/sends", response = WireSendsResponse;
+
+    /// The boards in the session's working directory, read-only: the same
+    /// listing as `ListBoards`, for the browser.
+    ListSessionBoards: GET "/api/sessions/{id}/boards", response = WireBoardListResponse;
+
+    /// The board at `?path=` in the session's working directory, read-only:
+    /// the board as `GetBoard` returns it, with its revision also in the
+    /// `ETag` header. A request whose `If-None-Match` holds the current
+    /// revision is answered `304` with no body, so a pane revalidating an
+    /// unchanged board reads nothing.
+    GetSessionBoard: GET "/api/sessions/{id}/board", response = WireBoardResponse;
 
     /// One thread's messages, oldest first.
     ListThreadMessages: GET "/api/threads/{id}/messages", response = WireMessagesResponse;
@@ -369,12 +380,12 @@ declare_endpoints! {
         request = WireCreateBoardRequest,
         response = WireBoard;
 
-    /// The board at `?path=`.
-    GetBoard: GET "/board/board", response = WireBoard;
+    /// The board at `?path=`, with the revision of its file.
+    GetBoard: GET "/board/board", response = WireBoardResponse;
 
     /// Applies a batch of operations to the board at `?path=` atomically and
-    /// writes it; answers the board and what each operation did. Nothing is
-    /// written when any operation is refused.
+    /// writes it; answers the board, what each operation did and the revision
+    /// written. Nothing is written when any operation is refused.
     ApplyBoardOps: POST "/board/board/ops",
         request = WireBoardOpsRequest,
         response = WireBoardOpsResponse;

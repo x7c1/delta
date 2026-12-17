@@ -168,6 +168,15 @@ impl From<SessionEvent> for WireSessionEvent {
                 session_id: session_id.0,
                 snapshot: WireStatusSnapshot::from(snapshot),
             },
+            SessionEvent::BoardChanged {
+                session_id,
+                path,
+                revision,
+            } => Self::BoardChanged {
+                session_id: session_id.0,
+                path,
+                revision,
+            },
             SessionEvent::RepositoryCloneCompleted {
                 repo_owner,
                 repo_name,

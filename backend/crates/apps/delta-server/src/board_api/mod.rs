@@ -1,12 +1,15 @@
 //! The board API (`/board/*`): how an agent reads and changes the boards in its
-//! session's working directory.
+//! session's working directory — and the browser's read-only view of the same
+//! boards (`/api/sessions/{id}/boards`, `/api/sessions/{id}/board`).
 //!
 //! A board is a diagram of boxes and arrows saved as a `.board.json` file in
 //! the user's repository (its model is [`delta_model::Board`], its file format
-//! the `board-file` crate). Every request here arrives through
+//! the `board-file` crate). Every `/board/*` request arrives through
 //! [`crate::board_auth_guard`], which has already matched the request's board
-//! token to a session; a handler reads that session's working directory from
-//! the store and never reaches outside it:
+//! token to a session; a browser request names its session in the path behind
+//! the bearer token. Either way the handler reads that session's working
+//! directory from the store, through the same code from there on, and never
+//! reaches outside it:
 //!
 //! - a board is named by a path relative to the working directory, checked by
 //!   [`BoardPath::parse`] before anything is opened, and then component by
@@ -17,7 +20,9 @@
 //! A change holds the board file's lock ([`BoardLocks`]) across its read,
 //! apply and write, so two callers changing one board at once lose neither
 //! change. Reads take no lock: a write replaces the file atomically, so a
-//! reader sees the old board or the new one.
+//! reader sees the old board or the new one. A read answers the file's
+//! revision (a digest of its bytes) and a write the revision it wrote; once a
+//! write's lock is released it is announced on `/ws` as `board_changed`.
 //!
 //! Filesystem work runs on the blocking pool. Failures are rendered by
 //! [`BoardApiError`], in the server's error shape with board-specific details.
@@ -33,13 +38,18 @@ mod board_path;
 use board_path::BoardPath;
 mod board_presence;
 mod board_query;
+mod board_revision;
 mod board_target;
 mod create_board;
 pub(crate) use create_board::create_board;
 mod get_board;
 pub(crate) use get_board::get_board;
+mod get_session_board;
+pub(crate) use get_session_board::get_session_board;
 mod list_boards;
 pub(crate) use list_boards::list_boards;
+mod list_session_boards;
+pub(crate) use list_session_boards::list_session_boards;
 mod path_rule;
 use path_rule::PathRule;
 mod read_problem;

@@ -33,7 +33,7 @@ mod parse_error;
 pub use parse_error::ParseError;
 
 mod read;
-pub use read::{read, MAX_FILE_BYTES};
+pub use read::{read, read_with_text, MAX_FILE_BYTES};
 
 mod read_error;
 pub use read_error::ReadError;

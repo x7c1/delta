@@ -24,7 +24,7 @@ use std::path::PathBuf;
 
 use delta_wire::board_api::{
     WireBoard, WireBoardErrorBody, WireBoardListResponse, WireBoardOpsRequest,
-    WireBoardOpsResponse, WireCreateBoardRequest,
+    WireBoardOpsResponse, WireBoardResponse, WireCreateBoardRequest,
 };
 use delta_wire::rest::{
     WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse,
@@ -117,10 +117,12 @@ fn main() {
     WireEraseResponse::export_all(&config).expect("export EraseResponse.ts");
     WirePrunePreviewResponse::export_all(&config).expect("export PrunePreviewResponse.ts");
 
-    // The board API (`/board/*`): the shapes an agent's board client speaks.
+    // The board API (`/board/*`): the shapes an agent's board client speaks,
+    // which the browser's board endpoints reuse.
     WireBoardListResponse::export_all(&config).expect("export BoardListResponse.ts");
     WireCreateBoardRequest::export_all(&config).expect("export CreateBoardRequest.ts");
     WireBoard::export_all(&config).expect("export Board.ts");
+    WireBoardResponse::export_all(&config).expect("export BoardResponse.ts");
     WireBoardOpsRequest::export_all(&config).expect("export BoardOpsRequest.ts");
     WireBoardOpsResponse::export_all(&config).expect("export BoardOpsResponse.ts");
     WireBoardErrorBody::export_all(&config).expect("export BoardErrorBody.ts");

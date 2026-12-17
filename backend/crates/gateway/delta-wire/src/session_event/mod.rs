@@ -240,6 +240,17 @@ pub enum WireSessionEvent {
         session_id: String,
         snapshot: WireStatusSnapshot,
     },
+    /// A board in the session's working directory was written through the
+    /// board API: created or changed. Sent only to announce a write the
+    /// session's agent made through Delta; a change from outside (a branch
+    /// switch, an editor) sends nothing, and a pane catches it by revalidating
+    /// the board with its revision. `path` is relative to the session's working
+    /// directory; `revision` is the revision of the file as written.
+    BoardChanged {
+        session_id: String,
+        path: String,
+        revision: String,
+    },
     /// An asynchronous repository clone (`POST /api/repositories/clone`)
     /// finished: the working tree now exists at `destination_path`.
     ///

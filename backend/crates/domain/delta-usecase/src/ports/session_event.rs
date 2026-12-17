@@ -467,6 +467,24 @@ pub enum SessionEvent {
         session_id: SessionId,
         snapshot: StatusSnapshot,
     },
+    /// A board in the session's working directory was written through the
+    /// board API (`/board/*`): created, or changed by a batch of operations.
+    ///
+    /// Sent after the file is written and its lock released, for the session
+    /// whose board token made the request — not for other sessions that share
+    /// the working directory — and only for a write that succeeded. A board
+    /// changed from outside Delta (a branch switch, a pull, an editor) sends
+    /// nothing: Delta does not watch the file system, and the pane showing a
+    /// board catches such a change by revalidating it with its revision.
+    BoardChanged {
+        session_id: SessionId,
+        /// The board's path, relative to the session's working directory, as
+        /// the request named it.
+        path: String,
+        /// The revision of the file as written: a hex digest of its bytes, the
+        /// same value a read of the board answers.
+        revision: String,
+    },
     /// An asynchronous repository clone finished successfully: the clone the
     /// browser asked for with `POST /api/repositories/clone` now exists at
     /// `destination_path`.

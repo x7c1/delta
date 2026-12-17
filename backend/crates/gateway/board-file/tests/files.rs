@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use board_file::{read, write, ParseError, ReadError, WriteError, MAX_FILE_BYTES};
+use board_file::{read, read_with_text, write, ParseError, ReadError, WriteError, MAX_FILE_BYTES};
 use delta_model::{Board, BoardOp, IdMint};
 
 struct Counter(u32);
@@ -42,12 +42,10 @@ fn write_then_read_round_trips() {
     let path = dir.path().join("shop.board.json");
     let board = board();
 
-    write(&path, &board).unwrap();
+    let written = write(&path, &board).unwrap();
     assert_eq!(read(&path).unwrap(), board);
-    assert_eq!(
-        fs::read_to_string(&path).unwrap(),
-        board_file::render(&board)
-    );
+    assert_eq!(written, board_file::render(&board));
+    assert_eq!(fs::read_to_string(&path).unwrap(), written);
 
     // Overwriting leaves only the target behind, no temporary file.
     let (changed, _) = board
@@ -60,6 +58,19 @@ fn write_then_read_round_trips() {
         .map(|entry| entry.unwrap().file_name())
         .collect();
     assert_eq!(names, vec!["shop.board.json"]);
+}
+
+#[test]
+fn read_with_text_answers_the_text_as_it_is_on_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shop.board.json");
+    // Not the rendered layout: the text comes back as written, not re-rendered.
+    let text = r#"{"delta-board": 1, "id": "b-1", "title": "Shop", "nodes": [], "edges": []}"#;
+    fs::write(&path, text).unwrap();
+
+    let (board, read_text) = read_with_text(&path).unwrap();
+    assert_eq!(board, read(&path).unwrap());
+    assert_eq!(read_text, text);
 }
 
 #[cfg(unix)]
