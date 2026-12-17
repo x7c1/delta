@@ -2,6 +2,8 @@ import type { SessionId, ThreadId } from '@delta/model';
 import type {
   AuthExchangeRequest,
   AuthExchangeResponse,
+  BoardListResponse,
+  BoardResponse,
   CloneRepositoryRequest,
   CreateLaunchOptionRequest,
   CreateCloneRootRequest,
@@ -127,13 +129,22 @@ export class ApiClient {
 
   /**
    * Send one authorized request, throwing an {@link ApiError} for a non-2xx
-   * answer — after telling `onUnauthorized` about a `401`.
+   * answer — after telling `onUnauthorized` about a `401`. With
+   * `allowNotModified`, a `304` is handed back as is rather than thrown, for a
+   * conditional request whose caller still holds the body.
    */
-  private async send(path: string, init?: RequestInit): Promise<Response> {
+  private async send(
+    path: string,
+    init?: RequestInit,
+    { allowNotModified = false }: { allowNotModified?: boolean } = {},
+  ): Promise<Response> {
     const response = await this.fetchFn(
       `${this.baseUrl}${path}`,
       this.authorized(init),
     );
+    if (allowNotModified && response.status === 304) {
+      return response;
+    }
     if (!response.ok) {
       if (response.status === 401) {
         this.onUnauthorized();
@@ -280,6 +291,42 @@ export class ApiClient {
     return this.request<SendsResponse>(
       `/api/sessions/${encodeURIComponent(sessionId)}/sends`,
     );
+  }
+
+  /**
+   * `GET /api/sessions/{id}/boards` — the board files under the session's
+   * working directory, sorted by path. A file that is not a readable board is
+   * listed with why rather than failing the list.
+   */
+  getSessionBoards(sessionId: SessionId): Promise<BoardListResponse> {
+    return this.request<BoardListResponse>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/boards`,
+    );
+  }
+
+  /**
+   * `GET /api/sessions/{id}/board?path=` — one board and the revision of its
+   * file. Given the revision the caller holds, the request revalidates it with
+   * `If-None-Match`, and `null` means the server answered `304`: the held board
+   * is still current. A file that cannot be read as a board is an
+   * {@link ApiError} carrying the server's message (`422`, `board_unreadable`).
+   */
+  async getSessionBoard(
+    sessionId: SessionId,
+    path: string,
+    heldRevision: string | null = null,
+  ): Promise<BoardResponse | null> {
+    const response = await this.send(
+      `/api/sessions/${encodeURIComponent(sessionId)}/board?path=${encodeURIComponent(path)}`,
+      heldRevision === null
+        ? undefined
+        : { headers: { 'If-None-Match': `"${heldRevision}"` } },
+      { allowNotModified: heldRevision !== null },
+    );
+    if (response.status === 304) {
+      return null;
+    }
+    return (await response.json()) as BoardResponse;
   }
 
   /** `GET /api/threads/{id}/messages` — a thread's messages, ordered by seq. */

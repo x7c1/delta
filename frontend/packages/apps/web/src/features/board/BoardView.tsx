@@ -1,0 +1,294 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  BaseEdge,
+  Controls,
+  EdgeLabelRenderer,
+  Handle,
+  Position,
+  ReactFlow,
+  type Edge,
+  type EdgeProps,
+  type Node,
+  type NodeProps,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import './board.css';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { midpoint, type Point, type Rect } from './layout';
+import {
+  EDGE_LABEL_PADDING_X,
+  LABEL_FONT,
+  NODE_BORDER,
+  NODE_PADDING_X,
+  NODE_PADDING_Y,
+  NOTE_FONT,
+  NOTE_GAP,
+  type NodeFont,
+} from './measure';
+import type { PlacedBoard } from './useBoardLayout';
+
+/** How long nodes take to move to a new layout, ms (matches board.css). */
+const MOVE_MS = 250;
+/** The arrowhead at an edge's target: its length and half its width, px. */
+const ARROW_LENGTH = 8;
+const ARROW_HALF_WIDTH = 4;
+
+type BoardNodeData = { labelLines: string[]; noteLines: string[] };
+type BoardFlowNode = Node<BoardNodeData, 'board'>;
+type BoundsFlowNode = Node<Record<string, never>, 'bounds'>;
+type RouteEdgeData = { points: readonly Point[]; label: string | null };
+type RouteFlowEdge = Edge<RouteEdgeData, 'route'>;
+
+function lineStyle(font: NodeFont) {
+  return {
+    fontSize: font.size,
+    lineHeight: `${font.lineHeight}px`,
+    fontWeight: font.weight,
+  };
+}
+
+/**
+ * A board node: the lines its label and note were measured as, in the type
+ * they were measured in, so it renders at exactly the size the layout placed.
+ * Its handles are invisible anchors React Flow needs to draw an edge at all;
+ * the edges themselves follow the layout's routes, not the handles.
+ */
+function BoardNodeView({ data }: NodeProps<BoardFlowNode>) {
+  return (
+    <div
+      data-testid="board-node"
+      className="box-border h-full w-full rounded-md border-border-strong bg-surface-elevated text-fg shadow-sm"
+      style={{
+        borderWidth: NODE_BORDER,
+        borderStyle: 'solid',
+        padding: `${NODE_PADDING_Y}px ${NODE_PADDING_X}px`,
+      }}
+    >
+      <Handle
+        type="target"
+        position={Position.Top}
+        isConnectable={false}
+        className="delta-board-handle"
+      />
+      {data.labelLines.map((line, index) => (
+        <div key={index} className="whitespace-pre" style={lineStyle(LABEL_FONT)}>
+          {line}
+        </div>
+      ))}
+      {data.noteLines.length > 0 && (
+        <div className="text-fg-muted" style={{ marginTop: NOTE_GAP }}>
+          {data.noteLines.map((line, index) => (
+            <div key={index} className="whitespace-pre" style={lineStyle(NOTE_FONT)}>
+              {line}
+            </div>
+          ))}
+        </div>
+      )}
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        isConnectable={false}
+        className="delta-board-handle"
+      />
+    </div>
+  );
+}
+
+/**
+ * The route's path, ending where the arrowhead's base starts, and the
+ * arrowhead's three corners.
+ */
+function routeShape(points: readonly Point[]): { path: string; arrow: string } {
+  const tip = points[points.length - 1];
+  const before = points[points.length - 2];
+  const length = Math.hypot(tip.x - before.x, tip.y - before.y) || 1;
+  const [ux, uy] = [(tip.x - before.x) / length, (tip.y - before.y) / length];
+  const base = { x: tip.x - ux * ARROW_LENGTH, y: tip.y - uy * ARROW_LENGTH };
+  const path = [...points.slice(0, -1), base]
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
+    .join(' ');
+  const left = { x: base.x - uy * ARROW_HALF_WIDTH, y: base.y + ux * ARROW_HALF_WIDTH };
+  const right = { x: base.x + uy * ARROW_HALF_WIDTH, y: base.y - ux * ARROW_HALF_WIDTH };
+  return {
+    path,
+    arrow: `M ${tip.x} ${tip.y} L ${left.x} ${left.y} L ${right.x} ${right.y} Z`,
+  };
+}
+
+/**
+ * An edge drawn along the route the layout gave it, as it is, with an
+ * arrowhead at its target and its label at the middle of the route. The
+ * positions React Flow computes from the handles are ignored.
+ */
+function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
+  if (data === undefined || data.points.length < 2) {
+    return null;
+  }
+  const { path, arrow } = routeShape(data.points);
+  const centre = midpoint(data.points);
+  return (
+    <>
+      <BaseEdge id={id} path={path} className="delta-board-edge" />
+      <path d={arrow} className="delta-board-arrow" />
+      {data.label !== null && (
+        <EdgeLabelRenderer>
+          <div
+            data-testid="board-edge-label"
+            className="delta-board-edge-label absolute whitespace-pre rounded-sm bg-surface text-fg-muted"
+            style={{
+              ...lineStyle(NOTE_FONT),
+              padding: `0 ${EDGE_LABEL_PADDING_X}px`,
+              transform: `translate(-50%, -50%) translate(${centre.x}px, ${centre.y}px)`,
+            }}
+          >
+            {data.label}
+          </div>
+        </EdgeLabelRenderer>
+      )}
+    </>
+  );
+}
+
+/** Nothing: the bounds node only gives `fitView` the whole drawing. */
+function BoundsNodeView() {
+  return null;
+}
+
+/** The bounds node's id, kept apart from board node ids by its NUL. */
+const BOUNDS_NODE_ID = '\u0000bounds';
+
+/**
+ * An invisible node spanning the whole drawing. React Flow fits nodes only,
+ * and an edge route or label can lie outside every node, so this node is what
+ * makes the first view and the fit control show all of it. It cannot be
+ * selected, focused, dragged or clicked, is hidden from assistive technology,
+ * and renders no `board-node`.
+ */
+function boundsNode(bounds: Rect): BoundsFlowNode {
+  return {
+    id: BOUNDS_NODE_ID,
+    type: 'bounds',
+    position: { x: bounds.x, y: bounds.y },
+    width: bounds.width,
+    height: bounds.height,
+    data: {},
+    selectable: false,
+    focusable: false,
+    draggable: false,
+    connectable: false,
+    zIndex: -1,
+    className: 'delta-board-bounds',
+    domAttributes: { 'aria-hidden': true },
+  };
+}
+
+const NODE_TYPES = { board: BoardNodeView, bounds: BoundsNodeView };
+const EDGE_TYPES = { route: RouteEdgeView };
+
+/**
+ * One laid-out board, read-only: React Flow with every node at its layout
+ * rectangle and every edge along its route. Nodes cannot be dragged,
+ * connected, selected or deleted; the reader pans and zooms.
+ *
+ * Mounted once per board (the pane keys it by session and path), so the view
+ * fits the whole drawing, edge routes and labels included, when it is first
+ * shown and keeps the reader's pan and zoom across later layouts of it. When a later layout arrives, the nodes move
+ * to their new places with a short transition while the edges are hidden,
+ * which then reappear along their new routes; with `prefers-reduced-motion`
+ * everything jumps there at once. (Delta's visual-effects setting governs
+ * decorative painting, not motion, so it does not apply here.)
+ */
+export function BoardView({ placed }: { placed: PlacedBoard }) {
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const [shownLayout, setShownLayout] = useState(placed.layout);
+  const [moving, setMoving] = useState(false);
+  if (shownLayout !== placed.layout) {
+    // Set in the same render as the new positions, so the transition is
+    // already in place when they change.
+    setShownLayout(placed.layout);
+    setMoving(!reduceMotion);
+  }
+  useEffect(() => {
+    if (!moving) {
+      return;
+    }
+    const timer = setTimeout(() => setMoving(false), MOVE_MS);
+    return () => clearTimeout(timer);
+  }, [moving, shownLayout]);
+
+  const nodes = useMemo(
+    (): (BoardFlowNode | BoundsFlowNode)[] => [
+      ...placed.board.nodes.flatMap((node): BoardFlowNode[] => {
+        const rect = placed.layout.nodes.get(node.id);
+        const measured = placed.measured.get(node.id);
+        if (rect === undefined || measured === undefined) {
+          return [];
+        }
+        return [
+          {
+            id: node.id,
+            type: 'board',
+            position: { x: rect.x, y: rect.y },
+            width: rect.width,
+            height: rect.height,
+            // Where the invisible handles sit, so React Flow need not measure
+            // the node to draw its edges.
+            handles: [
+              { type: 'target', position: Position.Top, x: rect.width / 2, y: 0 },
+              { type: 'source', position: Position.Bottom, x: rect.width / 2, y: rect.height },
+            ],
+            data: {
+              labelLines: measured.labelLines,
+              noteLines: measured.noteLines,
+            },
+          },
+        ];
+      }),
+      ...(placed.bounds === null ? [] : [boundsNode(placed.bounds)]),
+    ],
+    [placed],
+  );
+  const edges = useMemo(
+    () =>
+      placed.board.edges.map(
+        (edge): RouteFlowEdge => ({
+          id: edge.id,
+          type: 'route',
+          source: edge.from,
+          target: edge.to,
+          data: {
+            points: placed.layout.edges.get(edge.id) ?? [],
+            label: edge.label,
+          },
+        }),
+      ),
+    [placed],
+  );
+
+  return (
+    <div
+      data-testid="board-view"
+      className={`delta-board h-full w-full${moving ? ' delta-board--moving' : ''}`}
+    >
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={NODE_TYPES}
+        edgeTypes={EDGE_TYPES}
+        fitView
+        fitViewOptions={{ padding: 0.1 }}
+        minZoom={0.1}
+        maxZoom={2}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        elementsSelectable={false}
+        deleteKeyCode={null}
+        selectionKeyCode={null}
+        multiSelectionKeyCode={null}
+        proOptions={{ hideAttribution: true }}
+      >
+        <Controls showInteractive={false} />
+      </ReactFlow>
+    </div>
+  );
+}

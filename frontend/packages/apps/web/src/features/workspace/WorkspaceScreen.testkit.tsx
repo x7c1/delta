@@ -259,6 +259,7 @@ export function resetWorkspaceState(): void {
     terminalOpenBySession: {},
     terminalOpenWithoutSession: false,
     commsOpen: false,
+    boardOpenBySession: {},
   });
   useComposerStore.setState({
     drafts: {},

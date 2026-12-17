@@ -487,11 +487,13 @@ seam is wrong. A generated file that crosses the limit is exempted by its path
 in `FRONTEND_FILE_LENGTH_EXCLUDE` in the `Makefile`. The check needs no build;
 it is part of `make check`, and CI's frontend job runs it too.
 
-The `@delta/web` build fails when any JavaScript chunk exceeds 1200 kB
-(`BUNDLE_BUDGET_KB` in `frontend/packages/apps/web/vite.config.ts`, whose
-comment explains why the SPA is deliberately one unsplit chunk), so
-`make check`, CI and `make web-dist` all catch a dependency that bloats the
-bundle.
+The `@delta/web` build fails when a JavaScript chunk exceeds its budget: the
+one given in `CHUNK_BUDGETS_KB` for a chunk listed there (ELK's), and 1200 kB
+(`BUNDLE_BUDGET_KB`) for every other chunk. Both live in
+`frontend/packages/apps/web/vite.config.ts`, whose comment explains why the
+main chunk is deliberately unsplit and only the board pane loads lazily.
+`make check`, CI and `make web-dist` therefore all catch a dependency that
+bloats the bundle.
 
 ### TypeScript configs
 

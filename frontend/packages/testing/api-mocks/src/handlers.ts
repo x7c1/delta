@@ -18,6 +18,8 @@ import { launchOptionHandlers } from './launchOptionHandlers';
 import { promptTemplateHandlers } from './promptTemplateHandlers';
 import { releaseHandlers } from './releaseHandlers';
 import { storageHandlers } from './storageHandlers';
+import { boardHandlers } from './boardHandlers';
+import type { MockBoardFile } from './boardFixtures';
 
 /**
  * One mock backend instance: the MSW handlers plus the event mirror that keeps
@@ -61,6 +63,14 @@ export interface MockApi {
    * Returns an unsubscribe function.
    */
   onServerEvent: (listener: (event: SessionEvent) => void) => () => void;
+  /**
+   * Replace the board files in a session's working directory — what an agent
+   * or an editor writing them does to the real server's disk. Nothing is
+   * announced: a test that models a write through the board API delivers the
+   * `board_changed` event itself, and one that models a change outside Delta
+   * delivers none.
+   */
+  setBoardFiles: (sessionId: string, files: MockBoardFile[]) => void;
 }
 
 /**
@@ -473,9 +483,14 @@ export function createMockApi(): MockApi {
     ...promptTemplateHandlers(context),
     ...releaseHandlers(),
     ...storageHandlers(context),
+    ...boardHandlers(context),
   ];
 
-  return { handlers, applyEvent, onServerEvent };
+  const setBoardFiles = (sessionId: string, files: MockBoardFile[]) => {
+    store.boardFiles[sessionId] = structuredClone(files);
+  };
+
+  return { handlers, applyEvent, onServerEvent, setBoardFiles };
 }
 
 /**

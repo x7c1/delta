@@ -4,6 +4,7 @@ import {
   NAV_STORAGE_KEY,
   NEW_SESSION_FOCUS,
   clampTerminalWidth,
+  isBoardOpen,
   isTerminalOpen,
   useNavStore,
 } from './navStore';
@@ -20,6 +21,7 @@ afterEach(() => {
     settingsOpen: false,
     terminalOpenBySession: {},
     terminalOpenWithoutSession: false,
+    boardOpenBySession: {},
   });
 });
 
@@ -345,7 +347,7 @@ describe('navStore terminal open state', () => {
     useNavStore.setState({
       terminalOpenBySession: { 'sess-a': false, 'sess-b': true, 'sess-c': false },
     });
-    useNavStore.getState().pruneTerminalOpen(['sess-b', 'sess-c', 'sess-d']);
+    useNavStore.getState().prunePaneChoices(['sess-b', 'sess-c', 'sess-d']);
     expect(useNavStore.getState().terminalOpenBySession).toEqual({
       'sess-b': true,
       'sess-c': false,
@@ -355,7 +357,7 @@ describe('navStore terminal open state', () => {
   it('leaves the record untouched when nothing is pruned', () => {
     const record = { 'sess-a': false };
     useNavStore.setState({ terminalOpenBySession: record });
-    useNavStore.getState().pruneTerminalOpen(['sess-a', 'sess-b']);
+    useNavStore.getState().prunePaneChoices(['sess-a', 'sess-b']);
     expect(useNavStore.getState().terminalOpenBySession).toBe(record);
   });
 
@@ -382,6 +384,66 @@ describe('navStore terminal open state', () => {
     expect(open(true)).toBe(true);
     useNavStore.getState().setFocusedSession('sess-a');
     expect(open(true)).toBe(false);
+  });
+});
+
+describe('navStore board pane', () => {
+  const open = () => isBoardOpen(useNavStore.getState());
+
+  it('opens and closes the board for the focused session only', () => {
+    useNavStore.getState().setFocusedSession('sess-a');
+    expect(open()).toBe(false);
+
+    useNavStore.getState().setBoardOpen(true);
+    expect(open()).toBe(true);
+    useNavStore.getState().setFocusedSession('sess-b');
+    expect(open()).toBe(false);
+    useNavStore.getState().setFocusedSession('sess-a');
+    expect(open()).toBe(true);
+
+    useNavStore.getState().setBoardOpen(false);
+    expect(open()).toBe(false);
+  });
+
+  it('has no board on the new-session screen', () => {
+    useNavStore.getState().startNewSession();
+    useNavStore.getState().setBoardOpen(true);
+
+    expect(open()).toBe(false);
+    expect(useNavStore.getState().boardOpenBySession).toEqual({});
+  });
+
+  it('prunes the board choices with the terminal ones', () => {
+    useNavStore.setState({
+      boardOpenBySession: { 'sess-a': true, 'sess-b': true },
+    });
+    useNavStore.getState().prunePaneChoices(['sess-b']);
+    expect(useNavStore.getState().boardOpenBySession).toEqual({
+      'sess-b': true,
+    });
+  });
+
+  it('persists the board choices', () => {
+    useNavStore.getState().setFocusedSession('sess-a');
+    useNavStore.getState().setBoardOpen(true);
+
+    const stored = JSON.parse(localStorage.getItem(NAV_STORAGE_KEY) ?? '{}');
+    expect(stored.state.boardOpenBySession).toEqual({ 'sess-a': true });
+  });
+
+  it('restores the well-formed board choices', async () => {
+    localStorage.setItem(
+      NAV_STORAGE_KEY,
+      JSON.stringify({
+        state: { boardOpenBySession: { 'sess-a': true, 'sess-x': 'yes' } },
+        version: 0,
+      }),
+    );
+    await useNavStore.persist.rehydrate();
+
+    expect(useNavStore.getState().boardOpenBySession).toEqual({
+      'sess-a': true,
+    });
   });
 });
 

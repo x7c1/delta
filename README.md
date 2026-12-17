@@ -49,3 +49,5 @@ make dev
   [docs/guides/development](docs/guides/development/README.md)
 - The browser↔server contract:
   [docs/guides/api](docs/guides/api/README.md)
+- Boards, the diagrams an agent draws beside the conversation:
+  [docs/guides/boards.md](docs/guides/boards.md)

@@ -6,7 +6,8 @@
 diagrams of nodes and edges saved as `.board.json` files — in its session's
 working directory. It is a thin client of the [board API](api/boards.md): each
 command is one request with the session's board token, and the output is plain
-text an agent reads, with every id visible.
+text an agent reads, with every id visible. What the user sees of a board, in
+the pane beside the conversation, is in [boards.md](boards.md).
 
 - It is part of the server binary: `delta-server board …`, and in a desktop
   install `delta-desktop board …`, since the desktop app runs the server in its

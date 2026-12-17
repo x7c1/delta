@@ -1,0 +1,49 @@
+/*
+ * The board view's colours, drawn from delta's theme tokens so the diagram
+ * follows the light, dark and sepia themes: React Flow's own CSS variables are
+ * pointed at the active theme's values, and the parts drawn here (the edges,
+ * their arrowheads) use the same tokens. Loaded with the lazily loaded pane, so
+ * it costs the main bundle nothing.
+ */
+.delta-board {
+  --xy-background-color: rgb(var(--delta-color-surface-sunken));
+  --xy-edge-stroke: rgb(var(--delta-color-fg-subtle));
+  --xy-controls-button-background-color: rgb(var(--delta-color-surface-elevated));
+  --xy-controls-button-background-color-hover: rgb(var(--delta-color-surface-elevated-hover));
+  --xy-controls-button-color: rgb(var(--delta-color-fg-muted));
+  --xy-controls-button-color-hover: rgb(var(--delta-color-fg));
+  --xy-controls-button-border-color: rgb(var(--delta-color-border));
+  --xy-controls-box-shadow: none;
+}
+
+.delta-board .delta-board-edge {
+  stroke: rgb(var(--delta-color-fg-subtle));
+  stroke-width: 1.5;
+}
+
+.delta-board .delta-board-arrow {
+  fill: rgb(var(--delta-color-fg-subtle));
+}
+
+/* Anchors React Flow needs for an edge; nothing to see or grab. */
+.delta-board .delta-board-handle {
+  visibility: hidden;
+}
+
+/* A board that changed: nodes glide to their new places, and the edges, whose
+ * new routes only fit the new places, are hidden until they arrive. */
+.delta-board--moving .react-flow__node {
+  transition: transform 250ms ease-in-out;
+}
+
+.delta-board--moving .react-flow__edges,
+.delta-board--moving .react-flow__edgelabel-renderer {
+  visibility: hidden;
+}
+
+/* The node that spans the whole drawing so the view fits all of it: nothing
+ * to see, and the pointer passes through it to the pane and the edges. */
+.delta-board .delta-board-bounds {
+  pointer-events: none;
+  visibility: hidden;
+}
