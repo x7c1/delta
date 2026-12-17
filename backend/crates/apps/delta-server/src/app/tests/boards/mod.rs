@@ -1,8 +1,10 @@
 //! The board API (`/board/*`): its credential, the paths it reaches, the
-//! changes it makes to board files, and its listing. Each submodule covers one
-//! of these; this module holds the helpers they share.
+//! changes it makes to board files, its listing, and the agent's board command
+//! (`board_client`) run against it. Each submodule covers one of these; this
+//! module holds the helpers they share.
 
 mod changes;
+mod cli;
 mod credential;
 mod listing;
 mod paths;

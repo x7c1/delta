@@ -1,7 +1,7 @@
 //! What one operation did, as the board API reports it.
 
 use delta_model::Applied;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// What one operation of a batch did, internally tagged by `kind`, in the
@@ -9,7 +9,7 @@ use ts_rs::TS;
 /// minted), and the edges a node removal took with it.
 ///
 /// Wire twin of the domain [`Applied`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 #[ts(rename = "BoardApplied")]
 pub enum WireBoardApplied {

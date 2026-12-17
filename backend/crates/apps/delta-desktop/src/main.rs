@@ -53,6 +53,12 @@
 //! and `DELTA_HOOK_SECRET` are taken out of the environment, so no command the
 //! server starts inherits them; step 3 is handed their values.
 //!
+//! Run as `delta-desktop board <command> …`, the binary is not the app but
+//! the command an agent reads and changes boards with (`board_client`), the
+//! same as `delta-server board`: a desktop install runs the server in this
+//! process, so a session's `delta-board` executes this binary. Usage:
+//! `delta-desktop board help`.
+//!
 //! Links the page follows never take the window away from Delta; [`links`]
 //! says where they go instead.
 //!
@@ -128,6 +134,13 @@ const WINDOW_LABEL: &str = "main";
 const WINDOW_TITLE: &str = "Delta";
 
 fn main() {
+    // Before the secrets are read, logging is set up or Tauri starts: the
+    // board command needs none of them.
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some("board") {
+        std::process::exit(board_client::run_in_process(args));
+    }
+
     // First, while this is the process's only thread: both take variables out
     // of the environment, and removing a variable while another thread may read
     // the environment is undefined behaviour — Tauri, the webview, logging and

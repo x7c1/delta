@@ -12,6 +12,10 @@
 //! domain [`delta_model::BoardOp`]. All of these are exported to TypeScript by
 //! the `export-ts` binary.
 //!
+//! Every shape both serializes and deserializes: the server reads requests
+//! and writes responses, and the agent's command (`board-client`) does the
+//! reverse with the same types, so the two cannot drift.
+//!
 //! The wire spells an operation and its result in kebab case (`add-node`,
 //! `node-added`), the way the agent's command line names them.
 

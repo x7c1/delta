@@ -1,0 +1,84 @@
+//! A `delta-board` command line, parsed.
+
+use delta_wire::board_api::WireBoardOp;
+
+use crate::usage::{all_usage_lines, CommandUsage};
+use crate::BoardCliError;
+
+mod build;
+
+mod given;
+use given::Given;
+
+mod spec;
+use spec::Spec;
+
+/// What a `delta-board` command line asks for. A `board` is the path as given,
+/// not yet resolved against the working directory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Command {
+    /// `help`, `--help` or `-h`: print the command list.
+    Help,
+    /// `<command> --help`: print that command's usage.
+    UsageOf(&'static CommandUsage),
+    List,
+    Create {
+        board: String,
+        title: String,
+    },
+    Show {
+        board: String,
+        node: Option<String>,
+    },
+    /// A command that sends one operation: `add-node`, `set-node`, `rm-node`,
+    /// `add-edge`, `set-edge` and `rm-edge`.
+    Change {
+        board: String,
+        op: WireBoardOp,
+    },
+    /// `apply`: send the batch read from stdin.
+    Apply {
+        board: String,
+    },
+}
+
+impl Command {
+    /// Parse the arguments after the program name.
+    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, BoardCliError> {
+        let mut args = args.into_iter();
+        let Some(name) = args.next() else {
+            return Err(BoardCliError::Usage {
+                message: "no command given".into(),
+                usage: all_usage_lines(),
+            });
+        };
+        let name = match name.as_str() {
+            "--help" | "-h" => "help".to_owned(),
+            _ => name,
+        };
+        let Some(usage) = CommandUsage::of(&name) else {
+            return Err(BoardCliError::Usage {
+                message: format!("unknown command: {name}"),
+                usage: all_usage_lines(),
+            });
+        };
+        let spec = Spec::of(usage);
+        let mut given = Given::split(args, &spec, usage)?;
+        if given.help && usage.name != "help" {
+            return Ok(Command::UsageOf(usage));
+        }
+        let command = given.build(usage)?;
+        Ok(command)
+    }
+}
+
+/// A usage error of `usage`'s command, with its usage line.
+fn usage_error(usage: &CommandUsage, message: String) -> BoardCliError {
+    BoardCliError::Usage {
+        message,
+        usage: usage.usage_line(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,6 +1,6 @@
 //! The JSON body of a board API error.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
@@ -17,7 +17,7 @@ use ts_rs::TS;
 ///   `unsupported_version`.
 ///
 /// Each detail is omitted when it does not apply.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(rename = "BoardErrorBody")]
 pub struct WireBoardErrorBody {
     pub error: String,

@@ -14,6 +14,9 @@
 //!
 //! `delta-server open-url [--origin <url>]` prints a fresh URL for the server
 //! already running on the same data directory and port, without restarting it.
+//!
+//! `delta-server board <command> …` is the command an agent reads and changes
+//! boards with (`board_client`); inside a session it goes by `delta-board`.
 
 use delta_server::open_url::{self, OpenUrlError};
 use delta_server::token_file::TokenFile;
@@ -28,13 +31,19 @@ usage: delta-server                        run the server
                                            data directory and port (DELTA_IDENTIFIER,
                                            DELTA_DATA_DIR, DELTA_PORT); --origin
                                            prints it for another origin, such as
-                                           the Vite dev server";
+                                           the Vite dev server
+       delta-server board <command> [<args>]
+                                           read and change the boards of a delta
+                                           session (the session's delta-board;
+                                           `delta-server board help` lists the
+                                           commands)";
 
 fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         None => run_server(),
         Some("open-url") => run_open_url(args),
+        Some("board") => std::process::exit(board_client::run_in_process(args)),
         Some("-h" | "--help" | "help") => {
             println!("{USAGE}");
             Ok(())

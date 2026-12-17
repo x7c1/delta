@@ -1,6 +1,6 @@
 //! One board file of a listing.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
@@ -15,7 +15,7 @@ use ts_rs::TS;
 ///   guide); `error` is a readable message. `found_version` is the format
 ///   version the file declares, given only when `kind` is
 ///   `unsupported_version`: such a board was written by a newer Delta.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "state", rename_all = "snake_case")]
 #[ts(rename = "BoardEntry")]
 pub enum WireBoardEntry {
