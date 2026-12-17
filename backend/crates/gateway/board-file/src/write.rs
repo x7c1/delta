@@ -16,7 +16,9 @@ use crate::{render, WriteError};
 /// repository cannot point the write at a file outside it. An existing file
 /// keeps its permissions; a new one is created readable by everyone and
 /// writable by its owner.
-pub fn write(path: impl AsRef<Path>, board: &Board) -> Result<(), WriteError> {
+///
+/// Answers the text written, which is [`render()`] of `board`.
+pub fn write(path: impl AsRef<Path>, board: &Board) -> Result<String, WriteError> {
     let path = path.as_ref();
     let io = |source| WriteError::Io {
         path: path.to_owned(),
@@ -46,13 +48,14 @@ pub fn write(path: impl AsRef<Path>, board: &Board) -> Result<(), WriteError> {
         .suffix(".tmp")
         .tempfile_in(dir)
         .map_err(io)?;
-    temp.write_all(render(board).as_bytes()).map_err(io)?;
+    let text = render(board);
+    temp.write_all(text.as_bytes()).map_err(io)?;
     set_permissions(temp.as_file(), existing.as_ref()).map_err(io)?;
     temp.as_file().sync_all().map_err(io)?;
     // A rename replaces whatever is at `path` itself, a link included, and
     // never writes through it.
     temp.persist(path).map_err(|err| io(err.error))?;
-    Ok(())
+    Ok(text)
 }
 
 /// Gives the temporary file the permissions of the file it replaces, or

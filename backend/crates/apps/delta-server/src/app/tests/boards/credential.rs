@@ -89,7 +89,7 @@ async fn a_token_reaches_only_its_own_sessions_working_directory() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(own["title"], "Board A");
+    assert_eq!(own["board"]["title"], "Board A");
     let (status, _) = board(
         &state,
         &token_a,
@@ -112,5 +112,5 @@ async fn a_token_reaches_only_its_own_sessions_working_directory() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(own["title"], "Board B");
+    assert_eq!(own["board"]["title"], "Board B");
 }

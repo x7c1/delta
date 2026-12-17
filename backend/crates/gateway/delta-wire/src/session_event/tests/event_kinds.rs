@@ -27,6 +27,7 @@ fn event_kinds_lists_every_variant_in_declaration_order() {
             "subagent_started",
             "subagent_finished",
             "status_updated",
+            "board_changed",
             "repository_clone_completed",
             "repository_clone_failed",
         ],

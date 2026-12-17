@@ -24,6 +24,7 @@ export const EVENT_KINDS = [
   'subagent_started',
   'subagent_finished',
   'status_updated',
+  'board_changed',
   'repository_clone_completed',
   'repository_clone_failed',
 ] as const satisfies readonly SessionEvent['kind'][];

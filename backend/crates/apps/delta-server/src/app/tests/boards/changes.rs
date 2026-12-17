@@ -32,7 +32,12 @@ async fn a_board_is_created_read_and_changed_and_the_file_is_its_rendering() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(read_back, created);
+    assert_eq!(read_back["board"], created);
+    assert_eq!(
+        read_back["revision"],
+        revision_of(&read(cwd.path().join("docs/orders.board.json"))),
+        "a read answers the revision of the file it read",
+    );
 
     let (status, changed) = board(
         &state,
@@ -63,6 +68,12 @@ async fn a_board_is_created_read_and_changed_and_the_file_is_its_rendering() {
     assert_eq!(changed["board"]["edges"][0]["id"], edge_id);
 
     let text = read(cwd.path().join("docs/orders.board.json"));
+    assert_eq!(
+        changed["revision"],
+        revision_of(&text),
+        "a change answers the revision of the file it wrote",
+    );
+    assert_ne!(changed["revision"], read_back["revision"]);
     let on_disk = board_file::parse(&text).unwrap();
     assert_eq!(text, board_file::render(&on_disk));
     assert_eq!(

@@ -4,7 +4,9 @@
 //! boxes and arrows saved as `.board.json` files — in its session's working
 //! directory. It is a surface of its own, beside the browser's `/api/*`: it
 //! takes a per-session board token instead of the per-run bearer token, so
-//! its shapes live apart from [`crate::rest`].
+//! its shapes live apart from [`crate::rest`]. The browser's board endpoints
+//! (`/api/sessions/{id}/boards` and `/api/sessions/{id}/board`) answer the
+//! same listing and board, so they reuse these shapes.
 //!
 //! Each module owns the wire form of one shape. The board itself and what an
 //! operation did are converted `From` the domain values of
@@ -39,5 +41,7 @@ mod board_ops_request;
 pub use board_ops_request::WireBoardOpsRequest;
 mod board_ops_response;
 pub use board_ops_response::WireBoardOpsResponse;
+mod board_response;
+pub use board_response::WireBoardResponse;
 mod create_board_request;
 pub use create_board_request::WireCreateBoardRequest;

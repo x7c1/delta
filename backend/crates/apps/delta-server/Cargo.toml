@@ -10,7 +10,7 @@ repository.workspace = true
 # `make web-dist`) into the binary and serve it from the server's own origin.
 # Off by default so a checkout that never ran the frontend build still builds;
 # see `src/app/static_web/`.
-embed-web = ["dep:include_dir", "dep:tower", "dep:sha2", "dep:base64"]
+embed-web = ["dep:include_dir", "dep:tower", "dep:base64"]
 
 [dependencies]
 delta-usecase = { workspace = true }
@@ -34,7 +34,9 @@ include_dir = { workspace = true, optional = true }
 portable-pty = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-sha2 = { workspace = true, optional = true }
+# The revision of a board file (a digest of its bytes), and with `embed-web`
+# the CSP hashes of the built page's inline scripts.
+sha2 = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true, optional = true }
@@ -54,7 +56,6 @@ delta-transcript = { workspace = true }
 # path the `embed-web` feature uses, so they run without the feature.
 include_dir = { workspace = true }
 base64 = { workspace = true }
-sha2 = { workspace = true }
 # A refused signature, for the update tests' downloader.
 release-signature = { workspace = true }
 serde_json = { workspace = true }

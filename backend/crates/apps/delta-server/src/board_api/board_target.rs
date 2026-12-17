@@ -7,6 +7,7 @@ use std::path::Path;
 use delta_model::Board;
 
 use super::board_presence::BoardPresence;
+use super::board_revision::revision_of;
 use super::{BoardApiError, BoardPath, PathRule};
 
 /// What is at `path` below `root`, checked component by component from `root`
@@ -56,8 +57,12 @@ pub(super) fn locate(root: &Path, path: &BoardPath) -> Result<BoardPresence, Boa
     unreachable!("a board path has at least one component")
 }
 
-/// The board at `path` below `root`: `404` unless a regular file is there.
-pub(super) fn read_existing(root: &Path, path: &BoardPath) -> Result<Board, BoardApiError> {
+/// The board at `path` below `root`, with the revision of its file: `404`
+/// unless a regular file is there.
+pub(super) fn read_existing(
+    root: &Path,
+    path: &BoardPath,
+) -> Result<(Board, String), BoardApiError> {
     match locate(root, path)? {
         BoardPresence::File => {}
         BoardPresence::NotAFile => {
@@ -73,7 +78,9 @@ pub(super) fn read_existing(root: &Path, path: &BoardPath) -> Result<Board, Boar
             })
         }
     }
-    board_file::read(root.join(path.as_str())).map_err(|err| BoardApiError::from_read(path, err))
+    let (board, text) = board_file::read_with_text(root.join(path.as_str()))
+        .map_err(|err| BoardApiError::from_read(path, err))?;
+    Ok((board, revision_of(&text)))
 }
 
 #[cfg(test)]

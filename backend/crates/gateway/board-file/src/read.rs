@@ -16,6 +16,13 @@ pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 /// A file larger than [`MAX_FILE_BYTES`] is refused before it is read
 /// whole.
 pub fn read(path: impl AsRef<Path>) -> Result<Board, ReadError> {
+    read_with_text(path).map(|(board, _)| board)
+}
+
+/// Reads and parses the board file at `path` like [`read`], and also answers
+/// the text the board was parsed from, exactly as it was on disk — for a
+/// caller that tells versions of the file apart by its bytes.
+pub fn read_with_text(path: impl AsRef<Path>) -> Result<(Board, String), ReadError> {
     let path = path.as_ref();
     let io = |source| ReadError::Io {
         path: path.to_owned(),
@@ -45,8 +52,9 @@ pub fn read(path: impl AsRef<Path>) -> Result<Board, ReadError> {
         path: path.to_owned(),
         source,
     })?;
-    parse(&text).map_err(|source| ReadError::Parse {
+    let board = parse(&text).map_err(|source| ReadError::Parse {
         path: path.to_owned(),
         source,
-    })
+    })?;
+    Ok((board, text))
 }

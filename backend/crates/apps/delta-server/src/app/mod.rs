@@ -76,6 +76,8 @@ fn api_router(state: AppState) -> Router {
         .bind(endpoint::StopTurn, api::stop_turn)
         .bind(endpoint::ListThreads, api::list_threads)
         .bind(endpoint::ListSends, api::list_sends)
+        .bind(endpoint::ListSessionBoards, board_api::list_session_boards)
+        .bind(endpoint::GetSessionBoard, board_api::get_session_board)
         .bind(endpoint::ListThreadMessages, api::thread_messages)
         .bind(endpoint::CreateSend, api::create_send)
         .bind(endpoint::CheckLaunchTrust, api::check_launch_trust)
