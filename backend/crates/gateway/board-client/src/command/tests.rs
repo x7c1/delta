@@ -1,0 +1,310 @@
+use super::*;
+
+fn parse(args: &[&str]) -> Result<Command, BoardCliError> {
+    Command::parse(args.iter().map(|arg| arg.to_string()))
+}
+
+fn change(args: &[&str]) -> WireBoardOp {
+    match parse(args) {
+        Ok(Command::Change { board, op }) => {
+            assert_eq!(board, "a.board.json");
+            op
+        }
+        other => panic!("{args:?} parsed to {other:?}"),
+    }
+}
+
+/// `args` are a usage error whose usage line is that of `command`, or the
+/// list of every command when `command` is `None`.
+fn assert_usage_error(args: &[&str], command: Option<&str>) {
+    match parse(args) {
+        Err(BoardCliError::Usage { usage, .. }) => match command {
+            Some(name) => assert_eq!(
+                usage,
+                CommandUsage::of(name).unwrap().usage_line(),
+                "{args:?}"
+            ),
+            None => assert_eq!(usage, all_usage_lines(), "{args:?}"),
+        },
+        other => panic!("{args:?} parsed to {other:?}"),
+    }
+}
+
+#[test]
+fn help_and_list() {
+    assert_eq!(parse(&["help"]).unwrap(), Command::Help);
+    assert_eq!(parse(&["--help"]).unwrap(), Command::Help);
+    assert_eq!(parse(&["-h"]).unwrap(), Command::Help);
+    assert_eq!(parse(&["list"]).unwrap(), Command::List);
+    assert_usage_error(&["list", "extra"], Some("list"));
+    assert_usage_error(&["help", "extra"], Some("help"));
+}
+
+#[test]
+fn a_commands_help_flag_asks_for_its_usage() {
+    assert_eq!(
+        parse(&["set-node", "--help"]).unwrap(),
+        Command::UsageOf(CommandUsage::of("set-node").unwrap())
+    );
+}
+
+#[test]
+fn an_unknown_or_missing_command_is_a_usage_error() {
+    assert_usage_error(&[], None);
+    assert_usage_error(&["draw"], None);
+}
+
+#[test]
+fn create() {
+    assert_eq!(
+        parse(&["create", "a.board.json", "--title", "Orders"]).unwrap(),
+        Command::Create {
+            board: "a.board.json".into(),
+            title: "Orders".into(),
+        }
+    );
+    assert_eq!(
+        parse(&["create", "--title=Orders", "a.board.json"]).unwrap(),
+        Command::Create {
+            board: "a.board.json".into(),
+            title: "Orders".into(),
+        }
+    );
+    assert_usage_error(&["create", "a.board.json"], Some("create"));
+    assert_usage_error(&["create", "--title", "T"], Some("create"));
+    assert_usage_error(&["create", "a.board.json", "--title"], Some("create"));
+    assert_usage_error(
+        &["create", "a.board.json", "--title", "T", "--title", "U"],
+        Some("create"),
+    );
+    assert_usage_error(
+        &["create", "a.board.json", "--title", "T", "--label", "L"],
+        Some("create"),
+    );
+}
+
+#[test]
+fn show() {
+    assert_eq!(
+        parse(&["show", "a.board.json"]).unwrap(),
+        Command::Show {
+            board: "a.board.json".into(),
+            node: None,
+        }
+    );
+    assert_eq!(
+        parse(&["show", "a.board.json", "order"]).unwrap(),
+        Command::Show {
+            board: "a.board.json".into(),
+            node: Some("order".into()),
+        }
+    );
+    assert_usage_error(&["show"], Some("show"));
+    assert_usage_error(&["show", "a.board.json", "order", "more"], Some("show"));
+}
+
+#[test]
+fn add_node() {
+    assert_eq!(
+        change(&["add-node", "a.board.json", "--label", "Order"]),
+        WireBoardOp::AddNode {
+            id: None,
+            label: "Order".into(),
+            note: None,
+        }
+    );
+    assert_eq!(
+        change(&[
+            "add-node",
+            "a.board.json",
+            "--label",
+            "Order",
+            "--id",
+            "order",
+            "--note",
+            "-- a note --",
+        ]),
+        WireBoardOp::AddNode {
+            id: Some("order".into()),
+            label: "Order".into(),
+            note: Some("-- a note --".into()),
+        }
+    );
+    assert_usage_error(&["add-node", "a.board.json"], Some("add-node"));
+    assert_usage_error(&["add-node", "--label", "Order"], Some("add-node"));
+    assert_usage_error(
+        &["add-node", "a.board.json", "--label", "A", "--no-note"],
+        Some("add-node"),
+    );
+}
+
+#[test]
+fn set_node() {
+    assert_eq!(
+        change(&["set-node", "a.board.json", "order", "--label", "Order"]),
+        WireBoardOp::SetNode {
+            id: "order".into(),
+            label: Some("Order".into()),
+            note: None,
+        }
+    );
+    assert_eq!(
+        change(&["set-node", "a.board.json", "order", "--note", "n"]),
+        WireBoardOp::SetNode {
+            id: "order".into(),
+            label: None,
+            note: Some(Some("n".into())),
+        }
+    );
+    assert_eq!(
+        change(&["set-node", "a.board.json", "order", "--no-note"]),
+        WireBoardOp::SetNode {
+            id: "order".into(),
+            label: None,
+            note: Some(None),
+        }
+    );
+    // Neither a label nor a note option.
+    assert_usage_error(&["set-node", "a.board.json", "order"], Some("set-node"));
+    // `--note` together with `--no-note`, in either order.
+    assert_usage_error(
+        &[
+            "set-node",
+            "a.board.json",
+            "order",
+            "--note",
+            "n",
+            "--no-note",
+        ],
+        Some("set-node"),
+    );
+    assert_usage_error(
+        &[
+            "set-node",
+            "a.board.json",
+            "order",
+            "--no-note",
+            "--note",
+            "n",
+        ],
+        Some("set-node"),
+    );
+    assert_usage_error(
+        &["set-node", "a.board.json", "--label", "L"],
+        Some("set-node"),
+    );
+    assert_usage_error(
+        &["set-node", "a.board.json", "order", "--no-note=x"],
+        Some("set-node"),
+    );
+}
+
+#[test]
+fn rm_node() {
+    assert_eq!(
+        change(&["rm-node", "a.board.json", "order"]),
+        WireBoardOp::RemoveNode { id: "order".into() }
+    );
+    assert_usage_error(&["rm-node", "a.board.json"], Some("rm-node"));
+    assert_usage_error(&["rm-node", "a.board.json", "a", "b"], Some("rm-node"));
+}
+
+#[test]
+fn add_edge() {
+    assert_eq!(
+        change(&["add-edge", "a.board.json", "--from", "a", "--to", "b"]),
+        WireBoardOp::AddEdge {
+            from: "a".into(),
+            to: "b".into(),
+            label: None,
+        }
+    );
+    assert_eq!(
+        change(&[
+            "add-edge",
+            "a.board.json",
+            "--to",
+            "b",
+            "--from",
+            "a",
+            "--label",
+            "places",
+        ]),
+        WireBoardOp::AddEdge {
+            from: "a".into(),
+            to: "b".into(),
+            label: Some("places".into()),
+        }
+    );
+    assert_usage_error(
+        &["add-edge", "a.board.json", "--from", "a"],
+        Some("add-edge"),
+    );
+    assert_usage_error(&["add-edge", "a.board.json", "--to", "b"], Some("add-edge"));
+}
+
+#[test]
+fn set_edge() {
+    assert_eq!(
+        change(&["set-edge", "a.board.json", "e-1", "--label", "x"]),
+        WireBoardOp::SetEdge {
+            id: "e-1".into(),
+            label: Some("x".into()),
+        }
+    );
+    assert_eq!(
+        change(&["set-edge", "a.board.json", "e-1", "--no-label"]),
+        WireBoardOp::SetEdge {
+            id: "e-1".into(),
+            label: None,
+        }
+    );
+    assert_usage_error(&["set-edge", "a.board.json", "e-1"], Some("set-edge"));
+    assert_usage_error(
+        &[
+            "set-edge",
+            "a.board.json",
+            "e-1",
+            "--label",
+            "x",
+            "--no-label",
+        ],
+        Some("set-edge"),
+    );
+}
+
+#[test]
+fn rm_edge() {
+    assert_eq!(
+        change(&["rm-edge", "a.board.json", "e-1"]),
+        WireBoardOp::RemoveEdge { id: "e-1".into() }
+    );
+    assert_usage_error(&["rm-edge", "a.board.json"], Some("rm-edge"));
+}
+
+#[test]
+fn apply() {
+    assert_eq!(
+        parse(&["apply", "a.board.json"]).unwrap(),
+        Command::Apply {
+            board: "a.board.json".into(),
+        }
+    );
+    assert_usage_error(&["apply"], Some("apply"));
+    assert_usage_error(&["apply", "a.board.json", "--label", "x"], Some("apply"));
+}
+
+#[test]
+fn a_double_dash_ends_the_options() {
+    assert_eq!(
+        change(&["rm-node", "a.board.json", "--", "-odd"]),
+        WireBoardOp::RemoveNode { id: "-odd".into() }
+    );
+}
+
+#[test]
+fn no_command_takes_a_position() {
+    for name in ["add-node", "set-node", "add-edge", "create"] {
+        assert_usage_error(&[name, "a.board.json", "--x", "1"], Some(name));
+    }
+}

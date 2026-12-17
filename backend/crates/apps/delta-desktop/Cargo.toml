@@ -17,6 +17,9 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 delta-bootstrap = { workspace = true }
 delta-server = { workspace = true, features = ["embed-web"] }
+# `delta-desktop board …`: a desktop install runs the server in this process,
+# so the session's `delta-board` executes this binary.
+board-client = { workspace = true }
 # The UTC day of the log file a write lands in (`logging::OwnerOnlyAppender`).
 delta-time = { workspace = true }
 anyhow = { workspace = true }

@@ -1,6 +1,6 @@
 //! Request body for `POST /board/boards`.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// Request body for `POST /board/boards`: create an empty board.
@@ -8,7 +8,7 @@ use ts_rs::TS;
 /// `path` is the new file's path relative to the session's working directory,
 /// ending in `.board.json`; `title` is the board's one-line title. The id is
 /// minted by the server. Unknown fields are refused.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(rename = "CreateBoardRequest")]
 pub struct WireCreateBoardRequest {

@@ -1,7 +1,7 @@
 //! A board as the board API returns it.
 
 use delta_model::Board;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{WireBoardEdge, WireBoardNode};
@@ -9,7 +9,7 @@ use super::{WireBoardEdge, WireBoardNode};
 /// A board: its id, its title, and its nodes and edges in board order.
 ///
 /// Wire twin of the domain [`Board`], field for field.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "Board")]
 pub struct WireBoard {
     pub id: String,

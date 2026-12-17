@@ -1,0 +1,225 @@
+# The board command (`delta-board`)
+
+## Overview
+
+`delta-board` is the command an agent runs to read and change the boards —
+diagrams of nodes and edges saved as `.board.json` files — in its session's
+working directory. It is a thin client of the [board API](api/boards.md): each
+command is one request with the session's board token, and the output is plain
+text an agent reads, with every id visible.
+
+- It is part of the server binary: `delta-server board …`, and in a desktop
+  install `delta-desktop board …`, since the desktop app runs the server in its
+  own process. Inside a session it goes by `delta-board`.
+- It finds the server and the session's credential in a credentials file named
+  by `DELTA_BOARD_CREDENTIALS`, and runs only inside a delta session.
+- A board is named by a path as the agent sees it, relative to the current
+  directory or absolute; a path outside the session's working directory is
+  refused before any request.
+- It exits `0` on success, `2` for a usage error, and `1` for anything else,
+  with one line on stderr.
+
+The command is compiled into the server rather than written as a script
+around `curl` because the agent passes free text (labels, notes) that has to
+become JSON, and a script would need `jq` or another interpreter the user's
+machine may not have. Like `delta-server open-url`, it speaks plain HTTP/1.1
+to the server on the loopback interface. The code is the `board-client`
+crate.
+
+## The credentials file
+
+The command reads the path of a JSON file from the environment variable
+`DELTA_BOARD_CREDENTIALS`:
+
+```json
+{"url": "http://127.0.0.1:7878", "token": "…", "workdir": "/home/me/repo"}
+```
+
+- `url` — the server's origin. Only `http://host[:port]` is taken.
+- `token` — the session's [board token](api/boards.md#the-board-token).
+- `workdir` — the session's working directory, which board paths are relative
+  to.
+
+On Unix the file must be readable by its owner only: a file with any group or
+other permission bit set is refused, so a token another user could read is
+never used. When the variable is unset or the file does not exist, the command
+says that it runs only inside a delta session and exits `1`.
+
+The shape is `board_client::Credentials`, written with its `render` function,
+so the server that writes the file and the command that reads it share one
+definition.
+
+## Board paths
+
+A `<board>` argument is a path to a `.board.json` file. The command:
+
+1. resolves it against the current directory (an absolute path is taken as
+   it is);
+2. removes its `.` components and resolves each `..` lexically, without
+   touching the filesystem;
+3. sends the server the path relative to `workdir`, with `/` separators.
+
+A path that ends up outside `workdir` is refused with a message naming
+`workdir`, and no request is made. The current directory comes from the
+operating system with symbolic links resolved; when it is inside `workdir`
+only with `workdir`'s own links resolved, the resolved form of `workdir` is
+used. The server still applies all of its own
+[path rules](api/boards.md#board-paths).
+
+## Commands
+
+```text
+delta-board list
+delta-board create <board> --title <text>
+delta-board show <board> [<node-id>]
+delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
+delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
+delta-board rm-node <board> <node-id>
+delta-board add-edge <board> --from <id> --to <id> [--label <text>]
+delta-board set-edge <board> <edge-id> (--label <text> | --no-label)
+delta-board rm-edge <board> <edge-id>
+delta-board apply <board>
+delta-board help
+```
+
+An option takes its value as the next argument or after `=`
+(`--label=Order`). `--` ends the options, for an argument that starts with `-`.
+`<command> --help` prints that command's usage. No command takes or prints a
+position: the layout is not the agent's.
+
+### `list`
+
+The boards under the working directory, one per line: the path relative to
+the current directory, the id and the title — or why the file cannot be read.
+
+```console
+$ delta-board list
+broken.board.json  unreadable: not valid JSON: expected value at line 1 column 1
+docs/orders.board.json  b-3f9a1c2d  Orders
+```
+
+`no boards` is printed when there are none, and a last line says so when the
+search stopped at its limit on directory entries.
+
+### `create`
+
+Creates an empty board; its directory must exist.
+
+```console
+$ delta-board create docs/orders.board.json --title Orders
+created board b-3f9a1c2d  Orders  at docs/orders.board.json
+```
+
+### `show`
+
+The board's id and title, then its nodes (`<id>  <label>`, the note indented
+on the lines below), then its edges (`<id>  <from> -> <to>  <label>`), in the
+board's order.
+
+```console
+$ delta-board show docs/orders.board.json
+board b-3f9a1c2d  Orders
+nodes:
+customer  Customer
+    buys books
+order  Order
+edges:
+e-7c21a0b4  customer -> order  places
+```
+
+With a node id, that node and each edge touching it, with the direction, the
+id and label of the node at its other end, and the edge's label:
+
+```console
+$ delta-board show docs/orders.board.json order
+order  Order
+edges:
+e-7c21a0b4  <- customer (Customer)  places
+```
+
+### `add-node`, `set-node`, `rm-node`
+
+```console
+$ delta-board add-node docs/orders.board.json --label Book --note "what is sold"
+added node n-1a2b3c4d
+$ delta-board set-node docs/orders.board.json order --label Purchase --no-note
+changed node order
+$ delta-board rm-node docs/orders.board.json customer
+removed node customer and edges e-7c21a0b4
+```
+
+`add-node` mints an id unless `--id` gives one. `set-node` changes the label,
+the note (`--note`), or clears the note (`--no-note`); it needs at least one
+of them, and `--note` with `--no-note` is a usage error. `rm-node` also
+removes every edge touching the node.
+
+### `add-edge`, `set-edge`, `rm-edge`
+
+```console
+$ delta-board add-edge docs/orders.board.json --from order --to n-1a2b3c4d --label contains
+added edge e-5d6e7f80
+$ delta-board set-edge docs/orders.board.json e-5d6e7f80 --no-label
+changed edge e-5d6e7f80
+$ delta-board rm-edge docs/orders.board.json e-5d6e7f80
+removed edge e-5d6e7f80
+```
+
+`set-edge` needs exactly one of `--label` and `--no-label`.
+
+### `apply`
+
+Reads a batch from stdin in the form the API takes, `{"ops": [ … ]}` (the
+operations are listed under
+[`POST /board/board/ops`](api/boards.md#post-boardboardops)), and sends it as
+one request: many changes in one call, applied atomically. Give a node an
+explicit `id` when a later operation of the batch names it.
+
+```console
+$ delta-board apply docs/orders.board.json <<'EOF'
+{"ops": [
+  {"op": "add-node", "id": "customer", "label": "Customer"},
+  {"op": "add-node", "id": "order", "label": "Order"},
+  {"op": "add-edge", "from": "customer", "to": "order", "label": "places"}
+]}
+EOF
+added node customer
+added node order
+added edge e-7c21a0b4
+```
+
+### `help`
+
+`delta-board help` (or `--help`) prints the command list, one line each.
+
+## Output
+
+Every change prints one line per applied operation, in the order of the
+batch, naming the id it gave or changed: `added node <id>`, `changed node
+<id>`, `removed node <id>` (with ` and edges <ids>` when edges went with it),
+`added edge <id>`, `changed edge <id>` and `removed edge <id>`. This is how
+the agent learns the ids delta minted.
+
+## Exit codes and errors
+
+| Code | When |
+|---|---|
+| `0` | The command did what it was asked. |
+| `1` | Anything else, with one line on stderr. |
+| `2` | A usage error: an unknown command, an unknown, missing, repeated or conflicting option, or a wrong number of arguments. The error is followed on stderr by the usage of that command (of every command, for an unknown one). |
+
+The causes of exit `1` include: no credentials (not inside a session), a
+credentials file others may read, a board path outside `workdir`, a server
+that cannot be reached, and an error the server answered with — its `error`
+text; for a refused batch the text names the index of the failing operation,
+and nothing was written. `apply` also checks the batch's form before it sends
+it:
+
+```console
+$ delta-board apply docs/orders.board.json <<< '{"ops": [{"op": "add-node", "id": "a", "label": "A"}, {"op": "rm-node", "id": "ghost"}]}'
+delta-board: stdin is not a batch of the form {"ops": [ … ]}: unknown variant `rm-node`, …
+$ delta-board apply docs/orders.board.json <<< '{"ops": [{"op": "add-node", "id": "a", "label": "A"}, {"op": "remove-node", "id": "ghost"}]}'
+delta-board: operation 1: no node has id "ghost"
+```
+
+A `401` means the session's board credential is no longer valid: the session
+ended, or the server restarted and dropped its tokens.

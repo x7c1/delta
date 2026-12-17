@@ -1,7 +1,7 @@
 //! One change to a board, as an agent sends it.
 
 use delta_model::{BoardOp, EdgeId, NodeId};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
 
 /// One change to a board, internally tagged by `op`:
@@ -22,27 +22,35 @@ use ts_rs::TS;
 /// A field an operation does not define is refused rather than ignored, so a
 /// misspelled field cannot be silently dropped.
 ///
+/// It serializes to the same form, with an absent field left out, so a client
+/// sends exactly what it means: a `set-node` with no `note` leaves the note,
+/// one with `"note": null` clears it.
+///
 /// Wire twin of the domain [`BoardOp`].
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "op", rename_all = "kebab-case", deny_unknown_fields)]
 #[ts(rename = "BoardOp")]
 pub enum WireBoardOp {
     AddNode {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         id: Option<String>,
         label: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         note: Option<String>,
     },
     SetNode {
         id: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         label: Option<String>,
         /// Missing: leave the note. `null`: clear it. A string: replace it.
-        #[serde(default, deserialize_with = "present")]
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
         #[ts(optional)]
         note: Option<Option<String>>,
     },
@@ -52,7 +60,7 @@ pub enum WireBoardOp {
     AddEdge {
         from: String,
         to: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         label: Option<String>,
     },
@@ -190,6 +198,25 @@ mod tests {
             },
         );
         assert!(serde_json::from_str::<WireBoardOp>(r#"{"op":"set-edge","id":"e-1"}"#).is_err());
+    }
+
+    #[test]
+    fn an_operation_serializes_to_the_form_it_reads_from() {
+        for json in [
+            serde_json::json!({ "op": "add-node", "label": "A" }),
+            serde_json::json!({ "op": "add-node", "id": "a", "label": "A", "note": "n" }),
+            serde_json::json!({ "op": "set-node", "id": "a", "label": "A" }),
+            serde_json::json!({ "op": "set-node", "id": "a", "note": null }),
+            serde_json::json!({ "op": "set-node", "id": "a", "note": "n" }),
+            serde_json::json!({ "op": "remove-node", "id": "a" }),
+            serde_json::json!({ "op": "add-edge", "from": "a", "to": "b" }),
+            serde_json::json!({ "op": "set-edge", "id": "e-1", "label": null }),
+            serde_json::json!({ "op": "set-edge", "id": "e-1", "label": "x" }),
+            serde_json::json!({ "op": "remove-edge", "id": "e-1" }),
+        ] {
+            let op: WireBoardOp = serde_json::from_value(json.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&op).unwrap(), json);
+        }
     }
 
     #[test]

@@ -16,6 +16,8 @@ embed-web = ["dep:include_dir", "dep:tower", "dep:sha2", "dep:base64"]
 delta-usecase = { workspace = true }
 delta-bootstrap = { workspace = true }
 delta-wire = { workspace = true }
+# `delta-server board …`, the command an agent reads and changes boards with.
+board-client = { workspace = true }
 # The board API (`/board/*`): the board model an agent's operations apply to,
 # and the file format boards are read and written in.
 delta-model = { workspace = true }

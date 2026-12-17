@@ -1,14 +1,14 @@
 //! An edge of a board as the board API returns it.
 
 use delta_model::Edge;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// An arrow from the node `from` to the node `to`. `label` is `null` when the
 /// arrow has none.
 ///
 /// Wire twin of the domain [`Edge`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "BoardEdge")]
 pub struct WireBoardEdge {
     pub id: String,

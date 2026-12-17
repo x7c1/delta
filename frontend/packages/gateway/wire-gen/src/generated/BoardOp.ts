@@ -19,6 +19,10 @@
  * A field an operation does not define is refused rather than ignored, so a
  * misspelled field cannot be silently dropped.
  *
+ * It serializes to the same form, with an absent field left out, so a client
+ * sends exactly what it means: a `set-node` with no `note` leaves the note,
+ * one with `"note": null` clears it.
+ *
  * Wire twin of the domain [`BoardOp`].
  */
 export type BoardOp = { "op": "add-node", id?: string, label: string, note?: string, } | { "op": "set-node", id: string, label?: string, 

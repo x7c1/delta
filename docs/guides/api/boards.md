@@ -15,6 +15,10 @@ directory. It is a surface of its own, beside the browser's `/api/*`:
 - Four endpoints: list the boards, create one, read one, and apply a batch of
   operations to one.
 
+An agent does not call these endpoints itself: it runs the board command,
+`delta-board`, which sends them with its session's credential
+([board-cli.md](../board-cli.md)).
+
 Conventions shared with the rest of the server (the base URL, JSON bodies, the
 framework's plain-text `400`/`415`/`422` for a body that does not decode) are in
 [README.md](README.md). The shapes are defined by the backend's `delta-wire`
