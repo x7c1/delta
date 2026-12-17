@@ -27,7 +27,7 @@ use delta_wire::board_api::{
     WireBoardOpsResponse, WireBoardResponse, WireCreateBoardRequest,
 };
 use delta_wire::rest::{
-    WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse,
+    WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse, WireBoardLayout,
     WireCloneRepositoryRequest, WireCloneRootsResponse, WireCreateCloneRootRequest,
     WireCreateLaunchOptionRequest, WireCreatePromptTemplateRequest, WireCreateSendRequest,
     WireDeleteSnapshotRequest, WireEraseResponse, WireErrorBody, WireGitBranchesResponse,
@@ -36,11 +36,11 @@ use delta_wire::rest::{
     WirePermissionDecisionRequest, WirePromptTemplatesResponse, WireProvidersResponse,
     WirePrunePreviewResponse, WirePruneSessionsRequest, WirePruneSessionsResponse,
     WirePullRequestsResponse, WireQuestionAnswerRequest, WireQuestionCancelRequest,
-    WireRemoveWorktreeRequest, WireRepositoriesResponse, WireSendResponse, WireSendsResponse,
-    WireSessionsResponse, WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse,
-    WireUpdateDownload, WireUpdateInstall, WireUpdateLaunchOptionRequest,
-    WireUpdatePromptTemplateRequest, WireVersionResponse, WireWorkdirListResponse,
-    WireWorkdirRecentResponse,
+    WireRemoveWorktreeRequest, WireRepositoriesResponse, WireSaveBoardLayoutRequest,
+    WireSendResponse, WireSendsResponse, WireSessionsResponse, WireStorageResponse,
+    WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload, WireUpdateInstall,
+    WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest, WireVersionResponse,
+    WireWorkdirListResponse, WireWorkdirRecentResponse,
 };
 use delta_wire::{event_kinds, export_config, WireCommsFrame, WireSessionEvent};
 use ts_rs::TS;
@@ -126,6 +126,9 @@ fn main() {
     WireBoardOpsRequest::export_all(&config).expect("export BoardOpsRequest.ts");
     WireBoardOpsResponse::export_all(&config).expect("export BoardOpsResponse.ts");
     WireBoardErrorBody::export_all(&config).expect("export BoardErrorBody.ts");
+    // The board pane's kept layouts, on the browser's `/api/*`.
+    WireBoardLayout::export_all(&config).expect("export BoardLayout.ts");
+    WireSaveBoardLayoutRequest::export_all(&config).expect("export SaveBoardLayoutRequest.ts");
 
     let event_kinds_path = out_dir.join("event-kinds.ts");
     std::fs::write(&event_kinds_path, render_event_kinds())

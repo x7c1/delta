@@ -88,6 +88,58 @@ describe('ApiClient boards', () => {
   });
 });
 
+describe('ApiClient board layouts', () => {
+  const KEPT = {
+    engine: 'elk-layered/1',
+    layout: { nodes: {} },
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+
+  it('reads the layout kept for a board id', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(jsonResponse(KEPT));
+    const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
+
+    await expect(client.getBoardLayout('b-1')).resolves.toEqual(KEPT);
+    expect(fetchFn).toHaveBeenCalledWith(
+      'http://localhost/api/boards/b-1/layout',
+      undefined,
+    );
+  });
+
+  it('answers null when no layout is kept', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ error: 'no layout', code: null }, 404));
+    const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
+
+    await expect(client.getBoardLayout('b-1')).resolves.toBeNull();
+  });
+
+  it('throws any other failure', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ error: 'bad id', code: null }, 400));
+    const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
+
+    await expect(client.getBoardLayout('B')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('saves a layout with PUT', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
+
+    await client.saveBoardLayout('b-1', { engine: 'elk-layered/1', layout: { nodes: {} } });
+
+    const [url, init] = fetchFn.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://localhost/api/boards/b-1/layout');
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body as string)).toEqual({
+      engine: 'elk-layered/1',
+      layout: { nodes: {} },
+    });
+  });
+});
+
 describe('invalidateChangedSessionBoard', () => {
   function seeded() {
     const queryClient = new QueryClient();

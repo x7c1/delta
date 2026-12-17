@@ -7,6 +7,7 @@
 
 mod auth;
 mod auth_codes;
+mod board_layouts;
 mod boards;
 mod clone_roots;
 mod hooks;

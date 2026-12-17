@@ -40,6 +40,100 @@ export interface BoardLayout {
   edges: ReadonlyMap<string, readonly Point[]>;
 }
 
+/**
+ * Names this module's layout in the layouts Delta keeps across reloads
+ * (`/api/boards/{board_id}/layout`). Change it whenever what {@link layout}
+ * does with `previous`, or the shape {@link keptLayout} writes, changes: a
+ * kept layout under another name is then ignored rather than misread.
+ */
+export const LAYOUT_ENGINE = 'elk-layered/1';
+
+/**
+ * What is kept of a layout across reloads: only what the next run reads from
+ * `previous` — each node's rectangle. Edge routes are recomputed every run,
+ * so they are not kept.
+ */
+export interface KeptLayout {
+  nodes: Record<string, Rect>;
+}
+
+/** The part of `placed` to keep across reloads, as {@link KeptLayout}. */
+export function keptLayout(placed: BoardLayout): KeptLayout {
+  return { nodes: Object.fromEntries(placed.nodes) };
+}
+
+/**
+ * A layout kept across reloads, as `previous` for {@link layout}: `null`
+ * unless it was written under {@link LAYOUT_ENGINE} and has the shape
+ * {@link KeptLayout} describes, every number finite. Anything else is
+ * ignored, and the board is laid out from scratch.
+ */
+export function previousFromKept(
+  engine: string,
+  kept: unknown,
+): BoardLayout | null {
+  if (engine !== LAYOUT_ENGINE || !isRecord(kept) || !isRecord(kept.nodes)) {
+    return null;
+  }
+  const nodes = new Map<string, Rect>();
+  for (const [id, rect] of Object.entries(kept.nodes)) {
+    if (!isRect(rect)) {
+      return null;
+    }
+    const { x, y, width, height } = rect;
+    nodes.set(id, { x, y, width, height });
+  }
+  // `layout` reads no edge of `previous`.
+  return { nodes, edges: new Map() };
+}
+
+/**
+ * Whether `next` puts every node where `previous` had it: the same nodes, no
+ * rectangle off by half a pixel or more. Such a run changed nothing worth
+ * keeping.
+ */
+export function samePicture(
+  previous: BoardLayout | null,
+  next: BoardLayout,
+): boolean {
+  if (previous === null || previous.nodes.size !== next.nodes.size) {
+    return false;
+  }
+  for (const [id, rect] of next.nodes) {
+    const before = previous.nodes.get(id);
+    if (
+      before === undefined ||
+      Math.abs(before.x - rect.x) >= 0.5 ||
+      Math.abs(before.y - rect.y) >= 0.5 ||
+      Math.abs(before.width - rect.width) >= 0.5 ||
+      Math.abs(before.height - rect.height) >= 0.5
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isRect(value: unknown): value is Rect {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const finite = (key: string) =>
+    typeof value[key] === 'number' && Number.isFinite(value[key]);
+  return (
+    finite('x') &&
+    finite('y') &&
+    finite('width') &&
+    finite('height') &&
+    (value.width as number) >= 0 &&
+    (value.height as number) >= 0
+  );
+}
+
 /** Gap between a new node and the lowest node it is seeded under. */
 const SEED_GAP = 56;
 

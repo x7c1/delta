@@ -21,6 +21,8 @@ pub use board::{
     Applied, Board, BoardError, BoardId, BoardOp, Edge, EdgeId, IdKind, IdMint, Node, NodeId,
     TextField, MAX_BOARD_ID_BYTES,
 };
+mod board_layout;
+pub use board_layout::BoardLayout;
 mod content;
 pub use content::ContentBlock;
 mod error;

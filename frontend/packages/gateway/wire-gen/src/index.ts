@@ -123,6 +123,11 @@ export type { BoardApplied } from './generated/BoardApplied';
 export type { BoardErrorBody } from './generated/BoardErrorBody';
 export type { CreateBoardRequest } from './generated/CreateBoardRequest';
 
+// The board pane's kept layout of a board, by board id
+// (`/api/boards/{board_id}/layout`).
+export type { BoardLayout } from './generated/BoardLayout';
+export type { SaveBoardLayoutRequest } from './generated/SaveBoardLayoutRequest';
+
 export type {
   TextBlock,
   ThinkingBlock,

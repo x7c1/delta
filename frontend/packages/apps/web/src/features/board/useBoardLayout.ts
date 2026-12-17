@@ -1,7 +1,19 @@
 import { useEffect, useState } from 'react';
 import type { SessionId } from '@delta/model';
 import type { Board } from '@delta/wire-gen';
-import { drawingBounds, layout, type BoardLayout, type Rect } from './layout';
+import { useApiClient } from '../../data/apiContext';
+import {
+  fetchKeptLayout,
+  forgetPendingLayoutSaves,
+  scheduleLayoutSave,
+} from './keptLayouts';
+import {
+  drawingBounds,
+  layout,
+  samePicture,
+  type BoardLayout,
+  type Rect,
+} from './layout';
 import {
   createTextMeasurer,
   measureEdgeLabel,
@@ -29,13 +41,19 @@ function memoryKey(sessionId: SessionId, path: string): string {
 /**
  * The last layout of each board, by session and board path, for the page's
  * life: the next layout of the same board starts from it, so an update moves
- * little. A reload forgets it and lays every board out afresh.
+ * little. It is the first source within a page; only a board it has nothing
+ * for starts from the layout Delta kept of it (see `keptLayouts`), so a reload
+ * draws the picture the reader last saw.
  */
 const layoutMemory = new Map<string, BoardLayout>();
 
-/** Forget every remembered layout. For tests, which share one module. */
+/**
+ * Forget every remembered layout, and drop the saves still waiting. For
+ * tests, which share one module.
+ */
 export function forgetBoardLayouts(): void {
   layoutMemory.clear();
+  forgetPendingLayoutSaves();
 }
 
 /** What {@link useBoardLayout} has for the board it is given. */
@@ -46,8 +64,10 @@ export type BoardLayoutState =
 
 /**
  * Measure and lay out `board` (the board at `path` in `sessionId`) whenever it
- * changes, starting from the board's remembered layout. Measuring uses the
- * pane's font, `fontFamily`.
+ * changes, starting from the board's remembered layout — or, when the page
+ * remembers none, from the one Delta kept, waited for briefly. A run that
+ * changed the picture is saved for the next reload. Measuring uses the pane's
+ * font, `fontFamily`.
  *
  * Runs again only when `board` is a different object: a revalidation that
  * found the board unchanged keeps the same object (see `useSessionBoardQuery`),
@@ -60,6 +80,7 @@ export function useBoardLayout(
   board: Board | undefined,
   fontFamily: string,
 ): BoardLayoutState {
+  const client = useApiClient();
   const key = memoryKey(sessionId, path);
   const [state, setState] = useState<{
     key: string;
@@ -85,12 +106,24 @@ export function useBoardLayout(
           : [[edge.id, measureEdgeLabel(edge.label, measure)] as const],
       ),
     );
-    layout(board, sizes, layoutMemory.get(key) ?? null).then(
-      (result) => {
+    const remembered = layoutMemory.get(key);
+    const previous =
+      remembered === undefined
+        ? fetchKeptLayout(client, board.id)
+        : Promise.resolve(remembered);
+    previous
+      .then(async (from) => {
+        if (cancelled) {
+          return;
+        }
+        const result = await layout(board, sizes, from);
         if (cancelled) {
           return;
         }
         layoutMemory.set(key, result);
+        if (!samePicture(from, result)) {
+          scheduleLayoutSave(client, board.id, result);
+        }
         setState({
           key,
           value: {
@@ -103,8 +136,8 @@ export function useBoardLayout(
             },
           },
         });
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         if (cancelled) {
           return;
         }
@@ -116,12 +149,11 @@ export function useBoardLayout(
             message: error instanceof Error ? error.message : String(error),
           },
         });
-      },
-    );
+      });
     return () => {
       cancelled = true;
     };
-  }, [board, fontFamily, key, path]);
+  }, [board, client, fontFamily, key, path]);
 
   // A layout computed for another board is not this one's.
   return state.key === key ? state.value : { status: 'pending' };

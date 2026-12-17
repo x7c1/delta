@@ -82,6 +82,11 @@ declared catalog, not the database, is their source of truth. They come back by
 themselves on the next boot after a reset. Only their `default_enabled` flags,
 which the user set, are lost with everything else.
 
+The board pane's kept layouts (`board_layout`, one row per board id) are in
+neither half: nothing else records them, but losing them costs only a picture,
+not work — each board is laid out afresh the next time it is shown, and the
+pane keeps the new layout.
+
 ### Operational safety net: the startup gate
 
 A monotonically incremented `SCHEMA_VERSION` constant lives in the

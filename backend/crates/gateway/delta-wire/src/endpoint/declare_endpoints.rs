@@ -56,6 +56,7 @@ macro_rules! declare_endpoints {
     // The request-line spelling a declaration uses, in Rust's casing.
     (@method GET) => { Method::Get };
     (@method POST) => { Method::Post };
+    (@method PUT) => { Method::Put };
     (@method PATCH) => { Method::Patch };
     (@method DELETE) => { Method::Delete };
 

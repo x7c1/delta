@@ -23,7 +23,9 @@ that name the session in the path ([Browser endpoints](#browser-endpoints)),
 and hears of a write through the board API as a
 [`board_changed` event](#the-board_changed-event) on `/ws`. A change made
 outside Delta is not announced; the pane showing a board
-([boards.md](../boards.md)) revalidates it by its revision.
+([boards.md](../boards.md)) revalidates it by its revision, and keeps the
+layout it drew each board with through two more `/api/*` endpoints
+([Kept layouts](#kept-layouts)).
 
 An agent does not call these endpoints itself: it runs the board command,
 `delta-board`, which sends them with its session's credential
@@ -250,7 +252,8 @@ exactly the [path rules](#board-paths) and [errors](#errors) above: the server
 runs the same code as for the agent's `/board/*` and differs only in how it
 finds the session. A session that does not exist is `404` with `code`
 `session_not_found`, as the other `/api/sessions/{id}/…` routes answer. There
-is no browser write endpoint yet.
+is no browser endpoint that writes a board; the browser writes only the
+[layout it keeps](#kept-layouts) of one.
 
 ### `GET /api/sessions/{id}/boards`
 
@@ -266,6 +269,65 @@ A request whose `If-None-Match` names the current revision (quoted or not;
 `*` matches any) is answered **304** with no body and the same `ETag`, so
 revalidating a board that has not changed sends no board back. A request with
 any other revision, or none, gets the board.
+
+## Kept layouts
+
+A board file holds no positions: the board pane lays each board out itself
+([boards.md](../boards.md#when-the-board-changes)). So that a reload draws the
+same picture, the pane keeps the last layout of each board in the server's
+database through two endpoints. They take the per-run bearer token like every
+`/api/*` route (a missing or wrong token is `401`; a board token opens
+neither) and fail with the `/api/*` error body (`error`, and `code` where one
+applies; see [README.md](README.md)).
+
+- A layout is keyed by the board's own `id` (the `id` in its file), not by a
+  path or a session: it survives a rename and a branch switch, and every
+  session and worktree showing the same board shares it. The id must follow
+  the board id rule (`[a-z0-9][a-z0-9-]*`, at most 64 bytes), or the request
+  is `400`. Whether a board with that id exists anywhere is not checked.
+- The body is **opaque** to the server. `engine` is a short string (non-blank,
+  at most 64 bytes) naming the layout that produced it, such as
+  `"elk-layered/1"`; `layout` is a JSON object of at most **256 KiB** of JSON
+  text. The server checks only those limits, stores both as given and returns
+  them as stored; it never reads them. A pane that lays boards out differently
+  writes a new `engine` value and ignores layouts kept under another.
+- The **last write wins**: two panes showing the same board both save, and
+  the later save is kept.
+- Layouts of boards whose files are gone are left in place; they are small.
+
+The shapes are `BoardLayout` and `SaveBoardLayoutRequest` in
+`@delta/wire-gen` (`delta_wire::rest`).
+
+### `GET /api/boards/{board_id}/layout`
+
+The layout kept for the board:
+
+```json
+{ "engine": "elk-layered/1",
+  "layout": { "nodes": { "n-1": { "x": 16, "y": 16, "width": 120, "height": 40 } } },
+  "updated_at": "2026-12-18T09:30:00Z" }
+```
+
+- **200** with the layout as it was saved, `updated_at` being when.
+- **404** when no layout is kept for that id.
+- **400** when the id breaks the board id rule.
+
+### `PUT /api/boards/{board_id}/layout`
+
+Keeps a layout for the board, replacing any kept before:
+
+```json
+{ "engine": "elk-layered/1",
+  "layout": { "nodes": { "n-1": { "x": 16, "y": 16, "width": 120, "height": 40 } } } }
+```
+
+- **204** with no body once it is kept.
+- **400** when the id breaks the board id rule, `engine` is blank or longer
+  than 64 bytes, `layout` is not a JSON object, or `layout` is over 256 KiB of
+  JSON text. Nothing is kept.
+- A body that does not decode, or lacks a field, gets the framework's
+  plain-text rejection ([README.md](README.md)); a body over the server's
+  general request limit (2 MiB) is `413`.
 
 ## The `board_changed` event
 

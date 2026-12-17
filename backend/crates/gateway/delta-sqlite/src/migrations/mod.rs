@@ -71,6 +71,7 @@
 //! asymmetry is the whole reason this ladder exists rather than a `make reset`
 //! prompt: see the compatibility policy doc.
 
+mod board_layout;
 mod clone_root;
 mod launch_option;
 mod message;
@@ -107,7 +108,7 @@ use crate::error::{Error, Result};
 /// Bump this in the same change that appends a step, and never on its own —
 /// `validate` fails the build's test suite if the two disagree in either
 /// direction.
-pub const SCHEMA_VERSION: u32 = 12;
+pub const SCHEMA_VERSION: u32 = 13;
 
 /// Every subject's steps, in the order the registry lays them out within a
 /// version. Table-creating subjects come before the subjects that reference
@@ -123,6 +124,7 @@ const SUBJECTS: &[&[Step]] = &[
     subagent::STEPS,
     clone_root::STEPS,
     prompt_template::STEPS,
+    board_layout::STEPS,
 ];
 
 /// The whole ladder, flattened and ordered by [`Step::to_version`].

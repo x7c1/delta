@@ -223,6 +223,12 @@ pub enum Error {
     #[error("invalid prompt template: {0}")]
     InvalidPromptTemplate(String),
 
+    /// A board layout was submitted that Delta does not keep: a blank or
+    /// overlong `engine`, or a `layout` that is not a JSON object or is over
+    /// the size limit. Surfaced as `400`, with the message naming which.
+    #[error("invalid board layout: {0}")]
+    InvalidBoardLayout(String),
+
     /// A driver (tmux) failure.
     #[error("tmux driver error: {0}")]
     Tmux(String),

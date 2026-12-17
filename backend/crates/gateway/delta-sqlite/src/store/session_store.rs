@@ -12,14 +12,14 @@ use async_trait::async_trait;
 
 use delta_attribution::SubagentLaunch;
 use delta_model::{
-    AgentProvider, LaunchOption, Message, MessageUuid, PermissionRequest, PromptTemplate, Send,
-    Session, SessionId, SessionStatus, Thread, ThreadId,
+    AgentProvider, BoardId, BoardLayout, LaunchOption, Message, MessageUuid, PermissionRequest,
+    PromptTemplate, Send, Session, SessionId, SessionStatus, Thread, ThreadId,
 };
 use delta_usecase::{
-    CloneRoot, CloneRootStore, LaunchOptionStore, MessageStore, NewSession, PermissionStore,
-    PromptTemplateStore, RecentWorkdir, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
-    RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageCursor, SessionPageRow,
-    SessionRecordStore, SpawningSession, SubagentLaunchStore, ThreadStore,
+    BoardLayoutStore, CloneRoot, CloneRootStore, LaunchOptionStore, MessageStore, NewSession,
+    PermissionStore, PromptTemplateStore, RecentWorkdir, RememberedPane, RememberedPaneStore,
+    RepositoryCloneRow, RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageCursor,
+    SessionPageRow, SessionRecordStore, SpawningSession, SubagentLaunchStore, ThreadStore,
 };
 
 use super::SqliteStore;
@@ -602,5 +602,24 @@ impl PromptTemplateStore for SqliteStore {
         id: i64,
     ) -> std::result::Result<(), delta_usecase::Error> {
         self.delete_prompt_template(id).await
+    }
+}
+
+#[async_trait]
+impl BoardLayoutStore for SqliteStore {
+    async fn board_layout(
+        &self,
+        board_id: &BoardId,
+    ) -> std::result::Result<Option<BoardLayout>, delta_usecase::Error> {
+        self.board_layout(board_id).await
+    }
+
+    async fn put_board_layout(
+        &self,
+        board_id: &BoardId,
+        engine: &str,
+        layout: &str,
+    ) -> std::result::Result<(), delta_usecase::Error> {
+        self.put_board_layout(board_id, engine, layout).await
     }
 }

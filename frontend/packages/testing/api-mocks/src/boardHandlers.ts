@@ -1,8 +1,10 @@
 import { http, HttpResponse, type RequestHandler } from 'msw';
 import type {
   BoardErrorBody,
+  BoardLayout,
   BoardListResponse,
   BoardResponse,
+  SaveBoardLayoutRequest,
 } from '@delta/wire-gen';
 import { mockBoardRevision } from './boardFixtures';
 import type { HandlerContext } from './handlerContext';
@@ -26,13 +28,24 @@ function boardError(status: number, body: BoardErrorBody) {
   return HttpResponse.json(body, { status });
 }
 
+/** A board id as the server accepts one. */
+const BOARD_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/** The largest layout the server keeps, in bytes of its JSON text. */
+const MAX_BOARD_LAYOUT_BYTES = 256 * 1024;
+
+/** The longest `engine` the server keeps, in bytes. */
+const MAX_BOARD_LAYOUT_ENGINE_BYTES = 64;
+
 /**
- * The browser's two read-only board routes, over the board files the store
- * holds per session (`MockStore.boardFiles`). They answer as the server does:
- * the list carries an unreadable file with why, a read answers the board with
+ * The browser's board routes. The two that read boards answer over the
+ * board files the store holds per session (`MockStore.boardFiles`), as the
+ * server does: the list carries an unreadable file with why, a read answers the board with
  * its revision (also as the `ETag`), `304` to a matching `If-None-Match`, and
  * `422 board_unreadable` with the server's message for a file that is not a
- * board.
+ * board. The kept layouts (`/api/boards/{board_id}/layout`) answer from
+ * `MockStore.boardLayouts`, with the server's checks and `404` when none is
+ * kept.
  */
 export function boardHandlers({ store }: HandlerContext): RequestHandler[] {
   const sessionExists = (id: string) =>
@@ -101,6 +114,60 @@ export function boardHandlers({ store }: HandlerContext): RequestHandler[] {
       }
       const body: BoardResponse = { board: file.board, revision };
       return HttpResponse.json(body, { headers: { ETag: etag } });
+    }),
+
+    http.get('*/api/boards/:boardId/layout', ({ params }) => {
+      const boardId = String(params.boardId);
+      if (!BOARD_ID.test(boardId)) {
+        return HttpResponse.json({ error: `invalid board id ${boardId}` }, { status: 400 });
+      }
+      const kept = store.boardLayouts[boardId];
+      if (kept === undefined) {
+        return HttpResponse.json(
+          { error: `no layout is kept for board ${boardId}` },
+          { status: 404 },
+        );
+      }
+      return HttpResponse.json(kept);
+    }),
+
+    http.put('*/api/boards/:boardId/layout', async ({ params, request }) => {
+      const boardId = String(params.boardId);
+      if (!BOARD_ID.test(boardId)) {
+        return HttpResponse.json({ error: `invalid board id ${boardId}` }, { status: 400 });
+      }
+      const body = (await request.json()) as SaveBoardLayoutRequest;
+      const { layout } = body as { layout: unknown };
+      const engineBytes = new TextEncoder().encode(body.engine).length;
+      if (body.engine.trim() === '' || engineBytes > MAX_BOARD_LAYOUT_ENGINE_BYTES) {
+        return HttpResponse.json(
+          {
+            error:
+              "invalid board layout: a board layout's `engine` must be non-blank and " +
+              `at most ${MAX_BOARD_LAYOUT_ENGINE_BYTES} bytes`,
+          },
+          { status: 400 },
+        );
+      }
+      if (typeof layout !== 'object' || layout === null || Array.isArray(layout)) {
+        return HttpResponse.json(
+          { error: "invalid board layout: a board layout's `layout` must be a JSON object" },
+          { status: 400 },
+        );
+      }
+      if (new TextEncoder().encode(JSON.stringify(layout)).length > MAX_BOARD_LAYOUT_BYTES) {
+        return HttpResponse.json(
+          { error: "invalid board layout: a board layout's `layout` is over the limit" },
+          { status: 400 },
+        );
+      }
+      const kept: BoardLayout = {
+        engine: body.engine,
+        layout: structuredClone(body.layout),
+        updated_at: new Date().toISOString(),
+      };
+      store.boardLayouts[boardId] = kept;
+      return new HttpResponse(null, { status: 204 });
     }),
   ];
 }
