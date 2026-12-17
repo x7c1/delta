@@ -164,10 +164,12 @@ jobs, each holding only the access its step needs:
   (`bundle-signatures`) and both together (`release-assets`). It creates no
   Release, draft or otherwise, and never calls colophon.
 - **Pull requests.** A pull request that touches the shell or its build
-  inputs (the `paths` filter in `bundle.yml`) runs the same builds and uploads
-  each platform's bundles as a workflow artifact (`delta-macos-aarch64`,
-  `delta-linux-x86_64`), so a broken bundle is caught before a release
-  depends on it and reviewers can download and try it. A draft release PR
+  inputs (the `paths` filter in `bundle.yml`) runs the Linux build and uploads
+  its bundle as a workflow artifact (`delta-linux-x86_64`), so a broken bundle
+  is caught before a release depends on it and reviewers can download and try
+  it. It does not build macOS: macOS runners are often not assigned for long
+  enough that the job is cancelled unrun, which would leave a failed check on
+  every pull request. A manual run builds both platforms. A draft release PR
   runs none of them until it is marked ready for review (see
   [CI on the draft](#ci-on-the-draft)).
 
@@ -268,7 +270,8 @@ so in the release notes.
   [Desktop bundles](#desktop-bundles) and [Signing](#signing).
 - `.github/workflows/bundle.yml` — builds the desktop bundles on macOS
   (Apple silicon only) and Linux with read-only access and uploads them as
-  workflow artifacts, on pull requests, manual runs and for `release.yml`.
+  workflow artifacts, on manual runs and for `release.yml`, and on pull
+  requests for Linux only.
 
 Every colophon call is pinned to the commit of colophon v0.3.0, as the other
 actions here are pinned (`make check-workflow-pins`); Dependabot proposes
@@ -347,4 +350,6 @@ Release events, so nothing has to be triggered by what they create. Only
 
 A new CI job goes into the `needs` of `all-green` and carries the draft
 release PR condition (see [CI on the draft](#ci-on-the-draft)); the required
-checks stay as they are.
+checks stay as they are. The one exception is `release-feed (macOS)`, which
+runs on a push to `main` only, for the same reason the pull request bundle
+build skips macOS; skipped on a pull request, it passes `all-green` there.
