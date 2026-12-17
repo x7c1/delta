@@ -111,7 +111,7 @@ export interface NavState {
    * view: a fresh launch can stop on an interactive prompt (Claude Code's
    * workspace-trust dialog) that only a human at the pane can answer. Entries
    * for sessions no longer listed are dropped by
-   * {@link NavState.pruneTerminalOpen}.
+   * {@link NavState.prunePaneChoices}.
    */
   terminalOpenBySession: Record<SessionId, boolean>;
   /**
@@ -131,6 +131,15 @@ export interface NavState {
    * reopens for the kind of session it belongs to.
    */
   commsOpen: boolean;
+  /**
+   * Whether the board pane is shown, per session: `true` while the user has
+   * the focused session's board open in the right pane, in place of whichever
+   * window is there (that window comes back when the board closes). A session
+   * with no entry has it closed, and so does the new-session screen, which has
+   * no session whose boards to show. Kept like {@link terminalOpenBySession}:
+   * persisted, and pruned with it by {@link NavState.prunePaneChoices}.
+   */
+  boardOpenBySession: Record<SessionId, boolean>;
   /**
    * Width of the persistent right pane in pixels (large screens only), shared by
    * the terminal and comms-log panes: at most one is ever shown, and a user who
@@ -230,11 +239,12 @@ export interface NavState {
    */
   toggleTerminal: (isLargeScreen: boolean) => void;
   /**
-   * Drop the saved terminal choice of every session not in `sessionIds`, so
-   * the record does not grow forever. Call it only with the complete list —
-   * a partial one would forget the choices of sessions on unloaded pages.
+   * Drop the saved terminal and board choices of every session not in
+   * `sessionIds`, so the records do not grow forever. Call it only with the
+   * complete list — a partial one would forget the choices of sessions on
+   * unloaded pages.
    */
-  pruneTerminalOpen: (sessionIds: Iterable<SessionId>) => void;
+  prunePaneChoices: (sessionIds: Iterable<SessionId>) => void;
   /**
    * Carry the new-session screen's terminal choice over to the session a send
    * from that screen just spawned: when {@link terminalOpenWithoutSession} is
@@ -251,6 +261,11 @@ export interface NavState {
   carryNewSessionTerminalOver: (sessionId: SessionId) => void;
   setCommsOpen: (open: boolean) => void;
   toggleComms: () => void;
+  /**
+   * Open or close the board pane for the focused session (see
+   * {@link boardOpenBySession}). A no-op while no session is focused.
+   */
+  setBoardOpen: (open: boolean) => void;
   /** Set the terminal pane width, clamped to the allowed range. */
   setTerminalWidth: (width: number) => void;
 }
@@ -282,6 +297,31 @@ export function isTerminalOpen(
   return state.terminalOpenBySession[focused] ?? isLargeScreen;
 }
 
+/**
+ * Whether the board pane is shown for the focused session (see
+ * {@link NavState.boardOpenBySession}): never while no session is focused.
+ */
+export function isBoardOpen(
+  state: Pick<NavState, 'focusedSessionId' | 'boardOpenBySession'>,
+): boolean {
+  const focused = state.focusedSessionId;
+  if (focused === null || focused === NEW_SESSION_FOCUS) {
+    return false;
+  }
+  return state.boardOpenBySession[focused] ?? false;
+}
+
+/** Keep only `record`'s entries for `sessionIds`; the same object when that
+ *  drops nothing, so a refetch listing the same sessions re-renders nothing. */
+function pruneRecord<T>(
+  record: Record<SessionId, T>,
+  keep: ReadonlySet<SessionId>,
+): Record<SessionId, T> {
+  const entries = Object.entries(record);
+  const kept = entries.filter(([id]) => keep.has(id));
+  return kept.length === entries.length ? record : Object.fromEntries(kept);
+}
+
 /** The terminal-open write for the focused session: its record entry, or the
  *  no-session flag when nothing is focused. */
 function terminalOpenChange(
@@ -306,6 +346,7 @@ type PersistedNav = Pick<
   | 'terminalOpenBySession'
   | 'terminalOpenWithoutSession'
   | 'commsOpen'
+  | 'boardOpenBySession'
   | 'terminalWidth'
 >;
 
@@ -319,8 +360,8 @@ const RESTORED_AS_IS = [
   'terminalWidth',
 ] as const satisfies readonly (keyof PersistedNav)[];
 
-/** Keep only the well-formed entries of a restored per-session record. */
-function restoreTerminalOpenBySession(raw: unknown): Record<SessionId, boolean> {
+/** Keep only the well-formed entries of a restored per-session flag record. */
+function restoreOpenBySession(raw: unknown): Record<SessionId, boolean> {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return {};
   }
@@ -373,10 +414,10 @@ function focusChange(state: NavState, sessionId: FocusedSession) {
 
 /**
  * Navigation/layout store. The focused session, active thread, right-pane
- * visibility (the terminal per session, the comms log as one flag), and
- * right-pane width are **persisted to localStorage** so a browser reload
- * restores the same layout instead of snapping back to a closed terminal on
- * `main`. A restored focused session that no longer exists, or an active
+ * visibility (the terminal and the board per session, the comms log as one
+ * flag), and right-pane width are **persisted to localStorage** so a browser
+ * reload restores the same layout instead of snapping back to a closed
+ * terminal on `main`. A restored focused session that no longer exists, or an active
  * thread outside the focused session, is reconciled by the workspace (see
  * `WorkspaceScreen`).
  */
@@ -392,6 +433,7 @@ export const useNavStore = create<NavState>()(
       terminalOpenBySession: {},
       terminalOpenWithoutSession: false,
       commsOpen: false,
+      boardOpenBySession: {},
       terminalWidth: DEFAULT_TERMINAL_WIDTH,
 
       setFocusedSession: (sessionId) =>
@@ -476,17 +518,23 @@ export const useNavStore = create<NavState>()(
         set((state) =>
           terminalOpenChange(state, !isTerminalOpen(state, isLargeScreen)),
         ),
-      pruneTerminalOpen: (sessionIds) =>
+      prunePaneChoices: (sessionIds) =>
         set((state) => {
           const keep = new Set(sessionIds);
-          const entries = Object.entries(state.terminalOpenBySession);
-          const kept = entries.filter(([id]) => keep.has(id));
+          const terminalOpenBySession = pruneRecord(
+            state.terminalOpenBySession,
+            keep,
+          );
+          const boardOpenBySession = pruneRecord(state.boardOpenBySession, keep);
           // Leave the state untouched when nothing is dropped, so a refetch
           // that lists the same sessions does not re-render every subscriber.
-          if (kept.length === entries.length) {
+          if (
+            terminalOpenBySession === state.terminalOpenBySession &&
+            boardOpenBySession === state.boardOpenBySession
+          ) {
             return state;
           }
-          return { terminalOpenBySession: Object.fromEntries(kept) };
+          return { terminalOpenBySession, boardOpenBySession };
         }),
       carryNewSessionTerminalOver: (sessionId) =>
         set((state) =>
@@ -502,6 +550,16 @@ export const useNavStore = create<NavState>()(
         ),
       setCommsOpen: (open) => set({ commsOpen: open }),
       toggleComms: () => set((state) => ({ commsOpen: !state.commsOpen })),
+      setBoardOpen: (open) =>
+        set((state) => {
+          const focused = state.focusedSessionId;
+          if (focused === null || focused === NEW_SESSION_FOCUS) {
+            return state;
+          }
+          return {
+            boardOpenBySession: { ...state.boardOpenBySession, [focused]: open },
+          };
+        }),
       setTerminalWidth: (width) => set({ terminalWidth: clampTerminalWidth(width) }),
     }),
     {
@@ -516,6 +574,7 @@ export const useNavStore = create<NavState>()(
         terminalOpenBySession: state.terminalOpenBySession,
         terminalOpenWithoutSession: state.terminalOpenWithoutSession,
         commsOpen: state.commsOpen,
+        boardOpenBySession: state.boardOpenBySession,
         terminalWidth: state.terminalWidth,
       }),
       // Restore only the fields this version persists. In particular the
@@ -533,9 +592,10 @@ export const useNavStore = create<NavState>()(
         return {
           ...current,
           ...restored,
-          terminalOpenBySession: restoreTerminalOpenBySession(
+          terminalOpenBySession: restoreOpenBySession(
             saved.terminalOpenBySession,
           ),
+          boardOpenBySession: restoreOpenBySession(saved.boardOpenBySession),
         };
       },
       // Re-clamp the restored width in case the viewport shrank since last time.

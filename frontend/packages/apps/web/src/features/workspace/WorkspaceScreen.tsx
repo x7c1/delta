@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   hasPendingSessionsRefetch,
@@ -18,6 +18,7 @@ import { useSessionEvents } from '../../data/useSessionEvents';
 import { useSeedRunningFromSessionList } from '../../data/useSeedRunningFromSessionList';
 import {
   NEW_SESSION_FOCUS,
+  isBoardOpen,
   isTerminalOpen,
   useNavStore,
   type FocusedSession,
@@ -82,6 +83,38 @@ function CommsIcon({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/**
+ * A boxes-and-arrow glyph for the "Board" button, so it reads as a diagram at
+ * a glance. Decorative: always `aria-hidden`, so the button's accessible name
+ * stays its "Board" label.
+ */
+function BoardIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect width="8" height="6" x="3" y="3" rx="1" />
+      <rect width="8" height="6" x="13" y="15" rx="1" />
+      <path d="M7 9v6a2 2 0 0 0 2 2h4" />
+    </svg>
+  );
+}
+
+/**
+ * The board pane, with React Flow, ELK and the layout behind it: loaded the
+ * first time a board is opened, so none of it weighs on the main bundle.
+ */
+const BoardPane = lazy(() =>
+  import('../board/BoardPane').then(({ BoardPane }) => ({ default: BoardPane })),
+);
 
 /**
  * Tailwind class string for the right pane's reopen button. Lives next to the
@@ -239,9 +272,11 @@ export function WorkspaceScreen() {
   const setActiveThread = useNavStore((state) => state.setActiveThread);
   const toggleTerminal = useNavStore((state) => state.toggleTerminal);
   const setTerminalOpen = useNavStore((state) => state.setTerminalOpen);
-  const pruneTerminalOpen = useNavStore((state) => state.pruneTerminalOpen);
+  const prunePaneChoices = useNavStore((state) => state.prunePaneChoices);
   const commsOpen = useNavStore((state) => state.commsOpen);
   const toggleComms = useNavStore((state) => state.toggleComms);
+  const boardOpen = useNavStore(isBoardOpen);
+  const setBoardOpen = useNavStore((state) => state.setBoardOpen);
   const terminalWidth = useNavStore((state) => state.terminalWidth);
   const clearUnread = useLiveStore((state) => state.clearUnread);
   const spawns = useLiveStore((state) => state.spawns);
@@ -256,19 +291,20 @@ export function WorkspaceScreen() {
     isTerminalOpen(state, isLargeScreen),
   );
 
-  // Forget the terminal choice of sessions that are gone, on the same complete
-  // list the session-scoped storage GC sweeps against. Tracked spawns count as
-  // listed: a just-accepted launch is focused before its row reaches the loaded
-  // pages, and a choice made in that beat must survive the refetch.
+  // Forget the terminal and board choices of sessions that are gone, on the
+  // same complete list the session-scoped storage GC sweeps against. Tracked
+  // spawns count as listed: a just-accepted launch is focused before its row
+  // reaches the loaded pages, and a choice made in that beat must survive the
+  // refetch.
   useEffect(() => {
     if (gcSessionIds === null) {
       return;
     }
-    pruneTerminalOpen([
+    prunePaneChoices([
       ...gcSessionIds,
       ...spawns.map((spawn) => spawn.sessionId),
     ]);
-  }, [gcSessionIds, spawns, pruneTerminalOpen]);
+  }, [gcSessionIds, spawns, prunePaneChoices]);
 
   const isNewSessionFocus = focusedSessionId === NEW_SESSION_FOCUS;
   const focusedItem =
@@ -608,15 +644,27 @@ export function WorkspaceScreen() {
   // complementary (a provider Delta drives as a terminal program has no frame
   // log, and vice versa), and the terminal keeps precedence so a provider that
   // somehow reported both behaves exactly as it does today.
-  const showTerminalPane = terminalOpen && focusedHasTerminal;
-  const showCommsPane = commsOpen && !focusedHasTerminal && focusedHasCommsLog;
-  const showRightPane = showTerminalPane || showCommsPane;
-  // And which reopen button. Each is its pane's condition with the open flag
+  //
+  // The board, when the user opened it for the focused session, takes the
+  // right pane over whichever window is there; that window's own open state is
+  // left as it was, so closing the board brings it back. Only a listed session
+  // has boards: the new-session screen has no working directory to read.
+  const showBoardPane = boardOpen && focusedRealSessionId !== null;
+  const terminalWanted = terminalOpen && focusedHasTerminal;
+  const showTerminalPane = terminalWanted && !showBoardPane;
+  const showCommsPane =
+    commsOpen && !focusedHasTerminal && focusedHasCommsLog && !showBoardPane;
+  const showRightPane = showTerminalPane || showCommsPane || showBoardPane;
+  // And which reopen buttons. Each is its pane's condition with the open flag
   // flipped — the button is what you press while that pane is closed — so the
-  // same "at most one, terminal first" split decides both.
-  const showTerminalToggle = !terminalOpen && focusedHasTerminal;
+  // same "at most one, terminal first" split decides the terminal and the
+  // comms log. The board's sits beside them; while the board is up it holds
+  // the pane, and closing it is the way back to the others.
+  const showTerminalToggle =
+    !terminalOpen && focusedHasTerminal && !showBoardPane;
   const showCommsToggle =
-    !commsOpen && !focusedHasTerminal && focusedHasCommsLog;
+    !commsOpen && !focusedHasTerminal && focusedHasCommsLog && !showBoardPane;
+  const showBoardToggle = !showBoardPane && focusedRealSessionId !== null;
 
   // How far the focused session's pane has got (see `TerminalPaneState`), which
   // is wider than `focusedOpen`: a spawn's pane can be typed into before
@@ -659,7 +707,8 @@ export function WorkspaceScreen() {
         sessionId={focusedRealSessionId}
         paneState={terminalPaneState}
         hasTerminal={focusedHasTerminal}
-        hidden={!showTerminalPane}
+        hidden={!terminalWanted}
+        covered={terminalWanted && showBoardPane}
       />
     </ErrorBoundary>
   );
@@ -672,14 +721,15 @@ export function WorkspaceScreen() {
     <CommsLogPane sessionId={focusedRealSessionId} attachable={focusedOpen} />
   );
 
-  // The right pane's reopen button rides at the right end of the transcript
-  // pane's top region (next to the collapsed timeline toggle) so the two
-  // controls share one row and the timeline card can grow downward without
-  // overlapping anything. `null` while that pane is already open: the transcript
-  // pane drops the slot entirely and the top region centers on whatever is left
-  // (timeline toggle alone, or nothing at all on the new-session screen). One
-  // slot rather than two: the two toggle conditions above are mutually exclusive.
-  const paneToggleButton = showTerminalToggle ? (
+  // The right pane's reopen buttons ride at the right end of the transcript
+  // pane's top region (next to the collapsed timeline toggle) so the controls
+  // share one row and the timeline card can grow downward without overlapping
+  // anything. `null` while there is nothing to open: the transcript pane drops
+  // the slot entirely and the top region centers on whatever is left (timeline
+  // toggle alone, or nothing at all on the new-session screen). The terminal
+  // and comms buttons share one place, their conditions being mutually
+  // exclusive; the board's follows it.
+  const windowToggleButton = showTerminalToggle ? (
     <button
       type="button"
       onClick={() => toggleTerminal(isLargeScreen)}
@@ -700,6 +750,24 @@ export function WorkspaceScreen() {
       Comms
     </button>
   ) : null;
+  const boardToggleButton = showBoardToggle ? (
+    <button
+      type="button"
+      onClick={() => setBoardOpen(true)}
+      data-testid="board-toggle"
+      className={PANE_TOGGLE_BUTTON_CLASS}
+    >
+      <BoardIcon className="h-3.5 w-3.5" />
+      Board
+    </button>
+  ) : null;
+  const paneToggleButton =
+    windowToggleButton === null && boardToggleButton === null ? null : (
+      <>
+        {windowToggleButton}
+        {boardToggleButton}
+      </>
+    );
 
   return (
     // `overflow-clip`, not `overflow-hidden`: hidden still makes this box a
@@ -772,21 +840,22 @@ export function WorkspaceScreen() {
       </div>
 
       {/* Right: the focused session's window — the terminal for a provider with
-          an attachable pane, the comms log for a headless one. Each is shown
-          on its own capability AND its own open state, so the terminal's
-          large-layout default never shows a terminal for a terminal-less
-          provider.
+          an attachable pane, the comms log for a headless one, or the board
+          when the user opened it over either. Each is shown on its own
+          capability AND its own open state, so the terminal's large-layout
+          default never shows a terminal for a terminal-less provider.
 
           The terminal pane stays MOUNTED even when it is not shown — the
           column is hidden (`display: none`) rather than unmounted when the
           focused session's terminal is closed or it has none, and the terminal
-          is hidden beside the comms log. The open state is per session, and
-          the pane holds the other bound sessions' `/pty` bridges: unmounting it
-          on a focus switch through such a session would drop them all, and the
-          way back would rebuild each xterm and run the server's pre-attach
-          input wipe on it. A hidden pane attaches nothing for the focused
-          session (so a terminal-less provider still never fires `/pty`) and
-          drops a starting session's entry as soon as it is off screen. */}
+          is hidden beside the comms log, and covered — still attached — under
+          the board. The open state is per session, and the pane holds the
+          other bound sessions' `/pty` bridges: unmounting it on a focus switch
+          through such a session would drop them all, and the way back would
+          rebuild each xterm and run the server's pre-attach input wipe on it.
+          A hidden pane attaches nothing for the focused session (so a
+          terminal-less provider still never fires `/pty`) and drops a starting
+          session's entry as soon as it is off screen. */}
       <div
         className={
           isLargeScreen
@@ -802,6 +871,20 @@ export function WorkspaceScreen() {
           {terminal}
         </div>
         {showCommsPane && commsLog}
+        {showBoardPane && focusedRealSessionId !== null && (
+          <Suspense
+            fallback={
+              <div
+                data-testid="board-pane-loading"
+                className="flex h-full items-center justify-center border-l border-border-default bg-surface text-secondary text-fg-subtle"
+              >
+                Loading the board…
+              </div>
+            }
+          >
+            <BoardPane sessionId={focusedRealSessionId} />
+          </Suspense>
+        )}
       </div>
 
       {/* Settings is a modal overlay layered over the workspace rather than a

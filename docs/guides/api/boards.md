@@ -22,8 +22,8 @@ The browser reads the same boards through two read-only `/api/*` endpoints
 that name the session in the path ([Browser endpoints](#browser-endpoints)),
 and hears of a write through the board API as a
 [`board_changed` event](#the-board_changed-event) on `/ws`. A change made
-outside Delta is not announced; the pane showing a board revalidates it by
-its revision.
+outside Delta is not announced; the pane showing a board
+([boards.md](../boards.md)) revalidates it by its revision.
 
 An agent does not call these endpoints itself: it runs the board command,
 `delta-board`, which sends them with its session's credential

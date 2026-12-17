@@ -16,6 +16,19 @@ export const queryKeys = {
   sessionSends: (sessionId: SessionId) => ['session-sends', sessionId] as const,
   /** Placeholder key used while no session is focused (query disabled). */
   sessionSendsNone: ['session-sends', 'none'] as const,
+  /** A session's board files (`GET /api/sessions/{id}/boards`). */
+  sessionBoards: (sessionId: SessionId) =>
+    ['session-boards', sessionId] as const,
+  /** Placeholder key used while no session is focused (query disabled). */
+  sessionBoardsNone: ['session-boards', 'none'] as const,
+  /**
+   * One board of a session (`GET /api/sessions/{id}/board?path=`), keyed by
+   * its path relative to the session's working directory.
+   */
+  sessionBoard: (sessionId: SessionId, path: string) =>
+    ['session-board', sessionId, path] as const,
+  /** Placeholder key used while no board is chosen (query disabled). */
+  sessionBoardNone: ['session-board', 'none'] as const,
   messages: (threadId: ThreadId) => ['messages', threadId] as const,
   /** Placeholder key used while no thread is selected (query disabled). */
   messagesNone: ['messages', 'none'] as const,

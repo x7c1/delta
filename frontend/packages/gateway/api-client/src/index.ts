@@ -87,10 +87,16 @@ export {
 } from './storage-queries';
 export { useProvidersQuery } from './provider-queries';
 export {
+  useSessionBoardQuery,
+  useSessionBoardsQuery,
+  type BoardRevalidation,
+} from './board-queries';
+export {
   appendSessionSend,
   firstOtherSessionId,
   hasPendingSessionsRefetch,
   invalidateAll,
+  invalidateChangedSessionBoard,
   invalidateRepositoriesAndPullRequests,
   invalidateSessions,
   invalidateSessionsCoalesced,

@@ -3,6 +3,7 @@ import type { SessionId, ThreadId } from '@delta/model';
 import type { SessionEvent } from '@delta/wire-gen';
 import {
   firstOtherSessionId,
+  invalidateChangedSessionBoard,
   invalidateRepositoriesAndPullRequests,
   invalidateSessions,
   invalidateSessionsCoalesced,
@@ -58,6 +59,9 @@ import { useNotificationStore } from '../store/notificationStore';
  * `focusedSessionId` selects whose thread tree to refresh. Events for a
  * non-focused session still refresh the session list and that session's
  * open-send list, but never touch the focused transcript.
+ *
+ * A `board_changed` touches the query cache only: the session's board list and
+ * the board it names refetch where the board pane shows them.
  *
  * The repository-clone events are the one family naming no session at all: they
  * report a workspace-level job, so they are routed by repository rather than by
@@ -378,6 +382,15 @@ export function applySessionEvent(
       }
       invalidateSessionSends(queryClient, event.session_id);
       invalidateSessions(queryClient);
+      break;
+    case 'board_changed':
+      // An agent wrote a board through the board API.
+      invalidateChangedSessionBoard(
+        queryClient,
+        event.session_id,
+        event.path,
+        event.revision,
+      );
       break;
     case 'repository_clone_completed':
     case 'repository_clone_failed':

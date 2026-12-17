@@ -67,6 +67,14 @@ export interface TerminalPaneProps {
    * and holds no entry for the focused session itself.
    */
   hidden?: boolean;
+  /**
+   * Whether another window (the board) covers the pane while the focused
+   * session's terminal is open. Off screen like {@link TerminalPaneProps.hidden}
+   * — nothing new attaches — but a bound session's bridge is kept, so
+   * uncovering it shows the same terminal again with no re-attach. A starting
+   * session's bridge is dropped, as for any starting pane off screen.
+   */
+  covered?: boolean;
 }
 
 /** A live xterm instance bound to one session's `/pty` pane, kept alive while
@@ -117,6 +125,7 @@ export function TerminalPane({
   paneState,
   hasTerminal,
   hidden = false,
+  covered = false,
 }: TerminalPaneProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const entriesRef = useRef<Map<SessionId, PaneEntry>>(new Map());
@@ -133,6 +142,7 @@ export function TerminalPane({
   const canAttach =
     !isMockMode() &&
     !hidden &&
+    !covered &&
     hasLivePane &&
     hasTerminal &&
     sessionId !== null;
@@ -194,9 +204,22 @@ export function TerminalPane({
       // line this component exists to avoid), typing the pre-attach input wipe
       // into the freshly-bound pane on the way back, and dropping whatever they
       // were mid-way through typing.
+      //
+      // A covered pane keeps a bound session's entry, hidden: the terminal is
+      // still open, only out of sight while the board is up, and closing the
+      // board should show it as it was. A starting one is dropped like any
+      // starting entry off screen (see above).
       const paneIsGone = paneState === 'closed' || paneState === 'failed';
-      if (sessionId !== null && (hidden || paneIsGone) && !isMockMode()) {
-        const closedEntry = entries.get(sessionId);
+      const focusedEntry =
+        sessionId === null ? undefined : entries.get(sessionId);
+      const coveredAndStarting =
+        covered && focusedEntry !== undefined && !focusedEntry.bound;
+      if (
+        sessionId !== null &&
+        (hidden || paneIsGone || coveredAndStarting) &&
+        !isMockMode()
+      ) {
+        const closedEntry = focusedEntry;
         if (closedEntry) {
           disposeEntry(closedEntry);
           entries.delete(sessionId);

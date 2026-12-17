@@ -5,6 +5,7 @@ import type {
 } from '@tanstack/react-query';
 import type { SessionId, ThreadId } from '@delta/model';
 import type {
+  BoardResponse,
   Send,
   SendsResponse,
   SessionsResponse,
@@ -293,6 +294,27 @@ export function invalidateThreadMessages(
   threadId: ThreadId,
 ): void {
   invalidateDiscardingInFlight(queryClient, queryKeys.messages(threadId));
+}
+
+/**
+ * A board of a session changed (`board_changed`): mark the session's board
+ * list stale, since a board may have been created or retitled, and the named
+ * board too unless the cache already holds the revision the event carries.
+ * Only boards something is showing refetch; a cached board nobody shows is
+ * revalidated by its revision when it is shown again.
+ */
+export function invalidateChangedSessionBoard(
+  queryClient: QueryClient,
+  sessionId: SessionId,
+  path: string,
+  revision: string,
+): void {
+  invalidateDiscardingInFlight(queryClient, queryKeys.sessionBoards(sessionId));
+  const boardKey = queryKeys.sessionBoard(sessionId, path);
+  if (queryClient.getQueryData<BoardResponse>(boardKey)?.revision === revision) {
+    return;
+  }
+  invalidateDiscardingInFlight(queryClient, boardKey);
 }
 
 /** Mark a single session's open-send list stale so it refetches. */
