@@ -186,6 +186,9 @@ function boundsNode(bounds: Rect): BoundsFlowNode {
     position: { x: bounds.x, y: bounds.y },
     width: bounds.width,
     height: bounds.height,
+    // Its size as measured, like a board node's, so no fit waits for React
+    // Flow to measure it: the layout decides every size in the pane.
+    measured: { width: bounds.width, height: bounds.height },
     data: {},
     selectable: false,
     focusable: false,
@@ -277,6 +280,10 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
               { type: 'target', position: Position.Top, x: rect.width / 2, y: 0 },
               { type: 'source', position: Position.Bottom, x: rect.width / 2, y: rect.height },
             ],
+            // React Flow drops `measured` when a node object is replaced and
+            // never measures again a node with an explicit size and handles,
+            // so without this every fit, the fit control's too, waits forever.
+            measured: { width: rect.width, height: rect.height },
             data: {
               labelLines: measured.labelLines,
               noteLines: measured.noteLines,
