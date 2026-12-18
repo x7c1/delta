@@ -87,6 +87,16 @@ export function previousFromKept(
   return { nodes, edges: new Map() };
 }
 
+/** Whether `a` and `b` differ by less than half a pixel on every side. */
+function sameRect(a: Rect, b: Rect): boolean {
+  return (
+    Math.abs(a.x - b.x) < 0.5 &&
+    Math.abs(a.y - b.y) < 0.5 &&
+    Math.abs(a.width - b.width) < 0.5 &&
+    Math.abs(a.height - b.height) < 0.5
+  );
+}
+
 /**
  * Whether `next` puts every node where `previous` had it: the same nodes, no
  * rectangle off by half a pixel or more. Such a run changed nothing worth
@@ -101,17 +111,39 @@ export function samePicture(
   }
   for (const [id, rect] of next.nodes) {
     const before = previous.nodes.get(id);
-    if (
-      before === undefined ||
-      Math.abs(before.x - rect.x) >= 0.5 ||
-      Math.abs(before.y - rect.y) >= 0.5 ||
-      Math.abs(before.width - rect.width) >= 0.5 ||
-      Math.abs(before.height - rect.height) >= 0.5
-    ) {
+    if (before === undefined || !sameRect(before, rect)) {
       return false;
     }
   }
   return true;
+}
+
+/**
+ * Whether a node both `previous` and `next` place changed its place or size by
+ * half a pixel or more. Layout arithmetic drifts by less between runs.
+ */
+export function anyNodeMoved(previous: BoardLayout, next: BoardLayout): boolean {
+  for (const [id, rect] of next.nodes) {
+    const before = previous.nodes.get(id);
+    if (before !== undefined && !sameRect(before, rect)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** `placed` without the nodes `ids` names; its edges as they are. */
+export function withoutNodes(
+  placed: BoardLayout,
+  ids: ReadonlySet<string>,
+): BoardLayout {
+  if (ids.size === 0) {
+    return placed;
+  }
+  return {
+    nodes: new Map([...placed.nodes].filter(([id]) => !ids.has(id))),
+    edges: placed.edges,
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

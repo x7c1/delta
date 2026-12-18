@@ -14,10 +14,9 @@ import {
 import '@xyflow/react/dist/style.css';
 import './board.css';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { BoardGhosts, GHOST_FADE_MS } from './BoardGhosts';
-import { boardChanges, boardRemovals } from './changes';
+import { boardChanges } from './changes';
 import { lineStyle, routeShape } from './drawing';
-import type { Point, Rect } from './layout';
+import { anyNodeMoved, type Point, type Rect } from './layout';
 import {
   EDGE_LABEL_PADDING_X,
   LABEL_FONT,
@@ -27,9 +26,8 @@ import {
   NOTE_FONT,
   NOTE_GAP,
 } from './measure';
-import { ghostsOf, pendingGhosts, useGhosts, type PendingGhosts } from './ghosts';
 import type { PlacedBoard } from './useBoardLayout';
-import { MARK_MS, useChangeMarks, type PendingMark } from './useChangeMarks';
+import { useChangeMarks, type PendingMark } from './useChangeMarks';
 
 /** How long nodes take to move to a new layout, ms (matches board.css). */
 const MOVE_MS = 250;
@@ -41,6 +39,8 @@ type BoardNodeData = {
   noteLines: string[];
   /** Whether the node is marked as just added or changed. */
   changed: boolean;
+  /** Whether the node is being removed (see `Removals`). */
+  removing: boolean;
 };
 type BoardFlowNode = Node<BoardNodeData, 'board'>;
 type BoundsFlowNode = Node<Record<string, never>, 'bounds'>;
@@ -51,6 +51,8 @@ type RouteEdgeData = {
   labelBox: Rect | undefined;
   /** Whether the edge is marked as just added or changed. */
   changed: boolean;
+  /** Whether the edge is being removed (see `Removals`). */
+  removing: boolean;
 };
 type RouteFlowEdge = Edge<RouteEdgeData, 'route'>;
 
@@ -59,16 +61,21 @@ type RouteFlowEdge = Edge<RouteEdgeData, 'route'>;
  * they were measured in, so it renders at exactly the size the layout placed.
  * Its handles are invisible anchors React Flow needs to draw an edge at all;
  * the edges themselves follow the layout's routes, not the handles.
+ *
+ * A node being removed is drawn dashed in the danger colour (see board.css).
  */
 function BoardNodeView({ data }: NodeProps<BoardFlowNode>) {
+  const look = data.removing
+    ? 'delta-board-node-removing'
+    : `border-border-strong bg-surface-elevated text-fg shadow-sm${data.changed ? ' delta-board-changed' : ''}`;
   return (
     <div
-      data-testid="board-node"
+      data-testid={data.removing ? 'board-node-removing' : 'board-node'}
       data-changed={data.changed || undefined}
-      className={`delta-board-node box-border h-full w-full rounded-md border-border-strong bg-surface-elevated text-fg shadow-sm${data.changed ? ' delta-board-changed' : ''}`}
+      className={`delta-board-node box-border h-full w-full rounded-md ${look}`}
       style={{
         borderWidth: NODE_BORDER,
-        borderStyle: 'solid',
+        borderStyle: data.removing ? 'dashed' : 'solid',
         padding: `${NODE_PADDING_Y}px ${NODE_PADDING_X}px`,
       }}
     >
@@ -84,7 +91,10 @@ function BoardNodeView({ data }: NodeProps<BoardFlowNode>) {
         </div>
       ))}
       {data.noteLines.length > 0 && (
-        <div className="text-fg-muted" style={{ marginTop: NOTE_GAP }}>
+        <div
+          className={data.removing ? undefined : 'text-fg-muted'}
+          style={{ marginTop: NOTE_GAP }}
+        >
           {data.noteLines.map((line, index) => (
             <div key={index} className="whitespace-pre" style={lineStyle(NOTE_FONT)}>
               {line}
@@ -111,7 +121,12 @@ function BoardNodeView({ data }: NodeProps<BoardFlowNode>) {
  * While the pointer is over the route (a hit area {@link EDGE_HIT_WIDTH} wide)
  * or over the label, the edge, its arrowhead and its label are drawn in the
  * accent colour, so it is plain which route a label belongs to. Hovering
- * selects nothing.
+ * selects nothing. The highlight is drawn over the edge rather than by
+ * restyling it, so it comes and goes at once while the change mark keeps its
+ * fade (see board.css).
+ *
+ * An edge being removed is drawn dashed in the danger colour and takes no
+ * pointer.
  */
 function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
   const [hovered, setHovered] = useState(false);
@@ -120,43 +135,57 @@ function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
   }
   const { path, arrow } = routeShape(data.points);
   const box = data.labelBox;
-  const marks = `${data.changed ? ' delta-board-changed' : ''}${hovered ? ' delta-board-hovered' : ''}`;
-  const hover = {
-    onPointerEnter: () => setHovered(true),
-    onPointerLeave: () => setHovered(false),
-  };
+  const highlighted = hovered && !data.removing;
+  const look = data.removing
+    ? ' delta-board-removing'
+    : data.changed
+      ? ' delta-board-changed'
+      : '';
+  const hover = data.removing
+    ? {}
+    : {
+        onPointerEnter: () => setHovered(true),
+        onPointerLeave: () => setHovered(false),
+      };
   return (
     <>
       <g {...hover}>
         <BaseEdge
           id={id}
           path={path}
-          interactionWidth={EDGE_HIT_WIDTH}
-          className={`delta-board-edge${marks}`}
+          interactionWidth={data.removing ? 0 : EDGE_HIT_WIDTH}
+          className={`delta-board-edge${look}`}
         />
         <path
           d={arrow}
-          className={`delta-board-arrow${marks}`}
+          className={`delta-board-arrow${look}`}
           data-testid="board-edge-arrow"
           data-changed={data.changed || undefined}
-          data-hovered={hovered || undefined}
+          data-hovered={highlighted || undefined}
         />
+        {highlighted && (
+          <>
+            <path d={path} className="delta-board-edge-hover" />
+            <path d={arrow} className="delta-board-arrow-hover" />
+          </>
+        )}
       </g>
       {data.label !== null && box !== undefined && (
         <EdgeLabelRenderer>
           <div
             {...hover}
-            data-testid="board-edge-label"
+            data-testid={data.removing ? 'board-edge-label-removing' : 'board-edge-label'}
             data-changed={data.changed || undefined}
-            data-hovered={hovered || undefined}
-            className={`delta-board-edge-label absolute whitespace-pre rounded-sm bg-surface text-fg-muted${marks}`}
+            data-hovered={highlighted || undefined}
+            aria-hidden={data.removing || undefined}
+            className={`delta-board-edge-label absolute whitespace-pre rounded-sm bg-surface text-fg-muted${look}${highlighted ? ' delta-board-hovered' : ''}`}
             style={{
               ...lineStyle(NOTE_FONT),
               padding: `0 ${EDGE_LABEL_PADDING_X}px`,
               transform: `translate(-50%, -50%) translate(${box.x + box.width / 2}px, ${box.y + box.height / 2}px)`,
             }}
           >
-            {data.label}
+            <span className="delta-board-edge-label-text">{data.label}</span>
           </div>
         </EdgeLabelRenderer>
       )}
@@ -200,6 +229,30 @@ function boundsNode(bounds: Rect): BoundsFlowNode {
   };
 }
 
+/**
+ * What sets a node being removed apart from the live ones, besides its look:
+ * it cannot be selected or focused, takes no pointer, and is hidden from
+ * assistive technology without the role the live nodes have. It still counts
+ * in the fit bounds, since it holds its place.
+ */
+const REMOVING_NODE = {
+  selectable: false,
+  focusable: false,
+  ariaRole: 'presentation',
+  className: 'delta-board-removing',
+  style: { pointerEvents: 'none' },
+  domAttributes: { 'aria-hidden': true },
+} satisfies Partial<BoardFlowNode>;
+
+/** What sets an edge being removed apart, as {@link REMOVING_NODE} a node. */
+const REMOVING_EDGE = {
+  selectable: false,
+  focusable: false,
+  ariaRole: 'presentation',
+  className: 'delta-board-removing',
+  domAttributes: { 'aria-hidden': true },
+} satisfies Partial<RouteFlowEdge>;
+
 const NODE_TYPES = { board: BoardNodeView, bounds: BoundsNodeView };
 const EDGE_TYPES = { route: RouteEdgeView };
 
@@ -212,15 +265,16 @@ const EDGE_TYPES = { route: RouteEdgeView };
  * Mounted once per board (the pane keys it by session and path), so the view
  * fits the whole drawing, edge routes and labels included, when it is first
  * shown and keeps the reader's pan and zoom across later layouts of it. When a
- * later layout arrives, the nodes move to their new places with a short
- * transition while the edges are hidden, which then reappear along their new
- * routes; with `prefers-reduced-motion` everything jumps there at once. Once
- * they are there, the nodes and edges the new version added or changed are
- * marked in the accent colour for a few seconds, then the mark fades (it
- * just goes, with reduced motion). What it removed stays where it was in the
- * last layout for about as long, drawn as a ghost in the danger colour, then
- * fades (or just goes); see `BoardGhosts`. The first version shown marks
- * nothing and has no ghosts.
+ * later layout moves or resizes a node, the nodes move to their new places
+ * with a short transition while the edges are hidden, which then reappear
+ * along their new routes; with `prefers-reduced-motion` everything jumps there
+ * at once. A layout that moves no node keeps the edges in view. Once the
+ * nodes are in place, the nodes and edges the new version added or changed
+ * are marked in the accent colour for a few seconds, then the mark fades (it
+ * just goes, with reduced motion). What a version removed stays where it was,
+ * drawn dashed in the danger colour, then fades (or just goes), and only
+ * then does the board close up (see `useBoardLayout`). The first version
+ * shown marks nothing and removes nothing in place.
  * (Delta's visual-effects setting governs decorative painting, not motion, so
  * it does not apply here.)
  */
@@ -229,28 +283,19 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
   const [shown, setShown] = useState(placed);
   const [moving, setMoving] = useState(false);
   const [pendingMark, setPendingMark] = useState<PendingMark | null>(null);
-  const [pendingGhost, setPendingGhost] = useState<PendingGhosts | null>(null);
   if (shown !== placed) {
+    const moves = !reduceMotion && anyNodeMoved(shown.layout, placed.layout);
     // Set in the same render as the new positions, so the transition is
     // already in place when they change.
     setShown(placed);
-    setMoving(!reduceMotion);
+    setMoving(moves);
     // Marked once the nodes have arrived, so the mark is where they are.
     setPendingMark({
       changes: boardChanges(shown.board, placed.board),
-      delayMs: reduceMotion ? 0 : MOVE_MS,
+      delayMs: moves ? MOVE_MS : 0,
     });
-    // Shown at once, not after the move like the mark, since what was removed
-    // is gone from the new layout at once.
-    setPendingGhost(
-      pendingGhosts(
-        ghostsOf(shown, boardRemovals(shown.board, placed.board)),
-        reduceMotion ? MARK_MS : MARK_MS + GHOST_FADE_MS,
-      ),
-    );
   }
   const marked = useChangeMarks(pendingMark);
-  const ghosts = useGhosts(pendingGhost);
   useEffect(() => {
     if (!moving) {
       return;
@@ -267,6 +312,7 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
         if (rect === undefined || measured === undefined) {
           return [];
         }
+        const removing = placed.removing.nodes.has(node.id);
         return [
           {
             id: node.id,
@@ -287,8 +333,10 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
             data: {
               labelLines: measured.labelLines,
               noteLines: measured.noteLines,
-              changed: marked.nodes.has(node.id),
+              changed: !removing && marked.nodes.has(node.id),
+              removing,
             },
+            ...(removing ? REMOVING_NODE : {}),
           },
         ];
       }),
@@ -298,8 +346,9 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
   );
   const edges = useMemo(
     () =>
-      placed.board.edges.map(
-        (edge): RouteFlowEdge => ({
+      placed.board.edges.map((edge): RouteFlowEdge => {
+        const removing = placed.removing.edges.has(edge.id);
+        return {
           id: edge.id,
           type: 'route',
           source: edge.from,
@@ -308,10 +357,12 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
             points: placed.layout.edges.get(edge.id) ?? [],
             label: edge.label,
             labelBox: placed.labels.get(edge.id),
-            changed: marked.edges.has(edge.id),
+            changed: !removing && marked.edges.has(edge.id),
+            removing,
           },
-        }),
-      ),
+          ...(removing ? REMOVING_EDGE : {}),
+        };
+      }),
     [placed, marked],
   );
 
@@ -338,7 +389,6 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
         proOptions={{ hideAttribution: true }}
       >
         <Controls showInteractive={false} />
-        <BoardGhosts batches={ghosts} />
       </ReactFlow>
     </div>
   );

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import type { Node, ReactFlowProps } from '@xyflow/react';
 import type { Board } from '@delta/wire-gen';
+import { NO_CHANGES } from './changes';
 import type { Rect } from './layout';
 import { BoardView } from './BoardView';
 import type { PlacedBoard } from './useBoardLayout';
@@ -43,6 +44,7 @@ function placedBoard(labels: string[], width: number): PlacedBoard {
   );
   return {
     board,
+    removing: NO_CHANGES,
     measured: new Map(
       board.nodes.map((node) => [
         node.id,

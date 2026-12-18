@@ -34,16 +34,16 @@ import { applySessionEvent } from '../../data/applySessionEvent';
 import { useNavStore } from '../../store/navStore';
 import { BoardPane } from './BoardPane';
 import { LAYOUT_ENGINE, keptLayout, type BoardLayout } from './layout';
-import { GHOST_FADE_MS } from './BoardGhosts';
 import { forgetBoardLayouts } from './useBoardLayout';
+import { REMOVAL_MS } from './removals';
 import { MARK_MS } from './useChangeMarks';
 import { forgetBoardChoices } from './useSessionBoard';
 
 /**
  * The board pane against the mock backend's board routes: what it shows for
  * no board, one board and several, a board the server cannot read, how it
- * follows a board that changes, and how it keeps a board's layout across
- * reloads.
+ * follows a board that changes (showing what it removes in place first), and
+ * how it keeps a board's layout across reloads.
  */
 
 // Every layout the pane computes, so a test can tell a revalidation that found
@@ -182,6 +182,20 @@ function deliverBoardChanged(
   });
 }
 
+/** The label box of the edge labelled `text`. */
+function edgeLabel(text: string): HTMLElement {
+  const label = screen.getByText(text).closest<HTMLElement>('.delta-board-edge-label');
+  expect(label).not.toBeNull();
+  return label as HTMLElement;
+}
+
+/** How many highlight copies (route, arrowhead) are drawn over edge `id`. */
+function highlights(id: string): number {
+  return screen
+    .getByTestId(`rf__edge-${id}`)
+    .querySelectorAll('.delta-board-edge-hover, .delta-board-arrow-hover').length;
+}
+
 describe('BoardPane', () => {
   it('says the session has no board yet, and that the agent can draw one', async () => {
     setBoards([]);
@@ -308,25 +322,25 @@ describe('BoardPane', () => {
     flow.edges[1].label = 'then';
     setBoards([{ path: 'flow.board.json', board: flow }]);
     renderPane();
-    const label = await screen.findByText('leads to');
-    const hovered = (edgeId: string) =>
-      screen
-        .getByTestId(`rf__edge-${edgeId}`)
-        .querySelectorAll('.delta-board-hovered').length;
+    await screen.findByText('leads to');
+    const label = edgeLabel('leads to');
     const user = userEvent.setup();
 
     await user.hover(label);
 
     // The route and the arrowhead of e0, and its label; nothing of e1.
-    expect(hovered('e0')).toBe(2);
+    expect(highlights('e0')).toBe(2);
     expect(label).toHaveAttribute('data-hovered', 'true');
-    expect(hovered('e1')).toBe(0);
-    expect(screen.getByText('then')).not.toHaveAttribute('data-hovered');
+    expect(label).toHaveClass('delta-board-hovered');
+    expect(highlights('e1')).toBe(0);
+    expect(edgeLabel('then')).not.toHaveAttribute('data-hovered');
 
     await user.unhover(label);
 
-    expect(hovered('e0')).toBe(0);
+    // All of it goes together.
+    expect(highlights('e0')).toBe(0);
     expect(label).not.toHaveAttribute('data-hovered');
+    expect(label).not.toHaveClass('delta-board-hovered');
   });
 
   it('highlights an edge while the pointer is over its route', async () => {
@@ -343,13 +357,13 @@ describe('BoardPane', () => {
 
     await user.hover(route as Element);
 
-    expect(
-      screen.getByTestId('rf__edge-e1').querySelectorAll('.delta-board-hovered'),
-    ).toHaveLength(2);
-    expect(
-      screen.getByTestId('rf__edge-e0').querySelector('.delta-board-hovered'),
-    ).toBeNull();
-    expect(screen.getByText('leads to')).not.toHaveAttribute('data-hovered');
+    expect(highlights('e1')).toBe(2);
+    expect(highlights('e0')).toBe(0);
+    expect(edgeLabel('leads to')).not.toHaveAttribute('data-hovered');
+
+    await user.unhover(route as Element);
+
+    expect(highlights('e1')).toBe(0);
   });
 
   describe('change marks', () => {
@@ -452,7 +466,7 @@ describe('BoardPane', () => {
     });
   });
 
-  describe('ghosts of what was removed', () => {
+  describe('removal in place', () => {
     beforeEach(() => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
     });
@@ -460,72 +474,129 @@ describe('BoardPane', () => {
       vi.useRealTimers();
     });
 
-    /** The rectangle a React Flow node or ghost was placed at, from its style. */
+    /** The React Flow node an element of a node's drawing belongs to. */
+    const flowNode = (element: HTMLElement) =>
+      element.closest<HTMLElement>('.react-flow__node') as HTMLElement;
+    /** Where a node's drawing was placed, from its React Flow node's transform. */
     const placedAt = (element: HTMLElement) => {
       const transform = /translate\((-?[\d.]+)px, ?(-?[\d.]+)px\)/.exec(
-        element.style.transform,
+        flowNode(element).style.transform,
       );
-      return transform === null
-        ? { x: parseFloat(element.style.left), y: parseFloat(element.style.top) }
-        : { x: parseFloat(transform[1]), y: parseFloat(transform[2]) };
+      expect(transform).not.toBeNull();
+      const [, x, y] = transform as RegExpExecArray;
+      return { x: parseFloat(x), y: parseFloat(y) };
     };
+    const node = (label: string) => {
+      const found = screen
+        .getAllByTestId('board-node')
+        .find((element) => element.textContent?.startsWith(label));
+      expect(found, label).toBeDefined();
+      return found as HTMLElement;
+    };
+    const expectNear = (
+      actual: { x: number; y: number },
+      expected: { x: number; y: number },
+    ) => {
+      expect(Math.abs(actual.x - expected.x)).toBeLessThan(0.5);
+      expect(Math.abs(actual.y - expected.y)).toBeLessThan(0.5);
+    };
+    const anythingRemoving = () => document.querySelector('.delta-board-removing');
 
-    it('shows no ghost on the first board shown', async () => {
+    /** Watch the board view's classes from now on: whether it hid its arrows. */
+    function watchArrows() {
+      const view = screen.getByTestId('board-view');
+      const classes = [view.className];
+      const observer = new MutationObserver(() => classes.push(view.className));
+      observer.observe(view, { attributes: true, attributeFilter: ['class'] });
+      return {
+        hidden: () => classes.some((name) => name.includes('delta-board--moving')),
+        stop: () => observer.disconnect(),
+      };
+    }
+
+    it('removes nothing in place on the first board shown, nor on a board switch', async () => {
       setBoards([
-        { path: 'flow.board.json', board: board('b-1', 'Flow', ['Start', 'End']) },
+        { path: 'a.board.json', board: board('b-a', 'Orders', ['Cart', 'Pay']) },
+        { path: 'b.board.json', board: board('b-b', 'Billing', ['Invoice']) },
       ]);
       renderPane();
-      expect(await screen.findByText('Start')).toBeInTheDocument();
+      expect(await screen.findByText('Cart')).toBeInTheDocument();
+      expect(anythingRemoving()).toBeNull();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
-      await act(() => vi.advanceTimersByTimeAsync(500));
+      await user.selectOptions(screen.getByTestId('board-picker'), 'b.board.json');
+      expect(await screen.findByText('Invoice')).toBeInTheDocument();
+      expect(screen.queryByText('Cart')).toBeNull();
+      expect(anythingRemoving()).toBeNull();
 
-      expect(screen.queryByTestId('board-ghost')).toBeNull();
+      await user.selectOptions(screen.getByTestId('board-picker'), 'a.board.json');
+      expect(await screen.findByText('Cart')).toBeInTheDocument();
+      expect(screen.queryByText('Invoice')).toBeNull();
+      expect(anythingRemoving()).toBeNull();
     });
 
-    it('draws a removed node and its edges where they were, then takes them away', async () => {
+    it('shows a removed node and its edges where they were, moving nothing, then closes up', async () => {
       const before = board('b-1', 'Flow', ['Start', 'Middle', 'End']);
       setBoards([{ path: 'flow.board.json', board: before }]);
       const queryClient = renderPane();
       expect(await screen.findByText('Middle')).toBeInTheDocument();
-      const middle = screen
-        .getAllByTestId('board-node')
-        .find((element) => element.textContent?.includes('Middle'));
-      const middleAt = placedAt(middle?.closest('.react-flow__node') as HTMLElement);
+      const startAt = placedAt(node('Start'));
+      const middleAt = placedAt(node('Middle'));
+      const endAt = placedAt(node('End'));
+      const arrows = watchArrows();
 
       // Middle (n1) goes, and with it e0 (Start > Middle) and e1 (Middle > End).
-      const after: Board = {
-        ...before,
-        nodes: [before.nodes[0], before.nodes[2]],
-        edges: [],
-      };
+      const after: Board = { ...before, nodes: [before.nodes[0], before.nodes[2]], edges: [] };
       setBoards([{ path: 'flow.board.json', board: after }]);
       deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(after));
-      await waitFor(() => expect(screen.getAllByTestId('board-node')).toHaveLength(2));
 
-      const ghost = await screen.findByTestId('board-ghost');
-      expect(ghost).toHaveAttribute('aria-hidden', 'true');
-      const ghostNode = ghost.querySelector<HTMLElement>('[data-ghost-node="n1"]');
-      expect(ghostNode).not.toBeNull();
-      expect(ghostNode).toHaveTextContent('Middle');
-      expect(placedAt(ghostNode as HTMLElement)).toEqual(middleAt);
-      expect(
-        [...ghost.querySelectorAll('[data-ghost-edge]')].map(
-          (edge) => edge.getAttribute('data-ghost-edge'),
-        ),
-      ).toEqual(['e0', 'e1']);
-      expect(ghost.querySelector('[data-ghost-edge-label="e0"]')).toHaveTextContent(
-        'leads to',
+      const removing = await screen.findByTestId('board-node-removing');
+      expect(removing).toHaveTextContent('Middle');
+      expectNear(placedAt(removing), middleAt);
+      expectNear(placedAt(node('Start')), startAt);
+      expectNear(placedAt(node('End')), endAt);
+      expect(arrows.hidden()).toBe(false);
+      // Not a board node: no test id or role of one, nothing for assistive
+      // technology, and no pointer.
+      expect(screen.getAllByTestId('board-node')).toHaveLength(2);
+      expect(flowNode(removing)).toHaveClass('delta-board-removing');
+      expect(flowNode(removing)).not.toHaveAttribute('role', 'group');
+      expect(flowNode(node('Start'))).toHaveAttribute('role', 'group');
+      expect(isInaccessible(removing)).toBe(true);
+      expect(flowNode(removing)).toHaveStyle({ pointerEvents: 'none' });
+      for (const id of ['e0', 'e1']) {
+        const edge = screen.getByTestId(`rf__edge-${id}`);
+        expect(edge).toHaveClass('delta-board-removing');
+        expect(edge.querySelector('.react-flow__edge-interaction')).toBeNull();
+        expect(isInaccessible(edge)).toBe(true);
+      }
+      const label = screen.getByText('leads to').closest<HTMLElement>('.delta-board-edge-label');
+      expect(label).toHaveAttribute('data-testid', 'board-edge-label-removing');
+      expect(label).toHaveClass('delta-board-removing');
+      expect(isInaccessible(label as HTMLElement)).toBe(true);
+
+      await act(() => vi.advanceTimersByTimeAsync(REMOVAL_MS));
+
+      await waitFor(() => expect(screen.queryByText('Middle')).toBeNull());
+      expect(anythingRemoving()).toBeNull();
+      expect(screen.queryByTestId('rf__edge-e0')).toBeNull();
+      expect(screen.queryByTestId('rf__edge-e1')).toBeNull();
+      expect([...(layoutSpy.runs.at(-1)?.result.nodes.keys() ?? [])].sort()).toEqual([
+        'n0',
+        'n2',
+      ]);
+      arrows.stop();
+      // Nor does the layout kept for a reload keep it.
+      await act(() => vi.advanceTimersByTimeAsync(1_500));
+      await waitFor(() =>
+        expect(Object.keys(layoutSaves.at(-1)?.layout.nodes ?? {}).sort()).toEqual([
+          'n0',
+          'n2',
+        ]),
       );
-      // Not a board node, and not seen by assistive technology.
-      expect(within(ghost).queryByTestId('board-node')).toBeNull();
-      expect(isInaccessible(ghostNode as HTMLElement)).toBe(true);
-
-      await act(() => vi.advanceTimersByTimeAsync(MARK_MS + GHOST_FADE_MS));
-
-      expect(screen.queryByTestId('board-ghost')).toBeNull();
     });
 
-    it('keeps earlier ghosts on their own time when a further change removes more', async () => {
+    it('keeps an earlier removal on its own time when a further version removes more', async () => {
       const before = board('b-1', 'Flow', ['Start', 'Middle', 'End']);
       setBoards([{ path: 'flow.board.json', board: before }]);
       const queryClient = renderPane();
@@ -535,23 +606,75 @@ describe('BoardPane', () => {
       const first: Board = { ...before, edges: [before.edges[0]] };
       setBoards([{ path: 'flow.board.json', board: first }]);
       deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(first));
-      expect(await screen.findByTestId('board-ghost')).toBeInTheDocument();
-      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      await waitFor(() =>
+        expect(screen.getByTestId('rf__edge-e1')).toHaveClass('delta-board-removing'),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
 
       // Then End (n2) goes.
       const second: Board = { ...first, nodes: before.nodes.slice(0, 2) };
       setBoards([{ path: 'flow.board.json', board: second }]);
       deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(second));
-      await waitFor(() => expect(screen.getAllByTestId('board-ghost')).toHaveLength(2));
+      expect(await screen.findByTestId('board-node-removing')).toHaveTextContent('End');
 
-      // The first ghost runs out on its own time; the second stays.
-      await act(() => vi.advanceTimersByTimeAsync(MARK_MS + GHOST_FADE_MS - 1_500));
-      const [left] = screen.getAllByTestId('board-ghost');
-      expect(screen.getAllByTestId('board-ghost')).toHaveLength(1);
-      expect(left.querySelector('[data-ghost-node="n2"]')).not.toBeNull();
+      // The edge goes on its own time; End stays for its own.
+      await act(() => vi.advanceTimersByTimeAsync(REMOVAL_MS - 1_000 + 300));
+      await waitFor(() => expect(screen.queryByTestId('rf__edge-e1')).toBeNull());
+      expect(screen.getByTestId('board-node-removing')).toHaveTextContent('End');
 
-      await act(() => vi.advanceTimersByTimeAsync(2_000));
-      expect(screen.queryByTestId('board-ghost')).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(1_500));
+      await waitFor(() => expect(screen.queryByText('End')).toBeNull());
+      expect(anythingRemoving()).toBeNull();
+    });
+
+    it('draws a node that comes back while it is being removed as a live node', async () => {
+      const before = board('b-1', 'Flow', ['Start', 'Middle', 'End']);
+      setBoards([{ path: 'flow.board.json', board: before }]);
+      const queryClient = renderPane();
+      expect(await screen.findByText('Middle')).toBeInTheDocument();
+
+      const after: Board = { ...before, nodes: [before.nodes[0], before.nodes[2]], edges: [] };
+      setBoards([{ path: 'flow.board.json', board: after }]);
+      deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(after));
+      expect(await screen.findByTestId('board-node-removing')).toHaveTextContent('Middle');
+
+      const back: Board = { ...before, title: 'Flow again' };
+      setBoards([{ path: 'flow.board.json', board: back }]);
+      deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(back));
+
+      await waitFor(() => expect(screen.queryByTestId('board-node-removing')).toBeNull());
+      expect(node('Middle')).toBeInTheDocument();
+      expect(anythingRemoving()).toBeNull();
+
+      await act(() => vi.advanceTimersByTimeAsync(REMOVAL_MS + 500));
+      expect(screen.getAllByTestId('board-node')).toHaveLength(3);
+      expect(node('Middle')).toBeInTheDocument();
+    });
+
+    it('keeps the arrows in view when no node moves, and hides them while nodes move', async () => {
+      const before = board('b-1', 'Flow', ['Start', 'Middle', 'End']);
+      setBoards([{ path: 'flow.board.json', board: before }]);
+      const queryClient = renderPane();
+      expect(await screen.findByText('Middle')).toBeInTheDocument();
+
+      // A rename to a label of the same width moves nothing.
+      let arrows = watchArrows();
+      const renamed = board('b-1', 'Flow', ['Begin', 'Middle', 'End']);
+      setBoards([{ path: 'flow.board.json', board: renamed }]);
+      deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(renamed));
+      expect(await screen.findByText('Begin')).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(arrows.hidden()).toBe(false);
+      arrows.stop();
+
+      // A longer label widens its node.
+      arrows = watchArrows();
+      const widened = board('b-1', 'Flow', ['Begin', 'Middle and a good deal more', 'End']);
+      setBoards([{ path: 'flow.board.json', board: widened }]);
+      deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(widened));
+      expect(await screen.findByText('Middle and a good deal more')).toBeInTheDocument();
+      await waitFor(() => expect(arrows.hidden()).toBe(true));
+      arrows.stop();
     });
   });
 

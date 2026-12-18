@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SessionId } from '@delta/model';
 import type { Board } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
+import type { BoardChanges } from './changes';
 import {
   fetchKeptLayout,
   forgetPendingLayoutSaves,
@@ -12,6 +13,7 @@ import {
   layout,
   placeLabels,
   samePicture,
+  withoutNodes,
   type BoardLayout,
   type Rect,
 } from './layout';
@@ -21,10 +23,19 @@ import {
   measureNode,
   type MeasuredNode,
 } from './measure';
+import { Removals } from './removals';
 
-/** A board with every node measured and the whole of it laid out. */
+/**
+ * A board with every node measured and the whole of it laid out. Its `board`
+ * is the newest version with what is being removed merged back in.
+ */
 export interface PlacedBoard {
   board: Board;
+  /**
+   * The nodes and edges of `board` that the newest version removed and that
+   * stay where they were for a moment (see `Removals`).
+   */
+  removing: BoardChanges;
   measured: ReadonlyMap<string, MeasuredNode>;
   layout: BoardLayout;
   /** Each labelled edge's label box, by edge id (see `placeLabels`). */
@@ -72,10 +83,15 @@ export type BoardLayoutState =
  * changed the picture is saved for the next reload. Measuring uses the pane's
  * font, `fontFamily`.
  *
- * Runs again only when `board` is a different object: a revalidation that
- * found the board unchanged keeps the same object (see `useSessionBoardQuery`),
- * so it lays nothing out. While a new layout is computed, the last one for the
- * same board stays on screen.
+ * What a new version removed is first kept on the board where it was, marked
+ * as `removing`, for `REMOVAL_MS`; the board is then laid out again without
+ * it. Neither the saved layout nor, once it has gone, the remembered one keeps
+ * it. The first version shown removes nothing in place.
+ *
+ * Runs again only when `board` is a different object or a removal's time is
+ * up: a revalidation that found the board unchanged keeps the same object
+ * (see `useSessionBoardQuery`), so it lays nothing out. While a new layout is
+ * computed, the last one for the same board stays on screen.
  */
 export function useBoardLayout(
   sessionId: SessionId,
@@ -89,58 +105,75 @@ export function useBoardLayout(
     key: string;
     value: BoardLayoutState;
   }>({ key, value: { status: 'pending' } });
+  // Bumped when a removal's time is up, so the board is laid out again.
+  const [expiries, setExpiries] = useState(0);
+  // What this board removed and still shows, made by the first run for it.
+  const removals = useRef<{ key: string; removals: Removals } | null>(null);
+  // The board last placed for `key`, what is being removed included.
+  const shown = useRef<{ key: string; placed: PlacedBoard } | null>(null);
 
   useEffect(() => {
     if (board === undefined) {
       return;
     }
+    if (removals.current?.key !== key) {
+      removals.current?.removals.dispose();
+      removals.current = {
+        key,
+        removals: new Removals(() => setExpiries((count) => count + 1)),
+      };
+    }
+    const previous = shown.current?.key === key ? shown.current.placed : null;
+    const { board: merged, removing } = removals.current.removals.take(
+      board,
+      previous?.board ?? null,
+    );
     let cancelled = false;
     const measure = createTextMeasurer(fontFamily);
     const measured = new Map(
-      board.nodes.map((node) => [node.id, measureNode(node, measure)]),
+      merged.nodes.map((node) => [node.id, measureNode(node, measure)]),
     );
     const sizes = new Map(
       [...measured].map(([id, node]) => [id, node.size]),
     );
     const labelSizes = new Map(
-      board.edges.flatMap((edge) =>
+      merged.edges.flatMap((edge) =>
         edge.label === null
           ? []
           : [[edge.id, measureEdgeLabel(edge.label, measure)] as const],
       ),
     );
     const remembered = layoutMemory.get(key);
-    const previous =
+    const from =
       remembered === undefined
         ? fetchKeptLayout(client, board.id)
         : Promise.resolve(remembered);
-    previous
-      .then(async (from) => {
+    from
+      .then(async (start) => {
         if (cancelled) {
           return;
         }
-        const result = await layout(board, sizes, from);
+        const result = await layout(merged, sizes, start);
         if (cancelled) {
           return;
         }
+        // Kept with what is being removed, so the next run keeps it in place
+        // while it is; the run after it has gone forgets it.
         layoutMemory.set(key, result);
         const labels = placeLabels(result.edges, labelSizes);
-        if (!samePicture(from, result)) {
-          scheduleLayoutSave(client, board.id, result);
+        if (!samePicture(start, result)) {
+          scheduleLayoutSave(client, board.id, withoutNodes(result, removing.nodes));
         }
-        setState({
-          key,
-          value: {
-            status: 'placed',
-            placed: {
-              board,
-              measured,
-              layout: result,
-              labels,
-              bounds: drawingBounds(result, labels),
-            },
-          },
-        });
+        const placed: PlacedBoard = {
+          board: merged,
+          removing,
+          measured,
+          layout: result,
+          labels,
+          bounds: drawingBounds(result, labels),
+        };
+        shown.current = { key, placed };
+        setState({ key, value: { status: 'placed', placed } });
       })
       .catch((error: unknown) => {
         if (cancelled) {
@@ -158,7 +191,24 @@ export function useBoardLayout(
     return () => {
       cancelled = true;
     };
-  }, [board, client, fontFamily, key, path]);
+  }, [board, client, expiries, fontFamily, key, path]);
+
+  // A board no longer shown removes nothing more, and its remembered layout
+  // keeps nothing of what was being removed.
+  useEffect(
+    () => () => {
+      removals.current?.removals.dispose();
+      removals.current = null;
+      const last = shown.current;
+      if (last !== null) {
+        const remembered = layoutMemory.get(last.key);
+        if (remembered !== undefined) {
+          layoutMemory.set(last.key, withoutNodes(remembered, last.placed.removing.nodes));
+        }
+      }
+    },
+    [],
+  );
 
   // A layout computed for another board is not this one's.
   return state.key === key ? state.value : { status: 'pending' };
