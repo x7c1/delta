@@ -550,15 +550,17 @@ which frames arrive, and a client must handle each event whenever it lands.
 { "kind": "board_changed",
   "session_id": "sess-1",
   "path": "docs/orders.board.json",
-  "revision": "9c1185a5c5e9fc54612808977ee8f548b2258d31f2b7c4a1d0e3f6a9b8c7d6e5" }
+  "revision": "9c1185a5c5e9fc54612808977ee8f548b2258d31f2b7c4a1d0e3f6a9b8c7d6e5",
+  "author": "agent" }
 ```
 
-- `board_changed` — the session's agent wrote a board through the board API
-  (created it, or applied a batch of operations), and the file now has
-  `revision`. `path` is relative to the session's working directory. Only a
-  write through Delta is announced: a board changed from outside (a branch
-  switch, an editor) sends nothing, so a client showing a board also
-  revalidates it with
+- `board_changed` — a board was written through Delta, and the file now has
+  `revision`: the session's agent created it or applied a batch of operations
+  through the board API (`author` `agent`), or a person changed it in the
+  browser (`author` `person`). `path` is relative to the session's working
+  directory. Only a write through Delta is announced: a board changed from
+  outside (a branch switch, an editor) sends nothing, so a client showing a
+  board also revalidates it with
   [`GET /api/sessions/{id}/board`](boards.md#get-apisessionsidboard), whose
   `If-None-Match` makes an unchanged board a `304`. Why external changes are
   revalidated rather than watched is in

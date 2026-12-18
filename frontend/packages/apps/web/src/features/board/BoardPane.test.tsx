@@ -28,7 +28,11 @@ import {
   type MockBoardFile,
 } from '@delta/api-mocks';
 import { ApiClient } from '@delta/api-client';
-import type { Board, SaveBoardLayoutRequest } from '@delta/wire-gen';
+import type {
+  Board,
+  BoardChangeAuthor,
+  SaveBoardLayoutRequest,
+} from '@delta/wire-gen';
 import { ApiProvider } from '../../data/apiContext';
 import { applySessionEvent } from '../../data/applySessionEvent';
 import { useNavStore } from '../../store/navStore';
@@ -166,15 +170,19 @@ function renderPane() {
   return queryClient;
 }
 
-/** Deliver a `board_changed` for the focused session, as `/ws` would. */
+/**
+ * Deliver a `board_changed` for the focused session, as `/ws` would: by
+ * default the agent's change.
+ */
 function deliverBoardChanged(
   queryClient: QueryClient,
   path: string,
   revision: string,
+  author: BoardChangeAuthor = 'agent',
 ) {
   act(() => {
     applySessionEvent(
-      { kind: 'board_changed', session_id: SESSION_ID, path, revision },
+      { kind: 'board_changed', session_id: SESSION_ID, path, revision, author },
       queryClient,
       null,
       SESSION_ID,

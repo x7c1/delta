@@ -2,6 +2,7 @@
 
 use super::WireSessionEvent;
 use crate::agent_provider::WireAgentProvider;
+use crate::board_change_author::WireBoardChangeAuthor;
 use crate::rate_limit_window::WireRateLimitWindow;
 use crate::status_snapshot::WireStatusSnapshot;
 
@@ -179,6 +180,7 @@ fn sample_events() -> Vec<WireSessionEvent> {
             session_id: session_id(),
             path: "docs/orders.board.json".to_owned(),
             revision: "3f9a1c".to_owned(),
+            author: WireBoardChangeAuthor::Agent,
         },
         WireSessionEvent::RepositoryCloneCompleted {
             repo_owner: "x7c1".to_owned(),

@@ -68,12 +68,12 @@ pub use pane_token::PaneToken;
 pub use pane_token_minter::PaneTokenMinter;
 pub use ports::{
     pane_for, AssetDownloadError, AssetDownloader, AsyncEventReceiver, AsyncEventSink,
-    BinaryDetector, BoardCredential, BoardCredentialIssuer, BoardLayoutStore, BranchDeletion,
-    CloneRoot, CloneRootStore, CommsDirection, CommsEntry, CommsFrameKind, CommsLogSink, DirEntry,
-    DirListing, DownloadProgress, ExternalOpener, FeedCause, GhCli, GitRepoInfo, GitWorktree,
-    InstallError, InstalledApp, LaunchOptionStore, MessageDisplayHook, MessageStore, NewSession,
-    NullCommsLog, PermissionStore, PromptTemplateStore, PublishedRelease, RateLimitWindow,
-    RecentWorkdir, ReleaseAsset, ReleaseFeed, ReleaseFeedError, RememberedPane,
+    BinaryDetector, BoardChangeAuthor, BoardCredential, BoardCredentialIssuer, BoardLayoutStore,
+    BranchDeletion, CloneRoot, CloneRootStore, CommsDirection, CommsEntry, CommsFrameKind,
+    CommsLogSink, DirEntry, DirListing, DownloadProgress, ExternalOpener, FeedCause, GhCli,
+    GitRepoInfo, GitWorktree, InstallError, InstalledApp, LaunchOptionStore, MessageDisplayHook,
+    MessageStore, NewSession, NullCommsLog, PermissionStore, PromptTemplateStore, PublishedRelease,
+    RateLimitWindow, RecentWorkdir, ReleaseAsset, ReleaseFeed, ReleaseFeedError, RememberedPane,
     RememberedPaneStore, RemoteBranches, RepositoryCloneRow, RunningSubagentLaunch, SendStore,
     SessionEndHook, SessionEvent, SessionHistoryStore, SessionPageRow, SessionRecordStore,
     SessionStartHook, SessionStore, SignedAsset, SpawningSession, StatusSnapshot, StopHook,

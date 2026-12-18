@@ -18,11 +18,12 @@ directory. It is a surface of its own, beside the browser's `/api/*`:
   **revision**, a digest of its bytes, so a reader can tell versions of a
   board apart whoever wrote them.
 
-The browser reads the same boards through two read-only `/api/*` endpoints
-that name the session in the path ([Browser endpoints](#browser-endpoints)),
-and hears of a write through the board API as a
-[`board_changed` event](#the-board_changed-event) on `/ws`. A change made
-outside Delta is not announced; the pane showing a board
+The browser reads and changes the same boards through three `/api/*`
+endpoints that name the session in the path
+([Browser endpoints](#browser-endpoints)), and hears of every write through
+Delta — the agent's or a person's — as a
+[`board_changed` event](#the-board_changed-event) on `/ws` that says who made
+it. A change made outside Delta is not announced; the pane showing a board
 ([boards.md](../boards.md)) revalidates it by its revision, and keeps the
 layout it drew each board with through two more `/api/*` endpoints
 ([Kept layouts](#kept-layouts)).
@@ -237,23 +238,24 @@ API, an editor, a branch switch or a pull — and two reads of an unchanged file
 answer the same one. Treat it as opaque: compare it, never parse it.
 
 `GET /board/board`, `POST /board/board/ops` and the browser's
-`GET /api/sessions/{id}/board` answer it as `revision`, and the
-[`board_changed` event](#the-board_changed-event) carries the revision a write
-produced, so every reader can tell versions apart. `POST /board/boards`
-answers the new board alone; its revision arrives in the event.
+`GET /api/sessions/{id}/board` and `POST /api/sessions/{id}/board/ops` answer
+it as `revision`, and the [`board_changed` event](#the-board_changed-event)
+carries the revision a write produced, so every reader can tell versions
+apart. `POST /board/boards` answers the new board alone; its revision arrives
+in the event.
 
 ## Browser endpoints
 
 The browser reads a session's boards — to show one beside the session's
-conversation — through two endpoints under `/api/`. They take the per-run
-bearer token like every `/api/*` route (a board token opens neither, `401`),
-name the session in the path, and act in that session's working directory with
-exactly the [path rules](#board-paths) and [errors](#errors) above: the server
-runs the same code as for the agent's `/board/*` and differs only in how it
-finds the session. A session that does not exist is `404` with `code`
-`session_not_found`, as the other `/api/sessions/{id}/…` routes answer. There
-is no browser endpoint that writes a board; the browser writes only the
-[layout it keeps](#kept-layouts) of one.
+conversation — and changes them as a person through three endpoints under
+`/api/`. They take the per-run bearer token like every `/api/*` route (a board
+token opens none, `401`), name the session in the path, and act in that
+session's working directory with exactly the [path rules](#board-paths) and
+[errors](#errors) above: the server runs the same code as for the agent's
+`/board/*` and differs only in how it finds the session, and in the `author`
+its [`board_changed` event](#the-board_changed-event) carries. A session that
+does not exist is `404` with `code` `session_not_found`, as the other
+`/api/sessions/{id}/…` routes answer. The browser does not create boards.
 
 ### `GET /api/sessions/{id}/boards`
 
@@ -269,6 +271,16 @@ A request whose `If-None-Match` names the current revision (quoted or not;
 `*` matches any) is answered **304** with no body and the same `ETag`, so
 revalidating a board that has not changed sends no board back. A request with
 any other revision, or none, gets the board.
+
+### `POST /api/sessions/{id}/board/ops`
+
+A person's change: applies a batch of operations to the board at
+`?path=<board path>` exactly as
+[`POST /board/board/ops`](#post-boardboardops) does — the same body, the same
+answer, the same atomic batch and refusals (`404`, `422` with the refused
+operation's `index`, nothing written), and the same board-file lock, so a
+person's change and the agent's never lose each other. The write is announced
+as `board_changed` with `author` `person`.
 
 ## Kept layouts
 
@@ -331,21 +343,26 @@ Keeps a layout for the board, replacing any kept before:
 
 ## The `board_changed` event
 
-After every successful write through the board API — `POST /board/boards` and
-`POST /board/board/ops` — the server sends a `board_changed` event on the
-[`/ws` stream](live-channels.md#boards):
+After every successful write through Delta — the agent's `POST /board/boards`
+and `POST /board/board/ops`, and the browser's
+`POST /api/sessions/{id}/board/ops` — the server sends a `board_changed` event
+on the [`/ws` stream](live-channels.md#boards):
 
 ```json
 { "kind": "board_changed",
   "session_id": "sess-1",
   "path": "docs/orders.board.json",
-  "revision": "9c1185a5c5e9fc54612808977ee8f548b2258d31f2b7c4a1d0e3f6a9b8c7d6e5" }
+  "revision": "9c1185a5c5e9fc54612808977ee8f548b2258d31f2b7c4a1d0e3f6a9b8c7d6e5",
+  "author": "agent" }
 ```
 
 - It is sent after the file is written and the board's lock released, for the
-  session whose board token made the request. `path` is relative to that
-  session's working directory, as the request named it; `revision` is the
-  revision written.
+  session the request acted for: the one whose board token made it, or the
+  one the browser named. `path` is relative to that session's working
+  directory, as the request named it; `revision` is the revision written.
+- `author` says who made the change, by the route it came through: `agent`
+  for a write through `/board/*` (a create or a batch), `person` for a write
+  through `/api/*`.
 - A failed or refused request sends nothing.
 - Other sessions that work in the same directory are not told; a pane showing
   the board for one of them catches up when it revalidates.

@@ -1,6 +1,7 @@
 //! The conversion from the domain [`SessionEvent`] to its wire form.
 
 use super::{SessionEvent, WireSessionEvent};
+use crate::board_change_author::WireBoardChangeAuthor;
 use crate::file_change_detail::WireFileChangeDetail;
 use crate::status_snapshot::WireStatusSnapshot;
 
@@ -172,10 +173,12 @@ impl From<SessionEvent> for WireSessionEvent {
                 session_id,
                 path,
                 revision,
+                author,
             } => Self::BoardChanged {
                 session_id: session_id.0,
                 path,
                 revision,
+                author: WireBoardChangeAuthor::from(author),
             },
             SessionEvent::RepositoryCloneCompleted {
                 repo_owner,

@@ -8,6 +8,8 @@ mod async_event_sink;
 pub use async_event_sink::{AsyncEventReceiver, AsyncEventSink};
 mod binary_detector;
 pub use binary_detector::BinaryDetector;
+mod board_change_author;
+pub use board_change_author::BoardChangeAuthor;
 mod board_credential;
 pub use board_credential::BoardCredential;
 mod board_credential_issuer;

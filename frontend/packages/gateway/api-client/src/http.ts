@@ -4,6 +4,8 @@ import type {
   AuthExchangeResponse,
   BoardLayout,
   BoardListResponse,
+  BoardOpsRequest,
+  BoardOpsResponse,
   BoardResponse,
   CloneRepositoryRequest,
   CreateLaunchOptionRequest,
@@ -329,6 +331,28 @@ export class ApiClient {
       return null;
     }
     return (await response.json()) as BoardResponse;
+  }
+
+  /**
+   * `POST /api/sessions/{id}/board/ops?path=` — apply a batch of operations to
+   * one of the session's boards, as a person's change. Answers the board as
+   * written, what each operation did and the revision written. The batch is
+   * atomic: a refused operation is an {@link ApiError} (`422`) and nothing is
+   * written.
+   */
+  applySessionBoardOps(
+    sessionId: SessionId,
+    path: string,
+    body: BoardOpsRequest,
+  ): Promise<BoardOpsResponse> {
+    return this.request<BoardOpsResponse>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/board/ops?path=${encodeURIComponent(path)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
   }
 
   /**

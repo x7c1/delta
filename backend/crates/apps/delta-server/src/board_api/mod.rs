@@ -1,6 +1,8 @@
 //! The board API (`/board/*`): how an agent reads and changes the boards in its
-//! session's working directory — and the browser's read-only view of the same
-//! boards (`/api/sessions/{id}/boards`, `/api/sessions/{id}/board`).
+//! session's working directory — and the browser's endpoints for the same
+//! boards (`/api/sessions/{id}/boards`, `/api/sessions/{id}/board` and
+//! `/api/sessions/{id}/board/ops`), through which a person reads and changes
+//! them.
 //!
 //! A board is a diagram of boxes and arrows saved as a `.board.json` file in
 //! the user's repository (its model is [`delta_model::Board`], its file format
@@ -22,15 +24,19 @@
 //! change. Reads take no lock: a write replaces the file atomically, so a
 //! reader sees the old board or the new one. A read answers the file's
 //! revision (a digest of its bytes) and a write the revision it wrote; once a
-//! write's lock is released it is announced on `/ws` as `board_changed`.
+//! write's lock is released it is announced on `/ws` as `board_changed`, which
+//! says whether the agent (`/board/*`) or a person (`/api/*`) made it.
 //!
 //! Filesystem work runs on the blocking pool. Failures are rendered by
 //! [`BoardApiError`], in the server's error shape with board-specific details.
 
 mod apply_board_ops;
 pub(crate) use apply_board_ops::apply_board_ops;
+mod apply_session_board_ops;
+pub(crate) use apply_session_board_ops::apply_session_board_ops;
 mod board_api_error;
 use board_api_error::BoardApiError;
+mod board_change;
 mod board_listing;
 mod board_locks;
 pub(crate) use board_locks::BoardLocks;

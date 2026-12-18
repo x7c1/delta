@@ -87,9 +87,11 @@ export {
 } from './storage-queries';
 export { useProvidersQuery } from './provider-queries';
 export {
+  useApplySessionBoardOpsMutation,
   useSessionBoardQuery,
   useSessionBoardsQuery,
   type BoardRevalidation,
+  type SessionBoardOps,
 } from './board-queries';
 export {
   appendSessionSend,

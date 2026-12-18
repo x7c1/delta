@@ -384,7 +384,10 @@ export function applySessionEvent(
       invalidateSessions(queryClient);
       break;
     case 'board_changed':
-      // An agent wrote a board through the board API.
+      // A board was written through Delta, by the agent or by a person
+      // (`event.author`). Either way the cache revalidates it alike; a change
+      // this page made already put its revision in the cache, so its event
+      // refetches nothing.
       invalidateChangedSessionBoard(
         queryClient,
         event.session_id,

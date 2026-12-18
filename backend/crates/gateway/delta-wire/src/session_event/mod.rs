@@ -5,6 +5,7 @@ use delta_usecase::SessionEvent;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::board_change_author::WireBoardChangeAuthor;
 use crate::file_change_detail::WireFileChangeDetail;
 use crate::status_snapshot::WireStatusSnapshot;
 
@@ -240,16 +241,18 @@ pub enum WireSessionEvent {
         session_id: String,
         snapshot: WireStatusSnapshot,
     },
-    /// A board in the session's working directory was written through the
-    /// board API: created or changed. Sent only to announce a write the
-    /// session's agent made through Delta; a change from outside (a branch
-    /// switch, an editor) sends nothing, and a pane catches it by revalidating
-    /// the board with its revision. `path` is relative to the session's working
-    /// directory; `revision` is the revision of the file as written.
+    /// A board in the session's working directory was written through Delta:
+    /// created or changed. Sent only to announce a write made through Delta,
+    /// by the session's agent or by a person in the browser (`author` says
+    /// which); a change from outside (a branch switch, an editor) sends
+    /// nothing, and a pane catches it by revalidating the board with its
+    /// revision. `path` is relative to the session's working directory;
+    /// `revision` is the revision of the file as written.
     BoardChanged {
         session_id: String,
         path: String,
         revision: String,
+        author: WireBoardChangeAuthor,
     },
     /// An asynchronous repository clone (`POST /api/repositories/clone`)
     /// finished: the working tree now exists at `destination_path`.
