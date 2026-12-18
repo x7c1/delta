@@ -1,6 +1,6 @@
-//! Board credentials: handing each Claude session Delta launches the board
-//! token and the board plugin, and taking the token back when the session
-//! ends.
+//! Board credentials: handing each Claude session Delta launches or re-adopts
+//! the board token and the board plugin, and taking the token back when the
+//! session ends.
 //!
 //! Every launch (a fresh spawn or a resume) asks for the session's credential
 //! through the use case's [`BoardCredentialIssuer`] port. [`BoardCredentials`]
@@ -11,12 +11,20 @@
 //! The launch then starts `claude` with `--plugin-dir <board plugin>` and the
 //! file's path in `DELTA_BOARD_CREDENTIALS`.
 //!
+//! Adopting a Claude pane that survived a restart asks again, since that
+//! pane's token died with the earlier run. The pane's environment cannot
+//! change, so the file must go where it already points: it does, because the
+//! path is [`DataLayout::board_credentials`] of the port and the session id
+//! alone, and a surviving pane whose server could not get its previous port
+//! back is ended at boot rather than adopted.
+//!
 //! When the server learns that a session ended — it closed, was removed, or
 //! its launch failed — [`BoardCredentials::withdraw_if_ended`] revokes the
 //! token and removes the file, so every path that ends a session is covered
 //! by the events it already broadcasts. At start, [`BoardCredentials::prepare`]
 //! writes the board plugin and removes every credentials file an earlier run
-//! left: tokens live in memory only, so theirs died with that run.
+//! left: tokens live in memory only, so theirs died with that run. Sessions
+//! re-adopted at boot are issued theirs again, as above.
 
 use std::fs::{DirBuilder, OpenOptions};
 use std::io::{ErrorKind, Write as _};

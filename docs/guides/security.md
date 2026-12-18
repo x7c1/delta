@@ -87,7 +87,9 @@ the local machine, five guards defend the surface:
   and the token stays in the owner-only file. When the session closes, is
   deleted, its pane is found gone or its launch fails, the server revokes the
   token and removes the file; at start it removes every credentials file an
-  earlier run left, whose tokens died with that run. The session settings
+  earlier run left, whose tokens died with that run, and a session whose pane
+  survived the restart is issued a fresh token at the same path when the
+  server re-adopts it. The session settings
   allow the board command without a permission prompt (`Bash(delta-board)` and
   `Bash(delta-board *)` in `permissions.allow`) and allow nothing else: the
   command reaches only the session's own boards. Within the working directory,

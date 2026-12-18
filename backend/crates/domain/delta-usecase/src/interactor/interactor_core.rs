@@ -145,7 +145,8 @@ pub struct InteractorCore<T, X, S, W, G> {
     pub(in crate::interactor) binary_detector: Arc<dyn BinaryDetector>,
     /// Issues each Claude launch (a fresh spawn or a resume) the session's
     /// board credential, which the launch hands to `claude` as
-    /// `--plugin-dir` and an environment variable naming the credentials file.
+    /// `--plugin-dir` and an environment variable naming the credentials file,
+    /// and issues it again when a surviving Claude pane is re-adopted.
     /// Held as a trait object for the same reason as [`Self::gh_cli`].
     ///
     /// `None` by default — the domain tests and any configuration that does
