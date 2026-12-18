@@ -68,11 +68,12 @@ export interface TerminalPaneProps {
    */
   hidden?: boolean;
   /**
-   * Whether another window (the board) covers the pane while the focused
-   * session's terminal is open. Off screen like {@link TerminalPaneProps.hidden}
-   * — nothing new attaches — but a bound session's bridge is kept, so
-   * uncovering it shows the same terminal again with no re-attach. A starting
-   * session's bridge is dropped, as for any starting pane off screen.
+   * Whether the board covers the pane while the focused session's terminal is
+   * open (small screens, where the two share one overlay). Off screen like
+   * {@link TerminalPaneProps.hidden} — nothing new attaches — but a bound
+   * session's bridge is kept, so uncovering it shows the same terminal again
+   * with no re-attach. A starting session's bridge is dropped, as for any
+   * starting pane off screen.
    */
   covered?: boolean;
 }

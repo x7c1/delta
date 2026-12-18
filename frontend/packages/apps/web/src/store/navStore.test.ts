@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_BOARD_WIDTH,
   DEFAULT_TERMINAL_WIDTH,
   NAV_STORAGE_KEY,
   NEW_SESSION_FOCUS,
+  clampBoardWidth,
   clampTerminalWidth,
   isBoardOpen,
   isTerminalOpen,
@@ -13,6 +15,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   useNavStore.setState({
     terminalWidth: DEFAULT_TERMINAL_WIDTH,
+    boardWidth: DEFAULT_BOARD_WIDTH,
     focusedSessionId: null,
     preNewSessionFocus: null,
     activeThreadId: null,
@@ -444,6 +447,63 @@ describe('navStore board pane', () => {
     expect(useNavStore.getState().boardOpenBySession).toEqual({
       'sess-a': true,
     });
+  });
+});
+
+describe('navStore board width', () => {
+  it('defaults wider than the terminal', () => {
+    expect(useNavStore.getState().boardWidth).toBe(DEFAULT_BOARD_WIDTH);
+    expect(DEFAULT_BOARD_WIDTH).toBeGreaterThan(DEFAULT_TERMINAL_WIDTH);
+  });
+
+  it('clamps to its own range, whatever the viewport', () => {
+    expect(clampBoardWidth(800)).toBe(800);
+    expect(clampBoardWidth(100)).toBe(320);
+    expect(clampBoardWidth(5000)).toBe(1600);
+
+    vi.stubGlobal('window', { innerWidth: 1000 });
+    useNavStore.getState().setBoardWidth(900);
+    expect(useNavStore.getState().boardWidth).toBe(900);
+    useNavStore.getState().setBoardWidth(10);
+    expect(useNavStore.getState().boardWidth).toBe(320);
+  });
+
+  it('persists the board width', () => {
+    useNavStore.getState().setBoardWidth(720);
+
+    const stored = JSON.parse(localStorage.getItem(NAV_STORAGE_KEY) ?? '{}');
+    expect(stored.state.boardWidth).toBe(720);
+  });
+
+  it('restores a stored board width, clamped', async () => {
+    localStorage.setItem(
+      NAV_STORAGE_KEY,
+      JSON.stringify({ state: { boardWidth: 9000 }, version: 0 }),
+    );
+    await useNavStore.persist.rehydrate();
+
+    expect(useNavStore.getState().boardWidth).toBe(1600);
+  });
+
+  it('defaults the board width when the stored state has none or a bad one', async () => {
+    useNavStore.setState({ boardWidth: 900 });
+    localStorage.setItem(
+      NAV_STORAGE_KEY,
+      JSON.stringify({
+        state: { terminalWidth: DEFAULT_TERMINAL_WIDTH },
+        version: 0,
+      }),
+    );
+    await useNavStore.persist.rehydrate();
+    expect(useNavStore.getState().boardWidth).toBe(DEFAULT_BOARD_WIDTH);
+
+    useNavStore.setState({ boardWidth: 900 });
+    localStorage.setItem(
+      NAV_STORAGE_KEY,
+      JSON.stringify({ state: { boardWidth: 'wide' }, version: 0 }),
+    );
+    await useNavStore.persist.rehydrate();
+    expect(useNavStore.getState().boardWidth).toBe(DEFAULT_BOARD_WIDTH);
   });
 });
 

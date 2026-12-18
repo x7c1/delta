@@ -25,6 +25,34 @@ export function clampTerminalWidth(
 }
 
 /**
+ * Default board column width in pixels: wider than the terminal's, since a
+ * diagram needs room across where a terminal needs only its columns.
+ */
+export const DEFAULT_BOARD_WIDTH = 640;
+
+const MIN_BOARD_WIDTH = 320;
+const MAX_BOARD_WIDTH = 1600;
+
+/**
+ * Clamp a requested board width to its fixed range. Unlike
+ * {@link clampTerminalWidth} this does not look at the viewport: the stored
+ * width is the user's choice, and the workspace fits the column to the window
+ * when it lays it out, without overwriting it.
+ */
+export function clampBoardWidth(width: number): number {
+  return Math.min(Math.max(width, MIN_BOARD_WIDTH), MAX_BOARD_WIDTH);
+}
+
+/** A restored board width, clamped; the default when the stored state has
+ *  none (it predates the board column) or holds something other than a
+ *  number. */
+function restoreBoardWidth(raw: unknown): number {
+  return typeof raw === 'number' && Number.isFinite(raw)
+    ? clampBoardWidth(raw)
+    : DEFAULT_BOARD_WIDTH;
+}
+
+/**
  * The id of the focused session, or the new-session marker: the cold-start /
  * "New" composer state, where the user is composing a first message and no
  * session exists yet.
@@ -132,21 +160,30 @@ export interface NavState {
    */
   commsOpen: boolean;
   /**
-   * Whether the board pane is shown, per session: `true` while the user has
-   * the focused session's board open in the right pane, in place of whichever
-   * window is there (that window comes back when the board closes). A session
-   * with no entry has it closed, and so does the new-session screen, which has
-   * no session whose boards to show. Kept like {@link terminalOpenBySession}:
-   * persisted, and pruned with it by {@link NavState.prunePaneChoices}.
+   * Whether the board pane is shown, per session. On large screens the board
+   * is its own column, between the conversation and the terminal (or comms
+   * log), opened and closed independently of them. On small screens it is the
+   * one right overlay, covering whichever window is there (that window comes
+   * back when the board closes). A session with no entry has it closed, and so
+   * does the new-session screen, which has no session whose boards to show.
+   * Kept like {@link terminalOpenBySession}: persisted, and pruned with it by
+   * {@link NavState.prunePaneChoices}.
    */
   boardOpenBySession: Record<SessionId, boolean>;
   /**
-   * Width of the persistent right pane in pixels (large screens only), shared by
-   * the terminal and comms-log panes: at most one is ever shown, and a user who
-   * has sized the right column means that size for the column, not for one
+   * Width of the terminal column in pixels (large screens only), shared by the
+   * terminal and comms-log panes: at most one of them is ever shown, and a user
+   * who has sized that column means that size for the column, not for one
    * provider's version of it.
    */
   terminalWidth: number;
+  /**
+   * Width of the board column in pixels (large screens only), sized on its own
+   * (see {@link clampBoardWidth}). The user's choice: when the window is too
+   * narrow for it beside the terminal, the workspace shrinks the column at
+   * render time and leaves this value alone.
+   */
+  boardWidth: number;
 
   /**
    * Focus a session from a USER navigation (a navigator row or sub-thread
@@ -268,6 +305,8 @@ export interface NavState {
   setBoardOpen: (open: boolean) => void;
   /** Set the terminal pane width, clamped to the allowed range. */
   setTerminalWidth: (width: number) => void;
+  /** Set the board column width, clamped by {@link clampBoardWidth}. */
+  setBoardWidth: (width: number) => void;
 }
 
 /** localStorage key for the persisted layout state. */
@@ -348,6 +387,7 @@ type PersistedNav = Pick<
   | 'commsOpen'
   | 'boardOpenBySession'
   | 'terminalWidth'
+  | 'boardWidth'
 >;
 
 /** The persisted fields restored exactly as stored. */
@@ -413,13 +453,13 @@ function focusChange(state: NavState, sessionId: FocusedSession) {
 }
 
 /**
- * Navigation/layout store. The focused session, active thread, right-pane
+ * Navigation/layout store. The focused session, active thread, pane
  * visibility (the terminal and the board per session, the comms log as one
- * flag), and right-pane width are **persisted to localStorage** so a browser
- * reload restores the same layout instead of snapping back to a closed
- * terminal on `main`. A restored focused session that no longer exists, or an active
- * thread outside the focused session, is reconciled by the workspace (see
- * `WorkspaceScreen`).
+ * flag), and the terminal and board column widths are **persisted to
+ * localStorage** so a browser reload restores the same layout instead of
+ * snapping back to a closed terminal on `main`. A restored focused session
+ * that no longer exists, or an active thread outside the focused session, is
+ * reconciled by the workspace (see `WorkspaceScreen`).
  */
 export const useNavStore = create<NavState>()(
   persist(
@@ -435,6 +475,7 @@ export const useNavStore = create<NavState>()(
       commsOpen: false,
       boardOpenBySession: {},
       terminalWidth: DEFAULT_TERMINAL_WIDTH,
+      boardWidth: DEFAULT_BOARD_WIDTH,
 
       setFocusedSession: (sessionId) =>
         set((state) =>
@@ -561,6 +602,7 @@ export const useNavStore = create<NavState>()(
           };
         }),
       setTerminalWidth: (width) => set({ terminalWidth: clampTerminalWidth(width) }),
+      setBoardWidth: (width) => set({ boardWidth: clampBoardWidth(width) }),
     }),
     {
       name: NAV_STORAGE_KEY,
@@ -576,11 +618,14 @@ export const useNavStore = create<NavState>()(
         commsOpen: state.commsOpen,
         boardOpenBySession: state.boardOpenBySession,
         terminalWidth: state.terminalWidth,
+        boardWidth: state.boardWidth,
       }),
       // Restore only the fields this version persists. In particular the
       // single `terminalOpen` flag an earlier version stored is dropped rather
       // than migrated: it described no session in particular, and carrying it
       // over would close the pane of every session nobody has chosen for yet.
+      // A stored state from before the board column has no `boardWidth` and
+      // loads with the default.
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<PersistedNav>;
         const restored: Partial<PersistedNav> = {};
@@ -596,6 +641,7 @@ export const useNavStore = create<NavState>()(
             saved.terminalOpenBySession,
           ),
           boardOpenBySession: restoreOpenBySession(saved.boardOpenBySession),
+          boardWidth: restoreBoardWidth(saved.boardWidth),
         };
       },
       // Re-clamp the restored width in case the viewport shrank since last time.
