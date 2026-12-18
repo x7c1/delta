@@ -33,6 +33,7 @@ import {
   deliverBoardChanged,
   renderPane,
   stubBoardBrowser,
+  warmUpLayout,
 } from './BoardPane.testkit';
 import { LAYOUT_ENGINE, keptLayout, type BoardLayout } from './layout';
 import { forgetBoardLayouts } from './useBoardLayout';
@@ -79,7 +80,7 @@ const boardReads: number[] = [];
 /** The bodies of the layout saves the mock answered, in order. */
 const layoutSaves: SaveBoardLayoutRequest[] = [];
 
-beforeAll(() => {
+beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' });
   server.events.on('response:mocked', ({ request, response }) => {
     if (new URL(request.url).pathname.endsWith('/board')) {
@@ -95,6 +96,7 @@ beforeAll(() => {
     }
   });
   stubBoardBrowser();
+  await warmUpLayout();
 });
 afterEach(() => {
   server.resetHandlers();

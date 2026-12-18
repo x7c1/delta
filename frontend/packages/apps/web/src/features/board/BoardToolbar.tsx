@@ -1,30 +1,31 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useReactFlow, useViewportStore } from '@xyflow/react';
 import type { Rect } from './layout';
 
-/** The toolbar's distance from its node, and the least from the pane's edge, px. */
+/** The toolbar's distance from what it acts on, and the least from the pane's edge, px. */
 const TOOLBAR_GAP = 8;
 const PANE_MARGIN = 6;
 
+const BUTTON = 'rounded-sm px-1.5 py-0.5 hover:bg-surface-elevated-hover';
+const DANGER_BUTTON = `${BUTTON} text-danger hover:bg-danger/10`;
+
 /**
- * The actions on the selected node, in a small toolbar just above it — below
- * it when there is no room above — in screen pixels (it does not scale with
- * the zoom) and never outside the pane. Rendered inside React Flow, whose
- * viewport it follows.
+ * A small toolbar just above `rect` — below it when there is no room above —
+ * centred on it, in screen pixels (it does not scale with the zoom) and never
+ * outside the pane. Rendered inside React Flow, whose viewport it follows.
  */
-export function NodeToolbar({
+function FloatingToolbar({
   rect,
-  onAddAfter,
-  onRename,
-  onNote,
-  onRemove,
+  label,
+  testId,
+  children,
 }: {
-  /** The node's rectangle, in flow coordinates. */
+  /** What the toolbar acts on, in flow coordinates. */
   rect: Rect;
-  onAddAfter: () => void;
-  onRename: () => void;
-  onNote: () => void;
-  onRemove: () => void;
+  /** The toolbar's accessible name. */
+  label: string;
+  testId: string;
+  children: ReactNode;
 }) {
   const [x, y, zoom] = useViewportStore((state) => state.transform);
   const paneWidth = useViewportStore((state) => state.width);
@@ -55,34 +56,77 @@ export function NodeToolbar({
     paneHeight - PANE_MARGIN - size.height,
   );
 
-  const button = 'rounded-sm px-1.5 py-0.5 hover:bg-surface-elevated-hover';
   return (
     <div
       ref={ref}
       role="toolbar"
-      aria-label="Node actions"
-      data-testid="board-node-toolbar"
+      aria-label={label}
+      data-testid={testId}
       data-placement={above ? 'above' : 'below'}
       className="delta-board-toolbar absolute flex gap-0.5 whitespace-nowrap rounded-md border border-border-strong bg-surface p-0.5 text-caption text-fg shadow-md"
       style={{ left, top: placedTop }}
     >
-      <button type="button" className={button} onClick={onAddAfter}>
+      {children}
+    </div>
+  );
+}
+
+/** The actions on the selected node, in a toolbar just above it. */
+export function NodeToolbar({
+  rect,
+  onAddAfter,
+  onRename,
+  onNote,
+  onRemove,
+}: {
+  /** The node's rectangle, in flow coordinates. */
+  rect: Rect;
+  onAddAfter: () => void;
+  onRename: () => void;
+  onNote: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <FloatingToolbar rect={rect} label="Node actions" testId="board-node-toolbar">
+      <button type="button" className={BUTTON} onClick={onAddAfter}>
         Add after
       </button>
-      <button type="button" className={button} onClick={onRename}>
+      <button type="button" className={BUTTON} onClick={onRename}>
         Rename
       </button>
-      <button type="button" className={button} onClick={onNote}>
+      <button type="button" className={BUTTON} onClick={onNote}>
         Note
       </button>
-      <button
-        type="button"
-        className={`${button} text-danger hover:bg-danger/10`}
-        onClick={onRemove}
-      >
+      <button type="button" className={DANGER_BUTTON} onClick={onRemove}>
         Remove
       </button>
-    </div>
+    </FloatingToolbar>
+  );
+}
+
+/**
+ * The actions on the selected edge, in a toolbar just above its label (`at`
+ * is the label's box), or above the middle of its route when it has none (`at`
+ * is then that point, as an empty rectangle).
+ */
+export function EdgeToolbar({
+  at,
+  onLabel,
+  onRemove,
+}: {
+  at: Rect;
+  onLabel: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <FloatingToolbar rect={at} label="Arrow actions" testId="board-edge-toolbar">
+      <button type="button" className={BUTTON} onClick={onLabel}>
+        Label
+      </button>
+      <button type="button" className={DANGER_BUTTON} onClick={onRemove}>
+        Remove
+      </button>
+    </FloatingToolbar>
   );
 }
 

@@ -82,6 +82,8 @@ const IDLE_EDITOR: BoardEditor = {
   finishEdit: () => {},
   addNode: () => {},
   removeNode: () => {},
+  connect: () => {},
+  removeEdge: () => {},
   dismissError: () => {},
 };
 

@@ -1,12 +1,14 @@
-import { vi } from 'vitest';
-import { act, render } from '@testing-library/react';
+import { expect, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { SetupServer } from 'msw/node';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SESSION_ID } from '@delta/api-mocks';
 import { ApiClient } from '@delta/api-client';
-import type { Board, BoardChangeAuthor } from '@delta/wire-gen';
+import type { Board, BoardChangeAuthor, BoardOp, BoardOpsRequest } from '@delta/wire-gen';
 import { ApiProvider } from '../../data/apiContext';
 import { applySessionEvent } from '../../data/applySessionEvent';
 import { BoardPane } from './BoardPane';
+import { layout } from './layout';
 
 /**
  * What the board pane's tests share: a board to show, the browser APIs jsdom
@@ -57,6 +59,20 @@ export function stubBoardBrowser(): void {
   );
 }
 
+/**
+ * Load ELK and lay a small board out once, so that a test's wait for its
+ * first board is not spent loading and compiling ELK (see `layout`), a cost
+ * only the first layout in a module pays. Await in `beforeAll`.
+ */
+export async function warmUpLayout(): Promise<void> {
+  const warm = board('warm-up', 'Warm-up', ['a', 'b']);
+  await layout(
+    warm,
+    new Map(warm.nodes.map((node) => [node.id, { width: 40, height: 20 }])),
+    null,
+  );
+}
+
 /** Render the pane for the mock's first session; its query client is returned. */
 export function renderPane(): QueryClient {
   const queryClient = new QueryClient({
@@ -71,6 +87,17 @@ export function renderPane(): QueryClient {
     </QueryClientProvider>,
   );
   return queryClient;
+}
+
+/**
+ * Wait until the drawing is shown and React Flow has set it up (see
+ * `BoardView`'s `aria-busy`): before that, its nodes can be drawn while its
+ * edge labels are not and its handles start no connection.
+ */
+export async function drawingReady(): Promise<void> {
+  await waitFor(() =>
+    expect(screen.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false'),
+  );
 }
 
 /**
@@ -91,4 +118,64 @@ export function deliverBoardChanged(
       SESSION_ID,
     );
   });
+}
+
+/**
+ * The batches the pane posts through `server`, in order, as they are posted.
+ * Call once, before the server listens; empty the array between tests.
+ */
+export function recordBoardOps(server: SetupServer): BoardOp[][] {
+  const posted: BoardOp[][] = [];
+  server.events.on('request:start', ({ request }) => {
+    if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/board/ops')) {
+      void request
+        .clone()
+        .json()
+        .then((body) => posted.push((body as BoardOpsRequest).ops));
+    }
+  });
+  return posted;
+}
+
+/** The drawn node whose label is `label`. */
+export function node(label: string): HTMLElement {
+  const found = screen
+    .getAllByTestId('board-node')
+    .find((element) => element.textContent?.startsWith(label));
+  expect(found, label).toBeDefined();
+  return found as HTMLElement;
+}
+
+/** React Flow's wrapper of a drawn node: what takes its clicks. */
+export function flowNode(element: HTMLElement): HTMLElement {
+  return element.closest<HTMLElement>('.react-flow__node') as HTMLElement;
+}
+
+/** The drawing's empty space. */
+export function emptySpace(): HTMLElement {
+  return document.querySelector<HTMLElement>('.react-flow__pane') as HTMLElement;
+}
+
+/*
+ * Clicks on the drawing are fired rather than typed through `userEvent`: its
+ * `mousedown` reaches d3-zoom, which cannot handle the event jsdom builds
+ * (no `view`). A pointer press comes first, as in a browser, so the drawing
+ * takes the focus.
+ */
+
+/** Click `element` in the drawing. */
+export function click(element: Element) {
+  fireEvent.pointerDown(element);
+  fireEvent.click(element);
+}
+
+/** Double-click `element` in the drawing. */
+export function doubleClick(element: Element) {
+  click(element);
+  fireEvent.doubleClick(element);
+}
+
+/** Let the pane settle, so that a post it would make has been made. */
+export async function settle() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
 }
