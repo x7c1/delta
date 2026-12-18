@@ -63,7 +63,8 @@ version of Delta — shows the reason and the file's path instead of a diagram.
 The pane only shows the board. You cannot move, connect or delete its nodes
 there; ask the agent for changes. Drag the background to pan, scroll or pinch
 to zoom, and use the buttons in the corner to zoom or fit the whole board in
-view. Point at an arrow or its label to highlight that arrow in the accent
+view. An arrow's label sits on a stretch of the arrow that no other arrow
+shares. Point at an arrow or its label to highlight that arrow in the accent
 colour, so you can tell which arrow a label belongs to.
 
 Delta places the nodes top to bottom along the arrows, routes the arrows
@@ -73,21 +74,27 @@ when it is first shown; after that the pane keeps your pan and zoom.
 ## When the board changes
 
 When the agent changes the board, the pane redraws it with the change, keeping
-the rest of the picture where it was: the nodes glide to their new places and
-the arrows reappear once they arrive. With your system's reduced-motion
-setting on, the nodes move without the animation.
+the rest of the picture where it was. When nodes move or change size, they
+glide to their new places while the arrows are hidden, and the arrows reappear
+once the nodes arrive; a change that moves no node keeps the arrows in view.
+With your system's reduced-motion setting on, the nodes move without the
+animation.
 
 Once they are in place, the nodes and arrows the change added or changed —
 a new or renamed node, a node with a new note, a new arrow, or an arrow with a
 new label or that now joins other nodes — are marked in the accent colour for
 about three seconds, then the mark fades (with reduced motion it just goes).
-This happens whoever made the change, the agent or you. A removed node or
-arrow — and the arrows a removed node took with it — stays where it was for
-about as long, drawn dashed and faded in the danger colour, then fades away
-(with reduced motion it just goes). It stays where it was even when the rest of
-the picture moves, so it may briefly overlap something; you cannot hover it,
-and it does not count when the pane fits the board. Nothing is marked, and
-nothing is shown as removed, when you open, reload or pick a board.
+This happens whoever made the change, the agent or you.
+
+A removed node or arrow — and the arrows a removed node took with it — is
+first shown where it is, dashed and faded in the danger colour, while nothing
+else moves. After about two seconds it fades away (with reduced motion it just
+goes), and only then does the board close up the gap. While it is shown it
+does not respond to the pointer. If a further change comes in the meantime,
+what it removes is shown the same way for its own two seconds, and a node or
+arrow that the change brings back is drawn as usual again, where it is.
+Nothing is marked, and nothing is shown as removed, when you open, reload or
+pick a board.
 
 Delta remembers each board's layout across reloads, so the board you come back
 to is the picture you left. It keeps the last layout of each board in its own

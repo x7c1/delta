@@ -34,8 +34,8 @@
   visibility: hidden;
 }
 
-/* A board that changed: nodes glide to their new places, and the edges, whose
- * new routes only fit the new places, are hidden until they arrive. */
+/* A board whose nodes moved: they glide to their new places, and the edges,
+ * whose new routes only fit the new places, are hidden until they arrive. */
 .delta-board--moving .react-flow__node {
   transition: transform 250ms ease-in-out;
 }
@@ -93,8 +93,10 @@
 /* The edge under the pointer, route or label, is drawn heavier in the accent
  * colour (see RouteEdgeView). React Flow lets an edge take no pointer events
  * when it cannot be selected; the band along its route and its label take
- * them here, for hovering only. Declared after the change mark, so a hovered
- * edge that is also marked is drawn as hovered. */
+ * them here, for hovering only. The highlight is a copy of the route and the
+ * arrowhead drawn over them, and the label's ring and text colour, none of
+ * which the change mark transitions: it comes and goes at once, all of it
+ * together, whatever the mark is doing underneath. */
 .delta-board .react-flow__edge-interaction {
   pointer-events: visibleStroke;
 }
@@ -103,81 +105,80 @@
   pointer-events: auto;
 }
 
-.delta-board .delta-board-edge.delta-board-hovered {
+.delta-board .delta-board-edge-hover {
+  fill: none;
   stroke: rgb(var(--delta-color-accent));
   stroke-width: 3;
-  transition: none;
+  pointer-events: none;
 }
 
-.delta-board .delta-board-arrow.delta-board-hovered {
+.delta-board .delta-board-arrow-hover {
   fill: rgb(var(--delta-color-accent));
   stroke: rgb(var(--delta-color-accent));
   stroke-width: 1;
   stroke-linejoin: round;
-  transition: none;
+  pointer-events: none;
 }
 
 .delta-board .delta-board-edge-label.delta-board-hovered {
+  outline: 1px solid rgb(var(--delta-color-accent));
+}
+
+.delta-board .delta-board-edge-label.delta-board-hovered .delta-board-edge-label-text {
   color: rgb(var(--delta-color-accent));
-  box-shadow: 0 0 0 1px rgb(var(--delta-color-accent));
-  transition: none;
 }
 
-/* What a change removed, drawn for a moment where it was (see BoardGhosts):
- * dashed and faded in the danger colour, so it reads apart from the accent of
- * what was added or changed. It takes no pointer, and fades out at the end of
- * its time (the delay and duration are set where it is drawn). */
-.delta-board .delta-board-ghost {
-  position: absolute;
-  top: 0;
-  left: 0;
+/* What a new version removed, kept where it was for a moment before the board
+ * closes up (see Removals): dashed and faded in the danger colour, so it reads
+ * apart from the accent of what was added or changed. It turns so at once,
+ * takes no pointer (React Flow may set a node's pointer events inline, hence
+ * !important), and has faded out by the end of REMOVAL_MS in removals.ts, when
+ * the board closes up. */
+.delta-board .react-flow__node.delta-board-removing,
+.delta-board .react-flow__edge.delta-board-removing,
+.delta-board .delta-board-edge-label.delta-board-removing {
+  pointer-events: none !important;
+  animation: delta-board-removing-fade 400ms ease-out 1600ms forwards;
+}
+
+.delta-board .react-flow__edge.delta-board-removing .react-flow__edge-interaction {
   pointer-events: none;
-  animation-name: delta-board-ghost-fade;
-  animation-timing-function: ease-out;
-  animation-fill-mode: forwards;
 }
 
-@keyframes delta-board-ghost-fade {
+@keyframes delta-board-removing-fade {
   to {
     opacity: 0;
   }
 }
 
-.delta-board .delta-board-ghost-routes {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: 1px;
-  overflow: visible;
-}
-
-.delta-board .delta-board-ghost-edge {
-  fill: none;
-  stroke: rgb(var(--delta-color-danger) / 0.7);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 3;
-}
-
-.delta-board .delta-board-ghost-arrow {
-  fill: rgb(var(--delta-color-danger) / 0.7);
-}
-
-.delta-board .delta-board-ghost-node {
-  border-style: dashed;
+.delta-board .delta-board-node.delta-board-node-removing {
   border-color: rgb(var(--delta-color-danger) / 0.8);
   background-color: rgb(var(--delta-color-danger) / 0.08);
   color: rgb(var(--delta-color-danger) / 0.8);
+  box-shadow: none;
+  transition: none;
 }
 
-.delta-board .delta-board-ghost-edge-label {
+.delta-board .delta-board-edge.delta-board-removing {
+  stroke: rgb(var(--delta-color-danger) / 0.7);
+  stroke-dasharray: 4 3;
+  transition: none;
+}
+
+.delta-board .delta-board-arrow.delta-board-removing {
+  fill: rgb(var(--delta-color-danger) / 0.7);
+  transition: none;
+}
+
+.delta-board .delta-board-edge-label.delta-board-removing {
   color: rgb(var(--delta-color-danger) / 0.8);
-  background-color: rgb(var(--delta-color-surface));
+  box-shadow: none;
   outline: 1px dashed rgb(var(--delta-color-danger) / 0.7);
+  transition: none;
 }
 
-/* With reduced motion the mark goes without fading, and a ghost is on, then
- * off. */
+/* With reduced motion the mark goes without fading, and what is being removed
+ * is there, then gone. */
 @media (prefers-reduced-motion: reduce) {
   .delta-board .delta-board-node,
   .delta-board .delta-board-edge,
@@ -186,7 +187,9 @@
     transition: none;
   }
 
-  .delta-board .delta-board-ghost {
+  .delta-board .react-flow__node.delta-board-removing,
+  .delta-board .react-flow__edge.delta-board-removing,
+  .delta-board .delta-board-edge-label.delta-board-removing {
     animation: none;
   }
 }
