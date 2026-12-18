@@ -46,10 +46,22 @@
 }
 
 /* The node that spans the whole drawing so the view fits all of it: nothing
- * to see, and the pointer passes through it to the pane and the edges. */
-.delta-board .delta-board-bounds {
-  pointer-events: none;
+ * to see, and the pointer passes through it to the pane and the edges, so a
+ * click on the drawing's empty space clears the selection. React Flow sets a
+ * node's pointer events inline once nodes take clicks, hence !important. */
+.delta-board .react-flow__node.delta-board-bounds {
+  pointer-events: none !important;
   visibility: hidden;
+}
+
+/* The drawing holds the keys that edit the board while it has focus (see
+ * BoardView), and says so with a ring inside its edge. */
+.delta-board {
+  outline: none;
+}
+
+.delta-board:focus-within {
+  box-shadow: inset 0 0 0 2px rgb(var(--delta-color-accent) / 0.45);
 }
 
 /* What a change added or changed is marked in the accent colour once it is in
@@ -126,6 +138,73 @@
 
 .delta-board .delta-board-edge-label.delta-board-hovered .delta-board-edge-label-text {
   color: rgb(var(--delta-color-accent));
+}
+
+/* The node the person selected: an outline set off from the box, so it does
+ * not read as the change mark (a glow around the border). */
+.delta-board .delta-board-node.delta-board-selected {
+  outline: 2px solid rgb(var(--delta-color-accent));
+  outline-offset: 2px;
+}
+
+/* A node being added, not written yet: dashed in the accent colour. */
+.delta-board .delta-board-node.delta-board-draft {
+  border-color: rgb(var(--delta-color-accent));
+}
+
+/* An input in place of the text it edits. */
+.delta-board .delta-board-inline {
+  font-family: inherit;
+  color: rgb(var(--delta-color-fg));
+  background: rgb(var(--delta-color-surface));
+  border: 1px solid rgb(var(--delta-color-accent));
+  border-radius: 3px;
+  outline: 2px solid rgb(var(--delta-color-accent) / 0.25);
+  padding: 0 4px;
+}
+
+/* A node's name takes the label's place inside the box, in the label's type
+ * (set inline), one line high: the box keeps its laid-out size, and a longer
+ * name scrolls inside the input. */
+.delta-board .delta-board-inline-label {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 8px);
+  margin: 0 -4px;
+}
+
+/* A node's note is edited in a larger field that opens under the box. */
+.delta-board .delta-board-note-editor {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  width: max(100%, 220px);
+}
+
+.delta-board .delta-board-inline-note {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  font-size: 12px;
+  line-height: 16px;
+  padding: 4px 6px;
+  resize: vertical;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+}
+
+.delta-board .delta-board-note-hint {
+  width: max-content;
+  margin-top: 2px;
+  padding: 0 3px;
+  border-radius: 2px;
+  font-size: 10px;
+  color: rgb(var(--delta-color-fg-muted));
+  background: rgb(var(--delta-color-surface) / 0.9);
+}
+
+/* The selected node's toolbar, over the drawing and its controls. */
+.delta-board .delta-board-toolbar {
+  z-index: 10;
 }
 
 /* What a new version removed, kept where it was for a moment before the board

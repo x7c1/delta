@@ -12,13 +12,11 @@ import {
   act,
   cleanup,
   isInaccessible,
-  render,
   screen,
   waitFor,
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import {
@@ -28,15 +26,14 @@ import {
   type MockBoardFile,
 } from '@delta/api-mocks';
 import { ApiClient } from '@delta/api-client';
-import type {
-  Board,
-  BoardChangeAuthor,
-  SaveBoardLayoutRequest,
-} from '@delta/wire-gen';
-import { ApiProvider } from '../../data/apiContext';
-import { applySessionEvent } from '../../data/applySessionEvent';
+import type { Board, SaveBoardLayoutRequest } from '@delta/wire-gen';
 import { useNavStore } from '../../store/navStore';
-import { BoardPane } from './BoardPane';
+import {
+  board,
+  deliverBoardChanged,
+  renderPane,
+  stubBoardBrowser,
+} from './BoardPane.testkit';
 import { LAYOUT_ENGINE, keptLayout, type BoardLayout } from './layout';
 import { forgetBoardLayouts } from './useBoardLayout';
 import { REMOVAL_MS } from './removals';
@@ -97,21 +94,7 @@ beforeAll(() => {
         .then((body) => layoutSaves.push(body as SaveBoardLayoutRequest));
     }
   });
-  // jsdom has no `matchMedia`; nothing here prefers reduced motion.
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: false,
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
-  // jsdom has no 2D canvas; the measurer gets a fixed-advance font.
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
-    () =>
-      ({
-        font: '',
-        measureText: (text: string) => ({ width: text.length * 7 }),
-      }) as unknown as CanvasRenderingContext2D,
-  );
+  stubBoardBrowser();
 });
 afterEach(() => {
   server.resetHandlers();
@@ -133,61 +116,8 @@ beforeEach(() => {
   });
 });
 
-function board(id: string, title: string, labels: string[]): Board {
-  return {
-    id,
-    title,
-    nodes: labels.map((label, index) => ({
-      id: `n${index}`,
-      label,
-      note: index === 0 ? `about ${label}` : null,
-    })),
-    edges: labels.slice(1).map((_, index) => ({
-      id: `e${index}`,
-      from: `n${index}`,
-      to: `n${index + 1}`,
-      label: index === 0 ? 'leads to' : null,
-    })),
-  };
-}
-
 function setBoards(files: MockBoardFile[]) {
   mockApi.setBoardFiles(SESSION_ID, files);
-}
-
-function renderPane() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  const client = new ApiClient({ baseUrl: 'http://localhost' });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <ApiProvider client={client}>
-        <BoardPane sessionId={SESSION_ID} />
-      </ApiProvider>
-    </QueryClientProvider>,
-  );
-  return queryClient;
-}
-
-/**
- * Deliver a `board_changed` for the focused session, as `/ws` would: by
- * default the agent's change.
- */
-function deliverBoardChanged(
-  queryClient: QueryClient,
-  path: string,
-  revision: string,
-  author: BoardChangeAuthor = 'agent',
-) {
-  act(() => {
-    applySessionEvent(
-      { kind: 'board_changed', session_id: SESSION_ID, path, revision, author },
-      queryClient,
-      null,
-      SESSION_ID,
-    );
-  });
 }
 
 /** The label box of the edge labelled `text`. */
