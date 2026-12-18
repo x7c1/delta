@@ -54,10 +54,10 @@ says that it runs only inside a delta session and exits `1`.
 The shape is `board_client::Credentials`, written with its `render` function,
 so the server that writes the file and the command that reads it share one
 definition. The server writes the file each time it launches Claude for the
-session and removes it when the session ends. At start it removes every file an
-earlier run left, so a session whose pane outlived a restart of the server has
-no credential — the command says it runs only inside a delta session — until
-Delta launches it again (closing and reopening it). Who writes the file, its
+session, and again when it re-adopts a session whose pane outlived a restart of
+the server, and removes it when the session ends. At start it removes every file
+an earlier run left; re-adopting a surviving session writes its file again, with
+a fresh token, at the path its pane already names. Who writes the file, its
 mode and why only its path is on a command line are in
 [security.md](security.md#the-loopback-trust-boundary).
 

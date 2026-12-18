@@ -21,7 +21,9 @@
 //!
 //! Both bind the pane through [`SessionContext::adopt_live_pane`]. Adoption runs
 //! nothing in tmux: the agent is already up and input-ready, so unlike a resume
-//! there is no readiness window to hold the first send behind.
+//! there is no readiness window to hold the first send behind. It does issue a
+//! Claude session its board credential again, since the credential its launch
+//! wrote died with the server that wrote it.
 //!
 //! One surviving pane is not kept: when the server could not get its previous
 //! port back, the agent's hooks still go to the old port, where another process
@@ -269,8 +271,9 @@ where
         Ok(true)
     }
 
-    /// Bind a running pane to the session without launching anything, then
-    /// catch the transcript up from the stored cursor.
+    /// Bind a running pane to the session without launching anything, issue a
+    /// Claude session its board credential again, then catch the transcript up
+    /// from the stored cursor.
     ///
     /// The turn is closed first, as a resume does: whatever turn the session's
     /// previous binding left behind cannot be continued by this one, and the
@@ -290,16 +293,24 @@ where
     /// starts from. Restoring before the catch-up lets a completion it ingests
     /// finish the restored entry.
     ///
-    /// Neither step can unbind the pane, so neither failure is returned: the
+    /// None of these steps can unbind the pane, so no failure is returned: the
     /// pane is live and bound whatever happens, the next tick retries the sync,
     /// and an `Err` would tell a caller the session was not adopted when it
-    /// was. Both are logged instead.
+    /// was. Each is logged instead.
     async fn adopt_live_pane(&mut self, session: &Session, remembered: RememberedPane) {
         self.state.bind(OpenHandle {
             token: PaneToken::adopted(remembered.tmux_session.clone()),
             pane: remembered.pane.clone(),
             hooks_unreachable: remembered.hooks_unreachable,
         });
+        if let Err(err) = self.reissue_board_credential(session) {
+            tracing::warn!(
+                session_id = %self.id,
+                error = %with_causes(&err),
+                "issuing the board credential of a re-adopted session failed; its \
+                 board command fails until the session is closed and reopened"
+            );
+        }
         if let Err(err) = self.apply_turn_input(crate::turn::TurnInput::Close).await {
             tracing::warn!(
                 session_id = %self.id,

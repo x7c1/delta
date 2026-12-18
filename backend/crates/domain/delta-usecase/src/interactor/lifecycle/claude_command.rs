@@ -1,7 +1,8 @@
 //! The argv a Claude pane is launched with: Delta's own flags, the session's
-//! board credential, then the launch's own arguments.
+//! board credential, then the launch's own arguments — and the credential
+//! issued again to a Claude pane that outlived the server which launched it.
 
-use delta_model::SessionId;
+use delta_model::{AgentProvider, Session, SessionId};
 
 use crate::error::Result;
 use crate::interactor::InteractorCore;
@@ -49,6 +50,44 @@ impl<T, X, S, W, G> InteractorCore<T, X, S, W, G> {
             args,
         ))
     }
+}
+
+impl<T, X, S, W, G> InteractorCore<T, X, S, W, G> {
+    /// Issue `session` its board credential again, for a pane Delta adopts
+    /// rather than launches: one that survived a restart of the server.
+    ///
+    /// The tokens of the server that launched the pane died with it, and the
+    /// new server removed its credentials file at start, so without this the
+    /// pane's board command fails until the session is closed and reopened.
+    /// The pane's environment was fixed at launch, so the file must land at the
+    /// path its `DELTA_BOARD_CREDENTIALS` already names. It does: the issuer
+    /// names the file by the server's port and the session id alone, and boot
+    /// ends a surviving pane whose server could not get its previous port back
+    /// instead of keeping it (see the `adopt_pane` module). The one pane kept
+    /// across a port move is one boot could not probe and a later send adopted
+    /// with its hooks marked unreachable; its board command, like its hooks,
+    /// still calls the old port.
+    ///
+    /// Only a session Delta gives a credential at launch gets one here (see
+    /// [`issues_board_credential`]); for any other session, and when no issuer
+    /// is wired, this does nothing. A failure to issue is returned.
+    pub(in crate::interactor) fn reissue_board_credential(&self, session: &Session) -> Result<()> {
+        if !issues_board_credential(session.provider) {
+            return Ok(());
+        }
+        if let Some(issuer) = &self.board_credentials {
+            issuer.issue(&session.id, &session.cwd)?;
+        }
+        Ok(())
+    }
+}
+
+/// Whether Delta issues a board credential to `provider`'s sessions: those it
+/// launches in a pane through [`InteractorCore::claude_command`], which the
+/// launch dispatch reserves for [`AgentProvider::Claude`]. Every other
+/// provider is adapter-backed and is started without one.
+fn issues_board_credential(provider: AgentProvider) -> bool {
+    provider == AgentProvider::Claude
 }
 
 /// Lay out the `claude` argv; see [`InteractorCore::claude_command`].

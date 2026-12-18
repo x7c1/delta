@@ -367,8 +367,9 @@ where
         Self { core, sessions }
     }
 
-    /// Issue every Claude launch the session's board credential through
-    /// `issuer`, so the session's agent can use the board command.
+    /// Issue every Claude launch, and every re-adopted Claude pane, the
+    /// session's board credential through `issuer`, so the session's agent can
+    /// use the board command.
     ///
     /// The default constructor wires none, so a configuration that does not
     /// serve the board API (the domain tests, dev harnesses) launches `claude`
