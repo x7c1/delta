@@ -129,6 +129,7 @@ fn api_router(state: AppState) -> Router {
         .bind(endpoint::ListBoards, board_api::list_boards)
         .bind(endpoint::CreateBoard, board_api::create_board)
         .bind(endpoint::GetBoard, board_api::get_board)
+        .bind(endpoint::GetBoardChanges, board_api::get_board_changes)
         .bind(endpoint::ApplyBoardOps, board_api::apply_board_ops)
         // Streams.
         .bind(endpoint::SessionEventStream, ws::ws_handler)

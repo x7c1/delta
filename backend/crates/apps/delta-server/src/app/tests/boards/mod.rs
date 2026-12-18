@@ -10,6 +10,7 @@ mod changes;
 mod cli;
 mod credential;
 mod events;
+mod history;
 mod listing;
 mod paths;
 mod session_credentials;

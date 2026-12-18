@@ -87,6 +87,13 @@ neither half: nothing else records them, but losing them costs only a picture,
 not work — each board is laid out afresh the next time it is shown, and the
 pane keeps the new layout.
 
+The boards' change history (`board_change`, every operation applied to a
+board through Delta and by whom, and `board_change_cursor`, how far each
+session has read it) exists only in the overlay too: nothing else records
+who changed a board or how. A reset loses it, and with it what a person
+changed that the agent has not yet read; the boards themselves are files
+and are untouched.
+
 ### Operational safety net: the startup gate
 
 A monotonically incremented `SCHEMA_VERSION` constant lives in the

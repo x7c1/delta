@@ -20,6 +20,11 @@ the user. Read and change boards only with the `delta-board` command.
 - `apply` batches many changes into one call, applied all or nothing. Prefer
   it to a run of single commands when drawing or changing more than a few
   things.
+- The user edits boards too, in delta's board pane. Before changing a board
+  the user may have edited, and whenever `show` prints a line such as
+  `3 changes by the user since you last looked; run delta-board changes`, run
+  `delta-board changes <board>` to learn what they changed (see
+  [What the user changed](#what-the-user-changed)).
 
 ## Commands
 
@@ -32,6 +37,8 @@ or absolute, inside the session's working directory.
   directory must exist.
 - `delta-board show <board> [<node-id>]` — print a board's nodes and edges
   with their ids, or one node and the edges touching it.
+- `delta-board changes <board> [--all]` — print what the user changed on the
+  board since you last ran it; `--all` adds your own changes.
 - `delta-board add-node <board> --label <text> [--id <id>] [--note <text>]` —
   add a node.
 - `delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]`
@@ -67,6 +74,29 @@ The other operations are `set-node` (`id`, and `label`, `note` or `"note":
 null`), `remove-node` (`id`), `set-edge` (`id`, and `label` or `"label":
 null`) and `remove-edge` (`id`). A refused batch changes nothing, and the error
 names the index of the failing operation.
+
+## What the user changed
+
+`delta-board changes <board>` prints the user's changes to the board since
+you last ran it on that board, oldest first, one per line. Each line starts
+with who made it (`person`, or `agent` for your own with `--all`) and names
+the ids with the labels as they were, so it reads without the board:
+
+```text
+person  renamed node n-1a2b "API" -> "API server"
+person  removed node n-3c4d "Cache" (and edge e-5e6f to "Database")
+person  added edge e-7a8b "API" -> "Queue" "enqueues"
+```
+
+- Running it marks those changes as read: the next run prints only newer
+  ones, and `no changes by the user since you last looked` when there are
+  none.
+- The first run on a board prints at most the newest 100, after a line
+  saying older ones were left out.
+- Treat the user's changes as intended: build on them, and do not undo them
+  unless the user asks.
+- Only changes made through delta are listed. A board changed by editing its
+  file or by a `git checkout` is not; `show` always prints the board as it is.
 
 A `401`, or a message that the command runs only inside a delta session, means
 this session's board credential is gone: the session ended, or delta could not

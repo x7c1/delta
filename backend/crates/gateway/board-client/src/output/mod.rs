@@ -10,6 +10,9 @@ pub(crate) use applied_text::applied_text;
 mod board_text;
 pub(crate) use board_text::board_text;
 
+mod changes_text;
+pub(crate) use changes_text::changes_text;
+
 mod created_text;
 pub(crate) use created_text::created_text;
 
@@ -35,6 +38,19 @@ fn push_node(text: &mut String, id: &str, label: &str, note: Option<&str>) {
             text.push('\n');
         }
     }
+}
+
+/// The line `show` prints when the user changed the board since the agent
+/// last read its changes; `None` when there is nothing unread.
+fn unread_line(unread: u32) -> Option<String> {
+    let noun = match unread {
+        0 => return None,
+        1 => "change",
+        _ => "changes",
+    };
+    Some(format!(
+        "{unread} {noun} by the user since you last looked; run delta-board changes\n"
+    ))
 }
 
 /// Two spaces and the label when there is one, then the end of the line.

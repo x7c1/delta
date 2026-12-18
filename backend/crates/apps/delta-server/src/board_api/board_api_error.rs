@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use board_file::{ReadError, WriteError};
-use delta_model::{BoardError, SessionId};
+use delta_model::{BoardError, BoardId, SessionId};
 use delta_wire::board_api::WireBoardErrorBody;
 
 use super::read_problem::ReadProblem;
@@ -62,6 +62,11 @@ pub(crate) enum BoardApiError {
     /// browser named in the path (`500`, logged).
     SessionLookup {
         session: SessionId,
+        source: delta_usecase::Error,
+    },
+    /// The board's recorded changes could not be read (`500`, logged).
+    ChangeHistory {
+        board: BoardId,
         source: delta_usecase::Error,
     },
     /// The blocking task that did the board work panicked or was cancelled
@@ -186,6 +191,17 @@ impl IntoResponse for BoardApiError {
                     StatusCode::INTERNAL_SERVER_ERROR,
                     body(
                         format!("cannot look up session {session}: {cause}"),
+                        INTERNAL_CODE,
+                    ),
+                )
+            }
+            BoardApiError::ChangeHistory { board, source } => {
+                let cause = delta_usecase::with_causes(&source);
+                tracing::error!(board = %board, error = %cause, "board change history read failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    body(
+                        format!("cannot read the changes of board {board}: {cause}"),
                         INTERNAL_CODE,
                     ),
                 )

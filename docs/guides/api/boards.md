@@ -12,11 +12,15 @@ directory. It is a surface of its own, beside the browser's `/api/*`:
 - Every board is named by a **path relative to the session's working
   directory**, checked before any file is opened, and never resolved through a
   symbolic link.
-- Four endpoints: list the boards, create one, read one, and apply a batch of
-  operations to one.
+- Five endpoints: list the boards, create one, read one, apply a batch of
+  operations to one, and read what a person changed on one since the session
+  last looked.
 - Reading a board, and applying operations to one, answers the file's
   **revision**, a digest of its bytes, so a reader can tell versions of a
   board apart whoever wrote them.
+- Every operation applied through Delta is **recorded** by board, with who
+  made it, so the agent can learn what a person changed
+  ([Recorded changes](#recorded-changes)).
 
 The browser reads and changes the same boards through three `/api/*`
 endpoints that name the session in the path
@@ -166,10 +170,16 @@ file.
       ],
       "edges": [{ "id": "e-7c21a0b4", "from": "customer", "to": "order", "label": null }]
     },
-    "revision": "5d41402abc4b2a76b9719d911017c592ae6f1c1e5a5b1c2f3e4d5c6b7a8f9e0d"
+    "revision": "5d41402abc4b2a76b9719d911017c592ae6f1c1e5a5b1c2f3e4d5c6b7a8f9e0d",
+    "unread_changes": 0
   }
   ```
 
+  `unread_changes` is how many operations a person made on the board since
+  this session last read its changes
+  ([`GET /board/board/changes`](#get-boardboardchanges)), so the agent notices
+  there is something to read. Counting does not mark them read. The
+  browser's read of the board leaves the field out.
 - **404** — no board at the path.
 - **422** — the file cannot be read as a board (`board_unreadable`).
 
@@ -229,6 +239,78 @@ Two changes of one board never lose each other: the server holds the board
 file's lock across the read, the apply and the write, so the second waits for
 the first. A read takes no lock; a write replaces the file atomically, so a
 reader sees the board before or after a change.
+
+### `GET /board/board/changes`
+
+The operations a person made on the board at `?path=<board path>` since this
+session last asked, oldest first, as [recorded](#recorded-changes). With
+`?all=true` the agent's own operations are included too. The answer moves the
+session's cursor for the board to the newest operation recorded on it, of any
+author, so the next call answers only what came after.
+
+- **200**:
+
+  ```json
+  {
+    "changes": [
+      { "author": "person", "recorded_at": "2026-12-19T09:30:00Z",
+        "op": { "kind": "node-set",
+                "node": { "id": "n-1a2b", "label": "API server" },
+                "renamed_from": "API",
+                "note": { "change": "kept" } } },
+      { "author": "person", "recorded_at": "2026-12-19T09:31:00Z",
+        "op": { "kind": "node-removed",
+                "node": { "id": "n-3c4d", "label": "Cache" },
+                "edges": [{ "id": "e-5e6f",
+                            "from": { "id": "n-3c4d", "label": "Cache" },
+                            "to": { "id": "n-db", "label": "Database" },
+                            "label": null }] } }
+    ],
+    "truncated": false
+  }
+  ```
+
+  Each `op` says what one operation did, with the labels as they stood when
+  it ran, so it reads without the board:
+
+  | `kind` | Fields |
+  |---|---|
+  | `node-added` | `node` (`id`, `label`), `note` |
+  | `node-set` | `node` with the label after; `renamed_from`, the label before when it changed; `note`: `{"change": "kept"}`, `{"change": "set", "text"}` or `{"change": "cleared"}` |
+  | `node-removed` | `node`, and the `edges` the removal took |
+  | `edge-added` | `edge`: `id`, `from` and `to` (each `id`, `label`), `label` |
+  | `edge-set` | `edge` with the label after (`null` when cleared), `old_label` |
+  | `edge-removed` | `edge` |
+
+  A session's first call for a board answers the newest 100 operations at
+  most, with `truncated` `true` when older ones were left out.
+- **404** — no board at the path.
+- **422** — the file cannot be read as a board (`board_unreadable`).
+
+## Recorded changes
+
+Every batch written through Delta — the agent's `POST /board/board/ops` and
+the browser's `POST /api/sessions/{id}/board/ops` — is recorded in the
+server's database, one entry per operation: when, for which session, by whom
+(`agent` or `person`, as the [`board_changed` event](#the-board_changed-event)
+says), and what it did, told with the ids and the labels and notes a reader
+needs. What is recorded is what the apply did, not what the request asked.
+
+- The history is keyed by the board's own `id` (the `id` in its file), not by
+  its path: a renamed or moved board keeps its history, and every session
+  working on the board shares it.
+- A refused batch records nothing, and neither does creating a board.
+- Each board keeps its newest 1000 operations; recording drops older ones.
+- Recording happens after the write. A failure to record is logged and does
+  not fail the change, which the board has already taken.
+- Changes made outside Delta — editing the file by hand, a `git checkout`, a
+  pull — are not recorded, since Delta does not watch the file system.
+
+Each session keeps, per board, a cursor at the newest operation it has read:
+[`GET /board/board/changes`](#get-boardboardchanges) answers what is newer
+and moves it, and [`GET /board/board`](#get-boardboard) counts a person's
+operations newer than it without moving it. A session's cursors go when the
+session is deleted; the history stays.
 
 ## Revisions
 

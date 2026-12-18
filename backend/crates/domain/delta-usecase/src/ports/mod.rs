@@ -74,10 +74,11 @@ mod session_event;
 pub use session_event::SessionEvent;
 mod session_store;
 pub use session_store::{
-    BoardLayoutStore, CloneRoot, CloneRootStore, LaunchOptionStore, MessageStore, PermissionStore,
-    PromptTemplateStore, RecentWorkdir, RememberedPaneStore, RepositoryCloneRow,
-    RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageRow, SessionRecordStore,
-    SessionStore, SubagentLaunchStore, ThreadStore,
+    BoardChangeStore, BoardChangesRead, BoardLayoutStore, CloneRoot, CloneRootStore,
+    LaunchOptionStore, MessageStore, PermissionStore, PromptTemplateStore, RecentWorkdir,
+    RecordedBoardChange, RememberedPaneStore, RepositoryCloneRow, RunningSubagentLaunch, SendStore,
+    SessionHistoryStore, SessionPageRow, SessionRecordStore, SessionStore, SubagentLaunchStore,
+    ThreadStore, FIRST_READ_BOARD_CHANGES, KEPT_BOARD_CHANGES,
 };
 mod spawning_session;
 pub use spawning_session::SpawningSession;

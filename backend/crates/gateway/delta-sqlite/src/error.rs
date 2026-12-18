@@ -13,6 +13,14 @@ pub enum Error {
     #[error("invalid stored value: {0}")]
     Decode(#[from] delta_model::Error),
 
+    /// A record could not be serialized into its JSON column.
+    #[error("cannot encode a record as JSON: {0}")]
+    Encode(serde_json::Error),
+
+    /// A stored JSON column did not parse back into its record.
+    #[error("invalid stored JSON: {0}")]
+    StoredJson(serde_json::Error),
+
     /// An expected row was missing.
     #[error("not found: {0}")]
     NotFound(String),

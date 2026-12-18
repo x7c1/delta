@@ -25,7 +25,10 @@
 //! reader sees the old board or the new one. A read answers the file's
 //! revision (a digest of its bytes) and a write the revision it wrote; once a
 //! write's lock is released it is announced on `/ws` as `board_changed`, which
-//! says whether the agent (`/board/*`) or a person (`/api/*`) made it.
+//! says whether the agent (`/board/*`) or a person (`/api/*`) made it. What
+//! each operation of a written batch did is then recorded by the board's id,
+//! and the agent reads a person's operations since it last looked through
+//! `GET /board/board/changes`.
 //!
 //! Filesystem work runs on the blocking pool. Failures are rendered by
 //! [`BoardApiError`], in the server's error shape with board-specific details.
@@ -50,6 +53,8 @@ mod create_board;
 pub(crate) use create_board::create_board;
 mod get_board;
 pub(crate) use get_board::get_board;
+mod get_board_changes;
+pub(crate) use get_board_changes::get_board_changes;
 mod get_session_board;
 pub(crate) use get_session_board::get_session_board;
 mod list_boards;

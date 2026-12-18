@@ -23,8 +23,8 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use delta_wire::board_api::{
-    WireBoard, WireBoardErrorBody, WireBoardListResponse, WireBoardOpsRequest,
-    WireBoardOpsResponse, WireBoardResponse, WireCreateBoardRequest,
+    WireBoard, WireBoardChangesResponse, WireBoardErrorBody, WireBoardListResponse,
+    WireBoardOpsRequest, WireBoardOpsResponse, WireBoardResponse, WireCreateBoardRequest,
 };
 use delta_wire::rest::{
     WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse, WireBoardLayout,
@@ -125,6 +125,7 @@ fn main() {
     WireBoardResponse::export_all(&config).expect("export BoardResponse.ts");
     WireBoardOpsRequest::export_all(&config).expect("export BoardOpsRequest.ts");
     WireBoardOpsResponse::export_all(&config).expect("export BoardOpsResponse.ts");
+    WireBoardChangesResponse::export_all(&config).expect("export BoardChangesResponse.ts");
     WireBoardErrorBody::export_all(&config).expect("export BoardErrorBody.ts");
     // The board pane's kept layouts, on the browser's `/api/*`.
     WireBoardLayout::export_all(&config).expect("export BoardLayout.ts");

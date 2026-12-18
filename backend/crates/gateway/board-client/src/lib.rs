@@ -135,11 +135,16 @@ fn execute(
             Ok(output::created_text(&created, &workspace.display(&path)))
         }
         Command::Show { board, node } => {
-            let shown = server.board(&workspace.board_path(&board)?)?.board;
+            let shown = server.board(&workspace.board_path(&board)?)?;
+            let unread = shown.unread_changes.unwrap_or(0);
             match node {
-                None => Ok(output::board_text(&shown)),
-                Some(id) => output::node_text(&shown, &id),
+                None => Ok(output::board_text(&shown.board, unread)),
+                Some(id) => output::node_text(&shown.board, &id, unread),
             }
+        }
+        Command::Changes { board, all } => {
+            let changes = server.changes(&workspace.board_path(&board)?, all)?;
+            Ok(output::changes_text(&changes, all))
         }
         Command::Change { board, op } => {
             let path = workspace.board_path(&board)?;

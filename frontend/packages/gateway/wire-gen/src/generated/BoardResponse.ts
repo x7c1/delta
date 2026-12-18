@@ -9,5 +9,10 @@ import type { Board } from "./Board";
  * the file does, whoever wrote it. The browser endpoint also sends it as the
  * `ETag` header, so a reader that still holds this revision can revalidate
  * with `If-None-Match` and get `304` with no body.
+ *
+ * `unread_changes` is answered to the agent only (`GET /board/board`): how
+ * many operations a person made on the board since the session last read
+ * its changes (`GET /board/board/changes`). The browser's read leaves it
+ * out.
  */
-export type BoardResponse = { board: Board, revision: string, };
+export type BoardResponse = { board: Board, revision: string, unread_changes?: number, };

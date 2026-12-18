@@ -1,11 +1,11 @@
 //! Who changed a board through Delta. Wire twin of [`BoardChangeAuthor`].
 
 use delta_usecase::BoardChangeAuthor;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// Who changed a board through Delta. Wire twin of [`BoardChangeAuthor`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(rename = "BoardChangeAuthor")]
 pub enum WireBoardChangeAuthor {
