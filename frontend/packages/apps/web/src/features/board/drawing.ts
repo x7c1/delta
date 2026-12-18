@@ -1,0 +1,36 @@
+import type { Point } from './layout';
+import type { NodeFont } from './measure';
+
+/** The arrowhead at an edge's target: its length and half its width, px. */
+const ARROW_LENGTH = 8;
+const ARROW_HALF_WIDTH = 4;
+
+/** The style of one line of text set in `font`, as it was measured. */
+export function lineStyle(font: NodeFont) {
+  return {
+    fontSize: font.size,
+    lineHeight: `${font.lineHeight}px`,
+    fontWeight: font.weight,
+  };
+}
+
+/**
+ * The route's path, ending where the arrowhead's base starts, and the
+ * arrowhead's three corners.
+ */
+export function routeShape(points: readonly Point[]): { path: string; arrow: string } {
+  const tip = points[points.length - 1];
+  const before = points[points.length - 2];
+  const length = Math.hypot(tip.x - before.x, tip.y - before.y) || 1;
+  const [ux, uy] = [(tip.x - before.x) / length, (tip.y - before.y) / length];
+  const base = { x: tip.x - ux * ARROW_LENGTH, y: tip.y - uy * ARROW_LENGTH };
+  const path = [...points.slice(0, -1), base]
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
+    .join(' ');
+  const left = { x: base.x - uy * ARROW_HALF_WIDTH, y: base.y + ux * ARROW_HALF_WIDTH };
+  const right = { x: base.x + uy * ARROW_HALF_WIDTH, y: base.y - ux * ARROW_HALF_WIDTH };
+  return {
+    path,
+    arrow: `M ${tip.x} ${tip.y} L ${left.x} ${left.y} L ${right.x} ${right.y} Z`,
+  };
+}

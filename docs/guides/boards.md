@@ -81,9 +81,13 @@ Once they are in place, the nodes and arrows the change added or changed —
 a new or renamed node, a node with a new note, a new arrow, or an arrow with a
 new label or that now joins other nodes — are marked in the accent colour for
 about three seconds, then the mark fades (with reduced motion it just goes).
-This happens whoever made the change, the agent or you. Removed nodes and
-arrows simply disappear, and nothing is marked when you open, reload or pick a
-board.
+This happens whoever made the change, the agent or you. A removed node or
+arrow — and the arrows a removed node took with it — stays where it was for
+about as long, drawn dashed and faded in the danger colour, then fades away
+(with reduced motion it just goes). It stays where it was even when the rest of
+the picture moves, so it may briefly overlap something; you cannot hover it,
+and it does not count when the pane fits the board. Nothing is marked, and
+nothing is shown as removed, when you open, reload or pick a board.
 
 Delta remembers each board's layout across reloads, so the board you come back
 to is the picture you left. It keeps the last layout of each board in its own

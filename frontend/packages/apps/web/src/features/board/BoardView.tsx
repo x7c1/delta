@@ -14,7 +14,9 @@ import {
 import '@xyflow/react/dist/style.css';
 import './board.css';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { boardChanges } from './changes';
+import { BoardGhosts, GHOST_FADE_MS } from './BoardGhosts';
+import { boardChanges, boardRemovals } from './changes';
+import { lineStyle, routeShape } from './drawing';
 import type { Point, Rect } from './layout';
 import {
   EDGE_LABEL_PADDING_X,
@@ -24,16 +26,13 @@ import {
   NODE_PADDING_Y,
   NOTE_FONT,
   NOTE_GAP,
-  type NodeFont,
 } from './measure';
+import { ghostsOf, pendingGhosts, useGhosts, type PendingGhosts } from './ghosts';
 import type { PlacedBoard } from './useBoardLayout';
-import { useChangeMarks, type PendingMark } from './useChangeMarks';
+import { MARK_MS, useChangeMarks, type PendingMark } from './useChangeMarks';
 
 /** How long nodes take to move to a new layout, ms (matches board.css). */
 const MOVE_MS = 250;
-/** The arrowhead at an edge's target: its length and half its width, px. */
-const ARROW_LENGTH = 8;
-const ARROW_HALF_WIDTH = 4;
 /** The width of the band along an edge's route that takes the pointer, px. */
 const EDGE_HIT_WIDTH = 8;
 
@@ -54,14 +53,6 @@ type RouteEdgeData = {
   changed: boolean;
 };
 type RouteFlowEdge = Edge<RouteEdgeData, 'route'>;
-
-function lineStyle(font: NodeFont) {
-  return {
-    fontSize: font.size,
-    lineHeight: `${font.lineHeight}px`,
-    fontWeight: font.weight,
-  };
-}
 
 /**
  * A board node: the lines its label and note were measured as, in the type
@@ -109,27 +100,6 @@ function BoardNodeView({ data }: NodeProps<BoardFlowNode>) {
       />
     </div>
   );
-}
-
-/**
- * The route's path, ending where the arrowhead's base starts, and the
- * arrowhead's three corners.
- */
-function routeShape(points: readonly Point[]): { path: string; arrow: string } {
-  const tip = points[points.length - 1];
-  const before = points[points.length - 2];
-  const length = Math.hypot(tip.x - before.x, tip.y - before.y) || 1;
-  const [ux, uy] = [(tip.x - before.x) / length, (tip.y - before.y) / length];
-  const base = { x: tip.x - ux * ARROW_LENGTH, y: tip.y - uy * ARROW_LENGTH };
-  const path = [...points.slice(0, -1), base]
-    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
-    .join(' ');
-  const left = { x: base.x - uy * ARROW_HALF_WIDTH, y: base.y + ux * ARROW_HALF_WIDTH };
-  const right = { x: base.x + uy * ARROW_HALF_WIDTH, y: base.y - ux * ARROW_HALF_WIDTH };
-  return {
-    path,
-    arrow: `M ${tip.x} ${tip.y} L ${left.x} ${left.y} L ${right.x} ${right.y} Z`,
-  };
 }
 
 /**
@@ -244,7 +214,10 @@ const EDGE_TYPES = { route: RouteEdgeView };
  * routes; with `prefers-reduced-motion` everything jumps there at once. Once
  * they are there, the nodes and edges the new version added or changed are
  * marked in the accent colour for a few seconds, then the mark fades (it
- * just goes, with reduced motion). The first version shown marks nothing.
+ * just goes, with reduced motion). What it removed stays where it was in the
+ * last layout for about as long, drawn as a ghost in the danger colour, then
+ * fades (or just goes); see `BoardGhosts`. The first version shown marks
+ * nothing and has no ghosts.
  * (Delta's visual-effects setting governs decorative painting, not motion, so
  * it does not apply here.)
  */
@@ -253,6 +226,7 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
   const [shown, setShown] = useState(placed);
   const [moving, setMoving] = useState(false);
   const [pendingMark, setPendingMark] = useState<PendingMark | null>(null);
+  const [pendingGhost, setPendingGhost] = useState<PendingGhosts | null>(null);
   if (shown !== placed) {
     // Set in the same render as the new positions, so the transition is
     // already in place when they change.
@@ -263,8 +237,17 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
       changes: boardChanges(shown.board, placed.board),
       delayMs: reduceMotion ? 0 : MOVE_MS,
     });
+    // Shown at once, not after the move like the mark, since what was removed
+    // is gone from the new layout at once.
+    setPendingGhost(
+      pendingGhosts(
+        ghostsOf(shown, boardRemovals(shown.board, placed.board)),
+        reduceMotion ? MARK_MS : MARK_MS + GHOST_FADE_MS,
+      ),
+    );
   }
   const marked = useChangeMarks(pendingMark);
+  const ghosts = useGhosts(pendingGhost);
   useEffect(() => {
     if (!moving) {
       return;
@@ -348,6 +331,7 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
         proOptions={{ hideAttribution: true }}
       >
         <Controls showInteractive={false} />
+        <BoardGhosts batches={ghosts} />
       </ReactFlow>
     </div>
   );
