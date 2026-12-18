@@ -123,12 +123,70 @@
   transition: none;
 }
 
-/* With reduced motion the mark goes without fading. */
+/* What a change removed, drawn for a moment where it was (see BoardGhosts):
+ * dashed and faded in the danger colour, so it reads apart from the accent of
+ * what was added or changed. It takes no pointer, and fades out at the end of
+ * its time (the delay and duration are set where it is drawn). */
+.delta-board .delta-board-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  animation-name: delta-board-ghost-fade;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+@keyframes delta-board-ghost-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+.delta-board .delta-board-ghost-routes {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+}
+
+.delta-board .delta-board-ghost-edge {
+  fill: none;
+  stroke: rgb(var(--delta-color-danger) / 0.7);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.delta-board .delta-board-ghost-arrow {
+  fill: rgb(var(--delta-color-danger) / 0.7);
+}
+
+.delta-board .delta-board-ghost-node {
+  border-style: dashed;
+  border-color: rgb(var(--delta-color-danger) / 0.8);
+  background-color: rgb(var(--delta-color-danger) / 0.08);
+  color: rgb(var(--delta-color-danger) / 0.8);
+}
+
+.delta-board .delta-board-ghost-edge-label {
+  color: rgb(var(--delta-color-danger) / 0.8);
+  background-color: rgb(var(--delta-color-surface));
+  outline: 1px dashed rgb(var(--delta-color-danger) / 0.7);
+}
+
+/* With reduced motion the mark goes without fading, and a ghost is on, then
+ * off. */
 @media (prefers-reduced-motion: reduce) {
   .delta-board .delta-board-node,
   .delta-board .delta-board-edge,
   .delta-board .delta-board-arrow,
   .delta-board .delta-board-edge-label {
     transition: none;
+  }
+
+  .delta-board .delta-board-ghost {
+    animation: none;
   }
 }

@@ -11,6 +11,7 @@ import {
 import {
   act,
   cleanup,
+  isInaccessible,
   render,
   screen,
   waitFor,
@@ -33,6 +34,7 @@ import { applySessionEvent } from '../../data/applySessionEvent';
 import { useNavStore } from '../../store/navStore';
 import { BoardPane } from './BoardPane';
 import { LAYOUT_ENGINE, keptLayout, type BoardLayout } from './layout';
+import { GHOST_FADE_MS } from './BoardGhosts';
 import { forgetBoardLayouts } from './useBoardLayout';
 import { MARK_MS } from './useChangeMarks';
 import { forgetBoardChoices } from './useSessionBoard';
@@ -447,6 +449,109 @@ describe('BoardPane', () => {
 
       await act(() => vi.advanceTimersByTimeAsync(MARK_MS));
       expect(marked('board-node')).toEqual([]);
+    });
+  });
+
+  describe('ghosts of what was removed', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** The rectangle a React Flow node or ghost was placed at, from its style. */
+    const placedAt = (element: HTMLElement) => {
+      const transform = /translate\((-?[\d.]+)px, ?(-?[\d.]+)px\)/.exec(
+        element.style.transform,
+      );
+      return transform === null
+        ? { x: parseFloat(element.style.left), y: parseFloat(element.style.top) }
+        : { x: parseFloat(transform[1]), y: parseFloat(transform[2]) };
+    };
+
+    it('shows no ghost on the first board shown', async () => {
+      setBoards([
+        { path: 'flow.board.json', board: board('b-1', 'Flow', ['Start', 'End']) },
+      ]);
+      renderPane();
+      expect(await screen.findByText('Start')).toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(500));
+
+      expect(screen.queryByTestId('board-ghost')).toBeNull();
+    });
+
+    it('draws a removed node and its edges where they were, then takes them away', async () => {
+      const before = board('b-1', 'Flow', ['Start', 'Middle', 'End']);
+      setBoards([{ path: 'flow.board.json', board: before }]);
+      const queryClient = renderPane();
+      expect(await screen.findByText('Middle')).toBeInTheDocument();
+      const middle = screen
+        .getAllByTestId('board-node')
+        .find((element) => element.textContent?.includes('Middle'));
+      const middleAt = placedAt(middle?.closest('.react-flow__node') as HTMLElement);
+
+      // Middle (n1) goes, and with it e0 (Start > Middle) and e1 (Middle > End).
+      const after: Board = {
+        ...before,
+        nodes: [before.nodes[0], before.nodes[2]],
+        edges: [],
+      };
+      setBoards([{ path: 'flow.board.json', board: after }]);
+      deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(after));
+      await waitFor(() => expect(screen.getAllByTestId('board-node')).toHaveLength(2));
+
+      const ghost = await screen.findByTestId('board-ghost');
+      expect(ghost).toHaveAttribute('aria-hidden', 'true');
+      const ghostNode = ghost.querySelector<HTMLElement>('[data-ghost-node="n1"]');
+      expect(ghostNode).not.toBeNull();
+      expect(ghostNode).toHaveTextContent('Middle');
+      expect(placedAt(ghostNode as HTMLElement)).toEqual(middleAt);
+      expect(
+        [...ghost.querySelectorAll('[data-ghost-edge]')].map(
+          (edge) => edge.getAttribute('data-ghost-edge'),
+        ),
+      ).toEqual(['e0', 'e1']);
+      expect(ghost.querySelector('[data-ghost-edge-label="e0"]')).toHaveTextContent(
+        'leads to',
+      );
+      // Not a board node, and not seen by assistive technology.
+      expect(within(ghost).queryByTestId('board-node')).toBeNull();
+      expect(isInaccessible(ghostNode as HTMLElement)).toBe(true);
+
+      await act(() => vi.advanceTimersByTimeAsync(MARK_MS + GHOST_FADE_MS));
+
+      expect(screen.queryByTestId('board-ghost')).toBeNull();
+    });
+
+    it('keeps earlier ghosts on their own time when a further change removes more', async () => {
+      const before = board('b-1', 'Flow', ['Start', 'Middle', 'End']);
+      setBoards([{ path: 'flow.board.json', board: before }]);
+      const queryClient = renderPane();
+      expect(await screen.findByText('Middle')).toBeInTheDocument();
+
+      // First the edge Middle > End (e1) goes.
+      const first: Board = { ...before, edges: [before.edges[0]] };
+      setBoards([{ path: 'flow.board.json', board: first }]);
+      deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(first));
+      expect(await screen.findByTestId('board-ghost')).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+
+      // Then End (n2) goes.
+      const second: Board = { ...first, nodes: before.nodes.slice(0, 2) };
+      setBoards([{ path: 'flow.board.json', board: second }]);
+      deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(second));
+      await waitFor(() => expect(screen.getAllByTestId('board-ghost')).toHaveLength(2));
+
+      // The first ghost runs out on its own time; the second stays.
+      await act(() => vi.advanceTimersByTimeAsync(MARK_MS + GHOST_FADE_MS - 1_500));
+      const [left] = screen.getAllByTestId('board-ghost');
+      expect(screen.getAllByTestId('board-ghost')).toHaveLength(1);
+      expect(left.querySelector('[data-ghost-node="n2"]')).not.toBeNull();
+
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(screen.queryByTestId('board-ghost')).toBeNull();
     });
   });
 
