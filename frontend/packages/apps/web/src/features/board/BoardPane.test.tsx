@@ -34,6 +34,7 @@ import { useNavStore } from '../../store/navStore';
 import { BoardPane } from './BoardPane';
 import { LAYOUT_ENGINE, keptLayout, type BoardLayout } from './layout';
 import { forgetBoardLayouts } from './useBoardLayout';
+import { MARK_MS } from './useChangeMarks';
 import { forgetBoardChoices } from './useSessionBoard';
 
 /**
@@ -298,6 +299,106 @@ describe('BoardPane', () => {
     expect(picker).toHaveValue('flow.board.json');
     expect(boardReads).toEqual([200]);
     expect(layoutSpy.calls).toBe(1);
+  });
+
+  describe('change marks', () => {
+    beforeEach(() => {
+      // Time runs on its own, so the mock and React Query work as usual, and
+      // the test jumps past the mark's duration.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const node = (label: string) =>
+      screen
+        .getAllByTestId('board-node')
+        .find((element) => element.textContent?.includes(label));
+    const marked = (testId: string) =>
+      screen
+        .queryAllByTestId(testId)
+        .filter((element) => element.dataset.changed === 'true');
+
+    it('marks nothing on the first board shown', async () => {
+      setBoards([
+        { path: 'flow.board.json', board: board('b-1', 'Flow', ['Start', 'End']) },
+      ]);
+      renderPane();
+      expect(await screen.findByText('Start')).toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(500));
+
+      expect(marked('board-node')).toEqual([]);
+      expect(marked('board-edge-arrow')).toEqual([]);
+    });
+
+    it('marks what an update added or changed, then lets the mark go', async () => {
+      const before = board('b-1', 'Flow', ['Start', 'Middle', 'End']);
+      setBoards([{ path: 'flow.board.json', board: before }]);
+      const queryClient = renderPane();
+      expect(await screen.findByText('Middle')).toBeInTheDocument();
+
+      // n1 renamed, n3 and the edge n2 > n3 (e2) added; e0 gets a new label.
+      const after = board('b-1', 'Flow', ['Start', 'Mid', 'End', 'Extra']);
+      after.edges[0].label = 'goes to';
+      setBoards([{ path: 'flow.board.json', board: after }]);
+      deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(after));
+      expect(await screen.findByText('Extra')).toBeInTheDocument();
+
+      await waitFor(() => expect(marked('board-node')).toHaveLength(2));
+      expect(node('Mid')).toHaveAttribute('data-changed', 'true');
+      expect(node('Extra')).toHaveAttribute('data-changed', 'true');
+      expect(node('Start')).not.toHaveAttribute('data-changed');
+      expect(node('End')).not.toHaveAttribute('data-changed');
+      expect(
+        screen.getByTestId('rf__edge-e0').querySelector('.delta-board-changed'),
+      ).not.toBeNull();
+      expect(
+        screen.getByTestId('rf__edge-e2').querySelector('.delta-board-changed'),
+      ).not.toBeNull();
+      expect(
+        screen.getByTestId('rf__edge-e1').querySelector('.delta-board-changed'),
+      ).toBeNull();
+      expect(marked('board-edge-label').map((label) => label.textContent)).toEqual([
+        'goes to',
+      ]);
+
+      await act(() => vi.advanceTimersByTimeAsync(MARK_MS));
+
+      expect(marked('board-node')).toEqual([]);
+      expect(marked('board-edge-arrow')).toEqual([]);
+      expect(marked('board-edge-label')).toEqual([]);
+    });
+
+    it('restarts the mark of what a second change touched only', async () => {
+      setBoards([
+        { path: 'flow.board.json', board: board('b-1', 'Flow', ['Start', 'Middle', 'End']) },
+      ]);
+      const queryClient = renderPane();
+      expect(await screen.findByText('Middle')).toBeInTheDocument();
+
+      const first = board('b-1', 'Flow', ['Start', 'Mid', 'End']);
+      setBoards([{ path: 'flow.board.json', board: first }]);
+      deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(first));
+      await waitFor(() => expect(node('Mid')).toHaveAttribute('data-changed', 'true'));
+      await act(() => vi.advanceTimersByTimeAsync(MARK_MS - 1_000));
+
+      // While Mid is still marked, a second change renames End only.
+      const second = board('b-1', 'Flow', ['Start', 'Mid', 'Finish']);
+      setBoards([{ path: 'flow.board.json', board: second }]);
+      deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(second));
+      await waitFor(() => expect(node('Finish')).toHaveAttribute('data-changed', 'true'));
+      expect(node('Mid')).toHaveAttribute('data-changed', 'true');
+
+      // Mid's mark runs out on its own time; Finish's started anew.
+      await act(() => vi.advanceTimersByTimeAsync(1_500));
+      expect(node('Mid')).not.toHaveAttribute('data-changed');
+      expect(node('Finish')).toHaveAttribute('data-changed', 'true');
+
+      await act(() => vi.advanceTimersByTimeAsync(MARK_MS));
+      expect(marked('board-node')).toEqual([]);
+    });
   });
 
   it('closes from its header', async () => {

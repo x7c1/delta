@@ -67,6 +67,14 @@ the rest of the picture where it was: the nodes glide to their new places and
 the arrows reappear once they arrive. With your system's reduced-motion
 setting on, the nodes move without the animation.
 
+Once they are in place, the nodes and arrows the change added or changed —
+a new or renamed node, a node with a new note, a new arrow, or an arrow with a
+new label or that now joins other nodes — are marked in the accent colour for
+about three seconds, then the mark fades (with reduced motion it just goes).
+This happens whoever made the change, the agent or you. Removed nodes and
+arrows simply disappear, and nothing is marked when you open, reload or pick a
+board.
+
 Delta remembers each board's layout across reloads, so the board you come back
 to is the picture you left. It keeps the last layout of each board in its own
 database, by the board's id, not in the board file: a renamed or moved board

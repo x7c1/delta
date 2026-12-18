@@ -19,10 +19,14 @@
 .delta-board .delta-board-edge {
   stroke: rgb(var(--delta-color-fg-subtle));
   stroke-width: 1.5;
+  transition:
+    stroke 1s ease-out,
+    stroke-width 1s ease-out;
 }
 
 .delta-board .delta-board-arrow {
   fill: rgb(var(--delta-color-fg-subtle));
+  transition: fill 1s ease-out;
 }
 
 /* Anchors React Flow needs for an edge; nothing to see or grab. */
@@ -46,4 +50,52 @@
 .delta-board .delta-board-bounds {
   pointer-events: none;
   visibility: hidden;
+}
+
+/* What a change added or changed is marked in the accent colour once it is in
+ * place (see BoardView). The mark comes on at once and fades when it goes: the
+ * transition belongs to the unmarked state only. */
+.delta-board .delta-board-node {
+  transition:
+    border-color 1s ease-out,
+    box-shadow 1s ease-out;
+}
+
+.delta-board .delta-board-node.delta-board-changed {
+  border-color: rgb(var(--delta-color-accent));
+  box-shadow: 0 0 0 3px rgb(var(--delta-color-accent) / 0.35);
+  transition: none;
+}
+
+.delta-board .delta-board-edge-label {
+  transition:
+    color 1s ease-out,
+    box-shadow 1s ease-out;
+}
+
+.delta-board .delta-board-edge.delta-board-changed {
+  stroke: rgb(var(--delta-color-accent));
+  stroke-width: 2.5;
+  transition: none;
+}
+
+.delta-board .delta-board-arrow.delta-board-changed {
+  fill: rgb(var(--delta-color-accent));
+  transition: none;
+}
+
+.delta-board .delta-board-edge-label.delta-board-changed {
+  color: rgb(var(--delta-color-accent));
+  box-shadow: 0 0 0 1px rgb(var(--delta-color-accent));
+  transition: none;
+}
+
+/* With reduced motion the mark goes without fading. */
+@media (prefers-reduced-motion: reduce) {
+  .delta-board .delta-board-node,
+  .delta-board .delta-board-edge,
+  .delta-board .delta-board-arrow,
+  .delta-board .delta-board-edge-label {
+    transition: none;
+  }
 }
