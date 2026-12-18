@@ -11,6 +11,7 @@
 mod agent_event;
 mod agent_permission;
 mod answer_question;
+mod board_layouts;
 mod cancel_question;
 mod cancel_send;
 mod context;
@@ -44,6 +45,7 @@ mod text_digest;
 mod turn_input;
 mod workdir;
 
+pub use board_layouts::{MAX_BOARD_LAYOUT_BYTES, MAX_BOARD_LAYOUT_ENGINE_BYTES};
 pub use core_release::CoreRelease;
 pub use hooks::PermissionWait;
 pub use interactor_core::InteractorCore;
@@ -69,8 +71,8 @@ use crate::agent::{AgentAdapterFactory, LaunchOptionVocabulary, NullLaunchOption
 use crate::launch_config::LaunchConfig;
 use crate::pane_token_minter::PaneTokenMinter;
 use crate::ports::{
-    AsyncEventSink, BinaryDetector, ExternalOpener, GhCli, GitWorktree, SessionStore, TmuxDriver,
-    Transcript, Workspace,
+    AsyncEventSink, BinaryDetector, BoardCredentialIssuer, ExternalOpener, GhCli, GitWorktree,
+    SessionStore, TmuxDriver, Transcript, Workspace,
 };
 use crate::pull_request::PullRequest;
 use crate::pull_request_lens::PullRequestLens;
@@ -179,6 +181,7 @@ where
             adapter_factories: HashMap::new(),
             launch_option_vocabulary: Arc::new(NullLaunchOptionVocabulary),
             binary_detector: Arc::new(UnwiredBinaryDetector),
+            board_credentials: None,
             codex_bin: DEFAULT_CODEX_COMMAND.to_owned(),
             event_sink: None,
             pr_search_cache: tokio::sync::Mutex::new(std::collections::HashMap::new()),
@@ -359,6 +362,25 @@ where
             panic!("with_binary_detector must be called before any session actor is spawned");
         };
         core.binary_detector = detector;
+        let core = Arc::new(core);
+        let sessions = SessionRegistry::new(&core);
+        Self { core, sessions }
+    }
+
+    /// Issue every Claude launch the session's board credential through
+    /// `issuer`, so the session's agent can use the board command.
+    ///
+    /// The default constructor wires none, so a configuration that does not
+    /// serve the board API (the domain tests, dev harnesses) launches `claude`
+    /// without the board plugin. Same constraint as [`Self::with_launch_config`]: must
+    /// run before any session actor is spawned.
+    pub fn with_board_credential_issuer(self, issuer: Arc<dyn BoardCredentialIssuer>) -> Self {
+        let Ok(mut core) = Arc::try_unwrap(self.core) else {
+            panic!(
+                "with_board_credential_issuer must be called before any session actor is spawned"
+            );
+        };
+        core.board_credentials = Some(issuer);
         let core = Arc::new(core);
         let sessions = SessionRegistry::new(&core);
         Self { core, sessions }

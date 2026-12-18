@@ -223,6 +223,12 @@ pub enum Error {
     #[error("invalid prompt template: {0}")]
     InvalidPromptTemplate(String),
 
+    /// A board layout was submitted that Delta does not keep: a blank or
+    /// overlong `engine`, or a `layout` that is not a JSON object or is over
+    /// the size limit. Surfaced as `400`, with the message naming which.
+    #[error("invalid board layout: {0}")]
+    InvalidBoardLayout(String),
+
     /// A driver (tmux) failure.
     #[error("tmux driver error: {0}")]
     Tmux(String),
@@ -448,6 +454,17 @@ pub enum Error {
     /// Preparing the session working directory failed.
     #[error("workspace error: {0}")]
     Workspace(String),
+
+    /// Issuing `session` its board credential failed (its credentials file
+    /// could not be written, say). Fails the launch, like a settings write
+    /// that fails. `cause` is part of the text rather than the `source`: a
+    /// failed fresh launch reports only the error's text on its
+    /// `spawn_failed`. Surfaced as `500`.
+    #[error("could not issue the board credential of session {session}: {cause}")]
+    BoardCredential {
+        session: String,
+        cause: Box<dyn std::error::Error + Send + Sync>,
+    },
 
     /// An internal coordination failure: a session actor went away before
     /// answering (only reachable during tear-down, or after an actor panic).

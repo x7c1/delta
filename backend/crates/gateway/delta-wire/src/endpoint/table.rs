@@ -5,13 +5,17 @@
 
 use super::declare_endpoints::declare_endpoints;
 use super::{Endpoint, EndpointSpec, Method};
+use crate::board_api::{
+    WireBoard, WireBoardListResponse, WireBoardOpsRequest, WireBoardOpsResponse, WireBoardResponse,
+    WireCreateBoardRequest,
+};
 use crate::hooks::{
     MessageDisplayPayload, PermissionRequestPayload, PermissionRequestResponse, PostToolUsePayload,
     PreToolUsePayload, SessionEndPayload, SessionStartPayload, StatusLinePayload, StopPayload,
     UserPromptSubmitPayload, UserPromptSubmitResponse,
 };
 use crate::rest::{
-    WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse,
+    WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse, WireBoardLayout,
     WireCloneRepositoryRequest, WireCloneRoot, WireCloneRootsResponse, WireCreateCloneRootRequest,
     WireCreateLaunchOptionRequest, WireCreatePromptTemplateRequest, WireCreateSendRequest,
     WireDeleteSnapshotRequest, WireEraseResponse, WireGitBranchesResponse, WireGitRepoResponse,
@@ -21,10 +25,10 @@ use crate::rest::{
     WireProvidersResponse, WirePrunePreviewResponse, WirePruneSessionsRequest,
     WirePruneSessionsResponse, WirePullRequestsResponse, WireQuestionAnswerRequest,
     WireQuestionCancelRequest, WireRemoveWorktreeRequest, WireRepositoriesResponse,
-    WireSendResponse, WireSendsResponse, WireSessionsResponse, WireStorageResponse,
-    WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload, WireUpdateInstall,
-    WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest, WireVersionResponse,
-    WireWorkdirListResponse, WireWorkdirRecentResponse,
+    WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse, WireSessionsResponse,
+    WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload,
+    WireUpdateInstall, WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest,
+    WireVersionResponse, WireWorkdirListResponse, WireWorkdirRecentResponse,
 };
 use crate::{WireCommsFrame, WireSessionEvent};
 
@@ -140,6 +144,29 @@ declare_endpoints! {
 
     /// The session's sends, with the turn each one produced.
     ListSends: GET "/api/sessions/{id}/sends", response = WireSendsResponse;
+
+    /// The boards in the session's working directory, read-only: the same
+    /// listing as `ListBoards`, for the browser.
+    ListSessionBoards: GET "/api/sessions/{id}/boards", response = WireBoardListResponse;
+
+    /// The board at `?path=` in the session's working directory, read-only:
+    /// the board as `GetBoard` returns it, with its revision also in the
+    /// `ETag` header. A request whose `If-None-Match` holds the current
+    /// revision is answered `304` with no body, so a pane revalidating an
+    /// unchanged board reads nothing.
+    GetSessionBoard: GET "/api/sessions/{id}/board", response = WireBoardResponse;
+
+    /// The layout the board pane last saved for the board with this id
+    /// (the `id` in its file, not a path), so a reload draws the same
+    /// picture. `404` when none is kept. Not tied to a session: every session
+    /// showing the board shares it.
+    GetBoardLayout: GET "/api/boards/{board_id}/layout", response = WireBoardLayout;
+
+    /// Keeps the board pane's layout of the board with this id, replacing any
+    /// kept before (the last write wins), and answers `204`. The layout is
+    /// opaque to the server.
+    SaveBoardLayout: PUT "/api/boards/{board_id}/layout",
+        request = WireSaveBoardLayoutRequest;
 
     /// One thread's messages, oldest first.
     ListThreadMessages: GET "/api/threads/{id}/messages", response = WireMessagesResponse;
@@ -348,6 +375,32 @@ declare_endpoints! {
     /// was kept, and `409 erase_in_progress` while an erase is already
     /// running.
     EraseEverything: POST "/api/storage/erase", response = WireEraseResponse;
+
+    // Board API: an agent's boards, authenticated by a per-session board token
+    // rather than the bearer token. `path` names a board relative to the
+    // session's working directory.
+
+    /// The `.board.json` files under the session's working directory, each
+    /// with its id and title or why it cannot be read. Skips hidden
+    /// directories, `node_modules` and `target`, follows no symbolic link, and
+    /// stops after 10,000 directory entries.
+    ListBoards: GET "/board/boards", response = WireBoardListResponse;
+
+    /// Creates an empty board with a minted id at a new path. Refused with a
+    /// `409` when the file exists, a `400` when its directory does not.
+    CreateBoard: POST "/board/boards",
+        request = WireCreateBoardRequest,
+        response = WireBoard;
+
+    /// The board at `?path=`, with the revision of its file.
+    GetBoard: GET "/board/board", response = WireBoardResponse;
+
+    /// Applies a batch of operations to the board at `?path=` atomically and
+    /// writes it; answers the board, what each operation did and the revision
+    /// written. Nothing is written when any operation is refused.
+    ApplyBoardOps: POST "/board/board/ops",
+        request = WireBoardOpsRequest,
+        response = WireBoardOpsResponse;
 
     // Streams. Each upgrades to a WebSocket, so the declared response type is
     // the shape of one frame on the socket rather than a response body.

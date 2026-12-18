@@ -16,7 +16,7 @@ use crate::repository::{display_name, identity_key};
 use crate::worktree_spec::WorktreeSpec;
 
 use super::launch_prep::spawn_launch_preparation;
-use super::{END_OF_OPTIONS, SESSION_ID_FLAG, SETTINGS_FLAG};
+use super::{END_OF_OPTIONS, SESSION_ID_FLAG};
 
 /// The result of a fresh spawn: when the spawn carried a first prompt, the
 /// already-enqueued `send` row for it (which names the eagerly-created session
@@ -335,17 +335,14 @@ where
                 .await?;
         }
 
-        let mut command = vec![
-            self.launch.claude_bin.clone(),
-            SETTINGS_FLAG.to_owned(),
-            self.session_settings_path.clone(),
-            SESSION_ID_FLAG.to_owned(),
-            session_id.as_str().to_owned(),
-        ];
+        let mut args = vec![SESSION_ID_FLAG.to_owned(), session_id.as_str().to_owned()];
         // Apply the user-selected launch options after the Delta-owned
-        // `--settings`/`--session-id` flags and before the trailing positional
-        // prompt, so the prompt stays the last argument `claude` auto-submits.
-        command.extend(launch_option_args);
+        // `--settings`/`--plugin-dir`/`--session-id` flags and before the
+        // trailing positional prompt, so the prompt stays the last argument
+        // `claude` auto-submits. The launch task puts `--settings` and the
+        // board credential in front of these (see `claude_command`), once the
+        // credential is issued just before the pane starts.
+        args.extend(launch_option_args);
         // Carry the first prompt on the launch command line as a trailing
         // positional argument. `claude` auto-submits a positional prompt at
         // startup, so the prompt is delivered without any post-launch keystroke
@@ -354,8 +351,8 @@ where
         // multi-line or quoted prompt is safe, and `--` ends option parsing
         // first so a prompt that starts with `-` is never read as a flag.
         if let Some(text) = first_prompt {
-            command.push(END_OF_OPTIONS.to_owned());
-            command.push(text);
+            args.push(END_OF_OPTIONS.to_owned());
+            args.push(text);
         }
 
         // Record the launch *before* the task that performs it is spawned: the
@@ -369,7 +366,7 @@ where
             target: LaunchTarget::Pane(PaneLaunch {
                 pane,
                 seed_trust,
-                command,
+                args,
             }),
             accepted_at: Instant::now(),
         };

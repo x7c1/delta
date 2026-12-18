@@ -7,6 +7,7 @@
 //! up the stores [`SessionStore`](delta_usecase::SessionStore) gathers by
 //! forwarding to the twins.
 
+mod board_layouts;
 mod clone_roots;
 mod launch_options;
 mod messages;

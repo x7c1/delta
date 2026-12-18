@@ -66,6 +66,19 @@ async function renderAndSelect(): Promise<void> {
   await screen.findByTestId('selection-toolbar');
 }
 
+/**
+ * Press a shortcut once the toolbar listens for it. The toolbar learns of the
+ * selection on the next animation frame, outside `act`, so its keydown
+ * listener is attached by a passive effect that can still be pending when the
+ * toolbar first shows; a press before then is ignored and changes nothing, so
+ * pressing again until one is handled is safe.
+ */
+async function pressHandledKey(key: string): Promise<void> {
+  await waitFor(() => {
+    expect(pressKey(key).defaultPrevented).toBe(true);
+  });
+}
+
 function pressKey(key: string, target: EventTarget = document.body): KeyboardEvent {
   const event = new KeyboardEvent('keydown', {
     key,
@@ -233,7 +246,7 @@ describe('TranscriptPane selection toolbar', () => {
       useSettingsStore.setState({ selectionShortcuts: true });
       await renderAndSelect();
 
-      expect(pressKey('q').defaultPrevented).toBe(true);
+      await pressHandledKey('q');
 
       expect(draft()).toBe(`> ${USER_TEXT}\n`);
       expect(useComposerStore.getState().branchOrigin).toBeNull();
@@ -243,7 +256,7 @@ describe('TranscriptPane selection toolbar', () => {
       useSettingsStore.setState({ selectionShortcuts: true });
       await renderAndSelect();
 
-      expect(pressKey('b').defaultPrevented).toBe(true);
+      await pressHandledKey('b');
 
       expect(useComposerStore.getState().branchOrigin).toEqual({
         parentThreadId: MAIN_THREAD_ID,

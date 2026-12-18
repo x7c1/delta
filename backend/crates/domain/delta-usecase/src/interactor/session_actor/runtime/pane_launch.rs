@@ -13,7 +13,10 @@ pub struct PaneLaunch {
     /// launch task decides whether it actually is pre-accepted (see the
     /// launch-trust rule in the lifecycle module).
     pub seed_trust: bool,
-    /// The full argv the launch runs (`claude --settings … --session-id …`,
-    /// the user's launch options, then any first prompt).
-    pub command: Vec<String>,
+    /// The `claude` arguments that follow `--settings` and the board
+    /// credential: `--session-id …`, the user's launch options, then any first
+    /// prompt. The launch task puts `--settings` and the session's board
+    /// credential in front of them just before it creates the pane (see
+    /// `InteractorCore::claude_command`).
+    pub args: Vec<String>,
 }

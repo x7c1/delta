@@ -1,0 +1,471 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { delay, http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import {
+  SESSION_ID,
+  createMockApi,
+  mockBoardRevision,
+  type MockBoardFile,
+} from '@delta/api-mocks';
+import { ApiClient } from '@delta/api-client';
+import type { Board, SaveBoardLayoutRequest } from '@delta/wire-gen';
+import { ApiProvider } from '../../data/apiContext';
+import { applySessionEvent } from '../../data/applySessionEvent';
+import { useNavStore } from '../../store/navStore';
+import { BoardPane } from './BoardPane';
+import { LAYOUT_ENGINE, keptLayout, type BoardLayout } from './layout';
+import { forgetBoardLayouts } from './useBoardLayout';
+import { forgetBoardChoices } from './useSessionBoard';
+
+/**
+ * The board pane against the mock backend's board routes: what it shows for
+ * no board, one board and several, a board the server cannot read, how it
+ * follows a board that changes, and how it keeps a board's layout across
+ * reloads.
+ */
+
+// Every layout the pane computes, so a test can tell a revalidation that found
+// nothing new from one that laid the board out again, and see what each run
+// started from and placed.
+const { layoutSpy } = vi.hoisted(() => ({
+  layoutSpy: {
+    calls: 0,
+    runs: [] as {
+      previous: import('./layout').BoardLayout | null;
+      result: import('./layout').BoardLayout;
+    }[],
+  },
+}));
+vi.mock('./layout', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./layout')>();
+  return {
+    ...actual,
+    layout: async (...args: Parameters<typeof actual.layout>) => {
+      layoutSpy.calls += 1;
+      const result = await actual.layout(...args);
+      layoutSpy.runs.push({ previous: args[2], result });
+      return result;
+    },
+  };
+});
+
+const mockApi = createMockApi();
+const server = setupServer(...mockApi.handlers);
+/** Statuses of the board reads the mock answered, in order. */
+const boardReads: number[] = [];
+/** The bodies of the layout saves the mock answered, in order. */
+const layoutSaves: SaveBoardLayoutRequest[] = [];
+
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' });
+  server.events.on('response:mocked', ({ request, response }) => {
+    if (new URL(request.url).pathname.endsWith('/board')) {
+      boardReads.push(response.status);
+    }
+  });
+  server.events.on('request:start', ({ request }) => {
+    if (request.method === 'PUT' && request.url.endsWith('/layout')) {
+      void request
+        .clone()
+        .json()
+        .then((body) => layoutSaves.push(body as SaveBoardLayoutRequest));
+    }
+  });
+  // jsdom has no `matchMedia`; nothing here prefers reduced motion.
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  // jsdom has no 2D canvas; the measurer gets a fixed-advance font.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+    () =>
+      ({
+        font: '',
+        measureText: (text: string) => ({ width: text.length * 7 }),
+      }) as unknown as CanvasRenderingContext2D,
+  );
+});
+afterEach(() => {
+  server.resetHandlers();
+  // No save left waiting to fire after the test.
+  forgetBoardLayouts();
+});
+afterAll(() => server.close());
+
+beforeEach(() => {
+  layoutSpy.calls = 0;
+  layoutSpy.runs.length = 0;
+  boardReads.length = 0;
+  layoutSaves.length = 0;
+  forgetBoardLayouts();
+  forgetBoardChoices();
+  useNavStore.setState({
+    focusedSessionId: SESSION_ID,
+    boardOpenBySession: { [SESSION_ID]: true },
+  });
+});
+
+function board(id: string, title: string, labels: string[]): Board {
+  return {
+    id,
+    title,
+    nodes: labels.map((label, index) => ({
+      id: `n${index}`,
+      label,
+      note: index === 0 ? `about ${label}` : null,
+    })),
+    edges: labels.slice(1).map((_, index) => ({
+      id: `e${index}`,
+      from: `n${index}`,
+      to: `n${index + 1}`,
+      label: index === 0 ? 'leads to' : null,
+    })),
+  };
+}
+
+function setBoards(files: MockBoardFile[]) {
+  mockApi.setBoardFiles(SESSION_ID, files);
+}
+
+function renderPane() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const client = new ApiClient({ baseUrl: 'http://localhost' });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ApiProvider client={client}>
+        <BoardPane sessionId={SESSION_ID} />
+      </ApiProvider>
+    </QueryClientProvider>,
+  );
+  return queryClient;
+}
+
+/** Deliver a `board_changed` for the focused session, as `/ws` would. */
+function deliverBoardChanged(
+  queryClient: QueryClient,
+  path: string,
+  revision: string,
+) {
+  act(() => {
+    applySessionEvent(
+      { kind: 'board_changed', session_id: SESSION_ID, path, revision },
+      queryClient,
+      null,
+      SESSION_ID,
+    );
+  });
+}
+
+describe('BoardPane', () => {
+  it('says the session has no board yet, and that the agent can draw one', async () => {
+    setBoards([]);
+    renderPane();
+
+    const empty = await screen.findByTestId('board-empty');
+    expect(empty).toHaveTextContent('This session has no board yet.');
+    expect(empty).toHaveTextContent('Ask the agent to draw one');
+    expect(screen.queryByTestId('board-picker')).not.toBeInTheDocument();
+  });
+
+  it('shows a single board by its title, without a picker', async () => {
+    setBoards([
+      { path: 'flow.board.json', board: board('b-1', 'Flow', ['Start', 'End']) },
+    ]);
+    renderPane();
+
+    expect(await screen.findByText('Start')).toBeInTheDocument();
+    expect(screen.getByText('about Start')).toBeInTheDocument();
+    expect(screen.getByText('End')).toBeInTheDocument();
+    expect(screen.getByTestId('board-title')).toHaveTextContent('Flow');
+    expect(screen.queryByTestId('board-picker')).not.toBeInTheDocument();
+  });
+
+  it('offers a picker for several boards and remembers the choice', async () => {
+    setBoards([
+      { path: 'a.board.json', board: board('b-a', 'Orders', ['Cart']) },
+      { path: 'b.board.json', board: board('b-b', 'Billing', ['Invoice']) },
+      { path: 'c/a.board.json', board: board('b-c', 'Orders', ['Refund']) },
+    ]);
+    renderPane();
+
+    const picker = await screen.findByTestId('board-picker');
+    expect(
+      within(picker)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual([
+      'Orders (a.board.json)',
+      'Billing',
+      'Orders (c/a.board.json)',
+    ]);
+    expect(await screen.findByText('Cart')).toBeInTheDocument();
+
+    await userEvent.selectOptions(picker, 'b.board.json');
+
+    expect(await screen.findByText('Invoice')).toBeInTheDocument();
+    expect(screen.queryByText('Cart')).not.toBeInTheDocument();
+  });
+
+  it('shows the server’s message and the path for a board it cannot read', async () => {
+    setBoards([
+      {
+        path: 'docs/broken.board.json',
+        unreadable: {
+          kind: 'invalid_json',
+          error: 'not valid JSON: expected value at line 1 column 1',
+        },
+      },
+    ]);
+    renderPane();
+
+    const error = await screen.findByTestId('board-error');
+    expect(error).toHaveTextContent('docs/broken.board.json');
+    expect(error).toHaveTextContent(
+      'not valid JSON: expected value at line 1 column 1',
+    );
+    expect(screen.queryByTestId('board-view')).not.toBeInTheDocument();
+  });
+
+  it('refetches the shown board on board_changed and draws the changed label', async () => {
+    const before = board('b-1', 'Flow', ['Start', 'End']);
+    setBoards([{ path: 'flow.board.json', board: before }]);
+    const queryClient = renderPane();
+    expect(await screen.findByText('Start')).toBeInTheDocument();
+
+    const after = board('b-1', 'Flow', ['Begin', 'End']);
+    setBoards([{ path: 'flow.board.json', board: after }]);
+    deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(after));
+
+    expect(await screen.findByText('Begin')).toBeInTheDocument();
+    expect(screen.queryByText('Start')).not.toBeInTheDocument();
+    expect(layoutSpy.calls).toBe(2);
+  });
+
+  it('does not lay the board out again when revalidating answers 304', async () => {
+    const unchanged = board('b-1', 'Flow', ['Start', 'End']);
+    setBoards([{ path: 'flow.board.json', board: unchanged }]);
+    const queryClient = renderPane();
+    expect(await screen.findByText('Start')).toBeInTheDocument();
+    await waitFor(() => expect(layoutSpy.calls).toBe(1));
+
+    // An event whose revision the pane does not hold, for a file that did not
+    // change after all (it was written back as it was): the read revalidates.
+    deliverBoardChanged(queryClient, 'flow.board.json', 'some-other-revision');
+
+    await waitFor(() => expect(boardReads).toEqual([200, 304]));
+    expect(screen.getByText('Start')).toBeInTheDocument();
+    expect(layoutSpy.calls).toBe(1);
+  });
+
+  it('refreshes only the list when a board not shown changes', async () => {
+    const shown = board('b-1', 'Flow', ['Start', 'End']);
+    setBoards([{ path: 'flow.board.json', board: shown }]);
+    const queryClient = renderPane();
+    expect(await screen.findByText('Start')).toBeInTheDocument();
+
+    // The agent creates a second board.
+    const created = board('b-2', 'Plan', ['Idea']);
+    setBoards([
+      { path: 'flow.board.json', board: shown },
+      { path: 'plan.board.json', board: created },
+    ]);
+    deliverBoardChanged(queryClient, 'plan.board.json', mockBoardRevision(created));
+
+    const picker = await screen.findByTestId('board-picker');
+    expect(picker).toHaveValue('flow.board.json');
+    expect(boardReads).toEqual([200]);
+    expect(layoutSpy.calls).toBe(1);
+  });
+
+  it('closes from its header', async () => {
+    setBoards([]);
+    renderPane();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Close board' }));
+
+    expect(useNavStore.getState().boardOpenBySession[SESSION_ID]).toBe(false);
+  });
+});
+
+describe('BoardPane kept layouts', () => {
+  const client = new ApiClient({ baseUrl: 'http://localhost' });
+
+  /** The pane's first layout run of `subject`, shown alone, then unmounted. */
+  async function firstRun(subject: Board): Promise<BoardLayout> {
+    setBoards([{ path: 'flow.board.json', board: subject }]);
+    renderPane();
+    await waitFor(() => expect(layoutSpy.runs).toHaveLength(1));
+    const [{ result }] = layoutSpy.runs;
+    cleanup();
+    // As a reload would: the page's memory and its waiting save are gone.
+    forgetBoardLayouts();
+    layoutSpy.runs.length = 0;
+    layoutSpy.calls = 0;
+    return result;
+  }
+
+  /** `placed` with every node moved by (dx, dy). */
+  function shifted(placed: BoardLayout, dx: number, dy: number): BoardLayout {
+    return {
+      nodes: new Map(
+        [...placed.nodes].map(([id, rect]) => [
+          id,
+          { ...rect, x: rect.x + dx, y: rect.y + dy },
+        ]),
+      ),
+      edges: new Map(),
+    };
+  }
+
+  function expectSamePositions(actual: BoardLayout, expected: BoardLayout) {
+    expect([...actual.nodes.keys()].sort()).toEqual([...expected.nodes.keys()].sort());
+    for (const [id, rect] of expected.nodes) {
+      const got = actual.nodes.get(id);
+      expect(got?.x, id).toBeCloseTo(rect.x, 0);
+      expect(got?.y, id).toBeCloseTo(rect.y, 0);
+    }
+  }
+
+  /** Wait past the save debounce, so a save that was coming has come. */
+  const pastTheDebounce = () =>
+    act(() => new Promise((resolve) => setTimeout(resolve, 1_300)));
+
+  it('starts from the kept layout after a reload, moving no node, and saves nothing', async () => {
+    const subject = board('b-kept', 'Flow', ['Start', 'Middle', 'End']);
+    const fresh = await firstRun(subject);
+    // Kept somewhere else than a fresh layout would put it, so using it shows.
+    const kept = shifted(fresh, 40, 24);
+    await client.saveBoardLayout('b-kept', {
+      engine: LAYOUT_ENGINE,
+      layout: { nodes: keptLayout(kept).nodes },
+    });
+    layoutSaves.length = 0;
+
+    setBoards([{ path: 'flow.board.json', board: subject }]);
+    renderPane();
+
+    expect(await screen.findByText('Middle')).toBeInTheDocument();
+    await waitFor(() => expect(layoutSpy.runs).toHaveLength(1));
+    const [{ previous, result }] = layoutSpy.runs;
+    expect(previous).not.toBeNull();
+    expectSamePositions(result, kept);
+    await pastTheDebounce();
+    expect(layoutSaves).toEqual([]);
+  });
+
+  it.each([
+    ['no layout is kept', 'b-none', () => {}],
+    [
+      'the kept layout is another engine’s',
+      'b-other',
+      () => client.saveBoardLayout('b-other', { engine: 'other/1', layout: { nodes: {} } }),
+    ],
+    [
+      'the kept layout is malformed',
+      'b-malformed',
+      () =>
+        client.saveBoardLayout('b-malformed', {
+          engine: LAYOUT_ENGINE,
+          layout: { nodes: { n0: 'here' } },
+        }),
+    ],
+    [
+      'the request fails',
+      'b-failing',
+      () =>
+        server.use(
+          http.get('*/api/boards/b-failing/layout', () =>
+            HttpResponse.json({ error: 'boom' }, { status: 500 }),
+          ),
+        ),
+    ],
+  ])('lays out from scratch without an error when %s', async (_, id, arrange) => {
+    await arrange();
+    setBoards([{ path: 'flow.board.json', board: board(id, 'Flow', ['Start', 'End']) }]);
+    renderPane();
+
+    expect(await screen.findByText('Start')).toBeInTheDocument();
+    await waitFor(() => expect(layoutSpy.runs).toHaveLength(1));
+    expect(layoutSpy.runs[0].previous).toBeNull();
+    expect(screen.queryByTestId('board-error')).not.toBeInTheDocument();
+  });
+
+  it('lays out from scratch when the kept layout is slow, and drops the late answer', async () => {
+    const subject = board('b-slow', 'Flow', ['Start', 'End']);
+    const fresh = await firstRun(subject);
+    server.use(
+      http.get('*/api/boards/b-slow/layout', async () => {
+        await delay(800);
+        return HttpResponse.json({
+          engine: LAYOUT_ENGINE,
+          layout: { nodes: keptLayout(shifted(fresh, 40, 24)).nodes },
+          updated_at: '2026-01-01T00:00:00Z',
+        });
+      }),
+    );
+
+    setBoards([{ path: 'flow.board.json', board: subject }]);
+    renderPane();
+
+    expect(await screen.findByText('Start')).toBeInTheDocument();
+    await waitFor(() => expect(layoutSpy.runs).toHaveLength(1));
+    expect(layoutSpy.runs[0].previous).toBeNull();
+    expectSamePositions(layoutSpy.runs[0].result, fresh);
+    // The answer arrives after the board is drawn, and changes nothing.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 800)));
+    expect(layoutSpy.calls).toBe(1);
+    expect(screen.queryByTestId('board-error')).not.toBeInTheDocument();
+  });
+
+  it('saves a changed layout once after a burst of updates', async () => {
+    setBoards([
+      { path: 'flow.board.json', board: board('b-burst', 'Flow', ['Start', 'End']) },
+    ]);
+    const queryClient = renderPane();
+    expect(await screen.findByText('Start')).toBeInTheDocument();
+
+    for (const labels of [
+      ['Start', 'End', 'One'],
+      ['Start', 'End', 'One', 'Two'],
+      ['Start', 'End', 'One', 'Two', 'Three'],
+    ]) {
+      const next = board('b-burst', 'Flow', labels);
+      setBoards([{ path: 'flow.board.json', board: next }]);
+      deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(next));
+      expect(await screen.findByText(labels[labels.length - 1])).toBeInTheDocument();
+    }
+    expect(layoutSaves).toEqual([]);
+
+    await waitFor(() => expect(layoutSaves).toHaveLength(1), { timeout: 3_000 });
+    await pastTheDebounce();
+    expect(layoutSaves).toHaveLength(1);
+    const last = layoutSpy.runs[layoutSpy.runs.length - 1].result;
+    expect(layoutSaves[0]).toEqual({
+      engine: LAYOUT_ENGINE,
+      layout: JSON.parse(JSON.stringify(keptLayout(last))) as unknown,
+    });
+  });
+});

@@ -14,7 +14,7 @@
 use std::collections::BTreeSet;
 
 use axum::handler::Handler;
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 
 use delta_wire::endpoint::{route_label, Endpoint, Method, ENDPOINTS};
@@ -52,6 +52,7 @@ impl RouteBinder {
         let method_router = match E::METHOD {
             Method::Get => get(handler),
             Method::Post => post(handler),
+            Method::Put => put(handler),
             Method::Patch => patch(handler),
             Method::Delete => delete(handler),
         };
@@ -69,31 +70,38 @@ impl RouteBinder {
     /// [`assert_mounts_the_declared_surface`].
     pub(crate) fn finish(self, state: AppState) -> Router {
         assert_mounts_the_declared_surface(&self.mounted);
-        // Three guards wrap the whole surface. Layers apply outermost-last, so a
+        // Four guards wrap the whole surface. Layers apply outermost-last, so a
         // request flows through the bearer-token guard first, then the hook
-        // guard, then the origin/host guard, then the handler:
+        // guard, then the board guard, then the origin/host guard, then the
+        // handler:
         //
         //   auth_guard (bearer token) → hook_auth_guard (hs secret)
-        //     → origin_guard (Origin/Host) → handler
+        //     → board_auth_guard (board token) → origin_guard (Origin/Host)
+        //     → handler
         //
         // The bearer guard is outermost deliberately: it is the coarser gate (a
         // local non-browser caller with no token is refused before its origin is
         // even inspected), and it keeps the origin guard independently testable —
         // the origin tests present a valid token, so a foreign origin still fails
-        // at the origin check with 403, not 401. The two auth guards partition
+        // at the origin check with 403, not 401. The three auth guards partition
         // the surface by path: the bearer guard covers everything except
-        // `/hooks/*`, `/health` and the one-time code exchange, while the hook
-        // guard covers `/hooks/*` (and passes everything else through), so a
-        // hook needs the `hs` secret but no bearer token, and an `/api/*`
-        // request the reverse. The origin/host guard covers every path. See
-        // [`crate::auth_guard`], [`crate::hook_auth_guard`], and
-        // [`crate::origin_guard`].
+        // `/hooks/*`, `/board/*`, `/health` and the one-time code exchange; the
+        // hook guard covers `/hooks/*`; the board guard covers `/board/*` (each
+        // passing everything else through). So a hook needs the `hs` secret but
+        // no bearer token, a board request a board token but no bearer token,
+        // and an `/api/*` request the bearer token — and no credential opens
+        // another's paths. The origin/host guard covers every path. See
+        // [`crate::auth_guard`], [`crate::hook_auth_guard`],
+        // [`crate::board_auth_guard`] and [`crate::origin_guard`].
         let auth = axum::middleware::from_fn_with_state(state.clone(), crate::auth_guard::guard);
         let hook_auth =
             axum::middleware::from_fn_with_state(state.clone(), crate::hook_auth_guard::guard);
+        let board_auth =
+            axum::middleware::from_fn_with_state(state.clone(), crate::board_auth_guard::guard);
         self.router
             .with_state(state)
             .layer(axum::middleware::from_fn(crate::origin_guard::guard))
+            .layer(board_auth)
             .layer(hook_auth)
             .layer(auth)
     }

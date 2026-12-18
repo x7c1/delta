@@ -10,4 +10,8 @@ delta-model = { workspace = true }
 delta-usecase = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-ts-rs = { workspace = true }
+# `no-serde-warnings`: ts-rs prints a note on every build for each serde
+# attribute it does not model (`deny_unknown_fields` on an enum,
+# `deserialize_with`), though those change decoding only, never the exported
+# TypeScript type. The board API's operations need both.
+ts-rs = { workspace = true, features = ["no-serde-warnings"] }

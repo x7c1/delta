@@ -27,25 +27,41 @@ const contentSecurityPolicy =
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
   "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'";
 
-// Delta's bundle budget for the single JavaScript chunk, in kB. It replaces
-// Vite's 500 kB default, a public-web heuristic for code sent over the network
-// where first paint matters and some code may never run. Neither premise holds
-// here: delta-server and the desktop app serve the SPA from 127.0.0.1 with
-// immutable caching, so ~1 MB loads in milliseconds, and the terminal (xterm)
-// and the Markdown renderer are used in every session, so a lazy boundary would
-// only turn one request into two and add a loading state. The bundle is
+// Delta's bundle budget for each JavaScript chunk, in kB. It replaces Vite's
+// 500 kB default, a public-web heuristic for code sent over the network where
+// first paint matters and some code may never run. Neither premise holds here:
+// delta-server and the desktop app serve the SPA from 127.0.0.1 with immutable
+// caching, so ~1 MB loads in milliseconds, and the terminal (xterm) and the
+// Markdown renderer are used in every session, so a lazy boundary would only
+// turn one request into two and add a loading state. The main bundle is
 // therefore deliberately not split.
 //
-// The budget still guards against regressions: the app is ~1125 kB today, a
-// dependency bump will not cross 1200 kB, pulling in one more heavy library
-// will. The one constant feeds both Vite's warning limit and `bundleBudget`,
-// which fails the build above it, so the two cannot drift apart.
+// The board pane is the exception: React Flow, ELK and the layout serve only a
+// pane the user opens now and then, and ELK alone is larger than the rest of
+// the app, so the pane is loaded with `React.lazy` and ELK, imported
+// dynamically by the layout, is a chunk of its own.
+//
+// The budget still guards against regressions: the main chunk is ~1140 kB
+// today, a dependency bump will not cross 1200 kB, pulling in one more heavy
+// library will. ELK's chunk (`elk.bundled`, ~1466 kB: compiled from Java, and
+// shipped minified) has its own budget with the same headroom. The constants
+// feed both Vite's warning limit and `bundleBudget`, which fails the build
+// above them, so the two cannot drift apart.
 const BUNDLE_BUDGET_KB = 1200;
+const CHUNK_BUDGETS_KB = { 'elk.bundled': 1550 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), bundleBudget(BUNDLE_BUDGET_KB)],
+  plugins: [
+    react(),
+    tailwindcss(),
+    bundleBudget(BUNDLE_BUDGET_KB, CHUNK_BUDGETS_KB),
+  ],
   build: {
-    chunkSizeWarningLimit: BUNDLE_BUDGET_KB,
+    // The largest budget: `bundleBudget` holds each chunk to its own.
+    chunkSizeWarningLimit: Math.max(
+      BUNDLE_BUDGET_KB,
+      ...Object.values(CHUNK_BUDGETS_KB),
+    ),
   },
   server: {
     headers: {

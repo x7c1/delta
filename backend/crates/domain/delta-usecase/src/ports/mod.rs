@@ -8,6 +8,10 @@ mod async_event_sink;
 pub use async_event_sink::{AsyncEventReceiver, AsyncEventSink};
 mod binary_detector;
 pub use binary_detector::BinaryDetector;
+mod board_credential;
+pub use board_credential::BoardCredential;
+mod board_credential_issuer;
+pub use board_credential_issuer::BoardCredentialIssuer;
 mod branch_deletion;
 pub use branch_deletion::BranchDeletion;
 mod comms_direction;
@@ -68,7 +72,7 @@ mod session_event;
 pub use session_event::SessionEvent;
 mod session_store;
 pub use session_store::{
-    CloneRoot, CloneRootStore, LaunchOptionStore, MessageStore, PermissionStore,
+    BoardLayoutStore, CloneRoot, CloneRootStore, LaunchOptionStore, MessageStore, PermissionStore,
     PromptTemplateStore, RecentWorkdir, RememberedPaneStore, RepositoryCloneRow,
     RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageRow, SessionRecordStore,
     SessionStore, SubagentLaunchStore, ThreadStore,

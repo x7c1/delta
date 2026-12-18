@@ -7,7 +7,7 @@ use crate::interactor::session_actor::actor::SessionContext;
 use crate::interactor::session_actor::runtime::{OpenHandle, ResumingSession};
 use crate::ports::{pane_for, GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
 
-use super::{RESUME_FLAG, SETTINGS_FLAG};
+use super::RESUME_FLAG;
 
 impl<T, X, S, W, G> SessionContext<'_, T, X, S, W, G>
 where
@@ -24,9 +24,10 @@ where
     ///
     /// The conversational `session_id` is known up front, so this mints a fresh
     /// token, re-writes the settings file (at Delta's own path, not the session
-    /// cwd; the port is idempotent), launches `claude --settings <file> --resume
-    /// <id>` in the stored cwd, and binds the new pane to the session
-    /// immediately. A stored cwd that no longer exists is rebuilt first as a
+    /// cwd; the port is idempotent), issues the session a fresh board
+    /// credential, launches `claude --settings <file> --resume <id>` (with that
+    /// credential, see `claude_command`) in the stored cwd, and binds the new
+    /// pane to the session immediately. A stored cwd that no longer exists is rebuilt first as a
     /// worktree on the session's branch, at the same path (see the
     /// `rebuild_worktree` module). Resuming an already-open session is a no-op
     /// (the double-open guard). A terminal-less **adapter-backed** session
@@ -135,13 +136,6 @@ where
         // `workdir`, so resuming in a real project never touches that
         // project's own `.claude/settings.json`.
         self.write_session_settings().await?;
-        let command = vec![
-            self.launch.claude_bin.clone(),
-            SETTINGS_FLAG.to_owned(),
-            self.session_settings_path.clone(),
-            RESUME_FLAG.to_owned(),
-            id.as_str().to_owned(),
-        ];
         // Refresh Claude Code's pre-accepted keys when resuming in a Delta
         // worktree that is already trusted — trust is per directory, so a
         // worktree trusted at its launch is not asked about again. Seed before
@@ -156,6 +150,15 @@ where
         {
             self.git_worktree.ensure_dir_trusted(&workdir).await?;
         }
+        // Issue the session its board credential (a fresh token, replacing
+        // the one its last life held) and compose the argv around it. A
+        // credentials file that cannot be written fails the resume here,
+        // before any pane exists.
+        let command = self.claude_command(
+            id,
+            &workdir,
+            &[RESUME_FLAG.to_owned(), id.as_str().to_owned()],
+        )?;
         self.tmux
             .create_session(token.as_str(), &workdir, &command)
             .await?;

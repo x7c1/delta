@@ -51,6 +51,7 @@ fn sample_events() -> Vec<WireSessionEvent> {
             | WireSessionEvent::SubagentStarted { .. }
             | WireSessionEvent::SubagentFinished { .. }
             | WireSessionEvent::StatusUpdated { .. }
+            | WireSessionEvent::BoardChanged { .. }
             | WireSessionEvent::RepositoryCloneCompleted { .. }
             | WireSessionEvent::RepositoryCloneFailed { .. } => {}
         }
@@ -173,6 +174,11 @@ fn sample_events() -> Vec<WireSessionEvent> {
                 total_cost_usd: Some(0.1234),
                 current_dir: Some("/work".to_owned()),
             },
+        },
+        WireSessionEvent::BoardChanged {
+            session_id: session_id(),
+            path: "docs/orders.board.json".to_owned(),
+            revision: "3f9a1c".to_owned(),
         },
         WireSessionEvent::RepositoryCloneCompleted {
             repo_owner: "x7c1".to_owned(),

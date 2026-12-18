@@ -18,10 +18,12 @@
 //! ## Scope
 //!
 //! Only `/hooks/*` is guarded here — every other path (the `/api/*` surface, the
-//! WebSocket upgrades, `/health`) passes straight through, since those are the
-//! bearer guard's concern. This guard is layered alongside the bearer guard in
-//! `route_binder::finish`; the two are independent (a `/hooks/*` request needs
-//! the `hs` secret but no bearer token, and an `/api/*` request the reverse).
+//! WebSocket upgrades, `/health`, and the board API `/board/*`) passes straight
+//! through, since those are the bearer guard's or the board guard's concern.
+//! This guard is layered alongside the other two auth guards in
+//! `route_binder::finish`; the three are independent (a `/hooks/*` request
+//! needs the `hs` secret but no bearer token, an `/api/*` request the bearer
+//! token, and a `/board/*` request a board token).
 
 use axum::extract::{Request, State};
 use axum::http::{StatusCode, Uri};

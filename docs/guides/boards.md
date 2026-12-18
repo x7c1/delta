@@ -1,0 +1,81 @@
+# Boards
+
+## Overview
+
+A board is a diagram of boxes (nodes) and arrows (edges) that lives in your
+repository as a `.board.json` file. You ask the agent to draw one — the
+architecture you are discussing, the steps of a plan — and Delta shows it
+beside the conversation.
+
+- The agent draws and changes boards with the `delta-board` command
+  ([board-cli.md](board-cli.md)).
+- The **Board** button above the conversation opens the session's board in the
+  right pane. The pane is read-only.
+- Delta lays the board out itself: the file holds the nodes, edges, labels and
+  notes, never a position.
+- The pane keeps up with the file: a change the agent makes appears at once,
+  and a change made outside Delta appears within a few seconds.
+
+## What a board is
+
+A board has a title, nodes and edges. A node has a label and, optionally, a
+note, shown under the label in smaller, muted type. An edge is an arrow from
+one node to another, optionally labelled. The file is plain JSON in the
+session's working directory, so it is committed, diffed and reviewed like any
+other file. Its format and the rules it follows are in the
+[board API guide](api/boards.md).
+
+## Drawing a board
+
+Ask the agent in the conversation — for example, "draw the request flow as a
+board". A Claude session that Delta launches has the `delta-board` command
+and a skill that tells the agent how to use it, so the agent creates the
+board file and adds its nodes and edges. Ask again to change it. Codex
+sessions do not have the command.
+
+## Opening the board
+
+Press **Board** at the top right of the conversation. The board takes the
+right pane; the window that was there comes
+back when you close the board with the `»` button in the pane's header. The
+terminal stays attached while the board covers it. Whether the board is open
+is remembered per session, across reloads.
+
+When the session has no board yet, the pane says so. When it has one, the
+header shows its title. When it has several, the header is a picker listing
+them by title (with the file's path beside any title two boards share); the
+board you pick stays chosen for that session until you reload the page.
+
+A board file Delta cannot read — invalid JSON, or a board written by a newer
+version of Delta — shows the reason and the file's path instead of a diagram.
+
+## Reading the board
+
+The pane only shows the board. You cannot move, connect or delete its nodes
+there; ask the agent for changes. Drag the background to pan, scroll or pinch
+to zoom, and use the buttons in the corner to zoom or fit the whole board in
+view.
+
+Delta places the nodes top to bottom along the arrows, routes the arrows
+around them, and sizes each node to its text. A board is fitted to the pane
+when it is first shown; after that the pane keeps your pan and zoom.
+
+## When the board changes
+
+When the agent changes the board, the pane redraws it with the change, keeping
+the rest of the picture where it was: the nodes glide to their new places and
+the arrows reappear once they arrive. With your system's reduced-motion
+setting on, the nodes move without the animation.
+
+Delta remembers each board's layout across reloads, so the board you come back
+to is the picture you left. It keeps the last layout of each board in its own
+database, by the board's id, not in the board file: a renamed or moved board
+keeps its layout, and every session showing the same board shares it. The
+layout is this Delta's only — another machine, or a fresh installation, lays
+the board out afresh. When the board changed while the page was closed, the
+pane starts from the kept layout and places only what is new.
+
+A change made outside Delta — your editor, `git checkout`, a pull — appears
+within a few seconds while the pane is open, and when you come back to the
+window. Delta does not watch your files; the pane checks the board it shows,
+and an unchanged board costs almost nothing to check.

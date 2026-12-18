@@ -1,5 +1,6 @@
 //! [`WireSessionEvent`] serialization tests, split by the events they cover.
 
+mod boards;
 mod event_kinds;
 mod lifecycle;
 mod permissions;

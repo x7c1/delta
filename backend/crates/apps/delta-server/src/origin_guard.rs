@@ -19,8 +19,9 @@
 //!
 //! A **missing `Origin` is allowed** (subject to the `Host` check): the Claude
 //! Code hook callbacks are `curl` POSTs to `/hooks/*` with no `Origin`
-//! (`delta-bootstrap::settings`), same-origin non-browser clients omit it, and
-//! `/health` probes omit it. Rejecting an absent `Origin` would break those, so
+//! (`delta-bootstrap::settings`), an agent's calls to the board API
+//! (`/board/*`) omit it, same-origin non-browser clients omit it, and `/health`
+//! probes omit it. Rejecting an absent `Origin` would break those, so
 //! this is a check on a *present* cross-site `Origin`, not an `Origin`-required
 //! check.
 //!
@@ -33,6 +34,12 @@
 //! server's own origin on whatever `DELTA_PORT` names. The loopback-host rule
 //! blocks the real threat — a remote web origin — without pinning a port, so it
 //! holds across dev, the e2e suites and the embedded build alike.
+//!
+//! ## Scope
+//!
+//! Every path, whichever of the three auth guards covers it: the bearer
+//! guard's `/api/*` and live sockets, the hook guard's `/hooks/*`, and the
+//! board guard's `/board/*` (see `route_binder::finish`).
 
 use axum::extract::Request;
 use axum::http::{header, StatusCode};

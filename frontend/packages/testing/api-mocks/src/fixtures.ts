@@ -1,4 +1,5 @@
 import type {
+  BoardLayout,
   LaunchOption,
   Message,
   PendingPermission,
@@ -29,6 +30,7 @@ import {
   SESSION_4_MAIN_THREAD_ID,
 } from './sessionFixtures';
 import { mockStorage, mockStorageWorktrees } from './storageFixtures';
+import { mockArchitectureBoard, type MockBoardFile } from './boardFixtures';
 
 /**
  * Deterministic id of the `ordinal`-th session spawned by a mock new-session
@@ -165,6 +167,18 @@ export interface MockStore {
    * does while one is in progress.
    */
   erased: boolean;
+  /**
+   * The board files in each session's working directory, keyed by session id,
+   * which the two board routes list and read. A session with no entry has no
+   * board.
+   */
+  boardFiles: Record<string, MockBoardFile[]>;
+  /**
+   * The board pane's kept layouts, keyed by board id, which
+   * `/api/boards/{board_id}/layout` reads and replaces. Not per session, as
+   * on the server.
+   */
+  boardLayouts: Record<string, BoardLayout>;
 }
 
 /**
@@ -373,5 +387,16 @@ export function seedData(): MockStore {
     storageWorktrees: structuredClone(mockStorageWorktrees),
     snapshots: structuredClone(mockStorage.snapshots),
     erased: false,
+    // The first session has one board, so the board pane draws something in
+    // mock mode; the others have none.
+    boardFiles: {
+      [mockSession.id]: [
+        {
+          path: 'docs/request-flow.board.json',
+          board: structuredClone(mockArchitectureBoard),
+        },
+      ],
+    },
+    boardLayouts: {},
   };
 }

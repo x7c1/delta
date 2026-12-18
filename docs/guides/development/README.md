@@ -174,6 +174,8 @@ writes from it, in one place (`delta_bootstrap::DataLayout`):
   delta-hook-state.json    the hook secret and the desktop app's port, kept across restarts
   settings/<port>.json     the Claude Code settings handed to `claude --settings`
   settings/<port>-<endpoint>.curl  the hook URL a command entry of those settings reads with `curl -K`, owner-only (it carries the hook secret)
+  settings/<port>-board-plugin/      the board plugin handed to `claude --plugin-dir`: the board skill and `bin/delta-board`, rewritten at start
+  settings/<port>-board-credentials/ one board credentials file per launched Claude session, owner-only, removed when the session ends
   tmux.conf                the configuration Delta's tmux server starts with
   updates/                 the newer release the desktop app downloaded and verified (created by the download; emptied of releases not newer than the running one at startup)
 ```
@@ -485,11 +487,13 @@ seam is wrong. A generated file that crosses the limit is exempted by its path
 in `FRONTEND_FILE_LENGTH_EXCLUDE` in the `Makefile`. The check needs no build;
 it is part of `make check`, and CI's frontend job runs it too.
 
-The `@delta/web` build fails when any JavaScript chunk exceeds 1200 kB
-(`BUNDLE_BUDGET_KB` in `frontend/packages/apps/web/vite.config.ts`, whose
-comment explains why the SPA is deliberately one unsplit chunk), so
-`make check`, CI and `make web-dist` all catch a dependency that bloats the
-bundle.
+The `@delta/web` build fails when a JavaScript chunk exceeds its budget: the
+one given in `CHUNK_BUDGETS_KB` for a chunk listed there (ELK's), and 1200 kB
+(`BUNDLE_BUDGET_KB`) for every other chunk. Both live in
+`frontend/packages/apps/web/vite.config.ts`, whose comment explains why the
+main chunk is deliberately unsplit and only the board pane loads lazily.
+`make check`, CI and `make web-dist` therefore all catch a dependency that
+bloats the bundle.
 
 ### TypeScript configs
 

@@ -1,0 +1,53 @@
+import type { Board } from '@delta/wire-gen';
+
+/**
+ * One board file in a mock session's working directory: a board the server
+ * reads, or a file it cannot read as one (listed with why, and answered `422`
+ * when asked for).
+ */
+export type MockBoardFile =
+  | { path: string; board: Board }
+  | { path: string; unreadable: { kind: string; error: string } };
+
+/**
+ * The revision the mock reports for a board: a digest of its content, so it
+ * changes exactly when the board does, like the server's SHA-256 of the file.
+ * FNV-1a, run from two offsets for sixteen hex digits — the value is opaque to
+ * every reader, so any stable digest will do.
+ */
+export function mockBoardRevision(board: Board): string {
+  const text = JSON.stringify(board);
+  const fnv = (offset: number) => {
+    let hash = offset;
+    for (let index = 0; index < text.length; index += 1) {
+      hash ^= text.charCodeAt(index);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return hash.toString(16).padStart(8, '0');
+  };
+  return `${fnv(0x811c9dc5)}${fnv(0x01234567)}`;
+}
+
+/**
+ * The board the mock's first session starts with, so the board pane has
+ * something to draw with no backend: a small request flow with a branch, a
+ * note and labelled edges.
+ */
+export const mockArchitectureBoard: Board = {
+  id: 'b-0a1b2c3d',
+  title: 'Request flow',
+  nodes: [
+    { id: 'browser', label: 'Browser', note: 'the web UI' },
+    { id: 'server', label: 'delta-server', note: null },
+    { id: 'store', label: 'SQLite', note: 'sessions, threads, sends' },
+    { id: 'pane', label: 'Agent pane', note: 'tmux' },
+    { id: 'transcript', label: 'Transcript', note: null },
+  ],
+  edges: [
+    { id: 'e-1', from: 'browser', to: 'server', label: 'REST + /ws' },
+    { id: 'e-2', from: 'server', to: 'store', label: null },
+    { id: 'e-3', from: 'server', to: 'pane', label: 'types prompts' },
+    { id: 'e-4', from: 'pane', to: 'transcript', label: 'writes' },
+    { id: 'e-5', from: 'transcript', to: 'server', label: 'tailed' },
+  ],
+};

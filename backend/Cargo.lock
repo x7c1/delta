@@ -437,6 +437,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "board-client"
+version = "0.8.0"
+dependencies = [
+ "delta-wire",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "board-file"
+version = "0.8.0"
+dependencies = [
+ "delta-model",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "brotli"
 version = "9.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -897,6 +919,7 @@ name = "delta-desktop"
 version = "0.8.0"
 dependencies = [
  "anyhow",
+ "board-client",
  "delta-bootstrap",
  "delta-server",
  "delta-time",
@@ -942,6 +965,8 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.23.1",
+ "board-client",
+ "board-file",
  "delta-attribution",
  "delta-bootstrap",
  "delta-model",

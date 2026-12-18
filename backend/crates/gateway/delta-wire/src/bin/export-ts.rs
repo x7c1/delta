@@ -12,6 +12,8 @@
 //!   discriminant, derived from the same enum.
 //! - One file per REST request/response shape (and each wire twin they are
 //!   composed of), exported by ts-rs from the `delta_wire::rest` types.
+//! - One file per board API shape, exported by ts-rs from the
+//!   `delta_wire::board_api` types.
 //!
 //! Run via `make gen` at the repo root. `make gen-check` (part of `make check`
 //! and of CI) generates into a temporary directory and fails when it differs
@@ -20,8 +22,12 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+use delta_wire::board_api::{
+    WireBoard, WireBoardErrorBody, WireBoardListResponse, WireBoardOpsRequest,
+    WireBoardOpsResponse, WireBoardResponse, WireCreateBoardRequest,
+};
 use delta_wire::rest::{
-    WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse,
+    WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse, WireBoardLayout,
     WireCloneRepositoryRequest, WireCloneRootsResponse, WireCreateCloneRootRequest,
     WireCreateLaunchOptionRequest, WireCreatePromptTemplateRequest, WireCreateSendRequest,
     WireDeleteSnapshotRequest, WireEraseResponse, WireErrorBody, WireGitBranchesResponse,
@@ -30,11 +36,11 @@ use delta_wire::rest::{
     WirePermissionDecisionRequest, WirePromptTemplatesResponse, WireProvidersResponse,
     WirePrunePreviewResponse, WirePruneSessionsRequest, WirePruneSessionsResponse,
     WirePullRequestsResponse, WireQuestionAnswerRequest, WireQuestionCancelRequest,
-    WireRemoveWorktreeRequest, WireRepositoriesResponse, WireSendResponse, WireSendsResponse,
-    WireSessionsResponse, WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse,
-    WireUpdateDownload, WireUpdateInstall, WireUpdateLaunchOptionRequest,
-    WireUpdatePromptTemplateRequest, WireVersionResponse, WireWorkdirListResponse,
-    WireWorkdirRecentResponse,
+    WireRemoveWorktreeRequest, WireRepositoriesResponse, WireSaveBoardLayoutRequest,
+    WireSendResponse, WireSendsResponse, WireSessionsResponse, WireStorageResponse,
+    WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload, WireUpdateInstall,
+    WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest, WireVersionResponse,
+    WireWorkdirListResponse, WireWorkdirRecentResponse,
 };
 use delta_wire::{event_kinds, export_config, WireCommsFrame, WireSessionEvent};
 use ts_rs::TS;
@@ -110,6 +116,19 @@ fn main() {
     WirePruneSessionsResponse::export_all(&config).expect("export PruneSessionsResponse.ts");
     WireEraseResponse::export_all(&config).expect("export EraseResponse.ts");
     WirePrunePreviewResponse::export_all(&config).expect("export PrunePreviewResponse.ts");
+
+    // The board API (`/board/*`): the shapes an agent's board client speaks,
+    // which the browser's board endpoints reuse.
+    WireBoardListResponse::export_all(&config).expect("export BoardListResponse.ts");
+    WireCreateBoardRequest::export_all(&config).expect("export CreateBoardRequest.ts");
+    WireBoard::export_all(&config).expect("export Board.ts");
+    WireBoardResponse::export_all(&config).expect("export BoardResponse.ts");
+    WireBoardOpsRequest::export_all(&config).expect("export BoardOpsRequest.ts");
+    WireBoardOpsResponse::export_all(&config).expect("export BoardOpsResponse.ts");
+    WireBoardErrorBody::export_all(&config).expect("export BoardErrorBody.ts");
+    // The board pane's kept layouts, on the browser's `/api/*`.
+    WireBoardLayout::export_all(&config).expect("export BoardLayout.ts");
+    WireSaveBoardLayoutRequest::export_all(&config).expect("export SaveBoardLayoutRequest.ts");
 
     let event_kinds_path = out_dir.join("event-kinds.ts");
     std::fs::write(&event_kinds_path, render_event_kinds())

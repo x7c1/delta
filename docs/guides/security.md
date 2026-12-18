@@ -25,7 +25,7 @@ hardening work will extend it.
 ## The loopback trust boundary
 
 delta-server listens on loopback only, so a remote host cannot connect. Within
-the local machine, four guards defend the surface:
+the local machine, five guards defend the surface:
 
 - **Origin/Host guard** — rejects a request whose `Host` is not a loopback host
   (blocking DNS rebinding), and one that carries a *present* but non-loopback
@@ -38,11 +38,12 @@ the local machine, four guards defend the surface:
   carries it; the page obtains it through a one-time code
   ([next section](#handing-the-token-to-the-page)). Anything without the valid
   token gets `401`. This closes the gap the Origin/Host guard leaves open for a
-  local non-browser process. Three paths are exempt from *this* guard:
+  local non-browser process. Four paths are exempt from *this* guard:
   `/health` (an unauthenticated liveness probe), `/hooks/*`, which carries the
   hook secret instead of a bearer token (next guard) rather than being left
-  open, and `POST /api/auth/exchange`, which a page without a token calls to
-  obtain one and which is authenticated by the one-time code instead.
+  open, `/board/*`, which carries a board token (the guard after it), and
+  `POST /api/auth/exchange`, which a page without a token calls to obtain one
+  and which is authenticated by the one-time code instead.
 - **Hook secret** — the `/hooks/*` control plane is called by Claude Code (not
   the browser), so it cannot carry a bearer token. Instead Delta renders a
   secret into the hook URLs (`?hs=<secret>`) and requires it on every hook
@@ -60,6 +61,42 @@ the local machine, four guards defend the surface:
   anything else stops the start with an error naming its source. Like
   `DELTA_AUTH_TOKEN`, `DELTA_HOOK_SECRET` is removed from the environment once
   read, so no agent or command Delta starts can read it.
+- **Board token** — the board API (`/board/*`), through which an agent reads
+  and changes the boards in its working directory, takes a credential of its
+  own rather than the bearer token: with the bearer token an agent could call
+  `/api/*` and, for example, answer its own permission requests. Delta mints a
+  board token per session (`Authorization: Bearer <board token>`); it opens
+  `/board/*` only, and only that session's working directory, while the
+  bearer token opens no `/board/*` route. A missing, unknown or revoked board
+  token gets `401`, as does one whose session no longer exists. Board tokens are
+  minted from the same CSPRNG as the bearer token, compared in constant time,
+  replaced when a session's token is minted again, and held in memory only, so
+  a restart drops them. The token reaches the agent through a **credentials
+  file**: every time Delta launches Claude for a session (a fresh spawn or a
+  resume) the server mints the session's token — a resume's new token makes
+  the old one stop working — and writes it, with the server's URL and the
+  session's working directory, to
+  `<data dir>/settings/<port>-board-credentials/<session id>.json`, mode
+  **0600** in a **0700** directory, before the pane starts; a file that cannot
+  be written fails the launch. The pane is started with
+  `DELTA_BOARD_CREDENTIALS=<that file>` in its environment, and the board
+  command refuses a file any other user could read. The file's *path* is on
+  the pane's command line (`env DELTA_BOARD_CREDENTIALS=<path> claude …`),
+  which every local process can see, because one settings file serves every
+  session and so cannot carry a per-session variable; the path is no secret,
+  and the token stays in the owner-only file. When the session closes, is
+  deleted, its pane is found gone or its launch fails, the server revokes the
+  token and removes the file; at start it removes every credentials file an
+  earlier run left, whose tokens died with that run. The session settings
+  allow the board command without a permission prompt (`Bash(delta-board)` and
+  `Bash(delta-board *)` in `permissions.allow`) and allow nothing else: the
+  command reaches only the session's own boards. Within the working directory,
+  a board path is refused unless it is relative, has no `.`, `..` or empty
+  component, ends in `.board.json`, and passes through no symbolic link, each
+  existing component checked without following links before any file is
+  opened; the board file writer refuses a symbolic-link target as a last line
+  of defense. The rules are in
+  [the board API guide](api/boards.md#board-paths).
 - **Scoped trust seeding** — the subject of the next section: Delta pre-accepts
   Claude Code's workspace-trust dialog only for worktrees it created itself,
   and only when you already trust what is in them or confirm it.
@@ -144,9 +181,9 @@ it receives, so a resource must pass all of them:
 
 ## Resource bounds
 
-Everything behind the bearer token or the hook secret is still bounded, so one
-token holder (or one runaway tab, or one odd file) cannot exhaust memory or
-block the server's work.
+Everything behind the bearer token, the hook secret or a board token is still
+bounded, so one token holder (or one runaway tab, or one odd file) cannot
+exhaust memory or block the server's work.
 
 **Live sockets.** Each of the three WebSocket endpoints
 ([live channels](api/live-channels.md)) bounds both the size of an inbound
@@ -179,6 +216,13 @@ tail log. Every read takes the whole file, so without the cap one huge file
 would make every hook cost in proportion to it. Lines are decoded one by one,
 so a line that is not valid UTF-8 is skipped (logged at `debug` with its line
 number) and the rest of the transcript still ingests.
+
+**Board files.** The board API reads a board file only when it is a regular
+file (a FIFO or a device at a board path is never opened) of at most 4 MiB
+(`MAX_FILE_BYTES` in `board-file`). Listing the boards walks the working
+directory without following symbolic links, skips hidden directories,
+`node_modules` and `target`, and stops after 10,000 directory entries, so a huge
+tree cannot stall the server.
 
 ## The Claude Code trust-seeding trade-off
 

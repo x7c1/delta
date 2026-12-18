@@ -107,6 +107,27 @@ export type { DiskItemKind } from './generated/DiskItemKind';
 export type { EraseResponse } from './generated/EraseResponse';
 export type { ErasedItems } from './generated/ErasedItems';
 
+// The boards in a session's working directory: the shapes the browser's
+// `/api/sessions/{id}/boards` and `/api/sessions/{id}/board` answer, shared
+// with the agent's board API (`/board/*`).
+export type { Board } from './generated/Board';
+export type { BoardNode } from './generated/BoardNode';
+export type { BoardEdge } from './generated/BoardEdge';
+export type { BoardEntry } from './generated/BoardEntry';
+export type { BoardListResponse } from './generated/BoardListResponse';
+export type { BoardResponse } from './generated/BoardResponse';
+export type { BoardOp } from './generated/BoardOp';
+export type { BoardOpsRequest } from './generated/BoardOpsRequest';
+export type { BoardOpsResponse } from './generated/BoardOpsResponse';
+export type { BoardApplied } from './generated/BoardApplied';
+export type { BoardErrorBody } from './generated/BoardErrorBody';
+export type { CreateBoardRequest } from './generated/CreateBoardRequest';
+
+// The board pane's kept layout of a board, by board id
+// (`/api/boards/{board_id}/layout`).
+export type { BoardLayout } from './generated/BoardLayout';
+export type { SaveBoardLayoutRequest } from './generated/SaveBoardLayoutRequest';
+
 export type {
   TextBlock,
   ThinkingBlock,

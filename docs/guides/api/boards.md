@@ -1,0 +1,360 @@
+# Board API (`/board/*`)
+
+## Overview
+
+A board is a diagram of boxes (nodes) and arrows (edges) that the user and an
+agent both edit, saved as a `.board.json` file in the user's repository. The
+board API is how an agent reads and changes the boards in its session's working
+directory. It is a surface of its own, beside the browser's `/api/*`:
+
+- It takes a **board token** — a credential minted per session — instead of
+  the per-run bearer token, so an agent can change boards and nothing else.
+- Every board is named by a **path relative to the session's working
+  directory**, checked before any file is opened, and never resolved through a
+  symbolic link.
+- Four endpoints: list the boards, create one, read one, and apply a batch of
+  operations to one.
+- Reading a board, and applying operations to one, answers the file's
+  **revision**, a digest of its bytes, so a reader can tell versions of a
+  board apart whoever wrote them.
+
+The browser reads the same boards through two read-only `/api/*` endpoints
+that name the session in the path ([Browser endpoints](#browser-endpoints)),
+and hears of a write through the board API as a
+[`board_changed` event](#the-board_changed-event) on `/ws`. A change made
+outside Delta is not announced; the pane showing a board
+([boards.md](../boards.md)) revalidates it by its revision, and keeps the
+layout it drew each board with through two more `/api/*` endpoints
+([Kept layouts](#kept-layouts)).
+
+An agent does not call these endpoints itself: it runs the board command,
+`delta-board`, which sends them with its session's credential
+([board-cli.md](../board-cli.md)).
+
+Conventions shared with the rest of the server (the base URL, JSON bodies, the
+framework's plain-text `400`/`415`/`422` for a body that does not decode) are in
+[README.md](README.md). The shapes are defined by the backend's `delta-wire`
+crate (`delta_wire::board_api`) and generated into `@delta/wire-gen`.
+
+## The board token
+
+Every `/board/*` request carries `Authorization: Bearer <board token>`. The
+server mints one token per session and accepts it only for that session: the
+request acts in that session's working directory and no other. A missing,
+unknown or revoked token is refused with `401` and no body, and so is a token
+whose session no longer exists.
+
+The two credentials never overlap: the per-run bearer token opens no
+`/board/*` route, and a board token opens no `/api/*` route. The Origin/Host
+guard applies to `/board/*` as to every path. Minting a session's token again
+replaces the earlier one. Tokens live in the server's memory only, so a restart
+drops them all. Why the agent gets a credential of its own is in
+[security.md](../security.md#the-loopback-trust-boundary).
+
+## Board paths
+
+A board path names a board file relative to the session's working directory.
+It must:
+
+- be relative (not start with `/`) — kind `absolute`;
+- separate its components with `/`, never `\` — kind `backslash`;
+- contain no NUL byte — kind `nul_byte`;
+- have no empty component (not empty, no `//`, no trailing `/`) — kind
+  `empty_component`;
+- have no `.` or `..` component — kind `dot_component`;
+- end in `.board.json` — kind `not_board_file`;
+- pass through no symbolic link: every existing component, from the working
+  directory down, is checked without following links — kind `symbolic_link`.
+
+A path that breaks a rule is refused with `400`, `code` `board_path_invalid`,
+and `kind` naming the rule, before any file is opened or created.
+
+## Errors
+
+A failure carries the server's error shape — a readable `error` and a stable
+`code` — with board details where they apply:
+
+```json
+{ "error": "operation 1: no node has id \"ghost\"", "code": "board_ops_refused", "kind": "unknown_node", "index": 1 }
+```
+
+- `kind` — the rule broken or why a file cannot be read (below).
+- `index` — the position in the batch of the operation that was refused.
+- `found_version` — the format version a file declares, when `kind` is
+  `unsupported_version`.
+
+| Status | `code` | When |
+|---|---|---|
+| `400` | `board_path_invalid` | The path breaks a [rule](#board-paths). |
+| `400` | `board_parent_missing` | A board is created in a directory that does not exist. |
+| `401` | — | No live board token (no body). |
+| `404` | `board_not_found` | No regular file is at the path. |
+| `404` | `session_not_found` | A [browser endpoint](#browser-endpoints) named a session that does not exist. |
+| `409` | `board_exists` | A board is created where a file already is. |
+| `422` | `board_unreadable` | The file is not a board this server reads. Never written. |
+| `422` | `board_invalid` | A new board breaks a rule of the model (an empty title). |
+| `422` | `board_ops_refused` | A batch was refused. Nothing is written. |
+| `500` | `board_io` | A file or the working directory could not be read or written; logged with the path. |
+| `500` | `board_internal` | Another server fault, such as a failed session lookup; logged. |
+
+The `kind` of an unreadable file is one of `io`, `too_large` (over 4 MiB),
+`not_utf8`, `invalid_json`, `not_an_object`, `missing_version`,
+`unsupported_version` (the file declares another format version: a board
+written by a newer Delta), `unknown_key`, `malformed` (a key missing, given
+twice, or of the wrong type) and `invalid_board` (the content breaks a board
+rule).
+
+The `kind` of a refused board is one of `invalid_id`, `duplicate_node`,
+`duplicate_edge`, `empty_text`, `line_break`, `dangling_edge`,
+`unknown_node`, `unknown_edge` and `mint_exhausted`.
+
+## Endpoints
+
+### `GET /board/boards`
+
+The `.board.json` files under the session's working directory, sorted by path.
+The walk skips hidden directories, `node_modules` and `target`, follows no
+symbolic link, skips names that are not UTF-8, and stops after 10,000
+directory entries, so a huge tree cannot stall the server. A subdirectory it
+cannot read is skipped.
+
+- **200** — `truncated` is `true` when the walk stopped at its cap. A file that
+  cannot be read is listed with why, rather than failing the list:
+
+  ```json
+  {
+    "boards": [
+      { "state": "unreadable", "path": "broken.board.json", "kind": "invalid_json", "error": "not valid JSON: …" },
+      { "state": "readable", "path": "docs/orders.board.json", "id": "b-3f9a1c2d", "title": "Orders" },
+      { "state": "unreadable", "path": "new.board.json", "kind": "unsupported_version", "error": "…", "found_version": 2 }
+    ],
+    "truncated": false
+  }
+  ```
+
+### `POST /board/boards`
+
+Creates an empty board. The id is minted: `b-` and eight hex digits.
+
+```json
+{ "path": "docs/orders.board.json", "title": "Orders" }
+```
+
+- **201** — the new board (the shape of `board` in `GET /board/board`).
+- **400** — the path breaks a rule, or its directory does not exist (no
+  directory is created).
+- **409** — a file is already at the path.
+- **422** — the title is empty or has a line break (`board_invalid`), or the
+  body has an unknown field or misses one (plain text, from the framework).
+
+### `GET /board/board`
+
+The board at `?path=<board path>`, and the [revision](#revisions) of its
+file.
+
+- **200**:
+
+  ```json
+  {
+    "board": {
+      "id": "b-3f9a1c2d",
+      "title": "Orders",
+      "nodes": [
+        { "id": "customer", "label": "Customer", "note": "buys books" },
+        { "id": "order", "label": "Order", "note": null }
+      ],
+      "edges": [{ "id": "e-7c21a0b4", "from": "customer", "to": "order", "label": null }]
+    },
+    "revision": "5d41402abc4b2a76b9719d911017c592ae6f1c1e5a5b1c2f3e4d5c6b7a8f9e0d"
+  }
+  ```
+
+- **404** — no board at the path.
+- **422** — the file cannot be read as a board (`board_unreadable`).
+
+### `POST /board/board/ops`
+
+Applies a batch of operations to the board at `?path=<board path>`, in order
+and atomically, and writes the file. A later operation may name a node an
+earlier one added, so give such a node an explicit `id`.
+
+```json
+{
+  "ops": [
+    { "op": "add-node", "id": "customer", "label": "Customer" },
+    { "op": "add-node", "id": "order", "label": "Order" },
+    { "op": "add-edge", "from": "customer", "to": "order", "label": "places" }
+  ]
+}
+```
+
+The operations:
+
+| Operation | Does |
+|---|---|
+| `{"op": "add-node", "id"?, "label", "note"?}` | Appends a node; with no `id`, one is minted (`n-<token>`). |
+| `{"op": "set-node", "id", "label"?, "note"?}` | Changes a node. A missing field is left; `"note": null` clears the note. |
+| `{"op": "remove-node", "id"}` | Removes a node and every edge touching it. |
+| `{"op": "add-edge", "from", "to", "label"?}` | Appends an edge with a minted id (`e-<token>`). |
+| `{"op": "set-edge", "id", "label"}` | Replaces an edge's label; `null` clears it. |
+| `{"op": "remove-edge", "id"}` | Removes an edge. |
+
+An unknown operation or field is refused (plain-text `422` from the
+framework), so a misspelled field is never silently dropped.
+
+- **200** — the board as written, what each operation did, in the order of
+  the batch, and the [revision](#revisions) of the file as written:
+
+  ```json
+  {
+    "board": { "id": "b-3f9a1c2d", "title": "Orders", "nodes": ["…"], "edges": ["…"] },
+    "applied": [
+      { "kind": "node-added", "id": "customer" },
+      { "kind": "node-added", "id": "order" },
+      { "kind": "edge-added", "id": "e-7c21a0b4" }
+    ],
+    "revision": "9c1185a5c5e9fc54612808977ee8f548b2258d31f2b7c4a1d0e3f6a9b8c7d6e5"
+  }
+  ```
+
+  The other results are `node-set`, `edge-set`, `edge-removed`, and
+  `node-removed`, which also lists the `edges` the removal took.
+- **404** — no board at the path.
+- **422** — the file cannot be read as a board (`board_unreadable`; a board of
+  another format version is never rewritten), or an operation was refused
+  (`board_ops_refused`, with its `index`). Nothing is written in either case.
+
+Two changes of one board never lose each other: the server holds the board
+file's lock across the read, the apply and the write, so the second waits for
+the first. A read takes no lock; a write replaces the file atomically, so a
+reader sees the board before or after a change.
+
+## Revisions
+
+A board's revision is the lowercase hex SHA-256 of its file's bytes. It
+changes exactly when the file does, whoever wrote it — the agent through this
+API, an editor, a branch switch or a pull — and two reads of an unchanged file
+answer the same one. Treat it as opaque: compare it, never parse it.
+
+`GET /board/board`, `POST /board/board/ops` and the browser's
+`GET /api/sessions/{id}/board` answer it as `revision`, and the
+[`board_changed` event](#the-board_changed-event) carries the revision a write
+produced, so every reader can tell versions apart. `POST /board/boards`
+answers the new board alone; its revision arrives in the event.
+
+## Browser endpoints
+
+The browser reads a session's boards — to show one beside the session's
+conversation — through two endpoints under `/api/`. They take the per-run
+bearer token like every `/api/*` route (a board token opens neither, `401`),
+name the session in the path, and act in that session's working directory with
+exactly the [path rules](#board-paths) and [errors](#errors) above: the server
+runs the same code as for the agent's `/board/*` and differs only in how it
+finds the session. A session that does not exist is `404` with `code`
+`session_not_found`, as the other `/api/sessions/{id}/…` routes answer. There
+is no browser endpoint that writes a board; the browser writes only the
+[layout it keeps](#kept-layouts) of one.
+
+### `GET /api/sessions/{id}/boards`
+
+The same listing as [`GET /board/boards`](#get-boardboards).
+
+### `GET /api/sessions/{id}/board`
+
+The board at `?path=<board path>`, as
+[`GET /board/board`](#get-boardboard) answers it, with its revision also in
+the `ETag` header as a strong entity tag (`"<revision>"`).
+
+A request whose `If-None-Match` names the current revision (quoted or not;
+`*` matches any) is answered **304** with no body and the same `ETag`, so
+revalidating a board that has not changed sends no board back. A request with
+any other revision, or none, gets the board.
+
+## Kept layouts
+
+A board file holds no positions: the board pane lays each board out itself
+([boards.md](../boards.md#when-the-board-changes)). So that a reload draws the
+same picture, the pane keeps the last layout of each board in the server's
+database through two endpoints. They take the per-run bearer token like every
+`/api/*` route (a missing or wrong token is `401`; a board token opens
+neither) and fail with the `/api/*` error body (`error`, and `code` where one
+applies; see [README.md](README.md)).
+
+- A layout is keyed by the board's own `id` (the `id` in its file), not by a
+  path or a session: it survives a rename and a branch switch, and every
+  session and worktree showing the same board shares it. The id must follow
+  the board id rule (`[a-z0-9][a-z0-9-]*`, at most 64 bytes), or the request
+  is `400`. Whether a board with that id exists anywhere is not checked.
+- The body is **opaque** to the server. `engine` is a short string (non-blank,
+  at most 64 bytes) naming the layout that produced it, such as
+  `"elk-layered/1"`; `layout` is a JSON object of at most **256 KiB** of JSON
+  text. The server checks only those limits, stores both as given and returns
+  them as stored; it never reads them. A pane that lays boards out differently
+  writes a new `engine` value and ignores layouts kept under another.
+- The **last write wins**: two panes showing the same board both save, and
+  the later save is kept.
+- Layouts of boards whose files are gone are left in place; they are small.
+
+The shapes are `BoardLayout` and `SaveBoardLayoutRequest` in
+`@delta/wire-gen` (`delta_wire::rest`).
+
+### `GET /api/boards/{board_id}/layout`
+
+The layout kept for the board:
+
+```json
+{ "engine": "elk-layered/1",
+  "layout": { "nodes": { "n-1": { "x": 16, "y": 16, "width": 120, "height": 40 } } },
+  "updated_at": "2026-12-18T09:30:00Z" }
+```
+
+- **200** with the layout as it was saved, `updated_at` being when.
+- **404** when no layout is kept for that id.
+- **400** when the id breaks the board id rule.
+
+### `PUT /api/boards/{board_id}/layout`
+
+Keeps a layout for the board, replacing any kept before:
+
+```json
+{ "engine": "elk-layered/1",
+  "layout": { "nodes": { "n-1": { "x": 16, "y": 16, "width": 120, "height": 40 } } } }
+```
+
+- **204** with no body once it is kept.
+- **400** when the id breaks the board id rule, `engine` is blank or longer
+  than 64 bytes, `layout` is not a JSON object, or `layout` is over 256 KiB of
+  JSON text. Nothing is kept.
+- A body that does not decode, or lacks a field, gets the framework's
+  plain-text rejection ([README.md](README.md)); a body over the server's
+  general request limit (2 MiB) is `413`.
+
+## The `board_changed` event
+
+After every successful write through the board API — `POST /board/boards` and
+`POST /board/board/ops` — the server sends a `board_changed` event on the
+[`/ws` stream](live-channels.md#boards):
+
+```json
+{ "kind": "board_changed",
+  "session_id": "sess-1",
+  "path": "docs/orders.board.json",
+  "revision": "9c1185a5c5e9fc54612808977ee8f548b2258d31f2b7c4a1d0e3f6a9b8c7d6e5" }
+```
+
+- It is sent after the file is written and the board's lock released, for the
+  session whose board token made the request. `path` is relative to that
+  session's working directory, as the request named it; `revision` is the
+  revision written.
+- A failed or refused request sends nothing.
+- Other sessions that work in the same directory are not told; a pane showing
+  the board for one of them catches up when it revalidates.
+
+A board changed from outside Delta — a branch switch, a pull, an editor — is
+not announced: Delta does not watch the file system. Watching the working
+directory would take a new dependency and, on Linux, one inotify watch per
+directory, which a large repository (`node_modules`) can exhaust; and the only
+reader that needs a fresh board is the pane that shows it. So a write through
+Delta is pushed, and anything else is pulled by that one pane: it revalidates
+the board it shows with `If-None-Match` on focus and every few seconds while
+it is visible, and an unchanged board costs a `304`.

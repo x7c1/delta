@@ -4,8 +4,12 @@ import { bundleBudget } from './bundle-budget';
 
 // Drives the plugin's `generateBundle` hook directly with a synthetic bundle,
 // standing in for Rollup's plugin context with just the `error` it calls.
-function runGenerateBundle(limitKb: number, bundle: Record<string, unknown>) {
-  const plugin = bundleBudget(limitKb);
+function runGenerateBundle(
+  limitKb: number,
+  bundle: Record<string, unknown>,
+  chunkLimitsKb: Record<string, number> = {},
+) {
+  const plugin = bundleBudget(limitKb, chunkLimitsKb);
   const hook = plugin.generateBundle;
   if (typeof hook !== 'function') {
     throw new Error('bundleBudget must define generateBundle as a function');
@@ -18,8 +22,8 @@ function runGenerateBundle(limitKb: number, bundle: Record<string, unknown>) {
   return { run, error };
 }
 
-function chunk(fileName: string, sizeBytes: number) {
-  return { type: 'chunk', fileName, code: 'x'.repeat(sizeBytes) };
+function chunk(fileName: string, sizeBytes: number, name = 'index') {
+  return { type: 'chunk', name, fileName, code: 'x'.repeat(sizeBytes) };
 }
 
 describe('bundleBudget', () => {
@@ -33,7 +37,7 @@ describe('bundleBudget', () => {
       'assets/small.js': chunk('assets/small.js', 10),
     });
     expect(run).toThrow(
-      'Bundle budget exceeded: assets/index.js (100.00 kB) > 100 kB limit.',
+      'Bundle budget exceeded: assets/index.js (100.00 kB > 100 kB limit).',
     );
     expect(error).toHaveBeenCalledOnce();
     expect(error.mock.calls[0][0]).not.toContain('assets/small.js');
@@ -57,6 +61,20 @@ describe('bundleBudget', () => {
     const { run } = runGenerateBundle(1, {
       'assets/index.js': { type: 'chunk', fileName: 'assets/index.js', code: 'é'.repeat(501) },
     });
-    expect(run).toThrow('assets/index.js (1.00 kB)');
+    expect(run).toThrow('assets/index.js (1.00 kB > 1 kB limit)');
+  });
+
+  it('holds a chunk named in the per-chunk limits to its own budget', () => {
+    const bundle = {
+      'assets/elk.js': chunk('assets/elk.js', 150_000, 'elk.bundled'),
+      'assets/index.js': chunk('assets/index.js', 90_000),
+    };
+    expect(runGenerateBundle(100, bundle, { 'elk.bundled': 160 }).run).not.toThrow();
+    expect(runGenerateBundle(100, bundle, { 'elk.bundled': 140 }).run).toThrow(
+      'assets/elk.js (150.00 kB > 140 kB limit)',
+    );
+    expect(runGenerateBundle(80, bundle, { 'elk.bundled': 160 }).run).toThrow(
+      'assets/index.js (90.00 kB > 80 kB limit)',
+    );
   });
 });

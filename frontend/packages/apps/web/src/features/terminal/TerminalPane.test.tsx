@@ -412,6 +412,7 @@ describe('TerminalPane holding a bridge on an unfocused session', () => {
     sessionId: string | null,
     paneState: 'open' | 'starting',
     hidden = false,
+    covered = false,
   ) {
     return (
       <ThemeProvider>
@@ -420,10 +421,31 @@ describe('TerminalPane holding a bridge on an unfocused session', () => {
           paneState={paneState}
           hasTerminal
           hidden={hidden}
+          covered={covered}
         />
       </ThemeProvider>
     );
   }
+
+  it('keeps the focused session attached while the board covers the pane', () => {
+    const { container, rerender } = render(pane('s1', 'open'));
+    const entryEl = container.querySelector('.absolute.inset-0');
+
+    rerender(pane('s1', 'open', false, true));
+    expect((entryEl as HTMLElement).style.display).toBe('none');
+    rerender(pane('s1', 'open'));
+
+    expect(ptyCloses.get('s1')).toBeUndefined();
+    expect(connectPtyMock).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('.absolute.inset-0')).toBe(entryEl);
+    expect((entryEl as HTMLElement).style.display).toBe('block');
+  });
+
+  it('drops a starting session’s bridge when the board covers the pane', () => {
+    const { rerender } = render(pane('s1', 'starting'));
+    rerender(pane('s1', 'starting', false, true));
+    expect(ptyCloses.get('s1')).toBe(1);
+  });
 
   it('keeps a bound session attached through a session whose terminal is closed', () => {
     // The workspace hides the pane (rather than unmounting it) while the

@@ -1,6 +1,7 @@
 //! [`SqliteStore`] tests, split along the same aggregate lines as the
 //! implementation, plus `schema` for migrations and the startup gate.
 
+mod board_layouts;
 mod clone_roots;
 mod file_modes;
 mod file_size;

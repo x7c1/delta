@@ -11,14 +11,14 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 use delta_attribution::SubagentLaunch;
 use delta_model::{
-    AgentProvider, LaunchOption, Message, MessageUuid, PermissionRequest, PromptTemplate, Send,
-    Session, SessionId, SessionStatus, Thread, ThreadId,
+    AgentProvider, BoardId, BoardLayout, LaunchOption, Message, MessageUuid, PermissionRequest,
+    PromptTemplate, Send, Session, SessionId, SessionStatus, Thread, ThreadId,
 };
 
 use crate::error::Result;
 use crate::ports::{
-    CloneRoot, CloneRootStore, LaunchOptionStore, MessageStore, NewSession, PermissionStore,
-    PromptTemplateStore, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
+    BoardLayoutStore, CloneRoot, CloneRootStore, LaunchOptionStore, MessageStore, NewSession,
+    PermissionStore, PromptTemplateStore, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
     RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageRow, SessionRecordStore,
     SpawningSession, SubagentLaunchStore, ThreadStore,
 };
@@ -485,5 +485,16 @@ impl PromptTemplateStore for FakeStore {
 
     async fn delete_prompt_template(&self, id: i64) -> Result<()> {
         self.delete_prompt_template(id).await
+    }
+}
+
+#[async_trait]
+impl BoardLayoutStore for FakeStore {
+    async fn board_layout(&self, board_id: &BoardId) -> Result<Option<BoardLayout>> {
+        self.board_layout(board_id).await
+    }
+
+    async fn put_board_layout(&self, board_id: &BoardId, engine: &str, layout: &str) -> Result<()> {
+        self.put_board_layout(board_id, engine, layout).await
     }
 }

@@ -12,6 +12,7 @@ mod adapter_launch;
 mod adapter_session;
 mod adopt_pane;
 mod cancel_launch;
+mod claude_command;
 mod close_if_pane_vanished;
 mod close_session;
 mod delete_session;
