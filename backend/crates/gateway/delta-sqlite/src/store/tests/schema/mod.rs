@@ -270,6 +270,13 @@ async fn a_session_written_before_a_later_step_stays_a_claude_row() {
 /// duplicate column, a table that already exists).
 fn downgrade_sql(version: u32) -> String {
     let mut sql = String::new();
+    // v14 added the board-change tables.
+    if version < 14 {
+        sql.push_str(
+            "DROP TABLE board_change_cursor;\n\
+             DROP TABLE board_change;\n",
+        );
+    }
     // v13 added the `board_layout` table.
     if version < 13 {
         sql.push_str("DROP TABLE board_layout;\n");

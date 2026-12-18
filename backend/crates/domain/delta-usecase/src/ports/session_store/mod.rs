@@ -2,8 +2,8 @@
 //!
 //! [`SessionStore`] is the whole port; the stores it gathers each own one
 //! concern of the overlay (session rows, threads, the send FIFO, the message
-//! cache, permission requests, the settings registries, and the kept board
-//! layouts), one module each.
+//! cache, permission requests, the settings registries, the kept board
+//! layouts and the recorded board changes), one module each.
 
 use async_trait::async_trait;
 
@@ -11,6 +11,10 @@ use delta_model::{SessionId, ThreadId};
 
 use crate::error::Result;
 
+mod board_change_store;
+pub use board_change_store::{BoardChangeStore, FIRST_READ_BOARD_CHANGES, KEPT_BOARD_CHANGES};
+mod board_changes_read;
+pub use board_changes_read::BoardChangesRead;
 mod board_layout_store;
 pub use board_layout_store::BoardLayoutStore;
 mod clone_root;
@@ -27,6 +31,8 @@ mod prompt_template_store;
 pub use prompt_template_store::PromptTemplateStore;
 mod recent_workdir;
 pub use recent_workdir::RecentWorkdir;
+mod recorded_board_change;
+pub use recorded_board_change::RecordedBoardChange;
 mod remembered_pane_store;
 pub use remembered_pane_store::RememberedPaneStore;
 mod repository_clone_row;
@@ -70,6 +76,7 @@ pub trait SessionStore:
     + LaunchOptionStore
     + PromptTemplateStore
     + BoardLayoutStore
+    + BoardChangeStore
 {
     /// The thread the session's in-progress turn belongs to.
     ///
@@ -122,5 +129,6 @@ impl<T> SessionStore for T where
         + LaunchOptionStore
         + PromptTemplateStore
         + BoardLayoutStore
+        + BoardChangeStore
 {
 }

@@ -18,8 +18,8 @@ mod agent_provider;
 pub use agent_provider::AgentProvider;
 mod board;
 pub use board::{
-    Applied, Board, BoardError, BoardId, BoardOp, Edge, EdgeId, IdKind, IdMint, Node, NodeId,
-    TextField, MAX_BOARD_ID_BYTES,
+    Applied, Board, BoardError, BoardId, BoardOp, Edge, EdgeId, EdgeMention, IdKind, IdMint, Node,
+    NodeId, NodeMention, NoteChange, OpDescription, TextField, MAX_BOARD_ID_BYTES,
 };
 mod board_layout;
 pub use board_layout::BoardLayout;

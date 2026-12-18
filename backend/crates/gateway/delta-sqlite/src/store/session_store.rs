@@ -12,14 +12,15 @@ use async_trait::async_trait;
 
 use delta_attribution::SubagentLaunch;
 use delta_model::{
-    AgentProvider, BoardId, BoardLayout, LaunchOption, Message, MessageUuid, PermissionRequest,
-    PromptTemplate, Send, Session, SessionId, SessionStatus, Thread, ThreadId,
+    AgentProvider, BoardId, BoardLayout, LaunchOption, Message, MessageUuid, OpDescription,
+    PermissionRequest, PromptTemplate, Send, Session, SessionId, SessionStatus, Thread, ThreadId,
 };
 use delta_usecase::{
-    BoardLayoutStore, CloneRoot, CloneRootStore, LaunchOptionStore, MessageStore, NewSession,
-    PermissionStore, PromptTemplateStore, RecentWorkdir, RememberedPane, RememberedPaneStore,
-    RepositoryCloneRow, RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageCursor,
-    SessionPageRow, SessionRecordStore, SpawningSession, SubagentLaunchStore, ThreadStore,
+    BoardChangeAuthor, BoardChangeStore, BoardChangesRead, BoardLayoutStore, CloneRoot,
+    CloneRootStore, LaunchOptionStore, MessageStore, NewSession, PermissionStore,
+    PromptTemplateStore, RecentWorkdir, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
+    RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageCursor, SessionPageRow,
+    SessionRecordStore, SpawningSession, SubagentLaunchStore, ThreadStore,
 };
 
 use super::SqliteStore;
@@ -621,5 +622,37 @@ impl BoardLayoutStore for SqliteStore {
         layout: &str,
     ) -> std::result::Result<(), delta_usecase::Error> {
         self.put_board_layout(board_id, engine, layout).await
+    }
+}
+
+#[async_trait]
+impl BoardChangeStore for SqliteStore {
+    async fn record_board_changes(
+        &self,
+        board_id: &BoardId,
+        session_id: &SessionId,
+        author: BoardChangeAuthor,
+        ops: &[OpDescription],
+    ) -> std::result::Result<(), delta_usecase::Error> {
+        self.record_board_changes(board_id, session_id, author, ops)
+            .await
+    }
+
+    async fn read_board_changes(
+        &self,
+        session_id: &SessionId,
+        board_id: &BoardId,
+        include_agent: bool,
+    ) -> std::result::Result<BoardChangesRead, delta_usecase::Error> {
+        self.read_board_changes(session_id, board_id, include_agent)
+            .await
+    }
+
+    async fn unread_board_changes(
+        &self,
+        session_id: &SessionId,
+        board_id: &BoardId,
+    ) -> std::result::Result<u64, delta_usecase::Error> {
+        self.unread_board_changes(session_id, board_id).await
     }
 }

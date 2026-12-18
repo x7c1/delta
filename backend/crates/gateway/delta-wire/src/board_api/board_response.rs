@@ -12,9 +12,17 @@ use super::WireBoard;
 /// the file does, whoever wrote it. The browser endpoint also sends it as the
 /// `ETag` header, so a reader that still holds this revision can revalidate
 /// with `If-None-Match` and get `304` with no body.
+///
+/// `unread_changes` is answered to the agent only (`GET /board/board`): how
+/// many operations a person made on the board since the session last read
+/// its changes (`GET /board/board/changes`). The browser's read leaves it
+/// out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "BoardResponse")]
 pub struct WireBoardResponse {
     pub board: WireBoard,
     pub revision: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unread_changes: Option<u32>,
 }

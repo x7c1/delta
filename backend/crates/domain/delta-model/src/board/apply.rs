@@ -2,7 +2,8 @@
 
 use super::validate::{check_id, check_line};
 use super::{
-    Applied, Board, BoardError, BoardOp, Edge, EdgeId, IdKind, IdMint, Node, NodeId, TextField,
+    Applied, Board, BoardError, BoardOp, Edge, EdgeId, EdgeMention, IdKind, IdMint, Node, NodeId,
+    NodeMention, NoteChange, OpDescription, TextField,
 };
 
 /// How many tokens [`Board::apply`] asks an [`IdMint`] for before it gives up
@@ -29,21 +30,62 @@ impl Board {
         ops: &[BoardOp],
         mint: &mut impl IdMint,
     ) -> Result<(Board, Vec<Applied>), BoardError> {
-        let mut board = self.clone();
-        let mut applied = Vec::with_capacity(ops.len());
-        for (index, op) in ops.iter().enumerate() {
-            let done = board
-                .apply_one(op, mint)
-                .map_err(|cause| BoardError::InOperation {
-                    index,
-                    cause: Box::new(cause),
-                })?;
-            applied.push(done);
-        }
+        let (board, applied, _) = self.apply_described(ops, mint)?;
         Ok((board, applied))
     }
 
-    fn apply_one(&mut self, op: &BoardOp, mint: &mut impl IdMint) -> Result<Applied, BoardError> {
+    /// [`Board::apply`], also answering an [`OpDescription`] of each
+    /// operation, in the order of the batch: what it did, told with the
+    /// labels and notes as they stood when it ran, so that a later operation
+    /// of the same batch does not blur an earlier one.
+    pub fn apply_described(
+        &self,
+        ops: &[BoardOp],
+        mint: &mut impl IdMint,
+    ) -> Result<(Board, Vec<Applied>, Vec<OpDescription>), BoardError> {
+        let mut board = self.clone();
+        let mut applied = Vec::with_capacity(ops.len());
+        let mut described = Vec::with_capacity(ops.len());
+        for (index, op) in ops.iter().enumerate() {
+            let (done, description) =
+                board
+                    .apply_one(op, mint)
+                    .map_err(|cause| BoardError::InOperation {
+                        index,
+                        cause: Box::new(cause),
+                    })?;
+            applied.push(done);
+            described.push(description);
+        }
+        Ok((board, applied, described))
+    }
+
+    /// The node `id` as a description names it. Only called with the id of
+    /// an existing node; an unknown one is named by its id alone.
+    fn mention_node(&self, id: &NodeId) -> NodeMention {
+        NodeMention {
+            id: id.clone(),
+            label: self
+                .node(id)
+                .map_or_else(|| id.as_str().to_owned(), |node| node.label.clone()),
+        }
+    }
+
+    /// `edge` as a description names it, its ends labelled from this board.
+    fn mention_edge(&self, edge: &Edge) -> EdgeMention {
+        EdgeMention {
+            id: edge.id.clone(),
+            from: self.mention_node(&edge.from),
+            to: self.mention_node(&edge.to),
+            label: edge.label.clone(),
+        }
+    }
+
+    fn apply_one(
+        &mut self,
+        op: &BoardOp,
+        mint: &mut impl IdMint,
+    ) -> Result<(Applied, OpDescription), BoardError> {
         match op {
             BoardOp::AddNode { id, label, note } => {
                 let id = match id {
@@ -64,7 +106,14 @@ impl Board {
                     label: label.clone(),
                     note: note.clone(),
                 });
-                Ok(Applied::NodeAdded { id })
+                let description = OpDescription::NodeAdded {
+                    node: NodeMention {
+                        id: id.clone(),
+                        label: label.clone(),
+                    },
+                    note: note.clone(),
+                };
+                Ok((Applied::NodeAdded { id }, description))
             }
             BoardOp::SetNode { id, label, note } => {
                 let node = self
@@ -72,14 +121,32 @@ impl Board {
                     .iter_mut()
                     .find(|node| &node.id == id)
                     .ok_or_else(|| BoardError::UnknownNode { id: id.clone() })?;
+                let mut renamed_from = None;
                 if let Some(label) = label {
                     check_line(label, || TextField::NodeLabel(id.clone()))?;
-                    node.label = label.clone();
+                    if &node.label != label {
+                        renamed_from = Some(std::mem::replace(&mut node.label, label.clone()));
+                    }
                 }
-                if let Some(note) = note {
-                    node.note = note.clone();
-                }
-                Ok(Applied::NodeSet { id: id.clone() })
+                let note = match note {
+                    Some(note) if &node.note != note => {
+                        node.note = note.clone();
+                        match note {
+                            Some(text) => NoteChange::Set(text.clone()),
+                            None => NoteChange::Cleared,
+                        }
+                    }
+                    _ => NoteChange::Kept,
+                };
+                let description = OpDescription::NodeSet {
+                    node: NodeMention {
+                        id: id.clone(),
+                        label: node.label.clone(),
+                    },
+                    renamed_from,
+                    note,
+                };
+                Ok((Applied::NodeSet { id: id.clone() }, description))
             }
             BoardOp::RemoveNode { id } => {
                 let index = self
@@ -87,15 +154,21 @@ impl Board {
                     .iter()
                     .position(|node| &node.id == id)
                     .ok_or_else(|| BoardError::UnknownNode { id: id.clone() })?;
-                self.nodes.remove(index);
                 let (removed, kept) = std::mem::take(&mut self.edges)
                     .into_iter()
                     .partition::<Vec<_>, _>(|edge| &edge.from == id || &edge.to == id);
+                // Described while the node is still there to label its edges' ends.
+                let description = OpDescription::NodeRemoved {
+                    node: self.mention_node(id),
+                    edges: removed.iter().map(|edge| self.mention_edge(edge)).collect(),
+                };
+                self.nodes.remove(index);
                 self.edges = kept;
-                Ok(Applied::NodeRemoved {
+                let applied = Applied::NodeRemoved {
                     id: id.clone(),
                     edges: removed.into_iter().map(|edge| edge.id).collect(),
-                })
+                };
+                Ok((applied, description))
             }
             BoardOp::AddEdge { from, to, label } => {
                 for end in [from, to] {
@@ -109,13 +182,17 @@ impl Board {
                 if let Some(label) = label {
                     check_line(label, || TextField::EdgeLabel(id.clone()))?;
                 }
-                self.edges.push(Edge {
+                let edge = Edge {
                     id: id.clone(),
                     from: from.clone(),
                     to: to.clone(),
                     label: label.clone(),
-                });
-                Ok(Applied::EdgeAdded { id })
+                };
+                let description = OpDescription::EdgeAdded {
+                    edge: self.mention_edge(&edge),
+                };
+                self.edges.push(edge);
+                Ok((Applied::EdgeAdded { id }, description))
             }
             BoardOp::SetEdge { id, label } => {
                 let edge = self
@@ -126,8 +203,13 @@ impl Board {
                 if let Some(label) = label {
                     check_line(label, || TextField::EdgeLabel(id.clone()))?;
                 }
-                edge.label = label.clone();
-                Ok(Applied::EdgeSet { id: id.clone() })
+                let old_label = std::mem::replace(&mut edge.label, label.clone());
+                let edge = edge.clone();
+                let description = OpDescription::EdgeSet {
+                    edge: self.mention_edge(&edge),
+                    old_label,
+                };
+                Ok((Applied::EdgeSet { id: id.clone() }, description))
             }
             BoardOp::RemoveEdge { id } => {
                 let index = self
@@ -135,8 +217,11 @@ impl Board {
                     .iter()
                     .position(|edge| &edge.id == id)
                     .ok_or_else(|| BoardError::UnknownEdge { id: id.clone() })?;
-                self.edges.remove(index);
-                Ok(Applied::EdgeRemoved { id: id.clone() })
+                let edge = self.edges.remove(index);
+                let description = OpDescription::EdgeRemoved {
+                    edge: self.mention_edge(&edge),
+                };
+                Ok((Applied::EdgeRemoved { id: id.clone() }, description))
             }
         }
     }

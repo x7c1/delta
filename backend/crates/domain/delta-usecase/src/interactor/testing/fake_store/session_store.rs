@@ -11,14 +11,15 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 use delta_attribution::SubagentLaunch;
 use delta_model::{
-    AgentProvider, BoardId, BoardLayout, LaunchOption, Message, MessageUuid, PermissionRequest,
-    PromptTemplate, Send, Session, SessionId, SessionStatus, Thread, ThreadId,
+    AgentProvider, BoardId, BoardLayout, LaunchOption, Message, MessageUuid, OpDescription,
+    PermissionRequest, PromptTemplate, Send, Session, SessionId, SessionStatus, Thread, ThreadId,
 };
 
 use crate::error::Result;
 use crate::ports::{
-    BoardLayoutStore, CloneRoot, CloneRootStore, LaunchOptionStore, MessageStore, NewSession,
-    PermissionStore, PromptTemplateStore, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
+    BoardChangeAuthor, BoardChangeStore, BoardChangesRead, BoardLayoutStore, CloneRoot,
+    CloneRootStore, LaunchOptionStore, MessageStore, NewSession, PermissionStore,
+    PromptTemplateStore, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
     RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageRow, SessionRecordStore,
     SpawningSession, SubagentLaunchStore, ThreadStore,
 };
@@ -496,5 +497,37 @@ impl BoardLayoutStore for FakeStore {
 
     async fn put_board_layout(&self, board_id: &BoardId, engine: &str, layout: &str) -> Result<()> {
         self.put_board_layout(board_id, engine, layout).await
+    }
+}
+
+#[async_trait]
+impl BoardChangeStore for FakeStore {
+    async fn record_board_changes(
+        &self,
+        board_id: &BoardId,
+        session_id: &SessionId,
+        author: BoardChangeAuthor,
+        ops: &[OpDescription],
+    ) -> Result<()> {
+        self.record_board_changes(board_id, session_id, author, ops)
+            .await
+    }
+
+    async fn read_board_changes(
+        &self,
+        session_id: &SessionId,
+        board_id: &BoardId,
+        include_agent: bool,
+    ) -> Result<BoardChangesRead> {
+        self.read_board_changes(session_id, board_id, include_agent)
+            .await
+    }
+
+    async fn unread_board_changes(
+        &self,
+        session_id: &SessionId,
+        board_id: &BoardId,
+    ) -> Result<u64> {
+        self.unread_board_changes(session_id, board_id).await
     }
 }

@@ -10,6 +10,7 @@
 //! connection is guarded by an async mutex and queries run inline. The amount
 //! of data is small and there is no cross-process contention.
 
+mod board_change_record;
 mod content_record;
 mod error;
 mod migrations;

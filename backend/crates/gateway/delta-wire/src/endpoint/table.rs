@@ -6,8 +6,8 @@
 use super::declare_endpoints::declare_endpoints;
 use super::{Endpoint, EndpointSpec, Method};
 use crate::board_api::{
-    WireBoard, WireBoardListResponse, WireBoardOpsRequest, WireBoardOpsResponse, WireBoardResponse,
-    WireCreateBoardRequest,
+    WireBoard, WireBoardChangesResponse, WireBoardListResponse, WireBoardOpsRequest,
+    WireBoardOpsResponse, WireBoardResponse, WireCreateBoardRequest,
 };
 use crate::hooks::{
     MessageDisplayPayload, PermissionRequestPayload, PermissionRequestResponse, PostToolUsePayload,
@@ -401,8 +401,15 @@ declare_endpoints! {
         request = WireCreateBoardRequest,
         response = WireBoard;
 
-    /// The board at `?path=`, with the revision of its file.
+    /// The board at `?path=`, with the revision of its file and how many
+    /// operations a person made on it since the session last read its
+    /// changes.
     GetBoard: GET "/board/board", response = WireBoardResponse;
+
+    /// The operations a person made on the board at `?path=` since the
+    /// session last read them (every author's with `?all=true`), oldest
+    /// first; moves the session's cursor for the board to the newest one.
+    GetBoardChanges: GET "/board/board/changes", response = WireBoardChangesResponse;
 
     /// Applies a batch of operations to the board at `?path=` atomically and
     /// writes it; answers the board, what each operation did and the revision

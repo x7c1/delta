@@ -1,15 +1,7 @@
-//! The commands' usage lines and the help text.
+//! The commands' usage lines and the help text, rendered from the commands'
+//! descriptions ([`COMMANDS`]).
 
-/// One command as the help lists it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct CommandUsage {
-    /// The command's name, its first argument.
-    pub name: &'static str,
-    /// Its arguments, after the name.
-    pub args: &'static str,
-    /// What it does, in one line.
-    pub summary: &'static str,
-}
+use crate::command::{CommandUsage, COMMANDS};
 
 impl CommandUsage {
     /// `delta-board <name> <args>`.
@@ -34,65 +26,6 @@ impl CommandUsage {
 
 /// The name the command goes by inside a session.
 pub(crate) const PROGRAM: &str = "delta-board";
-
-/// Every command, in the order the help lists them.
-pub(crate) const COMMANDS: &[CommandUsage] = &[
-    CommandUsage {
-        name: "list",
-        args: "",
-        summary: "list the boards under the session's working directory",
-    },
-    CommandUsage {
-        name: "create",
-        args: "<board> --title <text>",
-        summary: "create an empty board",
-    },
-    CommandUsage {
-        name: "show",
-        args: "<board> [<node-id>]",
-        summary: "print a board, or one node and the edges touching it",
-    },
-    CommandUsage {
-        name: "add-node",
-        args: "<board> --label <text> [--id <id>] [--note <text>]",
-        summary: "add a node",
-    },
-    CommandUsage {
-        name: "set-node",
-        args: "<board> <node-id> [--label <text>] [--note <text> | --no-note]",
-        summary: "change a node's label or note",
-    },
-    CommandUsage {
-        name: "rm-node",
-        args: "<board> <node-id>",
-        summary: "remove a node and every edge touching it",
-    },
-    CommandUsage {
-        name: "add-edge",
-        args: "<board> --from <id> --to <id> [--label <text>]",
-        summary: "add an edge between two nodes",
-    },
-    CommandUsage {
-        name: "set-edge",
-        args: "<board> <edge-id> (--label <text> | --no-label)",
-        summary: "change or clear an edge's label",
-    },
-    CommandUsage {
-        name: "rm-edge",
-        args: "<board> <edge-id>",
-        summary: "remove an edge",
-    },
-    CommandUsage {
-        name: "apply",
-        args: "<board>",
-        summary: "apply the batch {\"ops\": [...]} read from stdin in one request",
-    },
-    CommandUsage {
-        name: "help",
-        args: "",
-        summary: "print this list",
-    },
-];
 
 /// The usage of every command, one per line, for an unknown command.
 pub(crate) fn all_usage_lines() -> String {
@@ -145,5 +78,77 @@ mod tests {
             assert_eq!(lines.len(), 1, "{}", command.name);
             assert!(lines[0].ends_with(command.summary));
         }
+    }
+
+    /// The whole help text, so that a change to any command's description
+    /// shows here.
+    #[test]
+    fn the_help_text_reads_in_full() {
+        let expected = "\
+delta-board: read and change the boards (.board.json files) in this delta session's working directory
+
+delta-board list                                                                     list the boards under the session's working directory
+delta-board create <board> --title <text>                                            create an empty board
+delta-board show <board> [<node-id>]                                                 print a board, or one node and the edges touching it
+delta-board changes <board> [--all]                                                  print what the user changed on a board since you last looked (--all: yours too)
+delta-board add-node <board> --label <text> [--id <id>] [--note <text>]              add a node
+delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]  change a node's label or note
+delta-board rm-node <board> <node-id>                                                remove a node and every edge touching it
+delta-board add-edge <board> --from <id> --to <id> [--label <text>]                  add an edge between two nodes
+delta-board set-edge <board> <edge-id> (--label <text> | --no-label)                 change or clear an edge's label
+delta-board rm-edge <board> <edge-id>                                                remove an edge
+delta-board apply <board>                                                            apply the batch {\"ops\": [...]} read from stdin in one request
+delta-board help                                                                     print this list
+
+<board> is a path to a .board.json file, relative to the current directory or absolute, inside the session's working directory.
+";
+        assert_eq!(help_text(), expected);
+    }
+
+    /// Every command's usage line and summary, in full.
+    #[test]
+    fn the_usage_lines_and_summaries_read_in_full() {
+        assert_eq!(
+            all_usage_lines(),
+            "usage: delta-board list
+       delta-board create <board> --title <text>
+       delta-board show <board> [<node-id>]
+       delta-board changes <board> [--all]
+       delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
+       delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
+       delta-board rm-node <board> <node-id>
+       delta-board add-edge <board> --from <id> --to <id> [--label <text>]
+       delta-board set-edge <board> <edge-id> (--label <text> | --no-label)
+       delta-board rm-edge <board> <edge-id>
+       delta-board apply <board>
+       delta-board help"
+        );
+        let summaries: Vec<(&str, &str)> = COMMANDS
+            .iter()
+            .map(|command| (command.name, command.summary))
+            .collect();
+        assert_eq!(
+            summaries,
+            [
+                ("list", "list the boards under the session's working directory"),
+                ("create", "create an empty board"),
+                ("show", "print a board, or one node and the edges touching it"),
+                (
+                    "changes",
+                    "print what the user changed on a board since you last looked (--all: yours too)"
+                ),
+                ("add-node", "add a node"),
+                ("set-node", "change a node's label or note"),
+                ("rm-node", "remove a node and every edge touching it"),
+                ("add-edge", "add an edge between two nodes"),
+                ("set-edge", "change or clear an edge's label"),
+                ("rm-edge", "remove an edge"),
+                (
+                    "apply",
+                    "apply the batch {\"ops\": [...]} read from stdin in one request"
+                ),
+                ("help", "print this list"),
+            ]
+        );
     }
 }

@@ -226,3 +226,85 @@ async fn the_command_reports_a_refused_batch_and_a_revoked_token() {
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
     assert!(stderr.contains("no longer valid"), "{stderr}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_tells_what_the_user_changed_since_it_last_looked() {
+    let served = Served::start().await;
+    board_file_at(served.workdir(), "a.board.json", "b-a", "Plan");
+    let workdir = served.workdir().to_owned();
+    let person = |batch: serde_json::Value| {
+        let state = served.state.clone();
+        async move {
+            let (status, _) = send(
+                &state,
+                Some(&bearer()),
+                "POST",
+                "/api/sessions/sess-cli/board/ops?path=a.board.json",
+                Some(serde_json::json!({ "ops": batch })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+        }
+    };
+
+    let (code, shown, stderr) = served.run(&workdir, &["show", "a.board.json"], "").await;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(shown, "board b-a  Plan\nnodes:\nedges:\n");
+
+    person(serde_json::json!([
+        { "op": "add-node", "id": "api", "label": "API" },
+        { "op": "add-node", "id": "q", "label": "Queue" },
+        { "op": "add-edge", "from": "api", "to": "q", "label": "enqueues" },
+    ]))
+    .await;
+    let (code, _, stderr) = served
+        .run(
+            &workdir,
+            &["set-node", "a.board.json", "q", "--label", "Jobs"],
+            "",
+        )
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    person(serde_json::json!([
+        { "op": "set-node", "id": "api", "label": "API server" },
+    ]))
+    .await;
+
+    let (code, shown, stderr) = served.run(&workdir, &["show", "a.board.json"], "").await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        shown.starts_with(
+            "board b-a  Plan\n\
+             4 changes by the user since you last looked; run delta-board changes\n"
+        ),
+        "{shown}"
+    );
+
+    let (code, changes, stderr) = served.run(&workdir, &["changes", "a.board.json"], "").await;
+    assert_eq!(code, 0, "{stderr}");
+    let lines: Vec<&str> = changes.lines().collect();
+    assert_eq!(lines.len(), 4, "{changes}");
+    assert_eq!(lines[0], "person  added node api \"API\"");
+    assert_eq!(lines[1], "person  added node q \"Queue\"");
+    assert!(
+        lines[2].starts_with("person  added edge e-")
+            && lines[2].ends_with(" \"API\" -> \"Queue\" \"enqueues\""),
+        "{changes}"
+    );
+    assert_eq!(
+        lines[3],
+        "person  renamed node api \"API\" -> \"API server\""
+    );
+
+    let (code, again, _) = served.run(&workdir, &["changes", "a.board.json"], "").await;
+    assert_eq!(code, 0);
+    assert_eq!(again, "no changes by the user since you last looked\n");
+    let (_, shown, _) = served.run(&workdir, &["show", "a.board.json"], "").await;
+    assert!(!shown.contains("since you last looked"), "{shown}");
+
+    let (code, all, stderr) = served
+        .run(&workdir, &["changes", "a.board.json", "--all"], "")
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(all, "no changes since you last looked\n");
+}
