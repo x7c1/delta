@@ -89,7 +89,7 @@ const NODE_TYPES = { board: BoardNodeView, bounds: BoundsNodeView };
 const EDGE_TYPES = { route: RouteEdgeView };
 
 /** Whether `target` is a field that takes typed text, whose keys are its own. */
-function isTextField(target: EventTarget): boolean {
+export function isTextField(target: EventTarget): boolean {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))

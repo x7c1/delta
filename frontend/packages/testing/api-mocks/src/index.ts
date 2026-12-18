@@ -59,6 +59,7 @@ export {
 export { mockRepositories } from './repositoryFixtures';
 export { mockProviders } from './providerFixtures';
 export { mockCommsFrames } from './commsFixtures';
+export { MockBoardOpsRefused, applyMockBoardOps } from './boardOps';
 export {
   mockArchitectureBoard,
   mockBoardRevision,

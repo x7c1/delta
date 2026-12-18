@@ -4,6 +4,7 @@ import type { Board } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import type { BoardChanges } from './changes';
 import { withDraft, type BoardDraft } from './draft';
+import { forgetGoneNodes, noteGoneNodes, noteNodesGone, withGoneNodes } from './goneNodes';
 import {
   fetchKeptLayout,
   forgetPendingLayoutSaves,
@@ -75,6 +76,7 @@ const layoutMemory = new Map<string, BoardLayout>();
  */
 export function forgetBoardLayouts(): void {
   layoutMemory.clear();
+  forgetGoneNodes();
   forgetPendingLayoutSaves();
 }
 
@@ -96,7 +98,8 @@ export type BoardLayoutState =
  * it. Neither the saved layout nor, once it has gone, the remembered one keeps
  * it. The first version shown removes nothing in place. A draft is never
  * removed in place: it is there while it is given, and the saved layout never
- * keeps it.
+ * keeps it. Where a removed node was is remembered apart (see `goneNodes`), so
+ * a node that comes back under its id is put back there.
  *
  * Runs again only when `board` is a different object or a removal's time is
  * up: a revalidation that found the board unchanged keeps the same object
@@ -168,10 +171,12 @@ export function useBoardLayout(
         if (cancelled) {
           return;
         }
-        const result = await layout(merged, sizes, start);
+        // A node that comes back under its old id starts where it was.
+        const result = await layout(merged, sizes, withGoneNodes(key, start, merged));
         if (cancelled) {
           return;
         }
+        noteGoneNodes(key, start, result);
         // Kept with what is being removed, so the next run keeps it in place
         // while it is; the run after it has gone forgets it.
         layoutMemory.set(key, result);
@@ -220,6 +225,7 @@ export function useBoardLayout(
       if (last !== null) {
         const remembered = layoutMemory.get(last.key);
         if (remembered !== undefined) {
+          noteNodesGone(last.key, remembered, last.placed.removing.nodes);
           layoutMemory.set(last.key, withoutNodes(remembered, last.placed.removing.nodes));
         }
       }
