@@ -15,6 +15,7 @@ export function InlineText({
   multiline = false,
   placeholder,
   label,
+  testId,
   className,
   style,
   onDone,
@@ -24,6 +25,8 @@ export function InlineText({
   placeholder: string;
   /** The input's accessible name. */
   label: string;
+  /** The input's test id, when not the default for its kind. */
+  testId?: string;
   className: string;
   style?: CSSProperties;
   onDone: (value: string | null) => void;
@@ -68,14 +71,14 @@ export function InlineText({
   return multiline ? (
     <textarea
       {...common}
-      data-testid="board-note-input"
+      data-testid={testId ?? 'board-note-input'}
       rows={3}
       onChange={(event) => setValue(event.target.value)}
     />
   ) : (
     <input
       {...common}
-      data-testid="board-label-input"
+      data-testid={testId ?? 'board-label-input'}
       type="text"
       onChange={(event) => setValue(event.target.value)}
     />

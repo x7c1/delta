@@ -1,6 +1,7 @@
-import { createContext, useContext } from 'react';
+import { useContext } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { lineStyle } from './drawing';
+import { EditActionsContext } from './editActions';
 import { InlineText } from './InlineText';
 import {
   LABEL_FONT,
@@ -30,17 +31,13 @@ export type BoardNodeData = {
 export type BoardFlowNode = Node<BoardNodeData, 'board'>;
 
 /**
- * Where an input open on a node hands its outcome: the editor's
- * `finishEdit`. A context rather than node data, so the nodes React Flow
- * holds need not change when the callback does.
- */
-export const FinishEditContext = createContext<(value: string | null) => void>(() => {});
-
-/**
  * A board node: the lines its label and note were measured as, in the type
  * they were measured in, so it renders at exactly the size the layout placed.
- * Its handles are invisible anchors React Flow needs to draw an edge at all;
- * the edges themselves follow the layout's routes, not the handles.
+ * Its handles are the anchors React Flow needs to draw an edge at all; the
+ * edges themselves follow the layout's routes, not the handles. The one at
+ * the bottom, where arrows leave, shows as a small dot while the pointer is on
+ * the node or it is selected, and is dragged to another node to connect the
+ * two (see `BoardView`); a draft and a node being removed have none to drag.
  *
  * A node being removed is drawn dashed in the danger colour, a draft dashed in
  * the accent colour, and the selected node with an outline set off from it
@@ -49,8 +46,8 @@ export const FinishEditContext = createContext<(value: string | null) => void>((
  * laid-out size: a longer name scrolls inside the input. Its note is edited in
  * a larger field that opens under the box.
  */
-export function BoardNodeView({ data }: NodeProps<BoardFlowNode>) {
-  const finishEdit = useContext(FinishEditContext);
+export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
+  const { finishEdit } = useContext(EditActionsContext);
   const look = data.removing
     ? 'delta-board-node-removing'
     : `border-border-strong bg-surface-elevated text-fg shadow-sm${data.changed ? ' delta-board-changed' : ''}${data.selected ? ' delta-board-selected' : ''}${data.draft ? ' delta-board-draft' : ''}`;
@@ -71,7 +68,7 @@ export function BoardNodeView({ data }: NodeProps<BoardFlowNode>) {
         type="target"
         position={Position.Top}
         isConnectable={false}
-        className="delta-board-handle"
+        className="delta-board-handle delta-board-handle-target"
       />
       {data.editing === 'label' ? (
         <InlineText
@@ -117,8 +114,10 @@ export function BoardNodeView({ data }: NodeProps<BoardFlowNode>) {
       <Handle
         type="source"
         position={Position.Bottom}
-        isConnectable={false}
-        className="delta-board-handle"
+        isConnectable={!data.removing && !data.draft}
+        title="Drag to another node to connect them"
+        data-testid={`board-handle-${id}`}
+        className="delta-board-handle delta-board-handle-source"
       />
     </div>
   );

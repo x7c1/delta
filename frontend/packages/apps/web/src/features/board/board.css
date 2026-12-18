@@ -14,6 +14,9 @@
   --xy-controls-button-color-hover: rgb(var(--delta-color-fg));
   --xy-controls-button-border-color: rgb(var(--delta-color-border));
   --xy-controls-box-shadow: none;
+  /* The line that follows the pointer while connecting two nodes. */
+  --xy-connectionline-stroke: rgb(var(--delta-color-accent));
+  --xy-connectionline-stroke-width: 2;
 }
 
 .delta-board .delta-board-edge {
@@ -29,9 +32,45 @@
   transition: fill 1s ease-out;
 }
 
-/* Anchors React Flow needs for an edge; nothing to see or grab. */
-.delta-board .delta-board-handle {
+/* Anchors React Flow needs for an edge. The one at a node's top is nothing to
+ * see or grab; the one at its bottom is the dot dragged to connect two nodes
+ * (see BoardNodeView). */
+.delta-board .delta-board-handle-target,
+.delta-board .delta-board-handle-source:not(.connectable) {
   visibility: hidden;
+}
+
+.delta-board .delta-board-handle-source {
+  width: 10px;
+  height: 10px;
+  min-width: 0;
+  min-height: 0;
+  border: 2px solid rgb(var(--delta-color-surface));
+  background: rgb(var(--delta-color-accent));
+  cursor: crosshair;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.delta-board .react-flow__node:hover .delta-board-handle-source,
+.delta-board .delta-board-node.delta-board-selected .delta-board-handle-source,
+.delta-board .delta-board-handle-source.connectingfrom {
+  opacity: 1;
+}
+
+.delta-board .react-flow__connection-path {
+  stroke-dasharray: 5 4;
+}
+
+/* The node a connection dropped here would join (see ConnectionTarget). */
+.delta-board .delta-board-connect-target {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 6px;
+  outline: 2px solid rgb(var(--delta-color-accent));
+  outline-offset: 2px;
+  background: rgb(var(--delta-color-accent) / 0.08);
+  pointer-events: none;
 }
 
 /* A board whose nodes moved: they glide to their new places, and the edges,
@@ -103,9 +142,10 @@
 }
 
 /* The edge under the pointer, route or label, is drawn heavier in the accent
- * colour (see RouteEdgeView). React Flow lets an edge take no pointer events
- * when it cannot be selected; the band along its route and its label take
- * them here, for hovering only. The highlight is a copy of the route and the
+ * colour (see RouteEdgeView in BoardEdgeView). React Flow lets an edge take
+ * no pointer events when it cannot be selected; the band along its route and
+ * its label take them here, for hovering and for the clicks that select the
+ * edge (see BoardView). The highlight is a copy of the route and the
  * arrowhead drawn over them, and the label's ring and text colour, none of
  * which the change mark transitions: it comes and goes at once, all of it
  * together, whatever the mark is doing underneath. */
@@ -115,6 +155,12 @@
 
 .delta-board .delta-board-edge-label {
   pointer-events: auto;
+}
+
+/* An edge takes clicks along that band and on its label, which select it. */
+.delta-board .react-flow__edge,
+.delta-board .delta-board-edge-label {
+  cursor: pointer;
 }
 
 .delta-board .delta-board-edge-hover {
@@ -145,6 +191,42 @@
 .delta-board .delta-board-node.delta-board-selected {
   outline: 2px solid rgb(var(--delta-color-accent));
   outline-offset: 2px;
+}
+
+/* The edge the person selected: drawn heavier in the accent colour over a
+ * faint halo, so it does not read as the hover highlight or the change mark.
+ * Its label gets an outline set off from it, as a selected node does. */
+.delta-board .delta-board-edge-halo {
+  fill: none;
+  stroke: rgb(var(--delta-color-accent) / 0.2);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.delta-board .delta-board-edge-selected {
+  fill: none;
+  stroke: rgb(var(--delta-color-accent));
+  stroke-width: 3;
+  pointer-events: none;
+}
+
+.delta-board .delta-board-arrow-selected {
+  fill: rgb(var(--delta-color-accent));
+  stroke: rgb(var(--delta-color-accent));
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.delta-board .delta-board-edge-label.delta-board-selected {
+  outline: 2px solid rgb(var(--delta-color-accent));
+  outline-offset: 1px;
+}
+
+.delta-board .delta-board-edge-label.delta-board-selected .delta-board-edge-label-text {
+  color: rgb(var(--delta-color-accent));
 }
 
 /* A node being added, not written yet: dashed in the accent colour. */
@@ -202,7 +284,26 @@
   background: rgb(var(--delta-color-surface) / 0.9);
 }
 
-/* The selected node's toolbar, over the drawing and its controls. */
+/* An edge's label is edited in an input exactly where the label is, at its
+ * size and in its type (set inline), centred on the same point and growing
+ * with the text. It has no border, so its box is the label's; the ring is
+ * drawn outside it. */
+.delta-board .delta-board-edge-input {
+  z-index: 10;
+  pointer-events: auto;
+}
+
+.delta-board .delta-board-inline-edge {
+  display: block;
+  box-sizing: border-box;
+  field-sizing: content;
+  border: 0;
+  border-radius: 2px;
+  outline: 1px solid rgb(var(--delta-color-accent));
+  box-shadow: 0 0 0 3px rgb(var(--delta-color-accent) / 0.25);
+}
+
+/* The selected node's or edge's toolbar, over the drawing and its controls. */
 .delta-board .delta-board-toolbar {
   z-index: 10;
 }

@@ -11,7 +11,7 @@ beside the conversation.
   ([board-cli.md](board-cli.md)).
 - The **Board** button above the conversation opens the session's board in a
   pane beside the conversation, where you can also add, rename, annotate and
-  remove its nodes yourself.
+  remove its nodes, and connect, label and remove its arrows, yourself.
 - Delta lays the board out itself: the file holds the nodes, edges, labels and
   notes, never a position.
 - The pane keeps up with the file: a change the agent makes appears at once,
@@ -74,8 +74,6 @@ when it is first shown; after that the pane keeps your pan and zoom.
 ## Editing nodes
 
 You can change a board's nodes right on the drawing.
-Arrows cannot be edited in the pane yet: ask the agent to connect, relabel or
-remove them.
 
 - **Select** a node by clicking it. It is outlined, and a small toolbar
   appears just above it (below it when there is no room above) with **Add
@@ -106,6 +104,30 @@ you changed the next time it reads the board with `delta-board`
 ([board-cli.md](board-cli.md#changes)). If Delta refuses an edit — the agent
 removed the node in the meantime, say — the pane says why under the drawing
 and shows the board as it is in the file.
+
+## Editing arrows
+
+Arrows are edited on the drawing the same way, with the same keys.
+
+- **Connect** two nodes by dragging the small dot at the bottom of a node —
+  it shows while the pointer is on the node or the node is selected — to the
+  other node. A line follows the pointer, and the node a drop would connect
+  to is outlined. Dropping on the same node, on empty space, or on a node
+  that already has an arrow from this one adds nothing; an arrow the other
+  way is allowed.
+- **Select** an arrow by clicking it — anywhere along a band a little wider
+  than the line — or its label. It is drawn heavier in the accent colour, and
+  a toolbar with **Label** and **Remove** appears just above its label (above
+  the middle of the arrow when it has none; below when there is no room
+  above). Selecting a node clears it, and the other way round; click empty
+  space or press Escape to clear it.
+- **Label**, a double-click on an arrow or its label, or Enter on the
+  selected arrow turns the label into an input exactly where it is, at its
+  size, that grows as you type; an arrow with no label gets a small input at
+  its middle. Enter, or leaving the input, saves the label; Escape cancels;
+  an empty label removes it; an unchanged one changes nothing.
+- **Remove**, or Delete or Backspace on the selected arrow, removes it at
+  once, without asking.
 
 ## When the board changes
 

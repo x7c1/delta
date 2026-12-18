@@ -13,9 +13,22 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { SESSION_ID, createMockApi, mockBoardRevision } from '@delta/api-mocks';
-import type { BoardOp, BoardOpsRequest } from '@delta/wire-gen';
 import { useNavStore } from '../../store/navStore';
-import { board, deliverBoardChanged, renderPane, stubBoardBrowser } from './BoardPane.testkit';
+import {
+  board,
+  click,
+  deliverBoardChanged,
+  doubleClick,
+  drawingReady,
+  emptySpace,
+  flowNode,
+  node,
+  recordBoardOps,
+  renderPane,
+  settle,
+  stubBoardBrowser,
+  warmUpLayout,
+} from './BoardPane.testkit';
 import { forgetPersonRevisions } from './personRevisions';
 import { forgetBoardLayouts } from './useBoardLayout';
 import { MARK_MS } from './useChangeMarks';
@@ -31,19 +44,12 @@ const PATH = 'flow.board.json';
 const mockApi = createMockApi();
 const server = setupServer(...mockApi.handlers);
 /** The batches the pane posted, in order. */
-const posted: BoardOp[][] = [];
+const posted = recordBoardOps(server);
 
-beforeAll(() => {
+beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' });
-  server.events.on('request:start', ({ request }) => {
-    if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/board/ops')) {
-      void request
-        .clone()
-        .json()
-        .then((body) => posted.push((body as BoardOpsRequest).ops));
-    }
-  });
   stubBoardBrowser();
+  await warmUpLayout();
 });
 afterEach(() => {
   cleanup();
@@ -68,50 +74,8 @@ async function showBoard(labels: string[]) {
   mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: board('b-1', 'Flow', labels) }]);
   const queryClient = renderPane();
   await screen.findByText(labels[0]);
+  await drawingReady();
   return queryClient;
-}
-
-/** The drawn node whose label is `label`. */
-function node(label: string): HTMLElement {
-  const found = screen
-    .getAllByTestId('board-node')
-    .find((element) => element.textContent?.startsWith(label));
-  expect(found, label).toBeDefined();
-  return found as HTMLElement;
-}
-
-/** React Flow's wrapper of a drawn node: what takes its clicks. */
-function flowNode(element: HTMLElement): HTMLElement {
-  return element.closest<HTMLElement>('.react-flow__node') as HTMLElement;
-}
-
-/** The drawing's empty space. */
-function emptySpace(): HTMLElement {
-  return document.querySelector<HTMLElement>('.react-flow__pane') as HTMLElement;
-}
-
-/*
- * Clicks on the drawing are fired rather than typed through `userEvent`: its
- * `mousedown` reaches d3-zoom, which cannot handle the event jsdom builds
- * (no `view`). A pointer press comes first, as in a browser, so the drawing
- * takes the focus.
- */
-
-/** Click `element` in the drawing. */
-function click(element: HTMLElement) {
-  fireEvent.pointerDown(element);
-  fireEvent.click(element);
-}
-
-/** Double-click `element` in the drawing. */
-function doubleClick(element: HTMLElement) {
-  click(element);
-  fireEvent.doubleClick(element);
-}
-
-/** Let the pane settle, so that a post it would make has been made. */
-async function settle() {
-  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
 }
 
 describe('BoardPane editing', () => {
