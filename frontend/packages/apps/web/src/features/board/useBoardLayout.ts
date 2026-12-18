@@ -10,6 +10,7 @@ import {
 import {
   drawingBounds,
   layout,
+  placeLabels,
   samePicture,
   type BoardLayout,
   type Rect,
@@ -26,6 +27,8 @@ export interface PlacedBoard {
   board: Board;
   measured: ReadonlyMap<string, MeasuredNode>;
   layout: BoardLayout;
+  /** Each labelled edge's label box, by edge id (see `placeLabels`). */
+  labels: ReadonlyMap<string, Rect>;
   /**
    * What the whole drawing covers, edge routes and labels included: what the
    * view fits. `null` for an empty board.
@@ -121,6 +124,7 @@ export function useBoardLayout(
           return;
         }
         layoutMemory.set(key, result);
+        const labels = placeLabels(result.edges, labelSizes);
         if (!samePicture(from, result)) {
           scheduleLayoutSave(client, board.id, result);
         }
@@ -132,7 +136,8 @@ export function useBoardLayout(
               board,
               measured,
               layout: result,
-              bounds: drawingBounds(result, labelSizes),
+              labels,
+              bounds: drawingBounds(result, labels),
             },
           },
         });

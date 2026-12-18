@@ -54,7 +54,8 @@ version of Delta — shows the reason and the file's path instead of a diagram.
 The pane only shows the board. You cannot move, connect or delete its nodes
 there; ask the agent for changes. Drag the background to pan, scroll or pinch
 to zoom, and use the buttons in the corner to zoom or fit the whole board in
-view.
+view. Point at an arrow or its label to highlight that arrow in the accent
+colour, so you can tell which arrow a label belongs to.
 
 Delta places the nodes top to bottom along the arrows, routes the arrows
 around them, and sizes each node to its text. A board is fitted to the pane

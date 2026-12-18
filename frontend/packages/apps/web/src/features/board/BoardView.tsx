@@ -15,7 +15,7 @@ import '@xyflow/react/dist/style.css';
 import './board.css';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { boardChanges } from './changes';
-import { midpoint, type Point, type Rect } from './layout';
+import type { Point, Rect } from './layout';
 import {
   EDGE_LABEL_PADDING_X,
   LABEL_FONT,
@@ -34,6 +34,8 @@ const MOVE_MS = 250;
 /** The arrowhead at an edge's target: its length and half its width, px. */
 const ARROW_LENGTH = 8;
 const ARROW_HALF_WIDTH = 4;
+/** The width of the band along an edge's route that takes the pointer, px. */
+const EDGE_HIT_WIDTH = 8;
 
 type BoardNodeData = {
   labelLines: string[];
@@ -46,6 +48,8 @@ type BoundsFlowNode = Node<Record<string, never>, 'bounds'>;
 type RouteEdgeData = {
   points: readonly Point[];
   label: string | null;
+  /** Where the label's box goes; `undefined` when the edge has no label. */
+  labelBox: Rect | undefined;
   /** Whether the edge is marked as just added or changed. */
   changed: boolean;
 };
@@ -130,35 +134,56 @@ function routeShape(points: readonly Point[]): { path: string; arrow: string } {
 
 /**
  * An edge drawn along the route the layout gave it, as it is, with an
- * arrowhead at its target and its label at the middle of the route. The
- * positions React Flow computes from the handles are ignored.
+ * arrowhead at its target and its label where `placeLabels` put it, on a part
+ * of the route no other edge shares. The positions React Flow computes from
+ * the handles are ignored.
+ *
+ * While the pointer is over the route (a hit area {@link EDGE_HIT_WIDTH} wide)
+ * or over the label, the edge, its arrowhead and its label are drawn in the
+ * accent colour, so it is plain which route a label belongs to. Hovering
+ * selects nothing.
  */
 function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
+  const [hovered, setHovered] = useState(false);
   if (data === undefined || data.points.length < 2) {
     return null;
   }
   const { path, arrow } = routeShape(data.points);
-  const centre = midpoint(data.points);
-  const changed = data.changed ? ' delta-board-changed' : '';
+  const box = data.labelBox;
+  const marks = `${data.changed ? ' delta-board-changed' : ''}${hovered ? ' delta-board-hovered' : ''}`;
+  const hover = {
+    onPointerEnter: () => setHovered(true),
+    onPointerLeave: () => setHovered(false),
+  };
   return (
     <>
-      <BaseEdge id={id} path={path} className={`delta-board-edge${changed}`} />
-      <path
-        d={arrow}
-        className={`delta-board-arrow${changed}`}
-        data-testid="board-edge-arrow"
-        data-changed={data.changed || undefined}
-      />
-      {data.label !== null && (
+      <g {...hover}>
+        <BaseEdge
+          id={id}
+          path={path}
+          interactionWidth={EDGE_HIT_WIDTH}
+          className={`delta-board-edge${marks}`}
+        />
+        <path
+          d={arrow}
+          className={`delta-board-arrow${marks}`}
+          data-testid="board-edge-arrow"
+          data-changed={data.changed || undefined}
+          data-hovered={hovered || undefined}
+        />
+      </g>
+      {data.label !== null && box !== undefined && (
         <EdgeLabelRenderer>
           <div
+            {...hover}
             data-testid="board-edge-label"
             data-changed={data.changed || undefined}
-            className={`delta-board-edge-label absolute whitespace-pre rounded-sm bg-surface text-fg-muted${changed}`}
+            data-hovered={hovered || undefined}
+            className={`delta-board-edge-label absolute whitespace-pre rounded-sm bg-surface text-fg-muted${marks}`}
             style={{
               ...lineStyle(NOTE_FONT),
               padding: `0 ${EDGE_LABEL_PADDING_X}px`,
-              transform: `translate(-50%, -50%) translate(${centre.x}px, ${centre.y}px)`,
+              transform: `translate(-50%, -50%) translate(${box.x + box.width / 2}px, ${box.y + box.height / 2}px)`,
             }}
           >
             {data.label}
@@ -208,7 +233,8 @@ const EDGE_TYPES = { route: RouteEdgeView };
 /**
  * One laid-out board, read-only: React Flow with every node at its layout
  * rectangle and every edge along its route. Nodes cannot be dragged,
- * connected, selected or deleted; the reader pans and zooms.
+ * connected, selected or deleted; the reader pans and zooms, and hovering an
+ * edge or its label highlights that edge.
  *
  * Mounted once per board (the pane keys it by session and path), so the view
  * fits the whole drawing, edge routes and labels included, when it is first
@@ -291,6 +317,7 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
           data: {
             points: placed.layout.edges.get(edge.id) ?? [],
             label: edge.label,
+            labelBox: placed.labels.get(edge.id),
             changed: marked.edges.has(edge.id),
           },
         }),

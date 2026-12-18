@@ -90,6 +90,39 @@
   transition: none;
 }
 
+/* The edge under the pointer, route or label, is drawn heavier in the accent
+ * colour (see RouteEdgeView). React Flow lets an edge take no pointer events
+ * when it cannot be selected; the band along its route and its label take
+ * them here, for hovering only. Declared after the change mark, so a hovered
+ * edge that is also marked is drawn as hovered. */
+.delta-board .react-flow__edge-interaction {
+  pointer-events: visibleStroke;
+}
+
+.delta-board .delta-board-edge-label {
+  pointer-events: auto;
+}
+
+.delta-board .delta-board-edge.delta-board-hovered {
+  stroke: rgb(var(--delta-color-accent));
+  stroke-width: 3;
+  transition: none;
+}
+
+.delta-board .delta-board-arrow.delta-board-hovered {
+  fill: rgb(var(--delta-color-accent));
+  stroke: rgb(var(--delta-color-accent));
+  stroke-width: 1;
+  stroke-linejoin: round;
+  transition: none;
+}
+
+.delta-board .delta-board-edge-label.delta-board-hovered {
+  color: rgb(var(--delta-color-accent));
+  box-shadow: 0 0 0 1px rgb(var(--delta-color-accent));
+  transition: none;
+}
+
 /* With reduced motion the mark goes without fading. */
 @media (prefers-reduced-motion: reduce) {
   .delta-board .delta-board-node,
