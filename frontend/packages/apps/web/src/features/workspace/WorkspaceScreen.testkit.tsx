@@ -69,13 +69,24 @@ export function listedThreads(id: string, mainThreadId: number): Thread[] {
   );
 }
 
-// jsdom does not implement matchMedia, which `useMediaQuery` relies on.
+// jsdom does not implement matchMedia, which `useMediaQuery` relies on. The
+// stub matches no query, so the workspace lays out for a small screen; see
+// `stubLargeScreen` for the large one.
 export function stubMatchMedia(): void {
+  stubMatchMediaMatching(false);
+}
+
+/** Stub matchMedia so that every query matches: the large-screen layout. */
+export function stubLargeScreen(): void {
+  stubMatchMediaMatching(true);
+}
+
+function stubMatchMediaMatching(matches: boolean): void {
   vi.stubGlobal(
     'matchMedia',
     (query: string) =>
       ({
-        matches: false,
+        matches,
         media: query,
         onchange: null,
         addEventListener: () => {},

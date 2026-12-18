@@ -9,8 +9,8 @@ beside the conversation.
 
 - The agent draws and changes boards with the `delta-board` command
   ([board-cli.md](board-cli.md)).
-- The **Board** button above the conversation opens the session's board in the
-  right pane. The pane is read-only.
+- The **Board** button above the conversation opens the session's board in a
+  pane beside the conversation. The pane is read-only.
 - Delta lays the board out itself: the file holds the nodes, edges, labels and
   notes, never a position.
 - The pane keeps up with the file: a change the agent makes appears at once,
@@ -35,11 +35,20 @@ sessions do not have the command.
 
 ## Opening the board
 
-Press **Board** at the top right of the conversation. The board takes the
-right pane; the window that was there comes
-back when you close the board with the `»` button in the pane's header. The
-terminal stays attached while the board covers it. Whether the board is open
-is remembered per session, across reloads.
+Press **Board** at the top right of the conversation, and close the board
+with the `»` button in the pane's header. Whether the board is open is
+remembered per session, across reloads.
+
+On a wide window the board is a column of its own, between the conversation
+and the terminal (or the comms log), and each is opened and closed on its own.
+Drag the left edge of the board or of the terminal to resize that column; each
+width is remembered across reloads. When the window is too narrow for both at
+the widths you set, the board gives way first, so the conversation keeps room
+and the terminal keeps its width.
+
+On a narrow window there is room for one pane at a time: the board covers the
+terminal or comms log, and that window comes back when you close the board.
+The terminal stays attached while the board covers it.
 
 When the session has no board yet, the pane says so. When it has one, the
 header shows its title. When it has several, the header is a picker listing

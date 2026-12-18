@@ -35,6 +35,7 @@ import { TranscriptPane } from '../transcript/TranscriptPane';
 import { TerminalPane, type TerminalPaneState } from '../terminal/TerminalPane';
 import { TerminalFallback } from '../terminal/TerminalFallback';
 import { TerminalResizeHandle } from '../terminal/TerminalResizeHandle';
+import { BoardResizeHandle } from '../board/BoardResizeHandle';
 
 /**
  * A terminal-screen glyph for the "Terminal" reopen button so it reads as a
@@ -108,6 +109,32 @@ function BoardIcon({ className }: { className?: string }) {
   );
 }
 
+/** The navigator column's width: Tailwind's `w-72`, which the shell sets. */
+const NAVIGATOR_WIDTH = '18rem';
+
+/** The narrowest the board column leaves the conversation on large screens. */
+const MIN_CONVERSATION_WIDTH = '24rem';
+
+/** The narrowest the board column is fitted down to before the conversation
+ *  gives way as well. */
+const MIN_FITTED_BOARD_WIDTH = '15rem';
+
+/**
+ * The board column's `max-width` on large screens: what the shell has left
+ * after the navigator, the window column (`windowWidth` pixels, 0 while it is
+ * closed) and {@link MIN_CONVERSATION_WIDTH}, but never below
+ * {@link MIN_FITTED_BOARD_WIDTH}. A percentage of the shell, so the column
+ * follows the window as it is resized without the store's `boardWidth` being
+ * touched.
+ */
+function fittedBoardMaxWidth(windowWidth: number): string {
+  return `max(${MIN_FITTED_BOARD_WIDTH}, calc(100% - ${NAVIGATOR_WIDTH} - ${windowWidth}px - ${MIN_CONVERSATION_WIDTH}))`;
+}
+
+/** The right overlay a pane is shown in on small screens. */
+const RIGHT_OVERLAY_CLASS =
+  'absolute inset-y-0 right-0 z-20 w-[min(90vw,28rem)] shadow-xl';
+
 /**
  * The board pane, with React Flow, ELK and the layout behind it: loaded the
  * first time a board is opened, so none of it weighs on the main bundle.
@@ -146,11 +173,12 @@ function pickInitialFocus(sessions: SessionListItem[]): FocusedSession {
 
 /**
  * The top-level session-centric workspace: navigator (session → thread tree) |
- * transcript | right pane. On load it lists every session and focuses one; the
- * composer drives the conversation (new session on cold start, resume on a
- * closed session), so the terminal is no longer required to begin. A focused
- * closed session renders read-only, and a focused session whose launch never
- * bound renders its failure instead of a transcript.
+ * transcript | board | right pane (the board only while open; on small screens
+ * the board and the right pane share one overlay). On load it lists every
+ * session and focuses one; the composer drives the conversation (new session
+ * on cold start, resume on a closed session), so the terminal is no longer
+ * required to begin. A focused closed session renders read-only, and a focused
+ * session whose launch never bound renders its failure instead of a transcript.
  *
  * The right pane is whichever window the focused session's provider actually
  * has, chosen from its capability profile: the embedded terminal for a provider
@@ -278,6 +306,7 @@ export function WorkspaceScreen() {
   const boardOpen = useNavStore(isBoardOpen);
   const setBoardOpen = useNavStore((state) => state.setBoardOpen);
   const terminalWidth = useNavStore((state) => state.terminalWidth);
+  const boardWidth = useNavStore((state) => state.boardWidth);
   const clearUnread = useLiveStore((state) => state.clearUnread);
   const spawns = useLiveStore((state) => state.spawns);
   const markSpawnFocusHandedOver = useLiveStore(
@@ -645,25 +674,29 @@ export function WorkspaceScreen() {
   // log, and vice versa), and the terminal keeps precedence so a provider that
   // somehow reported both behaves exactly as it does today.
   //
-  // The board, when the user opened it for the focused session, takes the
-  // right pane over whichever window is there; that window's own open state is
-  // left as it was, so closing the board brings it back. Only a listed session
-  // has boards: the new-session screen has no working directory to read.
+  // The board, when the user opened it for the focused session, is shown on
+  // its own open state. On large screens it is a column of its own beside the
+  // window, so both can be up at once. On small screens there is room for one
+  // overlay: the board covers whichever window is there, whose own open state
+  // is left as it was, so closing the board brings it back. Only a listed
+  // session has boards: the new-session screen has no working directory to
+  // read.
   const showBoardPane = boardOpen && focusedRealSessionId !== null;
+  const boardCoversWindow = showBoardPane && !isLargeScreen;
   const terminalWanted = terminalOpen && focusedHasTerminal;
-  const showTerminalPane = terminalWanted && !showBoardPane;
+  const showTerminalPane = terminalWanted && !boardCoversWindow;
   const showCommsPane =
-    commsOpen && !focusedHasTerminal && focusedHasCommsLog && !showBoardPane;
-  const showRightPane = showTerminalPane || showCommsPane || showBoardPane;
+    commsOpen && !focusedHasTerminal && focusedHasCommsLog && !boardCoversWindow;
+  const showWindowPane = showTerminalPane || showCommsPane;
   // And which reopen buttons. Each is its pane's condition with the open flag
   // flipped — the button is what you press while that pane is closed — so the
   // same "at most one, terminal first" split decides the terminal and the
-  // comms log. The board's sits beside them; while the board is up it holds
-  // the pane, and closing it is the way back to the others.
+  // comms log. The board's sits beside them; on small screens, while the
+  // board covers the window, closing it is the way back to the others.
   const showTerminalToggle =
-    !terminalOpen && focusedHasTerminal && !showBoardPane;
+    !terminalOpen && focusedHasTerminal && !boardCoversWindow;
   const showCommsToggle =
-    !commsOpen && !focusedHasTerminal && focusedHasCommsLog && !showBoardPane;
+    !commsOpen && !focusedHasTerminal && focusedHasCommsLog && !boardCoversWindow;
   const showBoardToggle = !showBoardPane && focusedRealSessionId !== null;
 
   // How far the focused session's pane has got (see `TerminalPaneState`), which
@@ -708,7 +741,7 @@ export function WorkspaceScreen() {
         paneState={terminalPaneState}
         hasTerminal={focusedHasTerminal}
         hidden={!terminalWanted}
-        covered={terminalWanted && showBoardPane}
+        covered={terminalWanted && boardCoversWindow}
       />
     </ErrorBoundary>
   );
@@ -777,7 +810,7 @@ export function WorkspaceScreen() {
     // half off-screen with no scrollbar to bring it back. clip removes the
     // scroll box outright: the shell cannot be scrolled by anything.
     <div data-testid="workspace-shell" className="relative flex h-full overflow-clip">
-      {/* Left: navigator (session → thread tree) */}
+      {/* Left: navigator (session → thread tree), NAVIGATOR_WIDTH wide */}
       <div className="w-72 shrink-0">
         <NavigatorPane
           sessions={sessions}
@@ -839,39 +872,31 @@ export function WorkspaceScreen() {
         )}
       </div>
 
-      {/* Right: the focused session's window — the terminal for a provider with
-          an attachable pane, the comms log for a headless one, or the board
-          when the user opened it over either. Each is shown on its own
-          capability AND its own open state, so the terminal's large-layout
-          default never shows a terminal for a terminal-less provider.
-
-          The terminal pane stays MOUNTED even when it is not shown — the
-          column is hidden (`display: none`) rather than unmounted when the
-          focused session's terminal is closed or it has none, and the terminal
-          is hidden beside the comms log, and covered — still attached — under
-          the board. The open state is per session, and the pane holds the
-          other bound sessions' `/pty` bridges: unmounting it on a focus switch
-          through such a session would drop them all, and the way back would
-          rebuild each xterm and run the server's pre-attach input wipe on it.
-          A hidden pane attaches nothing for the focused session (so a
-          terminal-less provider still never fires `/pty`) and drops a starting
-          session's entry as soon as it is off screen. */}
-      <div
-        className={
-          isLargeScreen
-            ? `relative z-20 shrink-0${showRightPane ? '' : ' hidden'}`
-            : `absolute inset-y-0 right-0 z-20 w-[min(90vw,28rem)] shadow-xl${showRightPane ? '' : ' hidden'}`
-        }
-        style={isLargeScreen ? { width: terminalWidth } : undefined}
-      >
-        {isLargeScreen && showRightPane && <TerminalResizeHandle />}
-        {/* `contents` leaves no box of its own, so the shown terminal lays out
-            exactly as a direct child of the column. */}
-        <div className={showTerminalPane ? 'contents' : 'hidden'}>
-          {terminal}
-        </div>
-        {showCommsPane && commsLog}
-        {showBoardPane && focusedRealSessionId !== null && (
+      {/* The board. On large screens a column of its own between the
+          conversation and the window. Its `max-width` fits the stored
+          `boardWidth` to the window without writing it back, so the board
+          gives way before the conversation and the terminal (see
+          `fittedBoardMaxWidth`); `shrink` and `min-w-0` let it go narrower
+          still rather than push anything off screen. On small screens it is
+          the right overlay, covering the window (see `boardCoversWindow`). */}
+      {showBoardPane && focusedRealSessionId !== null && (
+        <div
+          data-testid="board-column"
+          className={
+            isLargeScreen ? 'relative z-20 min-w-0 shrink' : RIGHT_OVERLAY_CLASS
+          }
+          style={
+            isLargeScreen
+              ? {
+                  width: boardWidth,
+                  maxWidth: fittedBoardMaxWidth(
+                    showWindowPane ? terminalWidth : 0,
+                  ),
+                }
+              : undefined
+          }
+        >
+          {isLargeScreen && <BoardResizeHandle />}
           <Suspense
             fallback={
               <div
@@ -884,7 +909,43 @@ export function WorkspaceScreen() {
           >
             <BoardPane sessionId={focusedRealSessionId} />
           </Suspense>
-        )}
+        </div>
+      )}
+
+      {/* Right: the focused session's window — the terminal for a provider with
+          an attachable pane, or the comms log for a headless one. Each is shown
+          on its own capability AND its own open state, so the terminal's
+          large-layout default never shows a terminal for a terminal-less
+          provider. On large screens it is the rightmost column, beside the
+          board; on small screens an overlay the board covers while it is open.
+
+          The terminal pane stays MOUNTED even when it is not shown — the
+          column is hidden (`display: none`) rather than unmounted when the
+          focused session's terminal is closed or it has none, and the terminal
+          is hidden beside the comms log, and covered — still attached — under
+          the board on small screens. The open state is per session, and the
+          pane holds the other bound sessions' `/pty` bridges: unmounting it on
+          a focus switch through such a session would drop them all, and the
+          way back would rebuild each xterm and run the server's pre-attach
+          input wipe on it. A hidden pane attaches nothing for the focused
+          session (so a terminal-less provider still never fires `/pty`) and
+          drops a starting session's entry as soon as it is off screen. */}
+      <div
+        data-testid="window-column"
+        className={
+          isLargeScreen
+            ? `relative z-20 shrink-0${showWindowPane ? '' : ' hidden'}`
+            : `${RIGHT_OVERLAY_CLASS}${showWindowPane ? '' : ' hidden'}`
+        }
+        style={isLargeScreen ? { width: terminalWidth } : undefined}
+      >
+        {isLargeScreen && showWindowPane && <TerminalResizeHandle />}
+        {/* `contents` leaves no box of its own, so the shown terminal lays out
+            exactly as a direct child of the column. */}
+        <div className={showTerminalPane ? 'contents' : 'hidden'}>
+          {terminal}
+        </div>
+        {showCommsPane && commsLog}
       </div>
 
       {/* Settings is a modal overlay layered over the workspace rather than a

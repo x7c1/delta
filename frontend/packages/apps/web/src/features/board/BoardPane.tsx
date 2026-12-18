@@ -69,7 +69,7 @@ function LaidOutBoard({
 }
 
 /**
- * The board window of the right pane: the focused session's boards, read-only.
+ * The board pane: the focused session's boards, read-only.
  * The header names the board shown — with a picker when the session has more
  * than one — and closes the pane; the body draws the board as Delta lays it
  * out, or says why there is nothing to draw.

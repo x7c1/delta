@@ -6,7 +6,8 @@ import { useManualEventControl } from './support/app';
  *
  * On large screens the terminal is a persistent pane with a left-edge resize
  * handle. The terminal sits on the right, so dragging the handle left widens
- * the pane (its width is `window.innerWidth - pointerX`). This drags the handle
+ * the pane (its width is the distance from the pointer to the column's right
+ * edge, the viewport's edge for this rightmost column). This drags the handle
  * left and asserts the pane grew, exercising the structural resize behavior.
  */
 test('the terminal column width is resizable by dragging the divider', async ({
