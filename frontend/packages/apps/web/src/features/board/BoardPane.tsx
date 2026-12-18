@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SessionId } from '@delta/model';
 import type { BoardEntry, BoardResponse } from '@delta/wire-gen';
 import { Panel } from '@delta/ui-kit';
 import { useNavStore } from '../../store/navStore';
-import { BoardView } from './BoardView';
+import { BoardView, isTextField } from './BoardView';
 import { isPersonRevision } from './personRevisions';
 import { useBoardEditor, type BoardEditor } from './useBoardEditor';
 import { useBoardLayout } from './useBoardLayout';
@@ -87,10 +87,27 @@ function LaidOutBoard({
 }
 
 /**
+ * Which of undo and redo a key press asks for, if either: Ctrl+Z (Cmd+Z on a
+ * Mac) undoes, Ctrl+Shift+Z (Cmd+Shift+Z) and Ctrl+Y redo. A key typed in a
+ * field is the field's own (its text's undo).
+ */
+function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
+  if (isTextField(event.target) || event.altKey || !(event.ctrlKey || event.metaKey)) {
+    return null;
+  }
+  const key = event.key.toLowerCase();
+  if (key === 'z') {
+    return event.shiftKey ? 'redo' : 'undo';
+  }
+  return key === 'y' && event.ctrlKey && !event.shiftKey ? 'redo' : null;
+}
+
+/**
  * The board pane: the focused session's boards, which the person can edit
- * node by node (see `BoardView`). The header names the board shown — with a
- * picker when the session has more than one — adds a node to it, and closes
- * the pane; the body draws the board as Delta lays it out, or says why there
+ * node by node (see `BoardView`), undoing and redoing their own edits with
+ * the keys `historyKey` reads while the pane has the focus. The header names
+ * the board shown — with a picker when the session has more than one — adds a
+ * node to it, and closes the pane; the body draws the board as Delta lays it out, or says why there
  * is nothing to draw, and says why a change was refused.
  */
 export function BoardPane({ sessionId }: { sessionId: SessionId }) {
@@ -199,7 +216,17 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
 
   return (
     <Panel className="border-l border-border-default" header={header}>
-      <div data-testid="board-pane" className="flex h-full flex-col">
+      <div
+        data-testid="board-pane"
+        className="flex h-full flex-col"
+        onKeyDown={(event) => {
+          const asked = editable ? historyKey(event) : null;
+          if (asked !== null) {
+            event.preventDefault();
+            editor[asked]();
+          }
+        }}
+      >
         <div className="min-h-0 flex-1">{body}</div>
         {editor.error !== null && (
           <div

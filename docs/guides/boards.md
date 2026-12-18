@@ -129,6 +129,26 @@ Arrows are edited on the drawing the same way, with the same keys.
 - **Remove**, or Delete or Backspace on the selected arrow, removes it at
   once, without asking.
 
+## Undo and redo
+
+Ctrl+Z (Cmd+Z on a Mac) undoes your last edit of the board shown, and
+Ctrl+Shift+Z (Cmd+Shift+Z) or Ctrl+Y redoes it. A removed node comes back
+with its name, its note and every arrow it took with it, in the place it had;
+a renamed node, a changed note or a relabelled arrow gets its old text back;
+an added node or arrow is removed again. An undo or redo is written to the
+board file at once, like any other edit, and a new edit clears what you could
+redo.
+
+Only your own edits in the pane are undone, never the agent's. An undo
+applies to the board as it is now: if the agent changed it in the meantime
+so that the undo no longer fits — it removed the node you renamed, say — the
+pane says why under the drawing, drops that edit from the history and keeps
+the rest. Each board has its own history of your last 100 edits while the
+board pane stays open, so switching boards keeps it; closing the pane or
+reloading the page starts with none. The keys act only while the board pane
+has the focus, never while you type in a field, where Ctrl+Z undoes your
+typing instead.
+
 ## When the board changes
 
 When the board changes, the pane redraws it with the change, keeping

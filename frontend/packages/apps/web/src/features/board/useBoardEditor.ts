@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useApplySessionBoardOpsMutation } from '@delta/api-client';
 import type { SessionId } from '@delta/model';
 import type { Board, BoardOp } from '@delta/wire-gen';
-import { useApiClient } from '../../data/apiContext';
 import { canConnect } from './connect';
 import { mintNodeId, type BoardDraft } from './draft';
-import { notePersonRevision } from './personRevisions';
+import { useBoardWriter } from './useBoardWriter';
 
 /** A node or an edge of the board, by its id. */
 export interface BoardItem {
@@ -76,6 +74,12 @@ export interface BoardEditor {
   connect: (from: string, to: string) => void;
   /** Remove the edge `id`. */
   removeEdge: (id: string) => void;
+  /**
+   * Undo the person's last edit of the board, or redo the last one undone
+   * (see `useBoardWriter`); nothing when there is none.
+   */
+  undo: () => void;
+  redo: () => void;
   /** Hide the refusal message. */
   dismissError: () => void;
 }
@@ -96,11 +100,8 @@ function initialState(key: string): EditorState {
 /**
  * The editing of the board at `path` in `sessionId`, whose newest version is
  * `board` (`undefined` while none is read). Every confirmed edit posts one
- * batch through the API client's mutation, which puts the written board into
- * the cache; the revision it is answered with is remembered as a person's
- * (see `personRevisions`), so the pane does not mark it. A refused batch
- * leaves the board as the server has it, refetches it in case it changed
- * meanwhile, and says why in `error`.
+ * batch through the pane's writer (see `useBoardWriter`), which keeps it to
+ * undo; a refused batch, or a refused undo or redo, says why in `error`.
  *
  * A draft is drawn on the board but not written until its name is confirmed;
  * it lasts until the board holds its node, or until the batch adding it is
@@ -113,8 +114,6 @@ export function useBoardEditor(
   board: Board | undefined,
   refetch: () => void,
 ): BoardEditor {
-  const client = useApiClient();
-  const { mutateAsync } = useApplySessionBoardOpsMutation(client, sessionId);
   const key = `${sessionId}\u0000${path ?? ''}`;
   const [stored, setStored] = useState<EditorState>(() => initialState(key));
   const state = stored.key === key ? stored : initialState(key);
@@ -158,23 +157,25 @@ export function useBoardEditor(
     });
   }, [stale, update]);
 
+  const writer = useBoardWriter(sessionId, {
+    error: (error) => update((current) => ({ ...current, error })),
+    refetch: () => latest.current.refetch(),
+  });
+
   const actions = useMemo(() => {
+    // Post `ops` to the board shown as the person's edit.
     const post = (ops: BoardOp[], onRefused?: () => void) => {
       const target = latest.current.path;
-      if (target === null) {
-        return;
+      if (target !== null) {
+        writer.edit(target, ops, onRefused);
       }
-      update((current) => ({ ...current, error: null }));
-      mutateAsync({ path: target, ops }).then(
-        ({ revision }) => notePersonRevision(sessionId, target, revision),
-        (error: unknown) => {
-          console.warn('could not change the board', target, error);
-          const message = error instanceof Error ? error.message : String(error);
-          onRefused?.();
-          update((current) => ({ ...current, error: `Could not change the board: ${message}` }));
-          latest.current.refetch();
-        },
-      );
+    };
+    // Undo or redo on the board shown.
+    const onShown = (act: (path: string) => void) => () => {
+      const target = latest.current.path;
+      if (target !== null) {
+        act(target);
+      }
     };
     const nodeOf = (id: string) => latest.current.board?.nodes.find((node) => node.id === id);
     const edgeOf = (id: string) => latest.current.board?.edges.find((edge) => edge.id === id);
@@ -298,9 +299,11 @@ export function useBoardEditor(
         forget({ kind: 'edge', id });
         post([{ op: 'remove-edge', id }]);
       },
+      undo: onShown(writer.undo),
+      redo: onShown(writer.redo),
       dismissError: () => update((current) => ({ ...current, error: null })),
     };
-  }, [mutateAsync, sessionId, update]);
+  }, [update, writer]);
 
   return {
     selected: has(state.selected) ? state.selected : null,
