@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import type { SessionId } from '@delta/model';
-import type { Board, BoardEntry } from '@delta/wire-gen';
+import type { BoardEntry, BoardResponse } from '@delta/wire-gen';
 import { Panel } from '@delta/ui-kit';
 import { useNavStore } from '../../store/navStore';
 import { BoardView } from './BoardView';
+import { isPersonRevision } from './personRevisions';
+import { useBoardEditor, type BoardEditor } from './useBoardEditor';
 import { useBoardLayout } from './useBoardLayout';
 import { useSessionBoard } from './useSessionBoard';
 
@@ -38,22 +40,32 @@ function Note({ children, testId }: { children: ReactNode; testId: string }) {
 }
 
 /**
- * The board at `path`, laid out and drawn. Keyed by the pane per session and
- * path, so each board gets a view of its own: fitted when first shown, and
- * keeping the reader's pan and zoom across its later layouts.
+ * The board at `path`, laid out with the draft `editor` holds and drawn.
+ * Keyed by the pane per session and path, so each board gets a view of its
+ * own: fitted when first shown, and keeping the reader's pan and zoom across
+ * its later layouts.
  */
 function LaidOutBoard({
   sessionId,
   path,
-  board,
+  response,
+  editor,
   fontFamily,
 }: {
   sessionId: SessionId;
   path: string;
-  board: Board;
+  response: BoardResponse;
+  editor: BoardEditor;
   fontFamily: string;
 }) {
-  const state = useBoardLayout(sessionId, path, board, fontFamily);
+  const state = useBoardLayout(
+    sessionId,
+    path,
+    response.board,
+    response.revision,
+    editor.draft,
+    fontFamily,
+  );
   if (state.status === 'failed') {
     return (
       <Note testId="board-error">
@@ -65,14 +77,21 @@ function LaidOutBoard({
   if (state.status === 'pending') {
     return <Note testId="board-loading">Laying out the board…</Note>;
   }
-  return <BoardView placed={state.placed} />;
+  return (
+    <BoardView
+      placed={state.placed}
+      editor={editor}
+      writtenByPerson={(revision) => isPersonRevision(sessionId, path, revision)}
+    />
+  );
 }
 
 /**
- * The board pane: the focused session's boards, read-only.
- * The header names the board shown — with a picker when the session has more
- * than one — and closes the pane; the body draws the board as Delta lays it
- * out, or says why there is nothing to draw.
+ * The board pane: the focused session's boards, which the person can edit
+ * node by node (see `BoardView`). The header names the board shown — with a
+ * picker when the session has more than one — adds a node to it, and closes
+ * the pane; the body draws the board as Delta lays it out, or says why there
+ * is nothing to draw, and says why a change was refused.
  */
 export function BoardPane({ sessionId }: { sessionId: SessionId }) {
   const setBoardOpen = useNavStore((state) => state.setBoardOpen);
@@ -83,6 +102,10 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
     () => getComputedStyle(document.body).fontFamily || 'sans-serif',
   );
   const selected = boards.find((entry) => entry.path === selectedPath);
+  const editor = useBoardEditor(sessionId, selectedPath, board.data?.board, () => {
+    void board.refetch();
+  });
+  const editable = selectedPath !== null && !board.isError && board.data !== undefined;
 
   const header = (
     <div className="flex min-w-0 items-center gap-2">
@@ -107,6 +130,17 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
         >
           {selected === undefined ? 'Board' : boardName(selected, boards)}
         </h2>
+      )}
+      {editable && (
+        <button
+          type="button"
+          onClick={() => editor.addNode(null)}
+          title="Add a node (or double-click empty space)"
+          data-testid="board-add-node"
+          className="shrink-0 rounded-sm px-1.5 py-0.5 text-caption text-fg-muted transition-colors hover:bg-surface-elevated-hover hover:text-fg"
+        >
+          Add node
+        </button>
       )}
       <button
         type="button"
@@ -156,7 +190,8 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
         key={`${sessionId}\u0000${selectedPath}`}
         sessionId={sessionId}
         path={selectedPath}
-        board={board.data.board}
+        response={board.data}
+        editor={editor}
         fontFamily={fontFamily}
       />
     );
@@ -166,6 +201,24 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
     <Panel className="border-l border-border-default" header={header}>
       <div data-testid="board-pane" className="flex h-full flex-col">
         <div className="min-h-0 flex-1">{body}</div>
+        {editor.error !== null && (
+          <div
+            role="alert"
+            data-testid="board-edit-error"
+            className="flex shrink-0 items-start gap-2 border-t border-border-default bg-danger/5 px-3 py-1.5 text-caption text-danger"
+          >
+            <p className="min-w-0 flex-1 break-words">{editor.error}</p>
+            <button
+              type="button"
+              onClick={editor.dismissError}
+              aria-label="Dismiss"
+              title="Dismiss"
+              className="shrink-0 rounded-sm px-1 leading-none hover:bg-danger/10"
+            >
+              ×
+            </button>
+          </div>
+        )}
         {list.data?.truncated === true && (
           <p className="shrink-0 border-t border-border-default px-3 py-1.5 text-caption text-fg-subtle">
             The working directory is too large to search fully, so some boards

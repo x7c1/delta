@@ -3,6 +3,7 @@ import type { SessionId } from '@delta/model';
 import type { Board } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import type { BoardChanges } from './changes';
+import { withDraft, type BoardDraft } from './draft';
 import {
   fetchKeptLayout,
   forgetPendingLayoutSaves,
@@ -31,6 +32,13 @@ import { Removals } from './removals';
  */
 export interface PlacedBoard {
   board: Board;
+  /** The revision of the newest version. */
+  revision: string;
+  /**
+   * The id of the draft node drawn on `board` (see `withDraft`), or `null`
+   * when none is.
+   */
+  draft: string | null;
   /**
    * The nodes and edges of `board` that the newest version removed and that
    * stay where they were for a moment (see `Removals`).
@@ -77,16 +85,18 @@ export type BoardLayoutState =
   | { status: 'failed'; message: string };
 
 /**
- * Measure and lay out `board` (the board at `path` in `sessionId`) whenever it
- * changes, starting from the board's remembered layout — or, when the page
- * remembers none, from the one Delta kept, waited for briefly. A run that
- * changed the picture is saved for the next reload. Measuring uses the pane's
- * font, `fontFamily`.
+ * Measure and lay out `board` (the board at `path` in `sessionId`, at
+ * `revision`) with `draft` drawn on it whenever either changes, starting from
+ * the board's remembered layout — or, when the page remembers none, from the
+ * one Delta kept, waited for briefly. A run that changed the picture is saved
+ * for the next reload. Measuring uses the pane's font, `fontFamily`.
  *
  * What a new version removed is first kept on the board where it was, marked
  * as `removing`, for `REMOVAL_MS`; the board is then laid out again without
  * it. Neither the saved layout nor, once it has gone, the remembered one keeps
- * it. The first version shown removes nothing in place.
+ * it. The first version shown removes nothing in place. A draft is never
+ * removed in place: it is there while it is given, and the saved layout never
+ * keeps it.
  *
  * Runs again only when `board` is a different object or a removal's time is
  * up: a revalidation that found the board unchanged keeps the same object
@@ -97,6 +107,8 @@ export function useBoardLayout(
   sessionId: SessionId,
   path: string,
   board: Board | undefined,
+  revision: string | undefined,
+  draft: BoardDraft | null,
   fontFamily: string,
 ): BoardLayoutState {
   const client = useApiClient();
@@ -113,7 +125,7 @@ export function useBoardLayout(
   const shown = useRef<{ key: string; placed: PlacedBoard } | null>(null);
 
   useEffect(() => {
-    if (board === undefined) {
+    if (board === undefined || revision === undefined) {
       return;
     }
     if (removals.current?.key !== key) {
@@ -124,10 +136,13 @@ export function useBoardLayout(
       };
     }
     const previous = shown.current?.key === key ? shown.current.placed : null;
-    const { board: merged, removing } = removals.current.removals.take(
-      board,
-      previous?.board ?? null,
-    );
+    const taken = removals.current.removals.take(board, previous?.board ?? null);
+    const removing = taken.removing;
+    const merged = withDraft(taken.board, draft);
+    const draftId = merged === taken.board || draft === null ? null : draft.node.id;
+    // Neither what is being removed nor the draft is kept across reloads.
+    const unkept =
+      draftId === null ? removing.nodes : new Set([...removing.nodes, draftId]);
     let cancelled = false;
     const measure = createTextMeasurer(fontFamily);
     const measured = new Map(
@@ -162,10 +177,12 @@ export function useBoardLayout(
         layoutMemory.set(key, result);
         const labels = placeLabels(result.edges, labelSizes);
         if (!samePicture(start, result)) {
-          scheduleLayoutSave(client, board.id, withoutNodes(result, removing.nodes));
+          scheduleLayoutSave(client, board.id, withoutNodes(result, unkept));
         }
         const placed: PlacedBoard = {
           board: merged,
+          revision,
+          draft: draftId,
           removing,
           measured,
           layout: result,
@@ -191,7 +208,7 @@ export function useBoardLayout(
     return () => {
       cancelled = true;
     };
-  }, [board, client, expiries, fontFamily, key, path]);
+  }, [board, client, draft, expiries, fontFamily, key, path, revision]);
 
   // A board no longer shown removes nothing more, and its remembered layout
   // keeps nothing of what was being removed.

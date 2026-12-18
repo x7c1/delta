@@ -1,0 +1,145 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useReactFlow, useViewportStore } from '@xyflow/react';
+import type { Rect } from './layout';
+
+/** The toolbar's distance from its node, and the least from the pane's edge, px. */
+const TOOLBAR_GAP = 8;
+const PANE_MARGIN = 6;
+
+/**
+ * The actions on the selected node, in a small toolbar just above it — below
+ * it when there is no room above — in screen pixels (it does not scale with
+ * the zoom) and never outside the pane. Rendered inside React Flow, whose
+ * viewport it follows.
+ */
+export function NodeToolbar({
+  rect,
+  onAddAfter,
+  onRename,
+  onNote,
+  onRemove,
+}: {
+  /** The node's rectangle, in flow coordinates. */
+  rect: Rect;
+  onAddAfter: () => void;
+  onRename: () => void;
+  onNote: () => void;
+  onRemove: () => void;
+}) {
+  const [x, y, zoom] = useViewportStore((state) => state.transform);
+  const paneWidth = useViewportStore((state) => state.width);
+  const paneHeight = useViewportStore((state) => state.height);
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null) {
+      return;
+    }
+    const width = element.offsetWidth;
+    const height = element.offsetHeight;
+    setSize((current) =>
+      current.width === width && current.height === height ? current : { width, height },
+    );
+  });
+
+  const top = rect.y * zoom + y;
+  const bottom = (rect.y + rect.height) * zoom + y;
+  const above = top - TOOLBAR_GAP - size.height >= PANE_MARGIN;
+  const left = clamp(
+    (rect.x + rect.width / 2) * zoom + x - size.width / 2,
+    paneWidth - PANE_MARGIN - size.width,
+  );
+  const placedTop = clamp(
+    above ? top - TOOLBAR_GAP - size.height : bottom + TOOLBAR_GAP,
+    paneHeight - PANE_MARGIN - size.height,
+  );
+
+  const button = 'rounded-sm px-1.5 py-0.5 hover:bg-surface-elevated-hover';
+  return (
+    <div
+      ref={ref}
+      role="toolbar"
+      aria-label="Node actions"
+      data-testid="board-node-toolbar"
+      data-placement={above ? 'above' : 'below'}
+      className="delta-board-toolbar absolute flex gap-0.5 whitespace-nowrap rounded-md border border-border-strong bg-surface p-0.5 text-caption text-fg shadow-md"
+      style={{ left, top: placedTop }}
+    >
+      <button type="button" className={button} onClick={onAddAfter}>
+        Add after
+      </button>
+      <button type="button" className={button} onClick={onRename}>
+        Rename
+      </button>
+      <button type="button" className={button} onClick={onNote}>
+        Note
+      </button>
+      <button
+        type="button"
+        className={`${button} text-danger hover:bg-danger/10`}
+        onClick={onRemove}
+      >
+        Remove
+      </button>
+    </div>
+  );
+}
+
+/** `value`, at least {@link PANE_MARGIN} and, when there is room, at most `max`. */
+function clamp(value: number, max: number): number {
+  return Math.max(PANE_MARGIN, max > PANE_MARGIN ? Math.min(value, max) : value);
+}
+
+/** The zoom below which a node in view is brought nearer to be read. */
+const READABLE_ZOOM = 0.75;
+/** How close to the pane's edge a node may be and still count as in view, px. */
+const VIEW_MARGIN = 12;
+
+/**
+ * Bring `rect` into view whenever `target` changes to a node it is the
+ * rectangle of: centre it, at a readable zoom, unless it is already within the
+ * pane at one. `extra` widens and lengthens what must be in view (an input
+ * opened under the node). Rendered inside React Flow. Does nothing while the
+ * pane has no size yet.
+ */
+export function RevealNode({
+  target,
+  rect,
+  extra,
+}: {
+  /** What is being revealed: a new value reveals again. */
+  target: string;
+  rect: Rect;
+  extra: { width: number; height: number };
+}) {
+  const flow = useReactFlow();
+  const paneWidth = useViewportStore((state) => state.width);
+  const paneHeight = useViewportStore((state) => state.height);
+  const latest = useRef({ flow, rect, extra, paneWidth, paneHeight });
+  useLayoutEffect(() => {
+    latest.current = { flow, rect, extra, paneWidth, paneHeight };
+  });
+  useEffect(() => {
+    const { flow, rect, extra, paneWidth, paneHeight } = latest.current;
+    if (paneWidth === 0 || paneHeight === 0) {
+      return;
+    }
+    const { x, y, zoom } = flow.getViewport();
+    const width = Math.max(rect.width, extra.width);
+    const height = rect.height + extra.height;
+    const inView =
+      rect.x * zoom + x >= VIEW_MARGIN &&
+      rect.y * zoom + y >= VIEW_MARGIN &&
+      (rect.x + width) * zoom + x <= paneWidth - VIEW_MARGIN &&
+      (rect.y + height) * zoom + y <= paneHeight - VIEW_MARGIN;
+    if (inView && zoom >= READABLE_ZOOM) {
+      return;
+    }
+    void flow.setCenter(rect.x + width / 2, rect.y + height / 2, {
+      zoom: Math.max(zoom, 1),
+      duration: 300,
+    });
+  }, [target]);
+  return null;
+}
