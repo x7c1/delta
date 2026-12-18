@@ -323,48 +323,154 @@ function median(values: number[]): number {
     : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-/** The point halfway along a polyline, by length: where an edge's label goes. */
-export function midpoint(points: readonly Point[]): Point {
-  const lengths = points
-    .slice(1)
-    .map((point, index) =>
-      Math.hypot(point.x - points[index].x, point.y - points[index].y),
-    );
-  let remaining = lengths.reduce((sum, length) => sum + length, 0) / 2;
-  for (const [index, length] of lengths.entries()) {
-    if (remaining <= length && length > 0) {
-      const [from, to] = [points[index], points[index + 1]];
-      const t = remaining / length;
-      return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+/** How far apart two parallel segments may lie and still count as one line, px. */
+const SHARED_TOLERANCE = 1;
+
+/** A straight run of a route: its two ends. */
+interface Piece {
+  from: Point;
+  to: Point;
+}
+
+/**
+ * Where each edge label goes: per labelled edge id (those in `labelSizes`),
+ * the label's box, centred on a part of its route that no other edge's route
+ * runs along. Edges leaving one node share a trunk before they part, and a
+ * label there could belong to any of them.
+ *
+ * Every segment of the route loses the parts that lie on a segment of another
+ * route (parallel, within {@link SHARED_TOLERANCE}, and overlapping). Of the
+ * straight pieces left, the label goes at the middle of the longest one long
+ * enough for the label along it (its width on a horizontal piece, its height
+ * on a vertical one), or of the longest one when none is. When the whole
+ * route is shared, it goes at the middle of the last segment, the one
+ * entering the target. Labels stay outside the layout: elkjs reads no seed
+ * for a label, so placing them there would move them on every re-layout.
+ */
+export function placeLabels(
+  edges: ReadonlyMap<string, readonly Point[]>,
+  labelSizes: ReadonlyMap<string, Size>,
+): Map<string, Rect> {
+  const segments = new Map(
+    [...edges].map(([id, points]) => [id, segmentsOf(points)] as const),
+  );
+  const boxes = new Map<string, Rect>();
+  for (const [id, size] of labelSizes) {
+    const own = segments.get(id) ?? [];
+    if (own.length === 0) {
+      continue;
     }
-    remaining -= length;
+    const others = [...segments]
+      .filter(([other]) => other !== id)
+      .flatMap(([, pieces]) => pieces);
+    const free = own.flatMap((segment) => unshared(segment, others));
+    const fits = free.filter((piece) => pieceLength(piece) >= along(piece, size));
+    const chosen =
+      longest(fits) ?? longest(free) ?? own[own.length - 1];
+    const centre = {
+      x: (chosen.from.x + chosen.to.x) / 2,
+      y: (chosen.from.y + chosen.to.y) / 2,
+    };
+    boxes.set(id, {
+      x: centre.x - size.width / 2,
+      y: centre.y - size.height / 2,
+      ...size,
+    });
   }
-  return points[points.length - 1];
+  return boxes;
+}
+
+/** The non-empty segments of a polyline, in route order. */
+function segmentsOf(points: readonly Point[]): Piece[] {
+  return points
+    .slice(1)
+    .map((to, index) => ({ from: points[index], to }))
+    .filter((piece) => pieceLength(piece) > 0);
+}
+
+function pieceLength({ from, to }: Piece): number {
+  return Math.hypot(to.x - from.x, to.y - from.y);
+}
+
+/** How much of `piece` a label of `size` takes up along it. */
+function along({ from, to }: Piece, size: Size): number {
+  return Math.abs(to.x - from.x) >= Math.abs(to.y - from.y)
+    ? size.width
+    : size.height;
+}
+
+/** The first longest piece, by route order; `undefined` for none. */
+function longest(pieces: readonly Piece[]): Piece | undefined {
+  return pieces.reduce<Piece | undefined>(
+    (best, piece) =>
+      best === undefined || pieceLength(piece) > pieceLength(best) ? piece : best,
+    undefined,
+  );
+}
+
+/**
+ * What is left of `segment` once every part that lies on one of `others` is
+ * taken away. Only horizontal and vertical segments (all an orthogonal route
+ * has) can be shared; any other segment is kept whole.
+ */
+function unshared(segment: Piece, others: readonly Piece[]): Piece[] {
+  const horizontal = segment.from.y === segment.to.y;
+  if (!horizontal && segment.from.x !== segment.to.x) {
+    return [segment];
+  }
+  // Positions along the segment's axis, and the fixed coordinate across it.
+  const axis = (point: Point) => (horizontal ? point.x : point.y);
+  const across = (point: Point) => (horizontal ? point.y : point.x);
+  const at = (value: number): Point =>
+    horizontal
+      ? { x: value, y: segment.from.y }
+      : { x: segment.from.x, y: value };
+  let free: [number, number][] = [
+    [
+      Math.min(axis(segment.from), axis(segment.to)),
+      Math.max(axis(segment.from), axis(segment.to)),
+    ],
+  ];
+  for (const other of others) {
+    const parallel = horizontal
+      ? other.from.y === other.to.y
+      : other.from.x === other.to.x;
+    if (
+      !parallel ||
+      Math.abs(across(other.from) - across(segment.from)) > SHARED_TOLERANCE
+    ) {
+      continue;
+    }
+    const low = Math.min(axis(other.from), axis(other.to));
+    const high = Math.max(axis(other.from), axis(other.to));
+    free = free.flatMap(([start, end]): [number, number][] =>
+      high <= start || low >= end
+        ? [[start, end]]
+        : [
+            ...(low > start ? [[start, low] as [number, number]] : []),
+            ...(high < end ? [[high, end] as [number, number]] : []),
+          ],
+    );
+  }
+  return free
+    .filter(([start, end]) => end - start > SHARED_TOLERANCE)
+    .map(([start, end]) => ({ from: at(start), to: at(end) }));
 }
 
 /**
  * The rectangle the whole drawing of `placed` covers: every node, every point
- * of every edge route, and every edge label's box (`labelSizes`, by edge id),
- * centred at the middle of its route. ELK's orthogonal routes can leave the
+ * of every edge route, and every edge label's box (`labels`, by edge id, as
+ * {@link placeLabels} gives them). ELK's orthogonal routes can leave the
  * nodes' bounding box, so fitting only the nodes can cut an edge off. `null`
  * for an empty board.
  */
 export function drawingBounds(
   placed: BoardLayout,
-  labelSizes: ReadonlyMap<string, Size>,
+  labels: ReadonlyMap<string, Rect>,
 ): Rect | null {
-  const rects: Rect[] = [...placed.nodes.values()];
-  for (const [id, points] of placed.edges) {
+  const rects: Rect[] = [...placed.nodes.values(), ...labels.values()];
+  for (const points of placed.edges.values()) {
     rects.push(...points.map((point) => ({ ...point, width: 0, height: 0 })));
-    const label = labelSizes.get(id);
-    if (label !== undefined && points.length >= 2) {
-      const centre = midpoint(points);
-      rects.push({
-        x: centre.x - label.width / 2,
-        y: centre.y - label.height / 2,
-        ...label,
-      });
-    }
   }
   if (rects.length === 0) {
     return null;

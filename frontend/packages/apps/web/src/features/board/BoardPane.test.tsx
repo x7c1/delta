@@ -301,6 +301,55 @@ describe('BoardPane', () => {
     expect(layoutSpy.calls).toBe(1);
   });
 
+  it('highlights the edge whose label the pointer is over, and only that edge', async () => {
+    const flow = board('b-1', 'Flow', ['Start', 'Middle', 'End']);
+    flow.edges[1].label = 'then';
+    setBoards([{ path: 'flow.board.json', board: flow }]);
+    renderPane();
+    const label = await screen.findByText('leads to');
+    const hovered = (edgeId: string) =>
+      screen
+        .getByTestId(`rf__edge-${edgeId}`)
+        .querySelectorAll('.delta-board-hovered').length;
+    const user = userEvent.setup();
+
+    await user.hover(label);
+
+    // The route and the arrowhead of e0, and its label; nothing of e1.
+    expect(hovered('e0')).toBe(2);
+    expect(label).toHaveAttribute('data-hovered', 'true');
+    expect(hovered('e1')).toBe(0);
+    expect(screen.getByText('then')).not.toHaveAttribute('data-hovered');
+
+    await user.unhover(label);
+
+    expect(hovered('e0')).toBe(0);
+    expect(label).not.toHaveAttribute('data-hovered');
+  });
+
+  it('highlights an edge while the pointer is over its route', async () => {
+    setBoards([
+      { path: 'flow.board.json', board: board('b-1', 'Flow', ['Start', 'Middle', 'End']) },
+    ]);
+    renderPane();
+    expect(await screen.findByText('leads to')).toBeInTheDocument();
+    const route = screen
+      .getByTestId('rf__edge-e1')
+      .querySelector('.react-flow__edge-interaction');
+    expect(route).not.toBeNull();
+    const user = userEvent.setup();
+
+    await user.hover(route as Element);
+
+    expect(
+      screen.getByTestId('rf__edge-e1').querySelectorAll('.delta-board-hovered'),
+    ).toHaveLength(2);
+    expect(
+      screen.getByTestId('rf__edge-e0').querySelector('.delta-board-hovered'),
+    ).toBeNull();
+    expect(screen.getByText('leads to')).not.toHaveAttribute('data-hovered');
+  });
+
   describe('change marks', () => {
     beforeEach(() => {
       // Time runs on its own, so the mock and React Query work as usual, and

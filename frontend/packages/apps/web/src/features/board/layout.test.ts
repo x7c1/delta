@@ -5,9 +5,10 @@ import {
   drawingBounds,
   keptLayout,
   layout,
-  midpoint,
+  placeLabels,
   previousFromKept,
   type BoardLayout,
+  type Rect,
   type Size,
 } from './layout';
 
@@ -163,36 +164,114 @@ describe('kept layouts', () => {
   });
 });
 
+describe('placeLabels', () => {
+  /** Whether two boxes overlap; boxes that only touch do not. */
+  function overlaps(a: Rect, b: Rect): boolean {
+    return (
+      a.x < b.x + b.width &&
+      b.x < a.x + a.width &&
+      a.y < b.y + b.height &&
+      b.y < a.y + a.height
+    );
+  }
+  const centre = (box: Rect | undefined) =>
+    box && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const size = { width: 40, height: 16 };
+
+  it('keeps labels off the trunk two edges share, each on its own segments', () => {
+    // Both leave (100, 40) down a shared trunk to y = 80, then part left and
+    // right and go down to their targets at y = 200.
+    const edges = new Map([
+      ['left', [
+        { x: 100, y: 40 }, { x: 100, y: 80 }, { x: 20, y: 80 }, { x: 20, y: 200 },
+      ]],
+      ['right', [
+        { x: 100, y: 40 }, { x: 100, y: 80 }, { x: 180, y: 80 }, { x: 180, y: 200 },
+      ]],
+    ]);
+
+    const boxes = placeLabels(edges, new Map([['left', size], ['right', size]]));
+
+    // Each on its own vertical run, the longest piece no other route shares.
+    expect(centre(boxes.get('left'))).toEqual({ x: 20, y: 140 });
+    expect(centre(boxes.get('right'))).toEqual({ x: 180, y: 140 });
+    // The shared trunk, x = 100 from y 40 to 80, a stroke's width wide.
+    const trunk: Rect = { x: 99, y: 40, width: 2, height: 40 };
+    for (const box of boxes.values()) {
+      expect(overlaps(box, trunk)).toBe(false);
+    }
+    expect(overlaps(boxes.get('left') as Rect, boxes.get('right') as Rect)).toBe(false);
+  });
+
+  it('prefers a free piece the label fits along over a longer one it does not', () => {
+    // A horizontal run 30 long (too short for a label 40 wide) and a vertical
+    // run 20 long (long enough for one 16 high).
+    const edges = new Map([
+      ['e', [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 20 }]],
+    ]);
+
+    const boxes = placeLabels(edges, new Map([['e', size]]));
+
+    expect(centre(boxes.get('e'))).toEqual({ x: 30, y: 10 });
+  });
+
+  it('puts the label of a route no other edge touches on that route', () => {
+    const edges = new Map([
+      ['e', [{ x: 50, y: 40 }, { x: 50, y: 60 }, { x: 150, y: 60 }, { x: 150, y: 100 }]],
+      ['apart', [{ x: 400, y: 0 }, { x: 400, y: 300 }]],
+    ]);
+
+    const boxes = placeLabels(edges, new Map([['e', size]]));
+
+    // The horizontal run is the longest and fits the label.
+    expect(centre(boxes.get('e'))).toEqual({ x: 100, y: 60 });
+    expect(boxes.has('apart')).toBe(false);
+  });
+
+  it('falls back to the last segment when the whole route is shared', () => {
+    // `short` runs entirely along `long`, within a pixel of it.
+    const edges = new Map([
+      ['short', [{ x: 10, y: 0 }, { x: 10, y: 50 }, { x: 60, y: 50 }]],
+      ['long', [{ x: 10.5, y: -10 }, { x: 10.5, y: 50.5 }, { x: 100, y: 50.5 }]],
+    ]);
+
+    const boxes = placeLabels(edges, new Map([['short', size]]));
+
+    expect(centre(boxes.get('short'))).toEqual({ x: 35, y: 50 });
+  });
+});
+
 describe('drawingBounds', () => {
-  it('includes an edge route and its label that leave the nodes’ box', () => {
-    // Two nodes stacked at x 100..200; the route from one to the other loops
-    // out to x = 20 and back, and its label sits on that loop.
+  it('includes an edge route and its placed label that leave the nodes’ box', () => {
+    // Two nodes stacked at x 70..170; the route from one to the other loops
+    // out to x = 20 and back, and its label is placed on that loop.
     const placed: BoardLayout = {
       nodes: new Map([
-        ['a', { x: 100, y: 0, width: 100, height: 40 }],
-        ['b', { x: 100, y: 200, width: 100, height: 40 }],
+        ['a', { x: 70, y: 0, width: 100, height: 40 }],
+        ['b', { x: 70, y: 200, width: 100, height: 40 }],
       ]),
       edges: new Map([
         [
           'e',
           [
-            { x: 150, y: 40 },
-            { x: 150, y: 60 },
+            { x: 120, y: 40 },
+            { x: 120, y: 60 },
             { x: 20, y: 60 },
             { x: 20, y: 180 },
-            { x: 150, y: 180 },
-            { x: 150, y: 200 },
+            { x: 120, y: 180 },
+            { x: 120, y: 200 },
           ],
         ],
       ]),
     };
-    // The route is 420 long; its middle, (20, 120), is where the label goes.
-    expect(midpoint(placed.edges.get('e') ?? [])).toEqual({ x: 20, y: 120 });
+    const labels = placeLabels(placed.edges, new Map([['e', { width: 60, height: 16 }]]));
+    // The loop's vertical run, x = 20 from y 60 to 180, is the longest piece (the runs out and back are 100).
+    expect(labels.get('e')).toEqual({ x: -10, y: 112, width: 60, height: 16 });
 
-    const bounds = drawingBounds(placed, new Map([['e', { width: 60, height: 16 }]]));
+    const bounds = drawingBounds(placed, labels);
 
     // The label's left edge, 20 - 60 / 2, is the leftmost point drawn.
-    expect(bounds).toEqual({ x: -10, y: 0, width: 210, height: 240 });
+    expect(bounds).toEqual({ x: -10, y: 0, width: 180, height: 240 });
   });
 
   it('is the nodes’ box when every route stays inside it', () => {
