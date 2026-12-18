@@ -14,6 +14,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import './board.css';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { boardChanges } from './changes';
 import { midpoint, type Point, type Rect } from './layout';
 import {
   EDGE_LABEL_PADDING_X,
@@ -26,6 +27,7 @@ import {
   type NodeFont,
 } from './measure';
 import type { PlacedBoard } from './useBoardLayout';
+import { useChangeMarks, type PendingMark } from './useChangeMarks';
 
 /** How long nodes take to move to a new layout, ms (matches board.css). */
 const MOVE_MS = 250;
@@ -33,10 +35,20 @@ const MOVE_MS = 250;
 const ARROW_LENGTH = 8;
 const ARROW_HALF_WIDTH = 4;
 
-type BoardNodeData = { labelLines: string[]; noteLines: string[] };
+type BoardNodeData = {
+  labelLines: string[];
+  noteLines: string[];
+  /** Whether the node is marked as just added or changed. */
+  changed: boolean;
+};
 type BoardFlowNode = Node<BoardNodeData, 'board'>;
 type BoundsFlowNode = Node<Record<string, never>, 'bounds'>;
-type RouteEdgeData = { points: readonly Point[]; label: string | null };
+type RouteEdgeData = {
+  points: readonly Point[];
+  label: string | null;
+  /** Whether the edge is marked as just added or changed. */
+  changed: boolean;
+};
 type RouteFlowEdge = Edge<RouteEdgeData, 'route'>;
 
 function lineStyle(font: NodeFont) {
@@ -57,7 +69,8 @@ function BoardNodeView({ data }: NodeProps<BoardFlowNode>) {
   return (
     <div
       data-testid="board-node"
-      className="box-border h-full w-full rounded-md border-border-strong bg-surface-elevated text-fg shadow-sm"
+      data-changed={data.changed || undefined}
+      className={`delta-board-node box-border h-full w-full rounded-md border-border-strong bg-surface-elevated text-fg shadow-sm${data.changed ? ' delta-board-changed' : ''}`}
       style={{
         borderWidth: NODE_BORDER,
         borderStyle: 'solid',
@@ -126,15 +139,22 @@ function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
   }
   const { path, arrow } = routeShape(data.points);
   const centre = midpoint(data.points);
+  const changed = data.changed ? ' delta-board-changed' : '';
   return (
     <>
-      <BaseEdge id={id} path={path} className="delta-board-edge" />
-      <path d={arrow} className="delta-board-arrow" />
+      <BaseEdge id={id} path={path} className={`delta-board-edge${changed}`} />
+      <path
+        d={arrow}
+        className={`delta-board-arrow${changed}`}
+        data-testid="board-edge-arrow"
+        data-changed={data.changed || undefined}
+      />
       {data.label !== null && (
         <EdgeLabelRenderer>
           <div
             data-testid="board-edge-label"
-            className="delta-board-edge-label absolute whitespace-pre rounded-sm bg-surface text-fg-muted"
+            data-changed={data.changed || undefined}
+            className={`delta-board-edge-label absolute whitespace-pre rounded-sm bg-surface text-fg-muted${changed}`}
             style={{
               ...lineStyle(NOTE_FONT),
               padding: `0 ${EDGE_LABEL_PADDING_X}px`,
@@ -192,29 +212,40 @@ const EDGE_TYPES = { route: RouteEdgeView };
  *
  * Mounted once per board (the pane keys it by session and path), so the view
  * fits the whole drawing, edge routes and labels included, when it is first
- * shown and keeps the reader's pan and zoom across later layouts of it. When a later layout arrives, the nodes move
- * to their new places with a short transition while the edges are hidden,
- * which then reappear along their new routes; with `prefers-reduced-motion`
- * everything jumps there at once. (Delta's visual-effects setting governs
- * decorative painting, not motion, so it does not apply here.)
+ * shown and keeps the reader's pan and zoom across later layouts of it. When a
+ * later layout arrives, the nodes move to their new places with a short
+ * transition while the edges are hidden, which then reappear along their new
+ * routes; with `prefers-reduced-motion` everything jumps there at once. Once
+ * they are there, the nodes and edges the new version added or changed are
+ * marked in the accent colour for a few seconds, then the mark fades (it
+ * just goes, with reduced motion). The first version shown marks nothing.
+ * (Delta's visual-effects setting governs decorative painting, not motion, so
+ * it does not apply here.)
  */
 export function BoardView({ placed }: { placed: PlacedBoard }) {
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
-  const [shownLayout, setShownLayout] = useState(placed.layout);
+  const [shown, setShown] = useState(placed);
   const [moving, setMoving] = useState(false);
-  if (shownLayout !== placed.layout) {
+  const [pendingMark, setPendingMark] = useState<PendingMark | null>(null);
+  if (shown !== placed) {
     // Set in the same render as the new positions, so the transition is
     // already in place when they change.
-    setShownLayout(placed.layout);
+    setShown(placed);
     setMoving(!reduceMotion);
+    // Marked once the nodes have arrived, so the mark is where they are.
+    setPendingMark({
+      changes: boardChanges(shown.board, placed.board),
+      delayMs: reduceMotion ? 0 : MOVE_MS,
+    });
   }
+  const marked = useChangeMarks(pendingMark);
   useEffect(() => {
     if (!moving) {
       return;
     }
     const timer = setTimeout(() => setMoving(false), MOVE_MS);
     return () => clearTimeout(timer);
-  }, [moving, shownLayout]);
+  }, [moving, shown]);
 
   const nodes = useMemo(
     (): (BoardFlowNode | BoundsFlowNode)[] => [
@@ -240,13 +271,14 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
             data: {
               labelLines: measured.labelLines,
               noteLines: measured.noteLines,
+              changed: marked.nodes.has(node.id),
             },
           },
         ];
       }),
       ...(placed.bounds === null ? [] : [boundsNode(placed.bounds)]),
     ],
-    [placed],
+    [placed, marked],
   );
   const edges = useMemo(
     () =>
@@ -259,10 +291,11 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
           data: {
             points: placed.layout.edges.get(edge.id) ?? [],
             label: edge.label,
+            changed: marked.edges.has(edge.id),
           },
         }),
       ),
-    [placed],
+    [placed, marked],
   );
 
   return (
