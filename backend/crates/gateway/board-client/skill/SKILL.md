@@ -69,7 +69,7 @@ null`) and `remove-edge` (`id`). A refused batch changes nothing, and the error
 names the index of the failing operation.
 
 A `401`, or a message that the command runs only inside a delta session, means
-this session's board credential is gone: the session ended, or delta restarted
-while it ran. Retrying does not help. Tell the user; delta hands the session a
+this session's board credential is gone: the session ended, or delta could not
+hand it a new one after a restart. Retrying does not help. Tell the user; delta hands the session a
 new credential the next time it launches it (closing and reopening the
 session does).
