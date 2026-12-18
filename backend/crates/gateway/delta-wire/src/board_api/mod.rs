@@ -5,8 +5,9 @@
 //! directory. It is a surface of its own, beside the browser's `/api/*`: it
 //! takes a per-session board token instead of the per-run bearer token, so
 //! its shapes live apart from [`crate::rest`]. The browser's board endpoints
-//! (`/api/sessions/{id}/boards` and `/api/sessions/{id}/board`) answer the
-//! same listing and board, so they reuse these shapes.
+//! (`/api/sessions/{id}/boards`, `/api/sessions/{id}/board` and
+//! `/api/sessions/{id}/board/ops`) take and answer the same shapes, so they
+//! reuse these.
 //!
 //! Each module owns the wire form of one shape. The board itself and what an
 //! operation did are converted `From` the domain values of

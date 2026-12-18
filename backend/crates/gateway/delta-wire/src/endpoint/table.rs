@@ -156,6 +156,15 @@ declare_endpoints! {
     /// unchanged board reads nothing.
     GetSessionBoard: GET "/api/sessions/{id}/board", response = WireBoardResponse;
 
+    /// Applies a batch of operations to the board at `?path=` in the
+    /// session's working directory, as `ApplyBoardOps` does for an agent: a
+    /// person's change, made in the browser. Answers the board, what each
+    /// operation did and the revision written; nothing is written when any
+    /// operation is refused.
+    ApplySessionBoardOps: POST "/api/sessions/{id}/board/ops",
+        request = WireBoardOpsRequest,
+        response = WireBoardOpsResponse;
+
     /// The layout the board pane last saved for the board with this id
     /// (the `id` in its file, not a path), so a reload draws the same
     /// picture. `404` when none is kept. Not tied to a session: every session

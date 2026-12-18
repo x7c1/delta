@@ -26,6 +26,8 @@
 //! types into the frontend's `@delta/wire-gen` package, so the browser types
 //! can never drift from the Rust contract.
 
+mod board_change_author;
+pub use board_change_author::WireBoardChangeAuthor;
 mod comms_direction;
 pub use comms_direction::WireCommsDirection;
 mod comms_frame;

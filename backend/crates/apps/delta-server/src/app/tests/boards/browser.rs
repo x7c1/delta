@@ -1,4 +1,4 @@
-//! The browser's read-only view of a session's boards:
+//! The browser's reads of a session's boards:
 //! `GET /api/sessions/{id}/boards` and `GET /api/sessions/{id}/board`.
 
 use super::*;
