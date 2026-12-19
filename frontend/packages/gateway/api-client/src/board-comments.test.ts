@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MutationObserver, QueryClient } from '@tanstack/react-query';
-import type { CommentThread, SessionCommentThreadsResponse } from '@delta/wire-gen';
+import type {
+  CommentThread,
+  SessionCommentThread,
+  SessionCommentThreadsResponse,
+} from '@delta/wire-gen';
 import { ApiClient } from './http';
 import {
   markSessionCommentThreadReadOptions,
@@ -16,6 +20,8 @@ const THREAD: CommentThread = {
   awaiting_reply: true,
   comments: [{ author: 'person', written_at: '2026-12-20T00:00:00Z', body: 'Why?' }],
 };
+
+const ANSWER: SessionCommentThread = { ...THREAD, agent_notice: { status: 'sent' } };
 
 const LISTING: SessionCommentThreadsResponse = {
   threads: [
@@ -57,14 +63,14 @@ describe('ApiClient board comments', () => {
   });
 
   it('starts a thread with the target and the body', async () => {
-    const { client, fetchFn } = clientAnswering(jsonResponse(THREAD));
+    const { client, fetchFn } = clientAnswering(jsonResponse(ANSWER));
 
     const result = await client.startSessionCommentThread('sess 1', 'docs/a b.board.json', {
       target: { kind: 'node', id: 'api' },
       body: 'Why?',
     });
 
-    expect(result).toEqual(THREAD);
+    expect(result).toEqual(ANSWER);
     const [url, init] = fetchFn.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(`${BASE}${QUERY}`);
     expect(init.method).toBe('POST');
@@ -80,7 +86,7 @@ describe('ApiClient board comments', () => {
     await client.getSessionCommentThread('sess 1', 'docs/a b.board.json', 't-1');
     expect(fetchFn.mock.calls[0][0]).toBe(`${BASE}/t-1${QUERY}`);
 
-    fetchFn.mockResolvedValue(jsonResponse(THREAD));
+    fetchFn.mockResolvedValue(jsonResponse(ANSWER));
     await client.replyToSessionCommentThread('sess 1', 'docs/a b.board.json', 't-1', {
       body: 'Because.',
     });
@@ -116,7 +122,7 @@ describe('writing a session’s board comments', () => {
     queryClient.getQueryState(key)?.isInvalidated;
 
   it('holds a started thread and marks the thread list stale', async () => {
-    const { client } = clientAnswering(jsonResponse(THREAD));
+    const { client } = clientAnswering(jsonResponse(ANSWER));
     const queryClient = seeded();
     const mutation = new MutationObserver(
       queryClient,
@@ -130,7 +136,7 @@ describe('writing a session’s board comments', () => {
   });
 
   it('holds the replied thread and marks the thread list stale', async () => {
-    const { client } = clientAnswering(jsonResponse(THREAD));
+    const { client } = clientAnswering(jsonResponse(ANSWER));
     const queryClient = seeded();
     const mutation = new MutationObserver(
       queryClient,

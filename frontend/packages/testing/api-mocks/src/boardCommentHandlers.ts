@@ -5,6 +5,7 @@ import type {
   CommentTarget,
   CommentTargetRef,
   CommentThread,
+  SessionCommentThread,
   SessionCommentThreadsResponse,
   StartCommentThreadRequest,
 } from '@delta/wire-gen';
@@ -119,13 +120,25 @@ export function boardCommentHandlers({
     return { thread, target };
   };
 
-  const answer = (thread: MockCommentThread, target: CommentTarget) => {
-    const body: CommentThread = {
-      id: thread.id,
-      target,
-      started_at: thread.started_at,
-      awaiting_reply: awaitsReply(thread),
-      comments: structuredClone(thread.comments),
+  const threadBody = (thread: MockCommentThread, target: CommentTarget): CommentThread => ({
+    id: thread.id,
+    target,
+    started_at: thread.started_at,
+    awaiting_reply: awaitsReply(thread),
+    comments: structuredClone(thread.comments),
+  });
+
+  const answer = (thread: MockCommentThread, target: CommentTarget) =>
+    HttpResponse.json(threadBody(thread, target));
+
+  /**
+   * The answer to a person's comment: the thread, and the agent told of it
+   * (the mock has no agent that could not be).
+   */
+  const answerComment = (thread: MockCommentThread, target: CommentTarget) => {
+    const body: SessionCommentThread = {
+      ...threadBody(thread, target),
+      agent_notice: { status: 'sent' },
     };
     return HttpResponse.json(body);
   };
@@ -207,7 +220,7 @@ export function boardCommentHandlers({
       };
       threadsOf(found.board).unshift(thread);
       announce(id, found.path, thread.id);
-      return answer(thread, named);
+      return answerComment(thread, named);
     }),
 
     http.get('*/api/sessions/:id/board/threads/:threadId', ({ params, request }) => {
@@ -245,7 +258,7 @@ export function boardCommentHandlers({
         thread.personRead = thread.comments.length;
         wroteIn(found.board, thread);
         announce(id, found.path, thread.id);
-        return answer(thread, read.target);
+        return answerComment(thread, read.target);
       },
     ),
 

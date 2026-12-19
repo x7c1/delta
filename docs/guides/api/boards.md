@@ -328,7 +328,9 @@ Through `/board/*` the agent starts threads and replies, always as
 `agent`. The browser does the same as `person`
 ([Browser comment threads](#browser-comment-threads)), and marks threads
 read. Every comment written and every thread marked read is announced as
-[`board_comments_changed`](#the-board_comments_changed-event).
+[`board_comments_changed`](#the-board_comments_changed-event). A person's
+comment is also told to the agent
+([Telling the agent](#telling-the-agent)); the agent's never is.
 
 ### `GET /board/board/threads`
 
@@ -513,17 +515,62 @@ whose node or edge is not on the board is `404` (`thread_not_found`).
 
 - `POST /api/sessions/{id}/board/threads` — starts a thread with the
   person's first comment, as
-  [`POST /board/board/threads`](#post-boardboardthreads) does.
+  [`POST /board/board/threads`](#post-boardboardthreads) does, and tells the
+  agent of it. **200** answers the thread with `agent_notice` added (see
+  [Telling the agent](#telling-the-agent)).
 - `GET /api/sessions/{id}/board/threads/{thread_id}` — the thread, as
   [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
   answers it.
 - `POST /api/sessions/{id}/board/threads/{thread_id}/comments` — adds the
   person's reply, as
   [`POST /board/board/threads/{thread_id}/comments`](#post-boardboardthreadsthread_idcomments)
-  adds the agent's.
+  adds the agent's, and tells the agent of it, answering as starting a thread
+  does.
 - `POST /api/sessions/{id}/board/threads/{thread_id}/read` — marks the thread
   read by the person up to its newest comment: **204** with no body, or
   **404** / **422** as reading the thread.
+
+#### Telling the agent
+
+A comment is written to get an answer, so once a person's comment is kept,
+the session the path names is sent a one-line prompt on its main thread,
+through the same send queue the composer's sends take
+([`POST /api/sends`](sends.md#post-apisends)):
+
+```text
+New comments on the board docs/orders.board.json. Read them with `delta-board comments docs/orders.board.json` and reply in their threads.
+```
+
+- It names the board by the path the request gave, and does not carry the
+  comment: the agent reads the threads, so the transcript does not pile up
+  comment bodies.
+- While the agent is in a turn the prompt waits in the queue as any send
+  does, and a closed session is resumed to take it.
+- While that session already has the same prompt waiting, not yet typed, no
+  second one is added: the comments written during one turn are announced
+  once. A send held for the person to release does not count, since it is
+  never typed on its own.
+
+The answer to the comment is the thread, as reading it answers it, with
+`agent_notice` saying what became of the prompt:
+
+```json
+{ "id": "t-3e4f5a6b",
+  "target": { "kind": "node", "node": { "id": "n-1a2b", "label": "API" } },
+  "started_at": "2026-12-20T02:00:00Z",
+  "awaiting_reply": true,
+  "comments": [
+    { "author": "person", "written_at": "2026-12-20T02:00:00Z", "body": "Which queue?" }
+  ],
+  "agent_notice": { "status": "not_sent",
+                    "reason": "session cannot be resumed (transcript missing): sess-1" } }
+```
+
+- `sent` — the prompt was sent, or waits in the queue.
+- `already_waiting` — the same prompt already waits, so none was added.
+- `not_sent` — the prompt could not be sent (the session cannot be resumed,
+  its agent cannot reach the server), with the `reason`. The comment is kept
+  all the same, and the failure is logged.
 
 ## Kept layouts
 

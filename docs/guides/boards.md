@@ -150,6 +150,28 @@ reloading the page starts with none. The keys act only while the board pane
 has the focus, never while you type in a field, where Ctrl+Z undoes your
 typing instead.
 
+## Commenting on the board
+
+A comment thread is a conversation between you and the agent about one node
+or arrow of a board, kept by Delta beside the board rather than in the
+conversation, so the question stays attached to what it is about.
+
+When you start a thread or reply in one, Delta tells the agent at once, so
+you do not have to send a message as well. It sends the session a one-line
+message naming the board, such as ``New comments on the board
+docs/orders.board.json. Read them with `delta-board comments
+docs/orders.board.json` and reply in their threads.``, through the same queue
+a message from the composer takes: it waits while the agent is in a turn,
+and a closed session is resumed to receive it. Comments you write while that
+message is still waiting are announced by it, not by another one. The
+message does not carry your comment; the agent reads the threads and answers
+in them.
+
+If the message cannot be sent — the session cannot be resumed, say — your
+comment is still kept, and Delta answers that the agent was not told, and
+why ([Telling the agent](api/boards.md#telling-the-agent)). The agent's own
+comments are not announced.
+
 ## When the board changes
 
 When the board changes, the pane redraws it with the change, keeping

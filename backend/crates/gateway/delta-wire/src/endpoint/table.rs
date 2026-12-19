@@ -8,8 +8,8 @@ use super::{Endpoint, EndpointSpec, Method};
 use crate::board_api::{
     WireBoard, WireBoardChangesResponse, WireBoardListResponse, WireBoardOpsRequest,
     WireBoardOpsResponse, WireBoardResponse, WireCommentRequest, WireCommentThread,
-    WireCommentThreadsResponse, WireCreateBoardRequest, WireSessionCommentThreadsResponse,
-    WireStartCommentThreadRequest,
+    WireCommentThreadsResponse, WireCreateBoardRequest, WireSessionCommentThread,
+    WireSessionCommentThreadsResponse, WireStartCommentThreadRequest,
 };
 use crate::hooks::{
     MessageDisplayPayload, PermissionRequestPayload, PermissionRequestResponse, PostToolUsePayload,
@@ -175,10 +175,10 @@ declare_endpoints! {
 
     /// Starts a thread on a node or edge of the board at `?path=` with a
     /// person's first comment, as `StartCommentThread` does for the agent;
-    /// answers the thread.
+    /// answers the thread and whether the agent was told of the comment.
     StartSessionCommentThread: POST "/api/sessions/{id}/board/threads",
         request = WireStartCommentThreadRequest,
-        response = WireCommentThread;
+        response = WireSessionCommentThread;
 
     /// One thread of the board at `?path=` with all its comments, as
     /// `GetCommentThread` answers it.
@@ -186,10 +186,11 @@ declare_endpoints! {
         response = WireCommentThread;
 
     /// Adds a person's reply to the end of a thread of the board at
-    /// `?path=`; answers the thread.
+    /// `?path=`; answers the thread and whether the agent was told of the
+    /// comment.
     ReplyToSessionCommentThread: POST "/api/sessions/{id}/board/threads/{thread_id}/comments",
         request = WireCommentRequest,
-        response = WireCommentThread;
+        response = WireSessionCommentThread;
 
     /// Marks a thread of the board at `?path=` read by the person up to its
     /// newest comment, and answers `204`.

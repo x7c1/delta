@@ -3,6 +3,7 @@ import type { HttpHandler } from 'msw';
 import type {
   BoardErrorBody,
   CommentThread,
+  SessionCommentThread,
   SessionCommentThreadsResponse,
   SessionEvent,
 } from '@delta/wire-gen';
@@ -47,7 +48,8 @@ describe('the comment-thread mock handlers', () => {
       body: 'Which socket?',
     });
     expect(started.status).toBe(200);
-    const thread = (await started.json()) as CommentThread;
+    const thread = (await started.json()) as SessionCommentThread;
+    expect(thread.agent_notice).toEqual({ status: 'sent' });
     expect(thread.target).toEqual({
       kind: 'edge',
       edge: {
@@ -69,6 +71,9 @@ describe('the comment-thread mock handlers', () => {
       { body: 'The one at /ws.' },
     );
     expect(replied.status).toBe(200);
+    expect(((await replied.json()) as SessionCommentThread).agent_notice).toEqual({
+      status: 'sent',
+    });
 
     const read = await runGet(handlers, '/threads/:threadId', `${BASE}/${thread.id}${QUERY}`);
     expect(read.status).toBe(200);

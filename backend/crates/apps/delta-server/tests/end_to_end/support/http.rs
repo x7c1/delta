@@ -36,6 +36,32 @@ pub(crate) async fn post_json(app: &Router, uri: &str, body: Value) -> (StatusCo
     json_response(response).await
 }
 
+/// [`post_json`] to a non-hook route with `token` as the bearer token in
+/// place of the per-run one, as the agent's board command presents its board
+/// token.
+pub(crate) async fn post_json_with_token(
+    app: &Router,
+    token: &str,
+    uri: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header("host", "127.0.0.1")
+                .header("authorization", format!("Bearer {token}"))
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    json_response(response).await
+}
+
 pub(crate) async fn get(app: &Router, uri: &str) -> (StatusCode, Value) {
     let response = app
         .clone()

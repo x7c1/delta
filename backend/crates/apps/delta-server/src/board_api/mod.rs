@@ -56,6 +56,7 @@ mod board_presence;
 mod board_query;
 mod board_revision;
 mod board_target;
+mod comment_notice;
 mod comment_threads;
 mod create_board;
 pub(crate) use create_board::create_board;

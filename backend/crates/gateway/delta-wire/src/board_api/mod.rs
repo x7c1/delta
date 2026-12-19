@@ -22,11 +22,14 @@
 //! The comment threads on a board's nodes and edges are read and written
 //! through the same surface (`/board/board/threads…`), and by the browser
 //! under `/api/sessions/{id}/board/threads…` with the same shapes, besides
-//! its listing, which also says what the person has not read.
+//! its listing, which also says what the person has not read, and the answer
+//! to a person's comment, which also says whether the agent was told of it.
 //!
 //! The wire spells an operation and its result in kebab case (`add-node`,
 //! `node-added`), the way the agent's command line names them.
 
+mod agent_notice;
+pub use agent_notice::WireAgentNotice;
 mod board;
 pub use board::WireBoard;
 mod board_applied;
@@ -79,6 +82,8 @@ mod node_mention;
 pub use node_mention::WireNodeMention;
 mod note_change;
 pub use note_change::WireNoteChange;
+mod session_comment_thread;
+pub use session_comment_thread::WireSessionCommentThread;
 mod session_comment_thread_entry;
 pub use session_comment_thread_entry::WireSessionCommentThreadEntry;
 mod session_comment_threads_response;

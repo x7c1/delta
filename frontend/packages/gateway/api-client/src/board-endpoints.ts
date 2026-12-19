@@ -8,6 +8,7 @@ import type {
   CommentRequest,
   CommentThread,
   SaveBoardLayoutRequest,
+  SessionCommentThread,
   SessionCommentThreadsResponse,
   StartCommentThreadRequest,
 } from '@delta/wire-gen';
@@ -107,19 +108,20 @@ export class BoardEndpoints extends SendEndpoints {
 
   /**
    * `POST /api/sessions/{id}/board/threads?path=` — start a thread on a node
-   * or edge of the board with the person's first comment; answers the thread.
-   * A target the board does not have, or an empty or too long body, is an
+   * or edge of the board with the person's first comment; answers the thread
+   * and whether the session's agent was told of the comment. A target the
+   * board does not have, or an empty or too long body, is an
    * {@link ApiError} (`422`, `comment_refused`).
    */
   startSessionCommentThread(
     sessionId: SessionId,
     path: string,
     body: StartCommentThreadRequest,
-  ): Promise<CommentThread> {
-    return this.request<CommentThread>(sessionBoardRoute(sessionId, 'board/threads', path), {
-      ...JSON_POST,
-      body: JSON.stringify(body),
-    });
+  ): Promise<SessionCommentThread> {
+    return this.request<SessionCommentThread>(
+      sessionBoardRoute(sessionId, 'board/threads', path),
+      { ...JSON_POST, body: JSON.stringify(body) },
+    );
   }
 
   /**
@@ -138,15 +140,16 @@ export class BoardEndpoints extends SendEndpoints {
 
   /**
    * `POST /api/sessions/{id}/board/threads/{thread_id}/comments?path=` — add
-   * the person's reply to the end of the thread; answers the thread.
+   * the person's reply to the end of the thread; answers the thread and
+   * whether the session's agent was told of the comment.
    */
   replyToSessionCommentThread(
     sessionId: SessionId,
     path: string,
     threadId: string,
     body: CommentRequest,
-  ): Promise<CommentThread> {
-    return this.request<CommentThread>(
+  ): Promise<SessionCommentThread> {
+    return this.request<SessionCommentThread>(
       sessionBoardRoute(sessionId, threadRoute(threadId, '/comments'), path),
       { ...JSON_POST, body: JSON.stringify(body) },
     );
