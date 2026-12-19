@@ -89,8 +89,18 @@ const IDLE_EDITOR: BoardEditor = {
   dismissError: () => {},
 };
 
+/** No comments, and a drawer that never opens. */
+const NO_COMMENTS = { badges: new Map(), shown: null, open: () => {} };
+
 function View({ placed }: { placed: PlacedBoard }) {
-  return <BoardView placed={placed} editor={IDLE_EDITOR} writtenByPerson={() => false} />;
+  return (
+    <BoardView
+      placed={placed}
+      editor={IDLE_EDITOR}
+      writtenByPerson={() => false}
+      comments={NO_COMMENTS}
+    />
+  );
 }
 
 function expectAllMeasured(nodes: Node[]) {

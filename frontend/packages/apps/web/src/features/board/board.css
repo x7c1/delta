@@ -305,6 +305,15 @@
   box-shadow: 0 0 0 3px rgb(var(--delta-color-accent) / 0.25);
 }
 
+/* A node's or edge's comment badge (see CommentBadge): it takes clicks, which
+ * open the comment drawer, even where React Flow's label layer takes none, and
+ * sits over the edges and labels around it. */
+.delta-board .delta-board-comment-badge {
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 5;
+}
+
 /* The selected node's or edge's toolbar, over the drawing and its controls. */
 .delta-board .delta-board-toolbar {
   z-index: 10;

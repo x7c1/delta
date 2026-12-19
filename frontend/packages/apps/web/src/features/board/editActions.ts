@@ -11,10 +11,13 @@ export interface EditActions {
   finishEdit: (value: string | null) => void;
   select: (item: BoardItem | null) => void;
   startEdit: (edit: BoardEdit) => void;
+  /** Open the comment drawer on a node or an edge (see `BoardCommentDrawer`). */
+  openComments: (item: BoardItem) => void;
 }
 
 export const EditActionsContext = createContext<EditActions>({
   finishEdit: () => {},
   select: () => {},
   startEdit: () => {},
+  openComments: () => {},
 });
