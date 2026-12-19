@@ -3,7 +3,7 @@
 //! The fake's state and shared stamps live here; the store's behaviour is
 //! split by area into sibling modules (sessions, session history, threads,
 //! sends, messages, permissions, subagent launches, launch options, prompt
-//! templates, clone roots, board layouts, board changes), with [`session_store`] wiring them into the stores
+//! templates, clone roots, board layouts, board changes, comment threads), with [`session_store`] wiring them into the stores
 //! [`SessionStore`] gathers.
 //!
 //! [`SessionStore`]: crate::ports::SessionStore
@@ -11,6 +11,7 @@
 mod board_changes;
 mod board_layouts;
 mod clone_roots;
+mod comment_threads;
 mod launch_options;
 mod messages;
 mod permissions;
@@ -73,6 +74,10 @@ pub(crate) struct FakeStoreInner {
     /// Each session's cursor over each board's operations, mirroring the SQL
     /// `board_change_cursor` table.
     pub(crate) board_change_cursors: HashMap<(SessionId, BoardId), i64>,
+    /// The comment threads on boards, mirroring the SQL `board_thread` and
+    /// `board_comment` tables.
+    pub(crate) comment_threads: Vec<comment_threads::FakeCommentThread>,
+    pub(crate) next_comment_seq: i64,
     /// Outstanding background-task launches keyed by `(session_id,
     /// tool_use_id)`, mirroring the SQL `subagent_launch` table. The value is
     /// the `SubagentLaunch` carrying the launching thread plus the optional

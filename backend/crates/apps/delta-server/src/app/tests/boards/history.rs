@@ -332,6 +332,7 @@ async fn the_board_read_counts_unread_changes_without_moving_the_cursor() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.get("unread_changes").is_none(), "{body}");
+    assert!(body.get("awaiting_replies").is_none(), "{body}");
 }
 
 #[tokio::test]

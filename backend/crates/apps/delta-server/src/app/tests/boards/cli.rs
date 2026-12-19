@@ -10,8 +10,8 @@ use crate::socket_limits::test_client::serve;
 
 /// A server with one session working in a temporary directory, and a
 /// credentials file for the session's board token.
-struct Served {
-    state: AppState,
+pub(super) struct Served {
+    pub(super) state: AppState,
     workdir: tempfile::TempDir,
     /// Holds the credentials file, apart from the working directory.
     _credentials_dir: tempfile::TempDir,
@@ -19,7 +19,7 @@ struct Served {
 }
 
 impl Served {
-    async fn start() -> Served {
+    pub(super) async fn start() -> Served {
         let state = test_state().await;
         let workdir = tempfile::tempdir().unwrap();
         let token = session_in(&state, "sess-cli", workdir.path()).await;
@@ -45,14 +45,19 @@ impl Served {
         }
     }
 
-    fn workdir(&self) -> &Path {
+    pub(super) fn workdir(&self) -> &Path {
         self.workdir.path()
     }
 
     /// Run the command `args` in `current_dir` with `stdin`, off the async
     /// runtime (its requests block), returning the exit code, stdout and
     /// stderr.
-    async fn run(&self, current_dir: &Path, args: &[&str], stdin: &str) -> (i32, String, String) {
+    pub(super) async fn run(
+        &self,
+        current_dir: &Path,
+        args: &[&str],
+        stdin: &str,
+    ) -> (i32, String, String) {
         let credentials_file = self.credentials_file.clone();
         let current_dir = current_dir.to_owned();
         let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();

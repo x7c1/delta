@@ -12,9 +12,10 @@ directory. It is a surface of its own, beside the browser's `/api/*`:
 - Every board is named by a **path relative to the session's working
   directory**, checked before any file is opened, and never resolved through a
   symbolic link.
-- Five endpoints: list the boards, create one, read one, apply a batch of
-  operations to one, and read what a person changed on one since the session
-  last looked.
+- Five endpoints for boards — list them, create one, read one, apply a batch
+  of operations to one, and read what a person changed on one since the
+  session last looked — and four for the
+  [comment threads](#comment-threads) on a board's nodes and edges.
 - Reading a board, and applying operations to one, answers the file's
   **revision**, a digest of its bytes, so a reader can tell versions of a
   board apart whoever wrote them.
@@ -95,10 +96,12 @@ A failure carries the server's error shape — a readable `error` and a stable
 | `401` | — | No live board token (no body). |
 | `404` | `board_not_found` | No regular file is at the path. |
 | `404` | `session_not_found` | A [browser endpoint](#browser-endpoints) named a session that does not exist. |
+| `404` | `thread_not_found` | The board has no such [comment thread](#comment-threads), or the thread's node or edge is not on the board now. |
 | `409` | `board_exists` | A board is created where a file already is. |
 | `422` | `board_unreadable` | The file is not a board this server reads. Never written. |
 | `422` | `board_invalid` | A new board breaks a rule of the model (an empty title). |
 | `422` | `board_ops_refused` | A batch was refused. Nothing is written. |
+| `422` | `comment_refused` | A comment, or a thread to be started, was refused. Nothing is written. |
 | `500` | `board_io` | A file or the working directory could not be read or written; logged with the path. |
 | `500` | `board_internal` | Another server fault, such as a failed session lookup; logged. |
 
@@ -112,6 +115,10 @@ rule).
 The `kind` of a refused board is one of `invalid_id`, `duplicate_node`,
 `duplicate_edge`, `empty_text`, `line_break`, `dangling_edge`,
 `unknown_node`, `unknown_edge` and `mint_exhausted`.
+
+The `kind` of a refused comment is `unknown_node` or `unknown_edge` (a thread
+started on a node or edge the board does not have), `empty_body` or
+`body_too_long` (over 4000 characters; the `error` states the bound).
 
 ## Endpoints
 
@@ -171,15 +178,18 @@ file.
       "edges": [{ "id": "e-7c21a0b4", "from": "customer", "to": "order", "label": null }]
     },
     "revision": "5d41402abc4b2a76b9719d911017c592ae6f1c1e5a5b1c2f3e4d5c6b7a8f9e0d",
-    "unread_changes": 0
+    "unread_changes": 0,
+    "awaiting_replies": 1
   }
   ```
 
   `unread_changes` is how many operations a person made on the board since
   this session last read its changes
   ([`GET /board/board/changes`](#get-boardboardchanges)), so the agent notices
-  there is something to read. Counting does not mark them read. The
-  browser's read of the board leaves the field out.
+  there is something to read. Counting does not mark them read.
+  `awaiting_replies` is how many of the board's
+  [comment threads](#comment-threads) await the agent's reply. The browser's
+  read of the board leaves both fields out.
 - **404** — no board at the path.
 - **422** — the file cannot be read as a board (`board_unreadable`).
 
@@ -286,6 +296,109 @@ author, so the next call answers only what came after.
   most, with `truncated` `true` when older ones were left out.
 - **404** — no board at the path.
 - **422** — the file cannot be read as a board (`board_unreadable`).
+
+## Comment threads
+
+A comment thread is a conversation between a person and the agent about one
+node or one edge of a board. Threads are kept in the server's database, not
+in the board file:
+
+- A thread belongs to a board by the board's own `id`, like the
+  [recorded changes](#recorded-changes), and names its target by kind (`node`
+  or `edge`) and id. Its id is minted: `t-` and eight hex digits.
+- Each comment has its author (`agent` or `person`), the session it was
+  written from, its body and when it was written. A body is not empty after
+  trimming, at most 4000 characters, and may span lines. Comments are kept
+  when the session that wrote them is deleted.
+- A thread is not deleted when its node or edge leaves the board: the same
+  board can differ between worktrees and branches. Every read checks the
+  target against the board as read now: a thread whose node or edge is not on
+  the board is left out of the listing and answered `404` (`thread_not_found`)
+  when read or replied to, and shows again once the board has that id again.
+- A thread **awaits the agent's reply** when its newest comment is a
+  person's.
+
+Through `/board/*` the agent starts threads and replies, always as
+`agent`; these endpoints write no person's comment.
+
+### `GET /board/board/threads`
+
+The threads of the board at `?path=<board path>` whose target the board has
+now: those awaiting the agent's reply first, then, within each group, the one
+written in most recently first.
+
+- **200** — each thread with its target as the board names it now (a node's
+  `label`; an edge's ends with their labels, and its own label), how many
+  comments it has, and who wrote last and when:
+
+  ```json
+  {
+    "threads": [
+      { "id": "t-9c0d1e2f",
+        "target": { "kind": "node", "node": { "id": "n-1a2b", "label": "API" } },
+        "comments": 2, "last_author": "person",
+        "last_written_at": "2026-12-20T03:00:00Z", "awaiting_reply": true },
+      { "id": "t-3e4f5a6b",
+        "target": { "kind": "edge",
+                    "edge": { "id": "e-7a8b",
+                              "from": { "id": "n-1a2b", "label": "API" },
+                              "to": { "id": "n-q", "label": "Queue" },
+                              "label": "enqueues" } },
+        "comments": 1, "last_author": "agent",
+        "last_written_at": "2026-12-20T02:00:00Z", "awaiting_reply": false }
+    ]
+  }
+  ```
+
+- **404** / **422** — as [`GET /board/board`](#get-boardboard).
+
+### `POST /board/board/threads`
+
+Starts a thread on a node or edge of the board at `?path=<board path>` with
+the agent's first comment:
+
+```json
+{ "target": { "kind": "edge", "id": "e-7a8b" }, "body": "Sync or async?" }
+```
+
+- **200** — the thread, as [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
+  answers it.
+- **404** — no board at the path.
+- **422** — `comment_refused` with `kind` `unknown_node` or `unknown_edge`
+  when the board has no such node or edge, or `empty_body` /
+  `body_too_long`; `board_unreadable` when the file cannot be read as a
+  board; an unknown field is refused by the framework.
+
+### `GET /board/board/threads/{thread_id}`
+
+The thread with all its comments, oldest first:
+
+```json
+{ "id": "t-3e4f5a6b",
+  "target": { "kind": "node", "node": { "id": "n-1a2b", "label": "API" } },
+  "started_at": "2026-12-20T02:00:00Z",
+  "awaiting_reply": true,
+  "comments": [
+    { "author": "agent", "written_at": "2026-12-20T02:00:00Z", "body": "Is this\nthe only entry?" },
+    { "author": "person", "written_at": "2026-12-20T03:00:00Z", "body": "Yes." }
+  ] }
+```
+
+- **404** — `thread_not_found` when the board at `?path=` has no such thread
+  or its target is not on the board now; `board_not_found` when there is no
+  board at the path.
+- **422** — the file cannot be read as a board (`board_unreadable`).
+
+### `POST /board/board/threads/{thread_id}/comments`
+
+Adds the agent's reply to the end of the thread: `{ "body": "…" }`.
+
+- **200** — the thread with the reply, as
+  [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
+  answers it.
+- **404** — as reading the thread.
+- **422** — `comment_refused` with `kind` `empty_body` or `body_too_long`, or
+  `board_unreadable` as reading the thread.
 
 ## Recorded changes
 

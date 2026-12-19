@@ -8,6 +8,8 @@ mod browser;
 mod browser_changes;
 mod changes;
 mod cli;
+mod cli_comments;
+mod comments;
 mod credential;
 mod events;
 mod history;
