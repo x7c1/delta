@@ -34,7 +34,10 @@
 
 /* Anchors React Flow needs for an edge. The one at a node's top is nothing to
  * see or grab; the one at its bottom is the dot dragged to connect two nodes
- * (see BoardNodeView). */
+ * (see BoardNodeView). The dot shows and hides at once: fading it would put it
+ * on a layer of its own for the fade, and some engines (WebKitGTK) then redraw
+ * the zoomed drawing a fraction of a pixel off, so the board twitches each
+ * time the pointer enters a node. */
 .delta-board .delta-board-handle-target,
 .delta-board .delta-board-handle-source:not(.connectable) {
   visibility: hidden;
@@ -48,14 +51,13 @@
   border: 2px solid rgb(var(--delta-color-surface));
   background: rgb(var(--delta-color-accent));
   cursor: crosshair;
-  opacity: 0;
-  transition: opacity 120ms;
+  visibility: hidden;
 }
 
-.delta-board .react-flow__node:hover .delta-board-handle-source,
-.delta-board .delta-board-node.delta-board-selected .delta-board-handle-source,
+.delta-board .react-flow__node:hover .delta-board-handle-source.connectable,
+.delta-board .delta-board-node.delta-board-selected .delta-board-handle-source.connectable,
 .delta-board .delta-board-handle-source.connectingfrom {
-  opacity: 1;
+  visibility: visible;
 }
 
 .delta-board .react-flow__connection-path {
