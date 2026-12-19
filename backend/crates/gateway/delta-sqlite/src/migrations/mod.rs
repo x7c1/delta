@@ -72,6 +72,7 @@
 //! prompt: see the compatibility policy doc.
 
 mod board_change;
+mod board_comment;
 mod board_layout;
 mod clone_root;
 mod launch_option;
@@ -109,7 +110,7 @@ use crate::error::{Error, Result};
 /// Bump this in the same change that appends a step, and never on its own —
 /// `validate` fails the build's test suite if the two disagree in either
 /// direction.
-pub const SCHEMA_VERSION: u32 = 14;
+pub const SCHEMA_VERSION: u32 = 15;
 
 /// Every subject's steps, in the order the registry lays them out within a
 /// version. Table-creating subjects come before the subjects that reference
@@ -127,6 +128,7 @@ const SUBJECTS: &[&[Step]] = &[
     prompt_template::STEPS,
     board_layout::STEPS,
     board_change::STEPS,
+    board_comment::STEPS,
 ];
 
 /// The whole ladder, flattened and ordered by [`Step::to_version`].

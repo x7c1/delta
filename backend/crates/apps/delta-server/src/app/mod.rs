@@ -131,6 +131,19 @@ fn api_router(state: AppState) -> Router {
         .bind(endpoint::GetBoard, board_api::get_board)
         .bind(endpoint::GetBoardChanges, board_api::get_board_changes)
         .bind(endpoint::ApplyBoardOps, board_api::apply_board_ops)
+        .bind(
+            endpoint::ListCommentThreads,
+            board_api::list_comment_threads,
+        )
+        .bind(
+            endpoint::StartCommentThread,
+            board_api::start_comment_thread,
+        )
+        .bind(endpoint::GetCommentThread, board_api::get_comment_thread)
+        .bind(
+            endpoint::ReplyToCommentThread,
+            board_api::reply_to_comment_thread,
+        )
         // Streams.
         .bind(endpoint::SessionEventStream, ws::ws_handler)
         .bind(endpoint::PtyStream, pty::pty_handler)

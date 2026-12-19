@@ -119,12 +119,12 @@ fn what_it_did(op: &WireBoardChangeOp) -> String {
 }
 
 /// `<id> "<label>"`.
-fn node_text(node: &WireNodeMention) -> String {
+pub(super) fn node_text(node: &WireNodeMention) -> String {
     format!("{} {:?}", node.id, node.label)
 }
 
 /// `<id> "<from>" -> "<to>"`, and `"<label>"` when it has one.
-fn edge_text(edge: &WireEdgeMention) -> String {
+pub(super) fn edge_text(edge: &WireEdgeMention) -> String {
     format!("{} {}", edge.id, edge_ends_text(edge))
 }
 

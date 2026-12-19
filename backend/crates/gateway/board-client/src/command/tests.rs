@@ -378,3 +378,72 @@ fn no_command_takes_a_position() {
         assert_usage_error(&[name, "a.board.json", "--x", "1"], Some(name));
     }
 }
+
+#[test]
+fn comments_and_thread() {
+    assert_eq!(
+        parse(&["comments", "a.board.json"]).unwrap(),
+        Command::Comments {
+            board: "a.board.json".into(),
+        }
+    );
+    assert_usage_error(&["comments"], Some("comments"));
+    assert_eq!(
+        parse(&["thread", "a.board.json", "t-1"]).unwrap(),
+        Command::Thread {
+            board: "a.board.json".into(),
+            thread: "t-1".into(),
+        }
+    );
+    assert_usage_error(&["thread", "a.board.json"], Some("thread"));
+}
+
+#[test]
+fn comment() {
+    let comment = |target: &str, kind, body: &str| Command::Comment {
+        board: "a.board.json".into(),
+        target: target.into(),
+        kind,
+        body: body.into(),
+    };
+    assert_eq!(
+        parse(&["comment", "a.board.json", "api", "--body", "why\nthis?"]).unwrap(),
+        comment("api", None, "why\nthis?")
+    );
+    assert_eq!(
+        parse(&["comment", "a.board.json", "x", "--edge", "--body=b"]).unwrap(),
+        comment("x", Some(WireCommentTargetKind::Edge), "b")
+    );
+    assert_eq!(
+        parse(&["comment", "a.board.json", "x", "--node", "--body", "b"]).unwrap(),
+        comment("x", Some(WireCommentTargetKind::Node), "b")
+    );
+    assert_usage_error(&["comment", "a.board.json", "api"], Some("comment"));
+    assert_usage_error(&["comment", "a.board.json", "--body", "b"], Some("comment"));
+    assert_usage_error(
+        &[
+            "comment",
+            "a.board.json",
+            "x",
+            "--node",
+            "--edge",
+            "--body",
+            "b",
+        ],
+        Some("comment"),
+    );
+}
+
+#[test]
+fn reply() {
+    assert_eq!(
+        parse(&["reply", "a.board.json", "t-1", "--body", "yes"]).unwrap(),
+        Command::Reply {
+            board: "a.board.json".into(),
+            thread: "t-1".into(),
+            body: "yes".into(),
+        }
+    );
+    assert_usage_error(&["reply", "a.board.json", "t-1"], Some("reply"));
+    assert_usage_error(&["reply", "a.board.json", "--body", "yes"], Some("reply"));
+}

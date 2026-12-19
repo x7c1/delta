@@ -62,7 +62,7 @@ impl Board {
 
     /// The node `id` as a description names it. Only called with the id of
     /// an existing node; an unknown one is named by its id alone.
-    fn mention_node(&self, id: &NodeId) -> NodeMention {
+    pub(crate) fn mention_node(&self, id: &NodeId) -> NodeMention {
         NodeMention {
             id: id.clone(),
             label: self
@@ -72,7 +72,7 @@ impl Board {
     }
 
     /// `edge` as a description names it, its ends labelled from this board.
-    fn mention_edge(&self, edge: &Edge) -> EdgeMention {
+    pub(crate) fn mention_edge(&self, edge: &Edge) -> EdgeMention {
         EdgeMention {
             id: edge.id.clone(),
             from: self.mention_node(&edge.from),

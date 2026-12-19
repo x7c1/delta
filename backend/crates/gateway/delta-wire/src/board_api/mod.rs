@@ -19,6 +19,9 @@
 //! and writes responses, and the agent's command (`board-client`) does the
 //! reverse with the same types, so the two cannot drift.
 //!
+//! The comment threads on a board's nodes and edges are read and written
+//! through the same surface (`/board/board/threads…`).
+//!
 //! The wire spells an operation and its result in kebab case (`add-node`,
 //! `node-added`), the way the agent's command line names them.
 
@@ -50,6 +53,22 @@ mod board_ops_response;
 pub use board_ops_response::WireBoardOpsResponse;
 mod board_response;
 pub use board_response::WireBoardResponse;
+mod comment;
+pub use comment::WireComment;
+mod comment_author;
+pub use comment_author::WireCommentAuthor;
+mod comment_request;
+pub use comment_request::WireCommentRequest;
+mod comment_target;
+pub use comment_target::WireCommentTarget;
+mod comment_target_ref;
+pub use comment_target_ref::{WireCommentTargetKind, WireCommentTargetRef};
+mod comment_thread;
+pub use comment_thread::WireCommentThread;
+mod comment_thread_entry;
+pub use comment_thread_entry::WireCommentThreadEntry;
+mod comment_threads_response;
+pub use comment_threads_response::WireCommentThreadsResponse;
 mod create_board_request;
 pub use create_board_request::WireCreateBoardRequest;
 mod edge_mention;
@@ -58,3 +77,5 @@ mod node_mention;
 pub use node_mention::WireNodeMention;
 mod note_change;
 pub use note_change::WireNoteChange;
+mod start_comment_thread_request;
+pub use start_comment_thread_request::WireStartCommentThreadRequest;

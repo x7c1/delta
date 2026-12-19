@@ -7,6 +7,7 @@ mod apply;
 mod board;
 mod call;
 mod changes;
+mod comments;
 mod create;
 mod list;
 
@@ -63,15 +64,21 @@ fn to_json(body: &impl serde::Serialize) -> Vec<u8> {
 
 /// `endpoint` with the board path in its query, percent-encoded.
 fn with_path(endpoint: &str, path: &str) -> String {
-    let mut target = format!("{endpoint}?path=");
-    for byte in path.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
-            target.push(byte as char);
+    format!("{endpoint}?path={}", percent_encode(path, b"-._~/"))
+}
+
+/// `text` percent-encoded, keeping ASCII letters, digits and the bytes in
+/// `kept` as they are.
+fn percent_encode(text: &str, kept: &[u8]) -> String {
+    let mut encoded = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || kept.contains(&byte) {
+            encoded.push(byte as char);
         } else {
-            target.push_str(&format!("%{byte:02X}"));
+            encoded.push_str(&format!("%{byte:02X}"));
         }
     }
-    target
+    encoded
 }
 
 #[cfg(test)]

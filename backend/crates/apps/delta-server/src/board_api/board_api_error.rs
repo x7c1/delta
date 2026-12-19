@@ -6,7 +6,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use board_file::{ReadError, WriteError};
-use delta_model::{BoardError, BoardId, SessionId};
+use delta_model::{
+    BoardError, BoardId, CommentBodyError, CommentThreadId, SessionId, MAX_COMMENT_BODY_CHARS,
+};
 use delta_wire::board_api::WireBoardErrorBody;
 
 use super::read_problem::ReadProblem;
@@ -23,6 +25,8 @@ const OPS_REFUSED_CODE: &str = "board_ops_refused";
 const IO_CODE: &str = "board_io";
 const INTERNAL_CODE: &str = "board_internal";
 const SESSION_NOT_FOUND_CODE: &str = "session_not_found";
+const COMMENT_REFUSED_CODE: &str = "comment_refused";
+const THREAD_NOT_FOUND_CODE: &str = "thread_not_found";
 
 /// Why a board request failed. The single place the board API maps its
 /// failures onto status codes and error bodies.
@@ -69,6 +73,25 @@ pub(crate) enum BoardApiError {
         board: BoardId,
         source: delta_usecase::Error,
     },
+    /// A comment thread was to be started on a node or edge the board does
+    /// not have (`422`); nothing was written.
+    CommentTarget(BoardError),
+    /// A comment's body is empty or too long (`422`); nothing was written.
+    CommentBody(CommentBodyError),
+    /// The board has no such comment thread, or the thread's node or edge is
+    /// not on the board now (`404`).
+    ThreadNotFound {
+        thread: CommentThreadId,
+        detail: &'static str,
+    },
+    /// The board's comment threads could not be read or written (`500`,
+    /// logged).
+    CommentStore {
+        board: BoardId,
+        source: delta_usecase::Error,
+    },
+    /// Every minted thread id was taken (`500`, logged).
+    ThreadIdsExhausted { attempts: usize },
     /// The blocking task that did the board work panicked or was cancelled
     /// (`500`, logged).
     TaskAborted(tokio::task::JoinError),
@@ -202,6 +225,59 @@ impl IntoResponse for BoardApiError {
                     StatusCode::INTERNAL_SERVER_ERROR,
                     body(
                         format!("cannot read the changes of board {board}: {cause}"),
+                        INTERNAL_CODE,
+                    ),
+                )
+            }
+            BoardApiError::CommentTarget(err) => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                WireBoardErrorBody {
+                    kind: Some(board_rule(&err).to_owned()),
+                    ..body(err.to_string(), COMMENT_REFUSED_CODE)
+                },
+            ),
+            BoardApiError::CommentBody(err) => {
+                let kind = match err {
+                    CommentBodyError::Empty => "empty_body",
+                    CommentBodyError::TooLong { .. } => "body_too_long",
+                };
+                (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    WireBoardErrorBody {
+                        kind: Some(kind.to_owned()),
+                        ..body(
+                            format!(
+                                "{err} (a comment is 1 to {MAX_COMMENT_BODY_CHARS} characters)"
+                            ),
+                            COMMENT_REFUSED_CODE,
+                        )
+                    },
+                )
+            }
+            BoardApiError::ThreadNotFound { thread, detail } => (
+                StatusCode::NOT_FOUND,
+                body(
+                    format!("no thread {thread}: {detail}"),
+                    THREAD_NOT_FOUND_CODE,
+                ),
+            ),
+            BoardApiError::CommentStore { board, source } => {
+                let cause = delta_usecase::with_causes(&source);
+                tracing::error!(board = %board, error = %cause, "board comment store failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    body(
+                        format!("cannot access the comment threads of board {board}: {cause}"),
+                        INTERNAL_CODE,
+                    ),
+                )
+            }
+            BoardApiError::ThreadIdsExhausted { attempts } => {
+                tracing::error!(attempts, "no free comment thread id");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    body(
+                        format!("no free thread id after {attempts} attempts"),
                         INTERNAL_CODE,
                     ),
                 )

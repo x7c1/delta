@@ -1,15 +1,13 @@
 use delta_wire::board_api::WireBoard;
 
-use super::{push_label, push_node, unread_line};
+use super::{push_label, push_node, Notices};
 
 /// `show <board>`: the id and title, then how many changes the user made
-/// that the agent has not read (when there are any), then the nodes with
-/// their notes, then the edges.
-pub(crate) fn board_text(board: &WireBoard, unread: u32) -> String {
+/// that the agent has not read and how many comment threads await its reply
+/// (when there are any), then the nodes with their notes, then the edges.
+pub(crate) fn board_text(board: &WireBoard, notices: Notices) -> String {
     let mut text = format!("board {}  {}\n", board.id, board.title);
-    if let Some(line) = unread_line(unread) {
-        text.push_str(&line);
-    }
+    text.push_str(&notices.lines());
     text.push_str("nodes:\n");
     for node in &board.nodes {
         push_node(&mut text, &node.id, &node.label, node.note.as_deref());
@@ -30,7 +28,7 @@ mod tests {
     #[test]
     fn a_board_lists_its_nodes_then_its_edges() {
         assert_eq!(
-            board_text(&board(), 0),
+            board_text(&board(), Notices::default()),
             "board b-1  Orders\n\
              nodes:\n\
              customer  Customer\n\
@@ -46,7 +44,7 @@ mod tests {
 
     #[test]
     fn unread_changes_are_counted_after_the_title() {
-        let text = board_text(&board(), 3);
+        let text = board_text(&board(), unread(3));
         assert!(
             text.starts_with(
                 "board b-1  Orders\n\
@@ -55,7 +53,30 @@ mod tests {
             ),
             "{text}"
         );
-        assert!(board_text(&board(), 1)
+        assert!(board_text(&board(), unread(1))
             .contains("\n1 change by the user since you last looked; run delta-board changes\n"));
+    }
+
+    #[test]
+    fn threads_awaiting_a_reply_are_counted_after_unread_changes() {
+        let notices = |awaiting_replies| Notices {
+            unread_changes: 2,
+            awaiting_replies,
+        };
+        assert!(board_text(&board(), notices(1)).starts_with(
+            "board b-1  Orders\n\
+             2 changes by the user since you last looked; run delta-board changes\n\
+             1 comment thread awaits your reply; run delta-board comments\n\
+             nodes:\n"
+        ));
+        assert!(board_text(&board(), notices(3))
+            .contains("\n3 comment threads await your reply; run delta-board comments\n"));
+    }
+
+    fn unread(unread_changes: u32) -> Notices {
+        Notices {
+            unread_changes,
+            awaiting_replies: 0,
+        }
     }
 }
