@@ -12,6 +12,7 @@ import {
   invalidateThreadMessages,
   removeSessionSends,
 } from '@delta/api-client';
+import { notePersonRevision } from '../features/board/personRevisions';
 import { reportUnwatchedSpawnFailure, useLiveStore } from '../store/liveStore';
 import { NEW_SESSION_FOCUS, useNavStore } from '../store/navStore';
 import { useNotificationStore } from '../store/notificationStore';
@@ -384,7 +385,14 @@ export function applySessionEvent(
       invalidateSessions(queryClient);
       break;
     case 'board_changed':
-      // An agent wrote a board through the board API.
+      // A board was written through Delta, by the agent or by a person
+      // (`event.author`). Either way the cache revalidates it alike; a change
+      // this page made already put its revision in the cache, so its event
+      // refetches nothing. A person's revision is remembered first, so the
+      // pane does not mark it as a change once it is drawn.
+      if (event.author === 'person') {
+        notePersonRevision(event.session_id, event.path, event.revision);
+      }
       invalidateChangedSessionBoard(
         queryClient,
         event.session_id,

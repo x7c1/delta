@@ -1,0 +1,20 @@
+import { createContext } from 'react';
+import type { BoardEdit, BoardItem } from './useBoardEditor';
+
+/**
+ * What the nodes and edges drawn on a board reach of its editor (see
+ * `useBoardEditor`): a context rather than node or edge data, so what React
+ * Flow holds need not change when the callbacks do.
+ */
+export interface EditActions {
+  /** Close the open input with its text, or `null` when cancelled. */
+  finishEdit: (value: string | null) => void;
+  select: (item: BoardItem | null) => void;
+  startEdit: (edit: BoardEdit) => void;
+}
+
+export const EditActionsContext = createContext<EditActions>({
+  finishEdit: () => {},
+  select: () => {},
+  startEdit: () => {},
+});

@@ -34,3 +34,20 @@ export function routeShape(points: readonly Point[]): { path: string; arrow: str
     arrow: `M ${tip.x} ${tip.y} L ${left.x} ${left.y} L ${right.x} ${right.y} Z`,
   };
 }
+
+/** The point halfway along a route, by its length. */
+export function midpoint(points: readonly Point[]): Point {
+  const lengths = points
+    .slice(1)
+    .map((to, index) => Math.hypot(to.x - points[index].x, to.y - points[index].y));
+  let left = lengths.reduce((sum, length) => sum + length, 0) / 2;
+  for (const [index, length] of lengths.entries()) {
+    if (left <= length && length > 0) {
+      const [from, to] = [points[index], points[index + 1]];
+      const t = left / length;
+      return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+    }
+    left -= length;
+  }
+  return points[0];
+}

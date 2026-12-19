@@ -1,11 +1,15 @@
 use delta_wire::board_api::WireBoard;
 
-use super::{push_label, push_node};
+use super::{push_label, push_node, unread_line};
 
-/// `show <board>`: the id and title, then the nodes with their notes, then
-/// the edges.
-pub(crate) fn board_text(board: &WireBoard) -> String {
+/// `show <board>`: the id and title, then how many changes the user made
+/// that the agent has not read (when there are any), then the nodes with
+/// their notes, then the edges.
+pub(crate) fn board_text(board: &WireBoard, unread: u32) -> String {
     let mut text = format!("board {}  {}\n", board.id, board.title);
+    if let Some(line) = unread_line(unread) {
+        text.push_str(&line);
+    }
     text.push_str("nodes:\n");
     for node in &board.nodes {
         push_node(&mut text, &node.id, &node.label, node.note.as_deref());
@@ -26,7 +30,7 @@ mod tests {
     #[test]
     fn a_board_lists_its_nodes_then_its_edges() {
         assert_eq!(
-            board_text(&board()),
+            board_text(&board(), 0),
             "board b-1  Orders\n\
              nodes:\n\
              customer  Customer\n\
@@ -38,5 +42,20 @@ mod tests {
              e-1  customer -> order  places\n\
              e-2  order -> book\n"
         );
+    }
+
+    #[test]
+    fn unread_changes_are_counted_after_the_title() {
+        let text = board_text(&board(), 3);
+        assert!(
+            text.starts_with(
+                "board b-1  Orders\n\
+                 3 changes by the user since you last looked; run delta-board changes\n\
+                 nodes:\n"
+            ),
+            "{text}"
+        );
+        assert!(board_text(&board(), 1)
+            .contains("\n1 change by the user since you last looked; run delta-board changes\n"));
     }
 }

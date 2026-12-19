@@ -3,10 +3,13 @@ import type {
   BoardErrorBody,
   BoardLayout,
   BoardListResponse,
+  BoardOpsRequest,
+  BoardOpsResponse,
   BoardResponse,
   SaveBoardLayoutRequest,
 } from '@delta/wire-gen';
 import { mockBoardRevision } from './boardFixtures';
+import { MockBoardOpsRefused, applyMockBoardOps } from './boardOps';
 import type { HandlerContext } from './handlerContext';
 
 /**
@@ -43,13 +46,24 @@ const MAX_BOARD_LAYOUT_ENGINE_BYTES = 64;
  * server does: the list carries an unreadable file with why, a read answers the board with
  * its revision (also as the `ETag`), `304` to a matching `If-None-Match`, and
  * `422 board_unreadable` with the server's message for a file that is not a
- * board. The kept layouts (`/api/boards/{board_id}/layout`) answer from
- * `MockStore.boardLayouts`, with the server's checks and `404` when none is
- * kept.
+ * board. A batch of operations (`POST /api/sessions/{id}/board/ops`) is
+ * applied to the file all or nothing, answered with the board as written,
+ * and announced as a person's `board_changed`; a batch that breaks a rule is
+ * refused with `422 board_ops_refused`. The kept layouts
+ * (`/api/boards/{board_id}/layout`) answer from `MockStore.boardLayouts`, with
+ * the server's checks and `404` when none is kept.
  */
-export function boardHandlers({ store }: HandlerContext): RequestHandler[] {
+export function boardHandlers({
+  store,
+  announceServerEvent,
+}: HandlerContext): RequestHandler[] {
   const sessionExists = (id: string) =>
     store.sessions.some((entry) => entry.session.id === id);
+  let minted = 0;
+  const mint = (prefix: 'n' | 'e') => {
+    minted += 1;
+    return `${prefix}-mock${minted.toString(16).padStart(4, '0')}`;
+  };
 
   return [
     http.get('*/api/sessions/:id/boards', ({ params }) => {
@@ -114,6 +128,59 @@ export function boardHandlers({ store }: HandlerContext): RequestHandler[] {
       }
       const body: BoardResponse = { board: file.board, revision };
       return HttpResponse.json(body, { headers: { ETag: etag } });
+    }),
+
+    http.post('*/api/sessions/:id/board/ops', async ({ params, request }) => {
+      const id = String(params.id);
+      if (!sessionExists(id)) {
+        return boardError(404, {
+          error: `no session ${id}`,
+          code: 'session_not_found',
+        });
+      }
+      const path = new URL(request.url).searchParams.get('path') ?? '';
+      const files = store.boardFiles[id] ?? [];
+      const at = files.findIndex((entry) => entry.path === path);
+      const file = files[at];
+      if (file === undefined) {
+        return boardError(404, {
+          error: `no board at ${path}`,
+          code: 'board_not_found',
+        });
+      }
+      if (!('board' in file)) {
+        return boardError(422, {
+          error: file.unreadable.error,
+          code: 'board_unreadable',
+          kind: file.unreadable.kind,
+        });
+      }
+      const { ops } = (await request.json()) as BoardOpsRequest;
+      let written: ReturnType<typeof applyMockBoardOps>;
+      try {
+        written = applyMockBoardOps(file.board, ops, mint);
+      } catch (error) {
+        if (error instanceof MockBoardOpsRefused) {
+          return boardError(422, {
+            error: error.message,
+            code: 'board_ops_refused',
+            kind: error.kind,
+            index: error.index,
+          });
+        }
+        throw error;
+      }
+      files[at] = { path, board: written.board };
+      const revision = mockBoardRevision(written.board);
+      announceServerEvent({
+        kind: 'board_changed',
+        session_id: id,
+        path,
+        revision,
+        author: 'person',
+      });
+      const body: BoardOpsResponse = { ...written, revision };
+      return HttpResponse.json(body);
     }),
 
     http.get('*/api/boards/:boardId/layout', ({ params }) => {

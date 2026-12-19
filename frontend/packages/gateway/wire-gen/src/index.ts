@@ -122,6 +122,7 @@ export type { BoardOpsResponse } from './generated/BoardOpsResponse';
 export type { BoardApplied } from './generated/BoardApplied';
 export type { BoardErrorBody } from './generated/BoardErrorBody';
 export type { CreateBoardRequest } from './generated/CreateBoardRequest';
+export type { BoardChangeAuthor } from './generated/BoardChangeAuthor';
 
 // The board pane's kept layout of a board, by board id
 // (`/api/boards/{board_id}/layout`).

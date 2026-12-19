@@ -36,10 +36,12 @@ kinds of traffic, and this directory has one page per area:
   Claude Code fires during a session.
 - **[boards.md](boards.md)** — the board API (`/board/*`): how an agent reads
   and changes the boards (`.board.json` diagrams) in its session's working
-  directory, with a per-session board token instead of the bearer token; and
-  the browser's read-only view of them (`/api/sessions/{id}/boards`,
-  `/api/sessions/{id}/board`) with the `board_changed` event, and the layout
-  the board pane keeps of each board (`/api/boards/{board_id}/layout`).
+  directory, with a per-session board token instead of the bearer token, and
+  what a person changed on a board since the agent last looked
+  (`/board/board/changes`); the browser's reads and changes of them (`/api/sessions/{id}/boards`,
+  `/api/sessions/{id}/board`, `/api/sessions/{id}/board/ops`) with the
+  `board_changed` event that says who made a change, and the layout the board
+  pane keeps of each board (`/api/boards/{board_id}/layout`).
 
 The JSON shapes shared across those surfaces (`Session`, `Thread`, `Message`,
 `ContentBlock`, `Send`) live in **[shapes.md](shapes.md)**.

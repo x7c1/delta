@@ -1,0 +1,181 @@
+import { expect, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { SetupServer } from 'msw/node';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SESSION_ID } from '@delta/api-mocks';
+import { ApiClient } from '@delta/api-client';
+import type { Board, BoardChangeAuthor, BoardOp, BoardOpsRequest } from '@delta/wire-gen';
+import { ApiProvider } from '../../data/apiContext';
+import { applySessionEvent } from '../../data/applySessionEvent';
+import { BoardPane } from './BoardPane';
+import { layout } from './layout';
+
+/**
+ * What the board pane's tests share: a board to show, the browser APIs jsdom
+ * lacks, rendering the pane against the mock backend, and delivering the
+ * `board_changed` event `/ws` would.
+ */
+
+/**
+ * A board of one node per label (`n0`, `n1`, …), the first with a note, and
+ * an edge between each two in turn (`e0`, `e1`, …), the first labelled.
+ */
+export function board(id: string, title: string, labels: string[]): Board {
+  return {
+    id,
+    title,
+    nodes: labels.map((label, index) => ({
+      id: `n${index}`,
+      label,
+      note: index === 0 ? `about ${label}` : null,
+    })),
+    edges: labels.slice(1).map((_, index) => ({
+      id: `e${index}`,
+      from: `n${index}`,
+      to: `n${index + 1}`,
+      label: index === 0 ? 'leads to' : null,
+    })),
+  };
+}
+
+/**
+ * Give jsdom what the pane needs and it lacks: a `matchMedia` that prefers
+ * no reduced motion, and a 2D canvas measuring text in a fixed-advance font.
+ * Call in `beforeAll`.
+ */
+export function stubBoardBrowser(): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+    () =>
+      ({
+        font: '',
+        measureText: (text: string) => ({ width: text.length * 7 }),
+      }) as unknown as CanvasRenderingContext2D,
+  );
+}
+
+/**
+ * Load ELK and lay a small board out once, so that a test's wait for its
+ * first board is not spent loading and compiling ELK (see `layout`), a cost
+ * only the first layout in a module pays. Await in `beforeAll`.
+ */
+export async function warmUpLayout(): Promise<void> {
+  const warm = board('warm-up', 'Warm-up', ['a', 'b']);
+  await layout(
+    warm,
+    new Map(warm.nodes.map((node) => [node.id, { width: 40, height: 20 }])),
+    null,
+  );
+}
+
+/** Render the pane for the mock's first session; its query client is returned. */
+export function renderPane(): QueryClient {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const client = new ApiClient({ baseUrl: 'http://localhost' });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ApiProvider client={client}>
+        <BoardPane sessionId={SESSION_ID} />
+      </ApiProvider>
+    </QueryClientProvider>,
+  );
+  return queryClient;
+}
+
+/**
+ * Wait until the drawing is shown and React Flow has set it up (see
+ * `BoardView`'s `aria-busy`): before that, its nodes can be drawn while its
+ * edge labels are not and its handles start no connection.
+ */
+export async function drawingReady(): Promise<void> {
+  await waitFor(() =>
+    expect(screen.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false'),
+  );
+}
+
+/**
+ * Deliver a `board_changed` for the focused session, as `/ws` would: by
+ * default the agent's change.
+ */
+export function deliverBoardChanged(
+  queryClient: QueryClient,
+  path: string,
+  revision: string,
+  author: BoardChangeAuthor = 'agent',
+): void {
+  act(() => {
+    applySessionEvent(
+      { kind: 'board_changed', session_id: SESSION_ID, path, revision, author },
+      queryClient,
+      null,
+      SESSION_ID,
+    );
+  });
+}
+
+/**
+ * The batches the pane posts through `server`, in order, as they are posted.
+ * Call once, before the server listens; empty the array between tests.
+ */
+export function recordBoardOps(server: SetupServer): BoardOp[][] {
+  const posted: BoardOp[][] = [];
+  server.events.on('request:start', ({ request }) => {
+    if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/board/ops')) {
+      void request
+        .clone()
+        .json()
+        .then((body) => posted.push((body as BoardOpsRequest).ops));
+    }
+  });
+  return posted;
+}
+
+/** The drawn node whose label is `label`. */
+export function node(label: string): HTMLElement {
+  const found = screen
+    .getAllByTestId('board-node')
+    .find((element) => element.textContent?.startsWith(label));
+  expect(found, label).toBeDefined();
+  return found as HTMLElement;
+}
+
+/** React Flow's wrapper of a drawn node: what takes its clicks. */
+export function flowNode(element: HTMLElement): HTMLElement {
+  return element.closest<HTMLElement>('.react-flow__node') as HTMLElement;
+}
+
+/** The drawing's empty space. */
+export function emptySpace(): HTMLElement {
+  return document.querySelector<HTMLElement>('.react-flow__pane') as HTMLElement;
+}
+
+/*
+ * Clicks on the drawing are fired rather than typed through `userEvent`: its
+ * `mousedown` reaches d3-zoom, which cannot handle the event jsdom builds
+ * (no `view`). A pointer press comes first, as in a browser, so the drawing
+ * takes the focus.
+ */
+
+/** Click `element` in the drawing. */
+export function click(element: Element) {
+  fireEvent.pointerDown(element);
+  fireEvent.click(element);
+}
+
+/** Double-click `element` in the drawing. */
+export function doubleClick(element: Element) {
+  click(element);
+  fireEvent.doubleClick(element);
+}
+
+/** Let the pane settle, so that a post it would make has been made. */
+export async function settle() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+}

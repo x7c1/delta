@@ -1,197 +1,25 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  BaseEdge,
-  Controls,
-  EdgeLabelRenderer,
-  Handle,
-  Position,
-  ReactFlow,
-  type Edge,
-  type EdgeProps,
-  type Node,
-  type NodeProps,
-} from '@xyflow/react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Controls, Position, ReactFlow, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './board.css';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { boardChanges } from './changes';
-import { lineStyle, routeShape } from './drawing';
-import { anyNodeMoved, type Point, type Rect } from './layout';
-import {
-  EDGE_LABEL_PADDING_X,
-  LABEL_FONT,
-  NODE_BORDER,
-  NODE_PADDING_X,
-  NODE_PADDING_Y,
-  NOTE_FONT,
-  NOTE_GAP,
-} from './measure';
+import { labelCentre, RouteEdgeView, type RouteFlowEdge } from './BoardEdgeView';
+import { BoardNodeView, type BoardFlowNode } from './BoardNodeView';
+import { EdgeToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
+import { boardChanges, type BoardChanges } from './changes';
+import { connectTargetAt } from './connect';
+import { ConnectionTarget } from './ConnectionTarget';
+import { EditActionsContext } from './editActions';
+import { anyNodeMoved, type Rect } from './layout';
+import { MAX_TEXT_WIDTH } from './measure';
+import { isEdge, isNode, type BoardEditor } from './useBoardEditor';
 import type { PlacedBoard } from './useBoardLayout';
 import { useChangeMarks, type PendingMark } from './useChangeMarks';
 
 /** How long nodes take to move to a new layout, ms (matches board.css). */
 const MOVE_MS = 250;
-/** The width of the band along an edge's route that takes the pointer, px. */
-const EDGE_HIT_WIDTH = 8;
 
-type BoardNodeData = {
-  labelLines: string[];
-  noteLines: string[];
-  /** Whether the node is marked as just added or changed. */
-  changed: boolean;
-  /** Whether the node is being removed (see `Removals`). */
-  removing: boolean;
-};
-type BoardFlowNode = Node<BoardNodeData, 'board'>;
 type BoundsFlowNode = Node<Record<string, never>, 'bounds'>;
-type RouteEdgeData = {
-  points: readonly Point[];
-  label: string | null;
-  /** Where the label's box goes; `undefined` when the edge has no label. */
-  labelBox: Rect | undefined;
-  /** Whether the edge is marked as just added or changed. */
-  changed: boolean;
-  /** Whether the edge is being removed (see `Removals`). */
-  removing: boolean;
-};
-type RouteFlowEdge = Edge<RouteEdgeData, 'route'>;
-
-/**
- * A board node: the lines its label and note were measured as, in the type
- * they were measured in, so it renders at exactly the size the layout placed.
- * Its handles are invisible anchors React Flow needs to draw an edge at all;
- * the edges themselves follow the layout's routes, not the handles.
- *
- * A node being removed is drawn dashed in the danger colour (see board.css).
- */
-function BoardNodeView({ data }: NodeProps<BoardFlowNode>) {
-  const look = data.removing
-    ? 'delta-board-node-removing'
-    : `border-border-strong bg-surface-elevated text-fg shadow-sm${data.changed ? ' delta-board-changed' : ''}`;
-  return (
-    <div
-      data-testid={data.removing ? 'board-node-removing' : 'board-node'}
-      data-changed={data.changed || undefined}
-      className={`delta-board-node box-border h-full w-full rounded-md ${look}`}
-      style={{
-        borderWidth: NODE_BORDER,
-        borderStyle: data.removing ? 'dashed' : 'solid',
-        padding: `${NODE_PADDING_Y}px ${NODE_PADDING_X}px`,
-      }}
-    >
-      <Handle
-        type="target"
-        position={Position.Top}
-        isConnectable={false}
-        className="delta-board-handle"
-      />
-      {data.labelLines.map((line, index) => (
-        <div key={index} className="whitespace-pre" style={lineStyle(LABEL_FONT)}>
-          {line}
-        </div>
-      ))}
-      {data.noteLines.length > 0 && (
-        <div
-          className={data.removing ? undefined : 'text-fg-muted'}
-          style={{ marginTop: NOTE_GAP }}
-        >
-          {data.noteLines.map((line, index) => (
-            <div key={index} className="whitespace-pre" style={lineStyle(NOTE_FONT)}>
-              {line}
-            </div>
-          ))}
-        </div>
-      )}
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        isConnectable={false}
-        className="delta-board-handle"
-      />
-    </div>
-  );
-}
-
-/**
- * An edge drawn along the route the layout gave it, as it is, with an
- * arrowhead at its target and its label where `placeLabels` put it, on a part
- * of the route no other edge shares. The positions React Flow computes from
- * the handles are ignored.
- *
- * While the pointer is over the route (a hit area {@link EDGE_HIT_WIDTH} wide)
- * or over the label, the edge, its arrowhead and its label are drawn in the
- * accent colour, so it is plain which route a label belongs to. Hovering
- * selects nothing. The highlight is drawn over the edge rather than by
- * restyling it, so it comes and goes at once while the change mark keeps its
- * fade (see board.css).
- *
- * An edge being removed is drawn dashed in the danger colour and takes no
- * pointer.
- */
-function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
-  const [hovered, setHovered] = useState(false);
-  if (data === undefined || data.points.length < 2) {
-    return null;
-  }
-  const { path, arrow } = routeShape(data.points);
-  const box = data.labelBox;
-  const highlighted = hovered && !data.removing;
-  const look = data.removing
-    ? ' delta-board-removing'
-    : data.changed
-      ? ' delta-board-changed'
-      : '';
-  const hover = data.removing
-    ? {}
-    : {
-        onPointerEnter: () => setHovered(true),
-        onPointerLeave: () => setHovered(false),
-      };
-  return (
-    <>
-      <g {...hover}>
-        <BaseEdge
-          id={id}
-          path={path}
-          interactionWidth={data.removing ? 0 : EDGE_HIT_WIDTH}
-          className={`delta-board-edge${look}`}
-        />
-        <path
-          d={arrow}
-          className={`delta-board-arrow${look}`}
-          data-testid="board-edge-arrow"
-          data-changed={data.changed || undefined}
-          data-hovered={highlighted || undefined}
-        />
-        {highlighted && (
-          <>
-            <path d={path} className="delta-board-edge-hover" />
-            <path d={arrow} className="delta-board-arrow-hover" />
-          </>
-        )}
-      </g>
-      {data.label !== null && box !== undefined && (
-        <EdgeLabelRenderer>
-          <div
-            {...hover}
-            data-testid={data.removing ? 'board-edge-label-removing' : 'board-edge-label'}
-            data-changed={data.changed || undefined}
-            data-hovered={highlighted || undefined}
-            aria-hidden={data.removing || undefined}
-            className={`delta-board-edge-label absolute whitespace-pre rounded-sm bg-surface text-fg-muted${look}${highlighted ? ' delta-board-hovered' : ''}`}
-            style={{
-              ...lineStyle(NOTE_FONT),
-              padding: `0 ${EDGE_LABEL_PADDING_X}px`,
-              transform: `translate(-50%, -50%) translate(${box.x + box.width / 2}px, ${box.y + box.height / 2}px)`,
-            }}
-          >
-            <span className="delta-board-edge-label-text">{data.label}</span>
-          </div>
-        </EdgeLabelRenderer>
-      )}
-    </>
-  );
-}
 
 /** Nothing: the bounds node only gives `fitView` the whole drawing. */
 function BoundsNodeView() {
@@ -205,7 +33,8 @@ const BOUNDS_NODE_ID = '\u0000bounds';
  * An invisible node spanning the whole drawing. React Flow fits nodes only,
  * and an edge route or label can lie outside every node, so this node is what
  * makes the first view and the fit control show all of it. It cannot be
- * selected, focused, dragged or clicked, is hidden from assistive technology,
+ * selected, focused, dragged or clicked — a click on it is a click on the
+ * empty space under it — is hidden from assistive technology,
  * and renders no `board-node`.
  */
 function boundsNode(bounds: Rect): BoundsFlowNode {
@@ -225,6 +54,9 @@ function boundsNode(bounds: Rect): BoundsFlowNode {
     connectable: false,
     zIndex: -1,
     className: 'delta-board-bounds',
+    // React Flow sets a node's pointer events inline once nodes take clicks;
+    // the drawing's empty space must stay the pane's (board.css too).
+    style: { pointerEvents: 'none' },
     domAttributes: { 'aria-hidden': true },
   };
 }
@@ -256,11 +88,48 @@ const REMOVING_EDGE = {
 const NODE_TYPES = { board: BoardNodeView, bounds: BoundsNodeView };
 const EDGE_TYPES = { route: RouteEdgeView };
 
+/** Whether `target` is a field that takes typed text, whose keys are its own. */
+export function isTextField(target: EventTarget): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  );
+}
+
+/** `changes` without the node `id` (a draft, which is never marked). */
+function withoutNode(changes: BoardChanges, id: string | null): BoardChanges {
+  if (id === null || !changes.nodes.has(id)) {
+    return changes;
+  }
+  const nodes = new Set(changes.nodes);
+  nodes.delete(id);
+  return { ...changes, nodes };
+}
+
+/** How much more than its node a note input needs in view, px. */
+const NOTE_EDITOR_EXTRA = { width: MAX_TEXT_WIDTH, height: 110 };
+const NO_EXTRA = { width: 0, height: 0 };
+
 /**
- * One laid-out board, read-only: React Flow with every node at its layout
- * rectangle and every edge along its route. Nodes cannot be dragged,
- * connected, selected or deleted; the reader pans and zooms, and hovering an
- * edge or its label highlights that edge.
+ * One laid-out board: React Flow with every node at its layout rectangle and
+ * every edge along its route. Nodes cannot be dragged; the reader pans and
+ * zooms, and hovering an edge or its label highlights that edge.
+ *
+ * The person edits nodes and edges on the drawing itself, through `editor`.
+ * Clicking a node selects it and shows a toolbar of its actions just above it;
+ * double-clicking it, or Enter, renames it in place; Delete or Backspace
+ * removes it; and double-clicking empty space adds an unconnected node.
+ * Dragging the handle at a node's bottom to another node connects the two:
+ * the line follows the pointer, and the node a drop would join is outlined
+ * (see `ConnectionTarget`). Clicking an edge (along a wide band around its
+ * route) or its label selects the edge and shows its toolbar by the label, or
+ * by the middle of the route when it has none; double-clicking it, or Enter,
+ * opens its label in place; Delete or Backspace removes it. One node or edge
+ * is selected at a time; clicking empty space or Escape clears the selection.
+ * The keys act only while focus is in the drawing, which clicking it gives,
+ * and never while it is in an input. A node the pane cuts off is brought into
+ * view when it is selected or edited. The toolbars hide while an input is
+ * open and while nodes glide.
  *
  * Mounted once per board (the pane keys it by session and path), so the view
  * fits the whole drawing, edge routes and labels included, when it is first
@@ -269,31 +138,51 @@ const EDGE_TYPES = { route: RouteEdgeView };
  * with a short transition while the edges are hidden, which then reappear
  * along their new routes; with `prefers-reduced-motion` everything jumps there
  * at once. A layout that moves no node keeps the edges in view. Once the
- * nodes are in place, the nodes and edges the new version added or changed
- * are marked in the accent colour for a few seconds, then the mark fades (it
- * just goes, with reduced motion). What a version removed stays where it was,
- * drawn dashed in the danger colour, then fades (or just goes), and only
- * then does the board close up (see `useBoardLayout`). The first version
- * shown marks nothing and removes nothing in place.
+ * nodes are in place, the nodes and edges a new version added or changed are
+ * marked in the accent colour for a few seconds, then the mark fades (it just
+ * goes, with reduced motion) — unless a person wrote that version
+ * (`writtenByPerson`): only the agent's changes, and those made outside
+ * Delta, are marked. What a version removed stays where it was, drawn dashed
+ * in the danger colour, then fades (or just goes), and only then does the
+ * board close up (see `useBoardLayout`). The first version shown marks
+ * nothing and removes nothing in place.
  * (Delta's visual-effects setting governs decorative painting, not motion, so
  * it does not apply here.)
+ *
+ * React Flow sets itself up in effects after the drawing is first committed:
+ * until then edge labels are not drawn and a handle starts no connection. The
+ * drawing is `aria-busy` until React Flow reports it ready (`onInit`).
  */
-export function BoardView({ placed }: { placed: PlacedBoard }) {
+export function BoardView({
+  placed,
+  editor,
+  writtenByPerson,
+}: {
+  placed: PlacedBoard;
+  editor: BoardEditor;
+  /** Whether a person wrote the board's `revision`. */
+  writtenByPerson: (revision: string) => boolean;
+}) {
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [shown, setShown] = useState(placed);
   const [moving, setMoving] = useState(false);
   const [pendingMark, setPendingMark] = useState<PendingMark | null>(null);
+  const [ready, setReady] = useState(false);
   if (shown !== placed) {
     const moves = !reduceMotion && anyNodeMoved(shown.layout, placed.layout);
     // Set in the same render as the new positions, so the transition is
     // already in place when they change.
     setShown(placed);
     setMoving(moves);
-    // Marked once the nodes have arrived, so the mark is where they are.
-    setPendingMark({
-      changes: boardChanges(shown.board, placed.board),
-      delayMs: moves ? MOVE_MS : 0,
-    });
+    // A layout of the same version (a draft, a removal that ran its time)
+    // brings nothing new to mark.
+    if (placed.revision !== shown.revision && !writtenByPerson(placed.revision)) {
+      // Marked once the nodes have arrived, so the mark is where they are.
+      setPendingMark({
+        changes: withoutNode(boardChanges(shown.board, placed.board), placed.draft),
+        delayMs: moves ? MOVE_MS : 0,
+      });
+    }
   }
   const marked = useChangeMarks(pendingMark);
   useEffect(() => {
@@ -304,6 +193,22 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
     return () => clearTimeout(timer);
   }, [moving, shown]);
 
+  const { selected, editing } = editor;
+  const drawing = useRef<HTMLDivElement>(null);
+  // An input that closes takes the focus with it: the drawing takes it back,
+  // unless the person has moved it elsewhere (leaving a note field confirms).
+  const editingOpen = editing !== null;
+  const wasEditing = useRef(editingOpen);
+  useEffect(() => {
+    const closed = wasEditing.current && !editingOpen;
+    wasEditing.current = editingOpen;
+    const active = document.activeElement;
+    if (closed && (active === null || active === document.body)) {
+      drawing.current?.focus({ preventScroll: true });
+    }
+  }, [editingOpen]);
+
+  const editingNode = editing !== null && editing.kind !== 'edge-label' ? editing : null;
   const nodes = useMemo(
     (): (BoardFlowNode | BoundsFlowNode)[] => [
       ...placed.board.nodes.flatMap((node): BoardFlowNode[] => {
@@ -313,6 +218,8 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
           return [];
         }
         const removing = placed.removing.nodes.has(node.id);
+        const isSelected = !removing && isNode(selected, node.id);
+        const isEditing = !removing && editingNode?.id === node.id;
         return [
           {
             id: node.id,
@@ -320,8 +227,8 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
             position: { x: rect.x, y: rect.y },
             width: rect.width,
             height: rect.height,
-            // Where the invisible handles sit, so React Flow need not measure
-            // the node to draw its edges.
+            // Where the handles sit, so React Flow need not measure the node
+            // to draw its edges or to start a connection from it.
             handles: [
               { type: 'target', position: Position.Top, x: rect.width / 2, y: 0 },
               { type: 'source', position: Position.Bottom, x: rect.width / 2, y: rect.height },
@@ -330,11 +237,22 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
             // never measures again a node with an explicit size and handles,
             // so without this every fit, the fit control's too, waits forever.
             measured: { width: rect.width, height: rect.height },
+            // The node being edited or selected is drawn over its neighbours,
+            // so the note field that opens under it is not covered.
+            zIndex: isEditing || isSelected ? 1 : 0,
+            // The role React Flow gives a focusable node; nodes here do not
+            // take focus (the drawing does), but are still each a group.
+            ariaRole: 'group',
             data: {
+              label: node.label,
+              note: node.note,
               labelLines: measured.labelLines,
               noteLines: measured.noteLines,
               changed: !removing && marked.nodes.has(node.id),
               removing,
+              selected: isSelected,
+              draft: node.id === placed.draft,
+              editing: isEditing ? editingNode.kind : null,
             },
             ...(removing ? REMOVING_NODE : {}),
           },
@@ -342,7 +260,7 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
       }),
       ...(placed.bounds === null ? [] : [boundsNode(placed.bounds)]),
     ],
-    [placed, marked],
+    [placed, marked, selected, editingNode],
   );
   const edges = useMemo(
     () =>
@@ -359,37 +277,198 @@ export function BoardView({ placed }: { placed: PlacedBoard }) {
             labelBox: placed.labels.get(edge.id),
             changed: !removing && marked.edges.has(edge.id),
             removing,
+            selected: !removing && isEdge(selected, edge.id),
+            editing: !removing && editing?.kind === 'edge-label' && editing.id === edge.id,
           },
           ...(removing ? REMOVING_EDGE : {}),
         };
       }),
-    [placed, marked],
+    [placed, marked, selected, editing],
   );
 
+  // The node the selection or the open input is on, while it is on the board
+  // and not being removed.
+  const liveNode = (id: string | null) =>
+    id === null || placed.removing.nodes.has(id) ? undefined : placed.layout.nodes.get(id);
+  const selectedNode = selected?.kind === 'node' ? selected.id : null;
+  const selectedRect = liveNode(selectedNode);
+  const focus = editingNode?.id ?? selectedNode;
+  const focusRect = liveNode(focus);
+  const posting = editor.draft?.posting === true && editor.draft.node.id === selectedNode;
+  // Where the selected edge's toolbar goes: over its label's box, or over the
+  // middle of its route when it has none; while it is on the board and not
+  // being removed.
+  const selectedEdge = selected?.kind === 'edge' ? selected.id : null;
+  const edgeAnchor = ((): Rect | undefined => {
+    const points = selectedEdge === null ? undefined : placed.layout.edges.get(selectedEdge);
+    if (
+      selectedEdge === null ||
+      placed.removing.edges.has(selectedEdge) ||
+      points === undefined ||
+      points.length < 2
+    ) {
+      return undefined;
+    }
+    const box = placed.labels.get(selectedEdge);
+    return box ?? { ...labelCentre(points, undefined), width: 0, height: 0 };
+  })();
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (isTextField(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    const remove = event.key === 'Delete' || event.key === 'Backspace';
+    const rename =
+      event.key === 'Enter' &&
+      !(event.target instanceof HTMLElement && event.target.tagName === 'BUTTON');
+    if (event.key === 'Escape') {
+      editor.select(null);
+    } else if (selectedEdge !== null && edgeAnchor !== undefined && (remove || rename)) {
+      event.preventDefault();
+      if (remove) {
+        editor.removeEdge(selectedEdge);
+      } else {
+        editor.startEdit({ kind: 'edge-label', id: selectedEdge });
+      }
+    } else if (selectedNode === null || selectedRect === undefined || posting) {
+      return;
+    } else if (remove) {
+      event.preventDefault();
+      editor.removeNode(selectedNode);
+    } else if (rename) {
+      event.preventDefault();
+      editor.startEdit({ kind: 'label', id: selectedNode });
+    }
+  };
+
+  const actions = useMemo(
+    () => ({ finishEdit: editor.finishEdit, select: editor.select, startEdit: editor.startEdit }),
+    [editor.finishEdit, editor.select, editor.startEdit],
+  );
+  // The toolbars go with the selection; the keys stay with the drawing.
+  const keepFocus = () => drawing.current?.focus({ preventScroll: true });
+  const toolbarShown = editing === null && !moving;
+
   return (
-    <div
-      data-testid="board-view"
-      className={`delta-board h-full w-full${moving ? ' delta-board--moving' : ''}`}
-    >
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={NODE_TYPES}
-        edgeTypes={EDGE_TYPES}
-        fitView
-        fitViewOptions={{ padding: 0.1 }}
-        minZoom={0.1}
-        maxZoom={2}
-        nodesDraggable={false}
-        nodesConnectable={false}
-        elementsSelectable={false}
-        deleteKeyCode={null}
-        selectionKeyCode={null}
-        multiSelectionKeyCode={null}
-        proOptions={{ hideAttribution: true }}
+    <EditActionsContext.Provider value={actions}>
+      <div
+        ref={drawing}
+        data-testid="board-view"
+        tabIndex={-1}
+        aria-label="Board drawing"
+        aria-busy={!ready}
+        className={`delta-board h-full w-full${moving ? ' delta-board--moving' : ''}`}
+        onKeyDown={onKeyDown}
+        // Clicking the drawing puts focus on it, so its keys work; a field or
+        // a button takes the focus itself.
+        onPointerDownCapture={(event) => {
+          const target = event.target;
+          if (
+            !(target instanceof HTMLElement) ||
+            !(isTextField(target) || target.closest('button') !== null)
+          ) {
+            drawing.current?.focus({ preventScroll: true });
+          }
+        }}
+        onDoubleClick={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.classList.contains('react-flow__pane')
+          ) {
+            editor.addNode(null);
+          }
+        }}
       >
-        <Controls showInteractive={false} />
-      </ReactFlow>
-    </div>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={NODE_TYPES}
+          edgeTypes={EDGE_TYPES}
+          fitView
+          fitViewOptions={{ padding: 0.1 }}
+          minZoom={0.1}
+          maxZoom={2}
+          nodesDraggable={false}
+          // Connecting is by dragging a handle only, and adds the edge
+          // through the editor (`onConnectEnd`), never by itself.
+          nodesConnectable
+          connectOnClick={false}
+          elementsSelectable={false}
+          // The drawing itself holds the focus and its keys (see above).
+          nodesFocusable={false}
+          edgesFocusable={false}
+          disableKeyboardA11y
+          zoomOnDoubleClick={false}
+          deleteKeyCode={null}
+          selectionKeyCode={null}
+          multiSelectionKeyCode={null}
+          onNodeClick={(_, node) => {
+            if (node.type === 'board' && !placed.removing.nodes.has(node.id)) {
+              editor.select({ kind: 'node', id: node.id });
+            }
+          }}
+          onNodeDoubleClick={(_, node) => {
+            if (node.type === 'board' && !placed.removing.nodes.has(node.id) && !posting) {
+              editor.startEdit({ kind: 'label', id: node.id });
+            }
+          }}
+          onEdgeClick={(_, edge) => {
+            if (!placed.removing.edges.has(edge.id)) {
+              editor.select({ kind: 'edge', id: edge.id });
+            }
+          }}
+          onEdgeDoubleClick={(_, edge) => {
+            if (!placed.removing.edges.has(edge.id)) {
+              editor.startEdit({ kind: 'edge-label', id: edge.id });
+            }
+          }}
+          onConnectEnd={(_, connection) => {
+            const from = connection.fromNode?.id;
+            const to =
+              from === undefined || connection.to === null
+                ? null
+                : connectTargetAt(placed, from, connection.to);
+            if (from !== undefined && to !== null) {
+              editor.connect(from, to);
+            }
+          }}
+          onPaneClick={() => editor.select(null)}
+          onInit={() => setReady(true)}
+          proOptions={{ hideAttribution: true }}
+        >
+          <Controls showInteractive={false} />
+          <ConnectionTarget placed={placed} />
+          {selectedNode !== null && selectedRect !== undefined && toolbarShown && !posting && (
+            <NodeToolbar
+              rect={selectedRect}
+              onAddAfter={() => editor.addNode(selectedNode)}
+              onRename={() => editor.startEdit({ kind: 'label', id: selectedNode })}
+              onNote={() => editor.startEdit({ kind: 'note', id: selectedNode })}
+              onRemove={() => {
+                keepFocus();
+                editor.removeNode(selectedNode);
+              }}
+            />
+          )}
+          {selectedEdge !== null && edgeAnchor !== undefined && toolbarShown && (
+            <EdgeToolbar
+              at={edgeAnchor}
+              onLabel={() => editor.startEdit({ kind: 'edge-label', id: selectedEdge })}
+              onRemove={() => {
+                keepFocus();
+                editor.removeEdge(selectedEdge);
+              }}
+            />
+          )}
+          {focus !== null && focusRect !== undefined && (
+            <RevealNode
+              target={`${editingNode?.kind ?? 'selected'}\u0000${focus}`}
+              rect={focusRect}
+              extra={editingNode?.kind === 'note' ? NOTE_EDITOR_EXTRA : NO_EXTRA}
+            />
+          )}
+        </ReactFlow>
+      </div>
+    </EditActionsContext.Provider>
   );
 }

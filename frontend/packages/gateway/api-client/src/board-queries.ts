@@ -1,11 +1,20 @@
 import {
   skipToken,
+  useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
+  type UseMutationOptions,
+  type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
 import type { SessionId } from '@delta/model';
-import type { BoardListResponse, BoardResponse } from '@delta/wire-gen';
+import type {
+  BoardListResponse,
+  BoardOp,
+  BoardOpsResponse,
+  BoardResponse,
+} from '@delta/wire-gen';
 import type { ApiClient } from './http';
 import { queryKeys } from './query-keys';
 
@@ -87,4 +96,49 @@ export function useSessionBoardQuery(
           },
     ...revalidation,
   });
+}
+
+/** A batch of operations for one of a session's boards, by its path. */
+export interface SessionBoardOps {
+  path: string;
+  ops: BoardOp[];
+}
+
+/**
+ * The mutation behind {@link useApplySessionBoardOpsMutation}, apart from the
+ * hook so it can run without React. On success the answered board and
+ * revision become the cached board query's data, so a pane showing the board
+ * draws the new version without waiting for the `board_changed` event — which
+ * then finds the revision already held and refetches nothing.
+ */
+export function applySessionBoardOpsOptions(
+  client: ApiClient,
+  queryClient: QueryClient,
+  sessionId: SessionId,
+): UseMutationOptions<BoardOpsResponse, Error, SessionBoardOps> {
+  return {
+    mutationFn: ({ path, ops }) =>
+      client.applySessionBoardOps(sessionId, path, { ops }),
+    onSuccess: async ({ board, revision }, { path }) => {
+      const queryKey = queryKeys.sessionBoard(sessionId, path);
+      // A read in flight may have been answered before the write; drop it so
+      // it cannot put the older board back over the written one.
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData<BoardResponse>(queryKey, { board, revision });
+    },
+  };
+}
+
+/**
+ * Change one of a session's boards (`POST /api/sessions/{id}/board/ops?path=`)
+ * as a person, putting the answered board into the cached board query (see
+ * {@link applySessionBoardOpsOptions}). A refused batch is the mutation's
+ * error (an `ApiError` with the server's message) and changes nothing.
+ */
+export function useApplySessionBoardOpsMutation(
+  client: ApiClient,
+  sessionId: SessionId,
+): UseMutationResult<BoardOpsResponse, Error, SessionBoardOps> {
+  const queryClient = useQueryClient();
+  return useMutation(applySessionBoardOpsOptions(client, queryClient, sessionId));
 }

@@ -2,16 +2,14 @@
 
 use delta_wire::board_api::WireBoardOp;
 
-use crate::usage::{all_usage_lines, CommandUsage};
+use crate::usage::all_usage_lines;
 use crate::BoardCliError;
 
-mod build;
+mod catalog;
+pub(crate) use catalog::{CommandUsage, COMMANDS};
 
 mod given;
 use given::Given;
-
-mod spec;
-use spec::Spec;
 
 /// What a `delta-board` command line asks for. A `board` is the path as given,
 /// not yet resolved against the working directory.
@@ -29,6 +27,12 @@ pub(crate) enum Command {
     Show {
         board: String,
         node: Option<String>,
+    },
+    /// `changes`: what the user changed on the board since the session last
+    /// looked, and with `all` the agent's own changes too.
+    Changes {
+        board: String,
+        all: bool,
     },
     /// A command that sends one operation: `add-node`, `set-node`, `rm-node`,
     /// `add-edge`, `set-edge` and `rm-edge`.
@@ -62,13 +66,11 @@ impl Command {
                 usage: all_usage_lines(),
             });
         };
-        let spec = Spec::of(usage);
-        let mut given = Given::split(args, &spec, usage)?;
+        let mut given = Given::split(args, usage)?;
         if given.help && usage.name != "help" {
             return Ok(Command::UsageOf(usage));
         }
-        let command = given.build(usage)?;
-        Ok(command)
+        (usage.build)(&mut given, usage)
     }
 }
 

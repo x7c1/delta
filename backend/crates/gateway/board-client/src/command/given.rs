@@ -3,8 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{usage_error, Spec};
-use crate::usage::CommandUsage;
+use super::{usage_error, CommandUsage};
 use crate::BoardCliError;
 
 /// The arguments of one command, split into positionals and options.
@@ -18,7 +17,6 @@ pub(super) struct Given {
 impl Given {
     pub(super) fn split(
         args: impl Iterator<Item = String>,
-        spec: &Spec,
         usage: &CommandUsage,
     ) -> Result<Given, BoardCliError> {
         let mut given = Given {
@@ -46,7 +44,7 @@ impl Given {
                 Some((name, value)) => (name, Some(value.to_owned())),
                 None => (arg.as_str(), None),
             };
-            if let Some(&option) = spec.values.iter().find(|option| **option == name) {
+            if let Some(&option) = usage.values.iter().find(|option| **option == name) {
                 let value = match inline {
                     Some(value) => value,
                     None => args
@@ -56,7 +54,7 @@ impl Given {
                 if given.values.insert(option, value).is_some() {
                     return Err(usage_error(usage, format!("{option} is given twice")));
                 }
-            } else if let Some(&flag) = spec.flags.iter().find(|flag| **flag == name) {
+            } else if let Some(&flag) = usage.flags.iter().find(|flag| **flag == name) {
                 if inline.is_some() {
                     return Err(usage_error(usage, format!("{flag} takes no value")));
                 }

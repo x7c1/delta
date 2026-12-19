@@ -1,14 +1,16 @@
 //! The board API (`/board/*`): its credential, the paths it reaches, the
 //! changes it makes to board files and the events they send, its listing, the
 //! agent's board command (`board_client`) run against it, and the browser's
-//! read-only view of the same boards (`/api/sessions/{id}/…`). Each submodule
+//! reads and changes of the same boards (`/api/sessions/{id}/…`). Each submodule
 //! covers one of these; this module holds the helpers they share.
 
 mod browser;
+mod browser_changes;
 mod changes;
 mod cli;
 mod credential;
 mod events;
+mod history;
 mod listing;
 mod paths;
 mod session_credentials;

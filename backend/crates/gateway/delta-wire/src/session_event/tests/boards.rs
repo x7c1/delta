@@ -1,20 +1,28 @@
-//! A board written through the board API.
+//! A board written through Delta.
 
 use super::*;
+use delta_usecase::BoardChangeAuthor;
 
 #[test]
-fn board_changed_serializes_with_the_path_and_revision() {
-    assert_eq!(
-        json(&WireSessionEvent::from(SessionEvent::BoardChanged {
-            session_id: SessionId::from("sess-1"),
-            path: "docs/orders.board.json".to_owned(),
-            revision: "3f9a1c".to_owned(),
-        })),
-        serde_json::json!({
-            "kind": "board_changed",
-            "session_id": "sess-1",
-            "path": "docs/orders.board.json",
-            "revision": "3f9a1c",
-        }),
-    );
+fn board_changed_serializes_with_the_path_revision_and_author() {
+    for (author, wire) in [
+        (BoardChangeAuthor::Agent, "agent"),
+        (BoardChangeAuthor::Person, "person"),
+    ] {
+        assert_eq!(
+            json(&WireSessionEvent::from(SessionEvent::BoardChanged {
+                session_id: SessionId::from("sess-1"),
+                path: "docs/orders.board.json".to_owned(),
+                revision: "3f9a1c".to_owned(),
+                author,
+            })),
+            serde_json::json!({
+                "kind": "board_changed",
+                "session_id": "sess-1",
+                "path": "docs/orders.board.json",
+                "revision": "3f9a1c",
+                "author": wire,
+            }),
+        );
+    }
 }

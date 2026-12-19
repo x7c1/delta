@@ -8,6 +8,8 @@ mod async_event_sink;
 pub use async_event_sink::{AsyncEventReceiver, AsyncEventSink};
 mod binary_detector;
 pub use binary_detector::BinaryDetector;
+mod board_change_author;
+pub use board_change_author::BoardChangeAuthor;
 mod board_credential;
 pub use board_credential::BoardCredential;
 mod board_credential_issuer;
@@ -72,10 +74,11 @@ mod session_event;
 pub use session_event::SessionEvent;
 mod session_store;
 pub use session_store::{
-    BoardLayoutStore, CloneRoot, CloneRootStore, LaunchOptionStore, MessageStore, PermissionStore,
-    PromptTemplateStore, RecentWorkdir, RememberedPaneStore, RepositoryCloneRow,
-    RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageRow, SessionRecordStore,
-    SessionStore, SubagentLaunchStore, ThreadStore,
+    BoardChangeStore, BoardChangesRead, BoardLayoutStore, CloneRoot, CloneRootStore,
+    LaunchOptionStore, MessageStore, PermissionStore, PromptTemplateStore, RecentWorkdir,
+    RecordedBoardChange, RememberedPaneStore, RepositoryCloneRow, RunningSubagentLaunch, SendStore,
+    SessionHistoryStore, SessionPageRow, SessionRecordStore, SessionStore, SubagentLaunchStore,
+    ThreadStore, FIRST_READ_BOARD_CHANGES, KEPT_BOARD_CHANGES,
 };
 mod spawning_session;
 pub use spawning_session::SpawningSession;

@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { QueryClient } from '@tanstack/react-query';
-import type { BoardResponse } from '@delta/wire-gen';
+import { MutationObserver, QueryClient } from '@tanstack/react-query';
+import type { BoardOpsResponse, BoardResponse } from '@delta/wire-gen';
 import { ApiClient } from './http';
 import { ApiError } from './errors';
+import { applySessionBoardOpsOptions } from './board-queries';
 import { invalidateChangedSessionBoard } from './cache';
 import { queryKeys } from './query-keys';
 
@@ -85,6 +86,94 @@ describe('ApiClient boards', () => {
       status: 422,
       message: 'not valid JSON: expected value at line 1',
     });
+  });
+});
+
+const APPLIED: BoardOpsResponse = {
+  board: {
+    id: 'b-1',
+    title: 'Orders',
+    nodes: [
+      { id: 'a', label: 'A', note: null },
+      { id: 'b', label: 'B', note: null },
+    ],
+    edges: [],
+  },
+  applied: [{ kind: 'node-added', id: 'b' }],
+  revision: 'r2',
+};
+
+describe('changing a session’s board', () => {
+  const OPS = [{ op: 'add-node', id: 'b', label: 'B' }] as const;
+
+  it('posts the ops to the session’s board', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(jsonResponse(APPLIED));
+    const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
+
+    const result = await client.applySessionBoardOps('sess 1', 'docs/a b.board.json', {
+      ops: [...OPS],
+    });
+
+    expect(result).toEqual(APPLIED);
+    const [url, init] = fetchFn.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      'http://localhost/api/sessions/sess%201/board/ops?path=docs%2Fa%20b.board.json',
+    );
+    expect(init.method).toBe('POST');
+    expect(new Headers(init.headers).get('Content-Type')).toBe('application/json');
+    expect(JSON.parse(init.body as string)).toEqual({ ops: OPS });
+  });
+
+  it('puts the answered board and revision into the cached board query', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(jsonResponse(APPLIED));
+    const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
+    const queryClient = new QueryClient();
+    const boardKey = queryKeys.sessionBoard('sess-1', 'a.board.json');
+    queryClient.setQueryData(boardKey, BOARD);
+    const mutation = new MutationObserver(
+      queryClient,
+      applySessionBoardOpsOptions(client, queryClient, 'sess-1'),
+    );
+
+    await mutation.mutate({ path: 'a.board.json', ops: [...OPS] });
+
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      'http://localhost/api/sessions/sess-1/board/ops?path=a.board.json',
+    );
+    expect(queryClient.getQueryData(boardKey)).toEqual({
+      board: APPLIED.board,
+      revision: 'r2',
+    });
+  });
+
+  it('leaves the cached board alone when the batch is refused', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(
+      jsonResponse(
+        {
+          error: 'operation 0: no node has id "ghost"',
+          code: 'board_ops_refused',
+          kind: 'unknown_node',
+          index: 0,
+        },
+        422,
+      ),
+    );
+    const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
+    const queryClient = new QueryClient();
+    const boardKey = queryKeys.sessionBoard('sess-1', 'a.board.json');
+    queryClient.setQueryData(boardKey, BOARD);
+    const mutation = new MutationObserver(
+      queryClient,
+      applySessionBoardOpsOptions(client, queryClient, 'sess-1'),
+    );
+
+    await expect(
+      mutation.mutate({
+        path: 'a.board.json',
+        ops: [{ op: 'remove-node', id: 'ghost' }],
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(queryClient.getQueryData(boardKey)).toBe(BOARD);
   });
 });
 

@@ -99,6 +99,7 @@ used. The server still applies all of its own
 delta-board list
 delta-board create <board> --title <text>
 delta-board show <board> [<node-id>]
+delta-board changes <board> [--all]
 delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
 delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
 delta-board rm-node <board> <node-id>
@@ -163,6 +164,59 @@ order  Order
 edges:
 e-7c21a0b4  <- customer (Customer)  places
 ```
+
+When the user changed the board since the agent last ran
+[`changes`](#changes) on it, a line says how many, after the title (at
+the top with a node id); `show` does not mark them read:
+
+```console
+$ delta-board show docs/orders.board.json
+board b-3f9a1c2d  Orders
+3 changes by the user since you last looked; run delta-board changes
+nodes:
+…
+```
+
+### `changes`
+
+What the user changed on the board since this session last ran `changes` on
+it, one operation per line, oldest first, from
+[`GET /board/board/changes`](api/boards.md#get-boardboardchanges). Each line
+starts with who made it and names the ids with the labels as they were when
+the operation ran, so it reads without the board at hand. Running it marks
+every operation recorded so far as read, the agent's own included.
+
+```console
+$ delta-board changes docs/orders.board.json
+person  renamed node n-1a2b "API" -> "API server"
+person  removed node n-3c4d "Cache" (and edge e-5e6f to "Database")
+person  added edge e-7a8b "API" -> "Queue" "enqueues"
+```
+
+The lines are:
+
+| Operation | Line |
+|---|---|
+| node added | `added node <id> "<label>"`, with ` with note "<note>"` when it has one |
+| node renamed | `renamed node <id> "<old>" -> "<new>"`, with ` and set its note to "<note>"` or ` and cleared its note` |
+| note changed | `set the note of node <id> "<label>" to "<note>"`, `cleared the note of node <id> "<label>"` |
+| node set to what it was | `set node <id> "<label>" without changing it` |
+| node removed | `removed node <id> "<label>"`, with ` (and edges <id> to "<label>", <id> from "<label>")` for the edges it took (`to itself` for a self-loop) |
+| edge added | `added edge <id> "<from>" -> "<to>"`, with ` "<label>"` when it has one |
+| edge label set | `labeled edge <id> "<from>" -> "<to>" "<label>"`, with ` (was "<old>")` when it had one |
+| edge label cleared | `cleared the label of edge <id> "<from>" -> "<to>" (was "<old>")` |
+| edge removed | `removed edge <id> "<from>" -> "<to>"`, with ` "<label>"` when it had one |
+
+Text is quoted with `"` and `\` escapes, so a note's line break reads `\n`.
+The line starts with `person` for the user's change; with `--all`, the
+agent's own changes are listed too, starting with `agent`. With nothing new
+it prints `no changes by the user since you last looked` (`no changes since
+you last looked` with `--all`). The first run on a board prints the newest
+100 at most, after the line `older changes were left out; these are the
+newest`.
+
+Only changes made through Delta are recorded: a board edited by hand or
+changed by a `git checkout` is not listed, though `show` prints it as it is.
 
 ### `add-node`, `set-node`, `rm-node`
 

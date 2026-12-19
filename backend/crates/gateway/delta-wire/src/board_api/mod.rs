@@ -5,8 +5,9 @@
 //! directory. It is a surface of its own, beside the browser's `/api/*`: it
 //! takes a per-session board token instead of the per-run bearer token, so
 //! its shapes live apart from [`crate::rest`]. The browser's board endpoints
-//! (`/api/sessions/{id}/boards` and `/api/sessions/{id}/board`) answer the
-//! same listing and board, so they reuse these shapes.
+//! (`/api/sessions/{id}/boards`, `/api/sessions/{id}/board` and
+//! `/api/sessions/{id}/board/ops`) take and answer the same shapes, so they
+//! reuse these.
 //!
 //! Each module owns the wire form of one shape. The board itself and what an
 //! operation did are converted `From` the domain values of
@@ -25,6 +26,12 @@ mod board;
 pub use board::WireBoard;
 mod board_applied;
 pub use board_applied::WireBoardApplied;
+mod board_change;
+pub use board_change::WireBoardChange;
+mod board_change_op;
+pub use board_change_op::WireBoardChangeOp;
+mod board_changes_response;
+pub use board_changes_response::WireBoardChangesResponse;
 mod board_edge;
 pub use board_edge::WireBoardEdge;
 mod board_entry;
@@ -45,3 +52,9 @@ mod board_response;
 pub use board_response::WireBoardResponse;
 mod create_board_request;
 pub use create_board_request::WireCreateBoardRequest;
+mod edge_mention;
+pub use edge_mention::WireEdgeMention;
+mod node_mention;
+pub use node_mention::WireNodeMention;
+mod note_change;
+pub use note_change::WireNoteChange;

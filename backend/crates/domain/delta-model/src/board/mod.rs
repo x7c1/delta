@@ -28,6 +28,9 @@ pub use edge::Edge;
 mod edge_id;
 pub use edge_id::EdgeId;
 
+mod edge_mention;
+pub use edge_mention::EdgeMention;
+
 mod id_kind;
 pub use id_kind::IdKind;
 
@@ -40,6 +43,15 @@ pub use node::Node;
 mod node_id;
 pub use node_id::NodeId;
 
+mod node_mention;
+pub use node_mention::NodeMention;
+
+mod note_change;
+pub use note_change::NoteChange;
+
+mod op_description;
+pub use op_description::OpDescription;
+
 mod text_field;
 pub use text_field::TextField;
 
@@ -48,6 +60,8 @@ pub use validate::MAX_BOARD_ID_BYTES;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_described;
 
 /// A diagram of nodes and edges.
 ///

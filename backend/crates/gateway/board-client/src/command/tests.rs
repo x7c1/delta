@@ -104,6 +104,34 @@ fn show() {
 }
 
 #[test]
+fn changes() {
+    assert_eq!(
+        parse(&["changes", "a.board.json"]).unwrap(),
+        Command::Changes {
+            board: "a.board.json".into(),
+            all: false,
+        }
+    );
+    assert_eq!(
+        parse(&["changes", "--all", "a.board.json"]).unwrap(),
+        Command::Changes {
+            board: "a.board.json".into(),
+            all: true,
+        }
+    );
+    assert_usage_error(&["changes"], Some("changes"));
+    assert_usage_error(
+        &["changes", "a.board.json", "b.board.json"],
+        Some("changes"),
+    );
+    assert_usage_error(&["changes", "a.board.json", "--all=yes"], Some("changes"));
+    assert_usage_error(
+        &["changes", "a.board.json", "--label", "x"],
+        Some("changes"),
+    );
+}
+
+#[test]
 fn add_node() {
     assert_eq!(
         change(&["add-node", "a.board.json", "--label", "Order"]),

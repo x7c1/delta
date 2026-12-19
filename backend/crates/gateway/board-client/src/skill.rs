@@ -12,7 +12,7 @@ pub const SKILL: &str = include_str!("../skill/SKILL.md");
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::usage::COMMANDS;
+    use crate::command::COMMANDS;
 
     #[test]
     fn the_skill_names_itself_and_lists_every_command() {

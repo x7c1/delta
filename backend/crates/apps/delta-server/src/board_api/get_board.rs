@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use axum::extract::{Query, State};
 use axum::{Extension, Json};
 
+use delta_model::BoardId;
+use delta_usecase::BoardChangeStore;
 use delta_wire::board_api::{WireBoard, WireBoardResponse};
 
 use crate::board_auth_guard::BoardSession;
@@ -15,14 +17,26 @@ use super::board_target::read_existing;
 use super::session_root::token_session_root;
 use super::{run_blocking, BoardApiError, BoardPath};
 
-/// `GET /board/board?path=…` — the board at `path`, with its revision.
+/// `GET /board/board?path=…` — the board at `path`, with its revision and
+/// how many operations a person made on it since the session last read its
+/// changes (`GET /board/board/changes`). Counting does not move the
+/// session's cursor.
 pub(crate) async fn get_board(
     State(state): State<AppState>,
     Extension(session): Extension<BoardSession>,
     Query(query): Query<BoardQuery>,
 ) -> Result<Json<WireBoardResponse>, BoardApiError> {
     let root = token_session_root(&state, &session).await?;
-    Ok(Json(read_board_in(root, &query.path).await?))
+    let mut response = read_board_in(root, &query.path).await?;
+    let board = BoardId::from(response.board.id.clone());
+    let unread = state
+        .interactor()
+        .store()
+        .unread_board_changes(&session.0, &board)
+        .await
+        .map_err(|source| BoardApiError::ChangeHistory { board, source })?;
+    response.unread_changes = Some(u32::try_from(unread).unwrap_or(u32::MAX));
+    Ok(Json(response))
 }
 
 /// The board at `raw_path` below the working directory `root`, with its
@@ -39,5 +53,6 @@ pub(super) async fn read_board_in(
     Ok(WireBoardResponse {
         board: WireBoard::from(&board),
         revision,
+        unread_changes: None,
     })
 }

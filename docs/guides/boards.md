@@ -10,7 +10,8 @@ beside the conversation.
 - The agent draws and changes boards with the `delta-board` command
   ([board-cli.md](board-cli.md)).
 - The **Board** button above the conversation opens the session's board in a
-  pane beside the conversation. The pane is read-only.
+  pane beside the conversation, where you can also add, rename, annotate and
+  remove its nodes, and connect, label and remove its arrows, yourself.
 - Delta lays the board out itself: the file holds the nodes, edges, labels and
   notes, never a position.
 - The pane keeps up with the file: a change the agent makes appears at once,
@@ -60,20 +61,97 @@ version of Delta — shows the reason and the file's path instead of a diagram.
 
 ## Reading the board
 
-The pane only shows the board. You cannot move, connect or delete its nodes
-there; ask the agent for changes. Drag the background to pan, scroll or pinch
-to zoom, and use the buttons in the corner to zoom or fit the whole board in
-view. An arrow's label sits on a stretch of the arrow that no other arrow
-shares. Point at an arrow or its label to highlight that arrow in the accent
-colour, so you can tell which arrow a label belongs to.
+Drag the background to pan, scroll or pinch to zoom, and use the buttons in
+the corner to zoom or fit the whole board in view. An arrow's label sits on a
+stretch of the arrow that no other arrow shares. Point at an arrow or its
+label to highlight that arrow in the accent colour, so you can tell which
+arrow a label belongs to.
 
 Delta places the nodes top to bottom along the arrows, routes the arrows
 around them, and sizes each node to its text. A board is fitted to the pane
 when it is first shown; after that the pane keeps your pan and zoom.
 
+## Editing nodes
+
+You can change a board's nodes right on the drawing.
+
+- **Select** a node by clicking it. It is outlined, and a small toolbar
+  appears just above it (below it when there is no room above) with **Add
+  after**, **Rename**, **Note** and **Remove**. Click empty space or press
+  Escape to clear the selection. A node the pane cuts off is brought into view
+  when you select or edit it.
+- **Add after** adds a node joined by a new arrow from the selected one and
+  opens a name input on it. **Add node** in the pane's header, or a
+  double-click on empty space, adds a node joined to nothing. The new node is
+  drawn dashed until you confirm its name with Enter or by leaving the input;
+  Escape, or an empty name, drops it. Nothing is written until you confirm.
+- **Rename**, a double-click on a node, or Enter on the selected node turns
+  its label into an input in place. Enter, or leaving the input, saves the
+  new name; Escape cancels; an empty or unchanged name changes nothing.
+- **Note** opens a larger field under the node for its note. Ctrl+Enter
+  (Cmd+Enter on a Mac), or leaving the field, saves it; Escape cancels; an
+  empty note removes it.
+- **Remove**, or Delete or Backspace on the selected node, removes the node
+  and its arrows at once, without asking.
+
+The Enter that ends an input method's composition does not save. Delete,
+Backspace, Enter and Escape act on the board only while the drawing has the
+focus — clicking it gives it the focus, and a ring inside its edge shows it —
+never while you type in the conversation, the terminal or any other field.
+
+Each saved edit is written to the board file at once. The agent learns what
+you changed the next time it reads the board with `delta-board`
+([board-cli.md](board-cli.md#changes)). If Delta refuses an edit — the agent
+removed the node in the meantime, say — the pane says why under the drawing
+and shows the board as it is in the file.
+
+## Editing arrows
+
+Arrows are edited on the drawing the same way, with the same keys.
+
+- **Connect** two nodes by dragging the small dot at the bottom of a node —
+  it shows while the pointer is on the node or the node is selected — to the
+  other node. A line follows the pointer, and the node a drop would connect
+  to is outlined. Dropping on the same node, on empty space, or on a node
+  that already has an arrow from this one adds nothing; an arrow the other
+  way is allowed.
+- **Select** an arrow by clicking it — anywhere along a band a little wider
+  than the line — or its label. It is drawn heavier in the accent colour, and
+  a toolbar with **Label** and **Remove** appears just above its label (above
+  the middle of the arrow when it has none; below when there is no room
+  above). Selecting a node clears it, and the other way round; click empty
+  space or press Escape to clear it.
+- **Label**, a double-click on an arrow or its label, or Enter on the
+  selected arrow turns the label into an input exactly where it is, at its
+  size, that grows as you type; an arrow with no label gets a small input at
+  its middle. Enter, or leaving the input, saves the label; Escape cancels;
+  an empty label removes it; an unchanged one changes nothing.
+- **Remove**, or Delete or Backspace on the selected arrow, removes it at
+  once, without asking.
+
+## Undo and redo
+
+Ctrl+Z (Cmd+Z on a Mac) undoes your last edit of the board shown, and
+Ctrl+Shift+Z (Cmd+Shift+Z) or Ctrl+Y redoes it. A removed node comes back
+with its name, its note and every arrow it took with it, in the place it had;
+a renamed node, a changed note or a relabelled arrow gets its old text back;
+an added node or arrow is removed again. An undo or redo is written to the
+board file at once, like any other edit, and a new edit clears what you could
+redo.
+
+Only your own edits in the pane are undone, never the agent's. An undo
+applies to the board as it is now: if the agent changed it in the meantime
+so that the undo no longer fits — it removed the node you renamed, say — the
+pane says why under the drawing, drops that edit from the history and keeps
+the rest. Each board has its own history of your last 100 edits while the
+board pane stays open, so switching boards keeps it; closing the pane or
+reloading the page starts with none. The keys act only while the board pane
+has the focus, never while you type in a field, where Ctrl+Z undoes your
+typing instead.
+
 ## When the board changes
 
-When the agent changes the board, the pane redraws it with the change, keeping
+When the board changes, the pane redraws it with the change, keeping
 the rest of the picture where it was. When nodes move or change size, they
 glide to their new places while the arrows are hidden, and the arrows reappear
 once the nodes arrive; a change that moves no node keeps the arrows in view.
@@ -84,7 +162,8 @@ Once they are in place, the nodes and arrows the change added or changed —
 a new or renamed node, a node with a new note, a new arrow, or an arrow with a
 new label or that now joins other nodes — are marked in the accent colour for
 about three seconds, then the mark fades (with reduced motion it just goes).
-This happens whoever made the change, the agent or you.
+Only a change the agent made, or one made outside Delta, is marked: your own
+edits in the pane are not.
 
 A removed node or arrow — and the arrows a removed node took with it — is
 first shown where it is, dashed and faded in the danger colour, while nothing

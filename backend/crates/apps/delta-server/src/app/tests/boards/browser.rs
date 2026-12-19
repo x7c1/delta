@@ -1,4 +1,4 @@
-//! The browser's read-only view of a session's boards:
+//! The browser's reads of a session's boards:
 //! `GET /api/sessions/{id}/boards` and `GET /api/sessions/{id}/board`.
 
 use super::*;
@@ -59,7 +59,7 @@ async fn the_browser_reads_a_sessions_boards_with_the_bearer_token() {
     let read_back = json(&body);
     assert_eq!(read_back["board"]["id"], "b-o");
     assert_eq!(read_back["board"]["title"], "Orders");
-    let (_, agents_read) = board(
+    let (_, mut agents_read) = board(
         &state,
         &token,
         "GET",
@@ -67,6 +67,14 @@ async fn the_browser_reads_a_sessions_boards_with_the_bearer_token() {
         None,
     )
     .await;
+    // The agent's read also counts a person's changes it has not read.
+    assert_eq!(
+        agents_read
+            .as_object_mut()
+            .unwrap()
+            .remove("unread_changes"),
+        Some(serde_json::json!(0))
+    );
     assert_eq!(read_back, agents_read, "the same board as the agent's");
 
     // A board token opens neither: it is not the browser's credential.
