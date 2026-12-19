@@ -1,4 +1,4 @@
-//! A board written through Delta.
+//! A board, or a comment thread on one, written through Delta.
 
 use super::*;
 use delta_usecase::BoardChangeAuthor;
@@ -25,4 +25,23 @@ fn board_changed_serializes_with_the_path_revision_and_author() {
             }),
         );
     }
+}
+
+#[test]
+fn board_comments_changed_serializes_with_the_path_and_thread() {
+    assert_eq!(
+        json(&WireSessionEvent::from(
+            SessionEvent::BoardCommentsChanged {
+                session_id: SessionId::from("sess-1"),
+                path: "docs/orders.board.json".to_owned(),
+                thread_id: "t-9c0d1e2f".into(),
+            }
+        )),
+        serde_json::json!({
+            "kind": "board_comments_changed",
+            "session_id": "sess-1",
+            "path": "docs/orders.board.json",
+            "thread_id": "t-9c0d1e2f",
+        }),
+    );
 }

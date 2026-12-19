@@ -52,7 +52,9 @@ fn target_of(kind: &str, id: String) -> Result<CommentTarget, Error> {
     }
 }
 
-/// Write `comment` at the end of the thread `thread_id`.
+/// Write `comment` at the end of the thread `thread_id`. A person's comment
+/// also marks the thread read by them up to it: what they wrote they have
+/// read, and they wrote it after reading what came before.
 fn insert_comment(
     tx: &Transaction<'_>,
     thread_id: &CommentThreadId,
@@ -70,6 +72,12 @@ fn insert_comment(
             written_at
         ],
     )?;
+    if comment.author == CommentAuthor::Person {
+        tx.execute(
+            "UPDATE board_thread SET person_read_seq = ?2 WHERE id = ?1",
+            params![thread_id.as_str(), tx.last_insert_rowid()],
+        )?;
+    }
     Ok(())
 }
 
@@ -141,7 +149,10 @@ impl SqliteStore {
             .prepare(
                 "SELECT t.id, t.target_kind, t.target_id, t.started_at,
                         (SELECT COUNT(*) FROM board_comment c WHERE c.thread_id = t.id),
-                        last.author, last.written_at
+                        last.author, last.written_at,
+                        EXISTS (SELECT 1 FROM board_comment c
+                                WHERE c.thread_id = t.id AND c.author = 'agent'
+                                  AND c.seq > COALESCE(t.person_read_seq, 0))
                  FROM board_thread t
                  JOIN board_comment last
                    ON last.seq = (SELECT MAX(seq) FROM board_comment c WHERE c.thread_id = t.id)
@@ -159,13 +170,16 @@ impl SqliteStore {
                     row.get::<_, i64>(4)?,
                     row.get::<_, String>(5)?,
                     row.get::<_, String>(6)?,
+                    row.get::<_, bool>(7)?,
                 ))
             })
             .map_err(Error::from)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(Error::from)?;
         let mut threads = Vec::with_capacity(rows.len());
-        for (id, kind, target_id, started_at, comments, last_author, last_written_at) in rows {
+        for (id, kind, target_id, started_at, comments, last_author, last_written_at, unread) in
+            rows
+        {
             threads.push(CommentThreadSummary {
                 id: id.into(),
                 target: target_of(&kind, target_id)?,
@@ -173,6 +187,7 @@ impl SqliteStore {
                 comments: u32::try_from(comments).unwrap_or(u32::MAX),
                 last_author: author_of(&last_author)?,
                 last_written_at,
+                unread_by_person: unread,
             });
         }
         Ok(threads)
@@ -235,5 +250,23 @@ impl SqliteStore {
             started_at,
             comments,
         }))
+    }
+
+    pub(super) async fn mark_comment_thread_read(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+    ) -> std::result::Result<bool, delta_usecase::Error> {
+        let conn = self.conn.lock().await;
+        let updated = conn
+            .execute(
+                "UPDATE board_thread
+                 SET person_read_seq =
+                   (SELECT MAX(seq) FROM board_comment c WHERE c.thread_id = board_thread.id)
+                 WHERE id = ?1 AND board_id = ?2",
+                params![thread_id.as_str(), board_id.as_str()],
+            )
+            .map_err(Error::from)?;
+        Ok(updated > 0)
     }
 }

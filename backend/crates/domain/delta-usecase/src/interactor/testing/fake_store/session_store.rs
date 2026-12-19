@@ -566,4 +566,12 @@ impl CommentThreadStore for FakeStore {
     ) -> Result<Option<CommentThreadRead>> {
         self.comment_thread(board_id, thread_id).await
     }
+
+    async fn mark_comment_thread_read(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+    ) -> Result<bool> {
+        self.mark_comment_thread_read(board_id, thread_id).await
+    }
 }

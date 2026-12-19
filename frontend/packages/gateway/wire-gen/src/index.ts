@@ -124,6 +124,22 @@ export type { BoardErrorBody } from './generated/BoardErrorBody';
 export type { CreateBoardRequest } from './generated/CreateBoardRequest';
 export type { BoardChangeAuthor } from './generated/BoardChangeAuthor';
 
+// The comment threads on a board's nodes and edges, as the browser's
+// `/api/sessions/{id}/board/threads…` reads and writes them.
+export type { Comment } from './generated/Comment';
+export type { CommentAuthor } from './generated/CommentAuthor';
+export type { CommentRequest } from './generated/CommentRequest';
+export type { CommentTarget } from './generated/CommentTarget';
+export type { CommentTargetKind } from './generated/CommentTargetKind';
+export type { CommentTargetRef } from './generated/CommentTargetRef';
+export type { NodeMention } from './generated/NodeMention';
+export type { EdgeMention } from './generated/EdgeMention';
+export type { CommentThread } from './generated/CommentThread';
+export type { CommentThreadEntry } from './generated/CommentThreadEntry';
+export type { SessionCommentThreadEntry } from './generated/SessionCommentThreadEntry';
+export type { SessionCommentThreadsResponse } from './generated/SessionCommentThreadsResponse';
+export type { StartCommentThreadRequest } from './generated/StartCommentThreadRequest';
+
 // The board pane's kept layout of a board, by board id
 // (`/api/boards/{board_id}/layout`).
 export type { BoardLayout } from './generated/BoardLayout';

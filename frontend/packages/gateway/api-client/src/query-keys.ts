@@ -29,6 +29,27 @@ export const queryKeys = {
     ['session-board', sessionId, path] as const,
   /** Placeholder key used while no board is chosen (query disabled). */
   sessionBoardNone: ['session-board', 'none'] as const,
+  /**
+   * Everything cached of the comment threads on one board of a session, keyed
+   * by the board's path: the prefix of {@link queryKeys.sessionBoardThreads}
+   * and {@link queryKeys.sessionBoardThread}, which a `board_comments_changed`
+   * event invalidates together.
+   */
+  sessionBoardComments: (sessionId: SessionId, path: string) =>
+    ['session-board-comments', sessionId, path] as const,
+  /** The comment threads of a board (`GET /api/sessions/{id}/board/threads?path=`). */
+  sessionBoardThreads: (sessionId: SessionId, path: string) =>
+    ['session-board-comments', sessionId, path, 'threads'] as const,
+  /** Placeholder key used while no board is chosen (query disabled). */
+  sessionBoardThreadsNone: ['session-board-comments', 'none', 'threads'] as const,
+  /**
+   * One comment thread of a board with all its comments
+   * (`GET /api/sessions/{id}/board/threads/{thread_id}?path=`).
+   */
+  sessionBoardThread: (sessionId: SessionId, path: string, threadId: string) =>
+    ['session-board-comments', sessionId, path, 'thread', threadId] as const,
+  /** Placeholder key used while no thread is chosen (query disabled). */
+  sessionBoardThreadNone: ['session-board-comments', 'none', 'thread'] as const,
   messages: (threadId: ThreadId) => ['messages', threadId] as const,
   /** Placeholder key used while no thread is selected (query disabled). */
   messagesNone: ['messages', 'none'] as const,

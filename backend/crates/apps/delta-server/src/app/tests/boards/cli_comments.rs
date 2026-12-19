@@ -52,8 +52,8 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
         format!("started thread {thread} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n")
     );
 
-    // A person answers, through the store since no endpoint writes a
-    // person's comment; `show` then counts the thread as awaiting the agent's reply.
+    // A person answers, written straight to the store as the browser's
+    // endpoint would; `show` then counts the thread as awaiting the agent's reply.
     let answered = served
         .state
         .interactor()

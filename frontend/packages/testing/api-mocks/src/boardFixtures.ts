@@ -1,4 +1,4 @@
-import type { Board } from '@delta/wire-gen';
+import type { Board, Comment, CommentTargetRef } from '@delta/wire-gen';
 
 /**
  * One board file in a mock session's working directory: a board the server
@@ -8,6 +8,20 @@ import type { Board } from '@delta/wire-gen';
 export type MockBoardFile =
   | { path: string; board: Board }
   | { path: string; unreadable: { kind: string; error: string } };
+
+/**
+ * One comment thread on a board, as the server's store keeps it: the node or
+ * edge it is about by kind and id, its comments oldest first, and how many of
+ * them the person has read. A thread is unread for the person while it holds
+ * an agent's comment past `personRead`.
+ */
+export interface MockCommentThread {
+  id: string;
+  target: CommentTargetRef;
+  started_at: string;
+  comments: Comment[];
+  personRead: number;
+}
 
 /**
  * The revision the mock reports for a board: a digest of its content, so it

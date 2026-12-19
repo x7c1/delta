@@ -1,5 +1,6 @@
 //! Comment threads on boards: what starting one and replying writes, what a
-//! listing and a read answer, and what deleting a thread takes with it.
+//! listing and a read answer, what the person has read, and what deleting a
+//! thread takes with it.
 
 use delta_model::{BoardId, CommentAuthor, CommentBody, CommentTarget, CommentThreadId, SessionId};
 use delta_usecase::NewComment;
@@ -223,4 +224,80 @@ async fn deleting_a_thread_deletes_its_comments() {
         .collect::<Result<_, _>>()
         .unwrap();
     assert_eq!(left, vec!["t-2".to_owned()]);
+}
+
+/// Whether the thread `thread` of `b-1` is listed as unread by the person.
+async fn unread(store: &SqliteStore, thread: &str) -> bool {
+    store
+        .comment_threads(&BoardId::from("b-1"))
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|listed| listed.id.as_str() == thread)
+        .expect("the thread is listed")
+        .unread_by_person
+}
+
+async fn mark_read(store: &SqliteStore, board: &str, thread: &str) -> bool {
+    store
+        .mark_comment_thread_read(&BoardId::from(board), &CommentThreadId::from(thread))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn an_agents_comment_is_unread_until_the_person_marks_the_thread_read() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let node = CommentTarget::Node("n".into());
+    start(&store, "b-1", "t-1", node, CommentAuthor::Agent, "x").await;
+    assert!(unread(&store, "t-1").await);
+
+    assert!(mark_read(&store, "b-1", "t-1").await);
+    assert!(!unread(&store, "t-1").await);
+
+    reply(&store, "b-1", "t-1", CommentAuthor::Agent, "y").await;
+    assert!(
+        unread(&store, "t-1").await,
+        "a newer agent's comment is unread"
+    );
+    assert!(mark_read(&store, "b-1", "t-1").await);
+    assert!(!unread(&store, "t-1").await);
+}
+
+#[tokio::test]
+async fn a_comment_the_person_writes_leaves_the_thread_read() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let node = CommentTarget::Node("n".into());
+    start(
+        &store,
+        "b-1",
+        "t-1",
+        node.clone(),
+        CommentAuthor::Person,
+        "x",
+    )
+    .await;
+    assert!(
+        !unread(&store, "t-1").await,
+        "a person's own thread is read"
+    );
+
+    start(&store, "b-1", "t-2", node, CommentAuthor::Agent, "y").await;
+    assert!(unread(&store, "t-2").await);
+    reply(&store, "b-1", "t-2", CommentAuthor::Person, "z").await;
+    assert!(
+        !unread(&store, "t-2").await,
+        "replying reads what came before"
+    );
+}
+
+#[tokio::test]
+async fn marking_a_thread_of_another_board_read_writes_nothing() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let node = CommentTarget::Node("n".into());
+    start(&store, "b-1", "t-1", node, CommentAuthor::Agent, "x").await;
+
+    assert!(!mark_read(&store, "b-2", "t-1").await);
+    assert!(!mark_read(&store, "b-1", "t-9").await);
+    assert!(unread(&store, "t-1").await);
 }

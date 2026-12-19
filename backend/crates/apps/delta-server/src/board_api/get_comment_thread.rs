@@ -9,9 +9,7 @@ use crate::board_auth_guard::BoardSession;
 use crate::state::AppState;
 
 use super::board_query::BoardQuery;
-use super::comment_threads::read_thread;
-use super::get_board::read_board_model_in;
-use super::session_root::token_session_root;
+use super::comment_threads::CommentThreads;
 use super::BoardApiError;
 
 /// `GET /board/board/threads/{thread_id}?path=…` — the thread with all its
@@ -23,7 +21,6 @@ pub(crate) async fn get_comment_thread(
     Path(thread_id): Path<String>,
     Query(query): Query<BoardQuery>,
 ) -> Result<Json<WireCommentThread>, BoardApiError> {
-    let root = token_session_root(&state, &session).await?;
-    let (board, _) = read_board_model_in(root, &query.path).await?;
-    Ok(Json(read_thread(&state, &board, thread_id.into()).await?))
+    let threads = CommentThreads::for_agent(&state, session).await?;
+    Ok(Json(threads.read(&state, &query.path, thread_id).await?))
 }
