@@ -1,0 +1,50 @@
+/**
+ * Board events: what a `board_comments_changed` marks stale.
+ *
+ * Shared fixtures live in applySessionEvent.testkit.ts.
+ */
+import { beforeEach, describe, expect, it } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@delta/api-client';
+import { applySessionEvent } from './applySessionEvent';
+import { FOCUSED, resetApplySessionEventState } from './applySessionEvent.testkit';
+
+const PATH = 'docs/a.board.json';
+
+describe('applySessionEvent on board_comments_changed', () => {
+  beforeEach(resetApplySessionEventState);
+
+  it("refreshes that board's thread list and every thread of it held, and nothing else", () => {
+    const queryClient = new QueryClient();
+    const threads = queryKeys.sessionBoardThreads(FOCUSED, PATH);
+    const thread = queryKeys.sessionBoardThread(FOCUSED, PATH, 't-1');
+    const otherThread = queryKeys.sessionBoardThread(FOCUSED, PATH, 't-2');
+    const otherBoard = queryKeys.sessionBoardThreads(FOCUSED, 'docs/b.board.json');
+    const otherSession = queryKeys.sessionBoardThreads('sess-2', PATH);
+    const board = queryKeys.sessionBoard(FOCUSED, PATH);
+    for (const key of [threads, thread, otherThread, otherBoard, otherSession, board]) {
+      queryClient.setQueryData(key, {});
+    }
+
+    applySessionEvent(
+      {
+        kind: 'board_comments_changed',
+        session_id: FOCUSED,
+        path: PATH,
+        thread_id: 't-1',
+      },
+      queryClient,
+      null,
+      FOCUSED,
+    );
+
+    const stale = (key: readonly unknown[]) =>
+      queryClient.getQueryState(key)?.isInvalidated ?? false;
+    expect(stale(threads)).toBe(true);
+    expect(stale(thread)).toBe(true);
+    expect(stale(otherThread)).toBe(true);
+    expect(stale(otherBoard)).toBe(false);
+    expect(stale(otherSession)).toBe(false);
+    expect(stale(board)).toBe(false);
+  });
+});

@@ -12,15 +12,17 @@ use async_trait::async_trait;
 
 use delta_attribution::SubagentLaunch;
 use delta_model::{
-    AgentProvider, BoardId, BoardLayout, LaunchOption, Message, MessageUuid, OpDescription,
-    PermissionRequest, PromptTemplate, Send, Session, SessionId, SessionStatus, Thread, ThreadId,
+    AgentProvider, BoardId, BoardLayout, CommentTarget, CommentThreadId, LaunchOption, Message,
+    MessageUuid, OpDescription, PermissionRequest, PromptTemplate, Send, Session, SessionId,
+    SessionStatus, Thread, ThreadId,
 };
 use delta_usecase::{
     BoardChangeAuthor, BoardChangeStore, BoardChangesRead, BoardLayoutStore, CloneRoot,
-    CloneRootStore, LaunchOptionStore, MessageStore, NewSession, PermissionStore,
-    PromptTemplateStore, RecentWorkdir, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
-    RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageCursor, SessionPageRow,
-    SessionRecordStore, SpawningSession, SubagentLaunchStore, ThreadStore,
+    CloneRootStore, CommentThreadRead, CommentThreadStore, CommentThreadSummary, LaunchOptionStore,
+    MessageStore, NewComment, NewSession, PermissionStore, PromptTemplateStore, RecentWorkdir,
+    RememberedPane, RememberedPaneStore, RepositoryCloneRow, RunningSubagentLaunch, SendStore,
+    SessionHistoryStore, SessionPageCursor, SessionPageRow, SessionRecordStore, SpawningSession,
+    SubagentLaunchStore, ThreadStore,
 };
 
 use super::SqliteStore;
@@ -654,5 +656,51 @@ impl BoardChangeStore for SqliteStore {
         board_id: &BoardId,
     ) -> std::result::Result<u64, delta_usecase::Error> {
         self.unread_board_changes(session_id, board_id).await
+    }
+}
+
+#[async_trait]
+impl CommentThreadStore for SqliteStore {
+    async fn start_comment_thread(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+        target: &CommentTarget,
+        first: NewComment<'_>,
+    ) -> std::result::Result<bool, delta_usecase::Error> {
+        self.start_comment_thread(board_id, thread_id, target, first)
+            .await
+    }
+
+    async fn add_comment(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+        comment: NewComment<'_>,
+    ) -> std::result::Result<bool, delta_usecase::Error> {
+        self.add_comment(board_id, thread_id, comment).await
+    }
+
+    async fn comment_threads(
+        &self,
+        board_id: &BoardId,
+    ) -> std::result::Result<Vec<CommentThreadSummary>, delta_usecase::Error> {
+        self.comment_threads(board_id).await
+    }
+
+    async fn comment_thread(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+    ) -> std::result::Result<Option<CommentThreadRead>, delta_usecase::Error> {
+        self.comment_thread(board_id, thread_id).await
+    }
+
+    async fn mark_comment_thread_read(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+    ) -> std::result::Result<bool, delta_usecase::Error> {
+        self.mark_comment_thread_read(board_id, thread_id).await
     }
 }

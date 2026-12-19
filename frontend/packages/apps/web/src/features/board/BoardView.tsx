@@ -7,12 +7,13 @@ import { labelCentre, RouteEdgeView, type RouteFlowEdge } from './BoardEdgeView'
 import { BoardNodeView, type BoardFlowNode } from './BoardNodeView';
 import { EdgeToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
 import { boardChanges, type BoardChanges } from './changes';
+import { itemKey, type CommentBadge } from './comments';
 import { connectTargetAt } from './connect';
 import { ConnectionTarget } from './ConnectionTarget';
 import { EditActionsContext } from './editActions';
 import { anyNodeMoved, type Rect } from './layout';
 import { MAX_TEXT_WIDTH } from './measure';
-import { isEdge, isNode, type BoardEditor } from './useBoardEditor';
+import { isEdge, isNode, type BoardEditor, type BoardItem } from './useBoardEditor';
 import type { PlacedBoard } from './useBoardLayout';
 import { useChangeMarks, type PendingMark } from './useChangeMarks';
 
@@ -106,6 +107,16 @@ function withoutNode(changes: BoardChanges, id: string | null): BoardChanges {
   return { ...changes, nodes };
 }
 
+/** What the drawing shows of the board's comments, and how it opens them. */
+export interface DrawnComments {
+  /** The badge of each node and edge with threads, by `itemKey`. */
+  badges: ReadonlyMap<string, CommentBadge>;
+  /** The node or edge the comment drawer is open on, or `null`. */
+  shown: BoardItem | null;
+  /** Open the comment drawer on a node or an edge. */
+  open: (item: BoardItem) => void;
+}
+
 /** How much more than its node a note input needs in view, px. */
 const NOTE_EDITOR_EXTRA = { width: MAX_TEXT_WIDTH, height: 110 };
 const NO_EXTRA = { width: 0, height: 0 };
@@ -149,6 +160,11 @@ const NO_EXTRA = { width: 0, height: 0 };
  * (Delta's visual-effects setting governs decorative painting, not motion, so
  * it does not apply here.)
  *
+ * Nodes and edges with comment threads show a badge of their count
+ * (`comments.badges`); the node and edge toolbars' **Comment**, or a badge,
+ * opens the comment drawer on it (`comments.open`), and the node or edge the
+ * drawer is open on is drawn selected while it is (`comments.shown`).
+ *
  * React Flow sets itself up in effects after the drawing is first committed:
  * until then edge labels are not drawn and a handle starts no connection. The
  * drawing is `aria-busy` until React Flow reports it ready (`onInit`).
@@ -157,11 +173,13 @@ export function BoardView({
   placed,
   editor,
   writtenByPerson,
+  comments,
 }: {
   placed: PlacedBoard;
   editor: BoardEditor;
   /** Whether a person wrote the board's `revision`. */
   writtenByPerson: (revision: string) => boolean;
+  comments: DrawnComments;
 }) {
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [shown, setShown] = useState(placed);
@@ -218,7 +236,8 @@ export function BoardView({
           return [];
         }
         const removing = placed.removing.nodes.has(node.id);
-        const isSelected = !removing && isNode(selected, node.id);
+        const isSelected =
+          !removing && (isNode(selected, node.id) || isNode(comments.shown, node.id));
         const isEditing = !removing && editingNode?.id === node.id;
         return [
           {
@@ -253,6 +272,7 @@ export function BoardView({
               selected: isSelected,
               draft: node.id === placed.draft,
               editing: isEditing ? editingNode.kind : null,
+              comments: comments.badges.get(itemKey({ kind: 'node', id: node.id })) ?? null,
             },
             ...(removing ? REMOVING_NODE : {}),
           },
@@ -260,7 +280,7 @@ export function BoardView({
       }),
       ...(placed.bounds === null ? [] : [boundsNode(placed.bounds)]),
     ],
-    [placed, marked, selected, editingNode],
+    [placed, marked, selected, editingNode, comments.shown, comments.badges],
   );
   const edges = useMemo(
     () =>
@@ -277,13 +297,15 @@ export function BoardView({
             labelBox: placed.labels.get(edge.id),
             changed: !removing && marked.edges.has(edge.id),
             removing,
-            selected: !removing && isEdge(selected, edge.id),
+            selected:
+              !removing && (isEdge(selected, edge.id) || isEdge(comments.shown, edge.id)),
             editing: !removing && editing?.kind === 'edge-label' && editing.id === edge.id,
+            comments: comments.badges.get(itemKey({ kind: 'edge', id: edge.id })) ?? null,
           },
           ...(removing ? REMOVING_EDGE : {}),
         };
       }),
-    [placed, marked, selected, editing],
+    [placed, marked, selected, editing, comments.shown, comments.badges],
   );
 
   // The node the selection or the open input is on, while it is on the board
@@ -342,8 +364,13 @@ export function BoardView({
   };
 
   const actions = useMemo(
-    () => ({ finishEdit: editor.finishEdit, select: editor.select, startEdit: editor.startEdit }),
-    [editor.finishEdit, editor.select, editor.startEdit],
+    () => ({
+      finishEdit: editor.finishEdit,
+      select: editor.select,
+      startEdit: editor.startEdit,
+      openComments: comments.open,
+    }),
+    [editor.finishEdit, editor.select, editor.startEdit, comments.open],
   );
   // The toolbars go with the selection; the keys stay with the drawing.
   const keepFocus = () => drawing.current?.focus({ preventScroll: true });
@@ -444,6 +471,7 @@ export function BoardView({
               onAddAfter={() => editor.addNode(selectedNode)}
               onRename={() => editor.startEdit({ kind: 'label', id: selectedNode })}
               onNote={() => editor.startEdit({ kind: 'note', id: selectedNode })}
+              onComment={() => comments.open({ kind: 'node', id: selectedNode })}
               onRemove={() => {
                 keepFocus();
                 editor.removeNode(selectedNode);
@@ -454,6 +482,7 @@ export function BoardView({
             <EdgeToolbar
               at={edgeAnchor}
               onLabel={() => editor.startEdit({ kind: 'edge-label', id: selectedEdge })}
+              onComment={() => comments.open({ kind: 'edge', id: selectedEdge })}
               onRemove={() => {
                 keepFocus();
                 editor.removeEdge(selectedEdge);

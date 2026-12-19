@@ -27,7 +27,7 @@ function matchesRevision(header: string | null, revision: string): boolean {
 }
 
 /** A board API error body with the server's status. */
-function boardError(status: number, body: BoardErrorBody) {
+export function boardError(status: number, body: BoardErrorBody) {
   return HttpResponse.json(body, { status });
 }
 

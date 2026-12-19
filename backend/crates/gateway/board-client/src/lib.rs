@@ -41,7 +41,10 @@ use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::Path;
 
-use delta_wire::board_api::{WireBoardOpsRequest, WireCreateBoardRequest};
+use delta_wire::board_api::{
+    WireBoard, WireBoardOpsRequest, WireCommentRequest, WireCommentTargetKind,
+    WireCommentTargetRef, WireCreateBoardRequest, WireStartCommentThreadRequest,
+};
 
 use board_server::BoardServer;
 use command::Command;
@@ -136,11 +139,48 @@ fn execute(
         }
         Command::Show { board, node } => {
             let shown = server.board(&workspace.board_path(&board)?)?;
-            let unread = shown.unread_changes.unwrap_or(0);
+            let notices = output::Notices {
+                unread_changes: shown.unread_changes.unwrap_or(0),
+                awaiting_replies: shown.awaiting_replies.unwrap_or(0),
+            };
             match node {
-                None => Ok(output::board_text(&shown.board, unread)),
-                Some(id) => output::node_text(&shown.board, &id, unread),
+                None => Ok(output::board_text(&shown.board, notices)),
+                Some(id) => output::node_text(&shown.board, &id, notices),
             }
+        }
+        Command::Comments { board } => {
+            let threads = server.threads(&workspace.board_path(&board)?)?;
+            Ok(output::comment_threads_text(&threads))
+        }
+        Command::Comment {
+            board,
+            target,
+            kind,
+            body,
+        } => {
+            let path = workspace.board_path(&board)?;
+            let kind = match kind {
+                Some(kind) => kind,
+                None => target_kind(&server.board(&path)?.board, &target)?,
+            };
+            let request = WireStartCommentThreadRequest {
+                target: WireCommentTargetRef { kind, id: target },
+                body,
+            };
+            Ok(output::started_text(&server.start_thread(&path, &request)?))
+        }
+        Command::Thread { board, thread } => {
+            let path = workspace.board_path(&board)?;
+            Ok(output::comment_thread_text(&server.thread(&path, &thread)?))
+        }
+        Command::Reply {
+            board,
+            thread,
+            body,
+        } => {
+            let path = workspace.board_path(&board)?;
+            let replied = server.reply(&path, &thread, &WireCommentRequest { body })?;
+            Ok(output::replied_text(&replied))
         }
         Command::Changes { board, all } => {
             let changes = server.changes(&workspace.board_path(&board)?, all)?;
@@ -162,6 +202,19 @@ fn execute(
             let response = server.apply(&path, &request)?;
             Ok(output::applied_text(&response.applied))
         }
+    }
+}
+
+/// Whether `id` names a node or an edge of `board`. An id the board has for
+/// neither is taken as a node's, for the server to refuse as unknown; one it
+/// has for both must be told apart with `--node` or `--edge`.
+fn target_kind(board: &WireBoard, id: &str) -> Result<WireCommentTargetKind, BoardCliError> {
+    let is_node = board.nodes.iter().any(|node| node.id == id);
+    let is_edge = board.edges.iter().any(|edge| edge.id == id);
+    match (is_node, is_edge) {
+        (true, true) => Err(BoardCliError::AmbiguousTarget { id: id.to_owned() }),
+        (false, true) => Ok(WireCommentTargetKind::Edge),
+        _ => Ok(WireCommentTargetKind::Node),
     }
 }
 

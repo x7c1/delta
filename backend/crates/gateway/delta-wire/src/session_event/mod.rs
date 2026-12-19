@@ -254,6 +254,17 @@ pub enum WireSessionEvent {
         revision: String,
         author: WireBoardChangeAuthor,
     },
+    /// A comment thread on a board was written to through Delta: a comment
+    /// added by the agent or by a person, or the thread marked read by the
+    /// person. Sent for the session the request acted for; `path` is the
+    /// board's path relative to its working directory, and `thread_id` the
+    /// thread written to. A client refreshes what it holds of that board's
+    /// comments.
+    BoardCommentsChanged {
+        session_id: String,
+        path: String,
+        thread_id: String,
+    },
     /// An asynchronous repository clone (`POST /api/repositories/clone`)
     /// finished: the working tree now exists at `destination_path`.
     ///

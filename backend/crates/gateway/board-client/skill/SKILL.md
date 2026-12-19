@@ -27,6 +27,11 @@ the user. Read and change boards only with the `delta-board` command.
   `3 changes by the user since you last looked; run delta-board changes`, run
   `delta-board changes <board>` to learn what they changed (see
   [What the user changed](#what-the-user-changed)).
+- The user and you can talk about one node or edge in a comment thread on
+  it. When `show` prints a line such as `1 comment thread awaits your reply;
+  run delta-board comments`, or delta sends you a message such as
+  `New comments on the board docs/orders.board.json. Read them with ...`,
+  read and answer it (see [Comment threads](#comment-threads)).
 
 ## Commands
 
@@ -41,6 +46,14 @@ or absolute, inside the session's working directory.
   with their ids, or one node and the edges touching it.
 - `delta-board changes <board> [--all]` — print what the user changed on the
   board since you last ran it; `--all` adds your own changes.
+- `delta-board comments <board>` — list the comment threads on the board's
+  nodes and edges, those awaiting your reply first.
+- `delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]`
+  — start a comment thread on a node or edge; `--node` or `--edge` tells
+  them apart when both have the id.
+- `delta-board thread <board> <thread-id>` — print a thread with all its
+  comments, oldest first.
+- `delta-board reply <board> <thread-id> --body <text>` — reply in a thread.
 - `delta-board add-node <board> --label <text> [--id <id>] [--note <text>]` —
   add a node.
 - `delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]`
@@ -122,6 +135,36 @@ person  added edge e-7a8b "API" -> "Queue" "enqueues"
   unless the user asks.
 - Only changes made through delta are listed. A board changed by editing its
   file or by a `git checkout` is not; `show` always prints the board as it is.
+
+## Comment threads
+
+A comment thread is a conversation between the user and you about one node or
+one edge of a board, kept beside the board rather than in this conversation,
+so that the question stays attached to the thing it is about.
+
+```text
+t-9c0d1e2f  node n-1a2b "API"  2 comments, last by person at 2026-12-20T03:00:00Z, awaiting your reply
+t-3e4f5a6b  edge e-7a8b "API" -> "Queue" "enqueues"  1 comment, last by you at 2026-12-20T02:00:00Z
+```
+
+- A thread awaits your reply when its last comment is the user's. Read it
+  with `delta-board thread <board> <thread-id>`, and answer in the thread with
+  `delta-board reply`, not again in this conversation.
+- When the user comments, delta sends you a one-line message that starts
+  `New comments on the board <board>.` It is delta's notice, not the user's
+  words, and does not carry the comments: run `delta-board comments <board>`,
+  read each thread awaiting your reply, and answer in those threads. One
+  notice may stand for several comments.
+- Start a thread with `delta-board comment` only for a question you cannot
+  settle yourself and that is about one node or edge. Ask about anything else
+  in this conversation.
+- A thread is not where a conclusion lives. When a thread settles something
+  that should last, write it into the board itself — a node's note, a label —
+  and do not leave it only in the thread.
+- A thread stays with its node or edge as long as the board has that id.
+  Once the node or edge is removed, its threads are no longer listed.
+- A comment is not blank, at most 4000 characters, and may span lines; pass
+  it as one quoted `--body` argument.
 
 A `401`, or a message that the command runs only inside a delta session, means
 this session's board credential is gone: the session ended, or delta could not

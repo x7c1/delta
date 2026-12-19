@@ -21,6 +21,11 @@ pub use board::{
     Applied, Board, BoardError, BoardId, BoardOp, Edge, EdgeId, EdgeMention, IdKind, IdMint, Node,
     NodeId, NodeMention, NoteChange, OpDescription, TextField, MAX_BOARD_ID_BYTES,
 };
+mod board_comment;
+pub use board_comment::{
+    CommentAuthor, CommentBody, CommentBodyError, CommentTarget, CommentTargetMention,
+    CommentThreadId, MAX_COMMENT_BODY_CHARS,
+};
 mod board_layout;
 pub use board_layout::BoardLayout;
 mod content;

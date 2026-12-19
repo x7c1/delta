@@ -7,7 +7,9 @@ use super::declare_endpoints::declare_endpoints;
 use super::{Endpoint, EndpointSpec, Method};
 use crate::board_api::{
     WireBoard, WireBoardChangesResponse, WireBoardListResponse, WireBoardOpsRequest,
-    WireBoardOpsResponse, WireBoardResponse, WireCreateBoardRequest,
+    WireBoardOpsResponse, WireBoardResponse, WireCommentRequest, WireCommentThread,
+    WireCommentThreadsResponse, WireCreateBoardRequest, WireSessionCommentThread,
+    WireSessionCommentThreadsResponse, WireStartCommentThreadRequest,
 };
 use crate::hooks::{
     MessageDisplayPayload, PermissionRequestPayload, PermissionRequestResponse, PostToolUsePayload,
@@ -164,6 +166,35 @@ declare_endpoints! {
     ApplySessionBoardOps: POST "/api/sessions/{id}/board/ops",
         request = WireBoardOpsRequest,
         response = WireBoardOpsResponse;
+
+    /// The comment threads of the board at `?path=` in the session's working
+    /// directory, as `ListCommentThreads` lists them, each also saying
+    /// whether it holds an agent's comment the person has not read.
+    ListSessionCommentThreads: GET "/api/sessions/{id}/board/threads",
+        response = WireSessionCommentThreadsResponse;
+
+    /// Starts a thread on a node or edge of the board at `?path=` with a
+    /// person's first comment, as `StartCommentThread` does for the agent;
+    /// answers the thread and whether the agent was told of the comment.
+    StartSessionCommentThread: POST "/api/sessions/{id}/board/threads",
+        request = WireStartCommentThreadRequest,
+        response = WireSessionCommentThread;
+
+    /// One thread of the board at `?path=` with all its comments, as
+    /// `GetCommentThread` answers it.
+    GetSessionCommentThread: GET "/api/sessions/{id}/board/threads/{thread_id}",
+        response = WireCommentThread;
+
+    /// Adds a person's reply to the end of a thread of the board at
+    /// `?path=`; answers the thread and whether the agent was told of the
+    /// comment.
+    ReplyToSessionCommentThread: POST "/api/sessions/{id}/board/threads/{thread_id}/comments",
+        request = WireCommentRequest,
+        response = WireSessionCommentThread;
+
+    /// Marks a thread of the board at `?path=` read by the person up to its
+    /// newest comment, and answers `204`.
+    MarkSessionCommentThreadRead: POST "/api/sessions/{id}/board/threads/{thread_id}/read";
 
     /// The layout the board pane last saved for the board with this id
     /// (the `id` in its file, not a path), so a reload draws the same
@@ -417,6 +448,28 @@ declare_endpoints! {
     ApplyBoardOps: POST "/board/board/ops",
         request = WireBoardOpsRequest,
         response = WireBoardOpsResponse;
+
+    /// The comment threads on the nodes and edges the board at `?path=` has
+    /// now, those awaiting the agent's reply first. A thread whose target is
+    /// not on the board is left out, not deleted.
+    ListCommentThreads: GET "/board/board/threads", response = WireCommentThreadsResponse;
+
+    /// Starts a thread on a node or edge of the board at `?path=` with the
+    /// agent's first comment; answers the thread. A target the board does
+    /// not have is refused.
+    StartCommentThread: POST "/board/board/threads",
+        request = WireStartCommentThreadRequest,
+        response = WireCommentThread;
+
+    /// One thread of the board at `?path=` with all its comments, oldest
+    /// first.
+    GetCommentThread: GET "/board/board/threads/{thread_id}", response = WireCommentThread;
+
+    /// Adds the agent's reply to the end of a thread of the board at
+    /// `?path=`; answers the thread.
+    ReplyToCommentThread: POST "/board/board/threads/{thread_id}/comments",
+        request = WireCommentRequest,
+        response = WireCommentThread;
 
     // Streams. Each upgrades to a WebSocket, so the declared response type is
     // the shape of one frame on the socket rather than a response body.

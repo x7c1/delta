@@ -19,7 +19,8 @@ import { promptTemplateHandlers } from './promptTemplateHandlers';
 import { releaseHandlers } from './releaseHandlers';
 import { storageHandlers } from './storageHandlers';
 import { boardHandlers } from './boardHandlers';
-import type { MockBoardFile } from './boardFixtures';
+import { boardCommentHandlers } from './boardCommentHandlers';
+import type { MockBoardFile, MockCommentThread } from './boardFixtures';
 
 /**
  * One mock backend instance: the MSW handlers plus the event mirror that keeps
@@ -71,6 +72,13 @@ export interface MockApi {
    * delivers none.
    */
   setBoardFiles: (sessionId: string, files: MockBoardFile[]) => void;
+  /**
+   * Replace the comment threads of the board with this id — what the agent
+   * writing in them through the board API does to the real server's store.
+   * Nothing is announced: a test that models the agent's comment delivers
+   * the `board_comments_changed` event itself.
+   */
+  setBoardComments: (boardId: string, threads: MockCommentThread[]) => void;
 }
 
 /**
@@ -484,13 +492,18 @@ export function createMockApi(): MockApi {
     ...releaseHandlers(),
     ...storageHandlers(context),
     ...boardHandlers(context),
+    ...boardCommentHandlers(context),
   ];
 
   const setBoardFiles = (sessionId: string, files: MockBoardFile[]) => {
     store.boardFiles[sessionId] = structuredClone(files);
   };
 
-  return { handlers, applyEvent, onServerEvent, setBoardFiles };
+  const setBoardComments = (boardId: string, threads: MockCommentThread[]) => {
+    store.boardComments[boardId] = structuredClone(threads);
+  };
+
+  return { handlers, applyEvent, onServerEvent, setBoardFiles, setBoardComments };
 }
 
 /**

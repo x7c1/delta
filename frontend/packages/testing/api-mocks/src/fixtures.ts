@@ -30,7 +30,11 @@ import {
   SESSION_4_MAIN_THREAD_ID,
 } from './sessionFixtures';
 import { mockStorage, mockStorageWorktrees } from './storageFixtures';
-import { mockArchitectureBoard, type MockBoardFile } from './boardFixtures';
+import {
+  mockArchitectureBoard,
+  type MockBoardFile,
+  type MockCommentThread,
+} from './boardFixtures';
 
 /**
  * Deterministic id of the `ordinal`-th session spawned by a mock new-session
@@ -179,6 +183,12 @@ export interface MockStore {
    * on the server.
    */
   boardLayouts: Record<string, BoardLayout>;
+  /**
+   * The comment threads on boards, keyed by board id, which
+   * `/api/sessions/{id}/board/threads…` lists, starts, reads, replies to and
+   * marks read. Not per session, as on the server.
+   */
+  boardComments: Record<string, MockCommentThread[]>;
 }
 
 /**
@@ -398,5 +408,6 @@ export function seedData(): MockStore {
       ],
     },
     boardLayouts: {},
+    boardComments: {},
   };
 }

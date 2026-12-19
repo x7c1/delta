@@ -188,7 +188,7 @@ describe('BoardPane edge editing', () => {
         within(toolbar)
           .getAllByRole('button')
           .map((button) => button.textContent),
-      ).toEqual(['Label', 'Remove']);
+      ).toEqual(['Label', 'Comment', 'Remove']);
       expect(screen.getByTestId('board-view')).toHaveFocus();
 
       click(flowNode(node('Start')));

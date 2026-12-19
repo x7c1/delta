@@ -94,6 +94,12 @@ who changed a board or how. A reset loses it, and with it what a person
 changed that the agent has not yet read; the boards themselves are files
 and are untouched.
 
+The comment threads on boards (`board_thread` and its `board_comment` rows,
+what a person and the agent wrote about one node or edge, and
+`board_thread.person_read_seq`, how far the person has read each thread)
+exist only in the overlay as well: a reset loses them, including any thread
+still awaiting the agent's reply; the boards themselves are untouched.
+
 ### Operational safety net: the startup gate
 
 A monotonically incremented `SCHEMA_VERSION` constant lives in the

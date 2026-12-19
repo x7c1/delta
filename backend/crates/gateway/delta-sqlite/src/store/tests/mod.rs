@@ -2,6 +2,7 @@
 //! implementation, plus `schema` for migrations and the startup gate.
 
 mod board_changes;
+mod board_comments;
 mod board_layouts;
 mod clone_roots;
 mod file_modes;

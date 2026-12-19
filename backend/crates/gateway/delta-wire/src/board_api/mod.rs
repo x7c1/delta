@@ -19,9 +19,17 @@
 //! and writes responses, and the agent's command (`board-client`) does the
 //! reverse with the same types, so the two cannot drift.
 //!
+//! The comment threads on a board's nodes and edges are read and written
+//! through the same surface (`/board/board/threads…`), and by the browser
+//! under `/api/sessions/{id}/board/threads…` with the same shapes, besides
+//! its listing, which also says what the person has not read, and the answer
+//! to a person's comment, which also says whether the agent was told of it.
+//!
 //! The wire spells an operation and its result in kebab case (`add-node`,
 //! `node-added`), the way the agent's command line names them.
 
+mod agent_notice;
+pub use agent_notice::WireAgentNotice;
 mod board;
 pub use board::WireBoard;
 mod board_applied;
@@ -50,6 +58,22 @@ mod board_ops_response;
 pub use board_ops_response::WireBoardOpsResponse;
 mod board_response;
 pub use board_response::WireBoardResponse;
+mod comment;
+pub use comment::WireComment;
+mod comment_author;
+pub use comment_author::WireCommentAuthor;
+mod comment_request;
+pub use comment_request::WireCommentRequest;
+mod comment_target;
+pub use comment_target::WireCommentTarget;
+mod comment_target_ref;
+pub use comment_target_ref::{WireCommentTargetKind, WireCommentTargetRef};
+mod comment_thread;
+pub use comment_thread::WireCommentThread;
+mod comment_thread_entry;
+pub use comment_thread_entry::WireCommentThreadEntry;
+mod comment_threads_response;
+pub use comment_threads_response::WireCommentThreadsResponse;
 mod create_board_request;
 pub use create_board_request::WireCreateBoardRequest;
 mod edge_mention;
@@ -58,3 +82,11 @@ mod node_mention;
 pub use node_mention::WireNodeMention;
 mod note_change;
 pub use note_change::WireNoteChange;
+mod session_comment_thread;
+pub use session_comment_thread::WireSessionCommentThread;
+mod session_comment_thread_entry;
+pub use session_comment_thread_entry::WireSessionCommentThreadEntry;
+mod session_comment_threads_response;
+pub use session_comment_threads_response::WireSessionCommentThreadsResponse;
+mod start_comment_thread_request;
+pub use start_comment_thread_request::WireStartCommentThreadRequest;

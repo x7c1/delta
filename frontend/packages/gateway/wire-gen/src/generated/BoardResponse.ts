@@ -12,7 +12,8 @@ import type { Board } from "./Board";
  *
  * `unread_changes` is answered to the agent only (`GET /board/board`): how
  * many operations a person made on the board since the session last read
- * its changes (`GET /board/board/changes`). The browser's read leaves it
- * out.
+ * its changes (`GET /board/board/changes`); `awaiting_replies` how many of
+ * the board's comment threads await the agent's reply. The browser's read
+ * leaves both out.
  */
-export type BoardResponse = { board: Board, revision: string, unread_changes?: number, };
+export type BoardResponse = { board: Board, revision: string, unread_changes?: number, awaiting_replies?: number, };

@@ -1,8 +1,8 @@
 //! The board API (`/board/*`): how an agent reads and changes the boards in its
 //! session's working directory — and the browser's endpoints for the same
-//! boards (`/api/sessions/{id}/boards`, `/api/sessions/{id}/board` and
-//! `/api/sessions/{id}/board/ops`), through which a person reads and changes
-//! them.
+//! boards (`/api/sessions/{id}/boards`, `/api/sessions/{id}/board`,
+//! `/api/sessions/{id}/board/ops` and `/api/sessions/{id}/board/threads…`),
+//! through which a person reads and changes them.
 //!
 //! A board is a diagram of boxes and arrows saved as a `.board.json` file in
 //! the user's repository (its model is [`delta_model::Board`], its file format
@@ -30,6 +30,13 @@
 //! and the agent reads a person's operations since it last looked through
 //! `GET /board/board/changes`.
 //!
+//! The agent also holds comment threads about one node or edge of a board
+//! with a person (`/board/board/threads…`, and the browser's
+//! `/api/sessions/{id}/board/threads…`): kept in the store by the board's
+//! id, and shown only while their node or edge is on the board as read now.
+//! Every comment written, and every thread the person marks read, is
+//! announced on `/ws` as `board_comments_changed`.
+//!
 //! Filesystem work runs on the blocking pool. Failures are rendered by
 //! [`BoardApiError`], in the server's error shape with board-specific details.
 
@@ -49,22 +56,37 @@ mod board_presence;
 mod board_query;
 mod board_revision;
 mod board_target;
+mod comment_notice;
+mod comment_threads;
 mod create_board;
 pub(crate) use create_board::create_board;
 mod get_board;
 pub(crate) use get_board::get_board;
 mod get_board_changes;
 pub(crate) use get_board_changes::get_board_changes;
+mod get_comment_thread;
+pub(crate) use get_comment_thread::get_comment_thread;
 mod get_session_board;
 pub(crate) use get_session_board::get_session_board;
 mod list_boards;
 pub(crate) use list_boards::list_boards;
+mod list_comment_threads;
+pub(crate) use list_comment_threads::list_comment_threads;
 mod list_session_boards;
 pub(crate) use list_session_boards::list_session_boards;
 mod path_rule;
 use path_rule::PathRule;
 mod read_problem;
+mod reply_to_comment_thread;
+pub(crate) use reply_to_comment_thread::reply_to_comment_thread;
+mod session_comment_threads;
+pub(crate) use session_comment_threads::{
+    get_session_comment_thread, list_session_comment_threads, mark_session_comment_thread_read,
+    reply_to_session_comment_thread, start_session_comment_thread,
+};
 mod session_root;
+mod start_comment_thread;
+pub(crate) use start_comment_thread::start_comment_thread;
 mod uuid_id_mint;
 
 /// Runs `work` on the blocking pool, where filesystem calls belong.

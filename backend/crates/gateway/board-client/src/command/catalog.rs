@@ -8,7 +8,7 @@
 
 use std::fmt;
 
-use delta_wire::board_api::WireBoardOp;
+use delta_wire::board_api::{WireBoardOp, WireCommentTargetKind};
 
 use super::given::Given;
 use super::{usage_error, Command};
@@ -104,6 +104,73 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
             Ok(Command::Changes {
                 board,
                 all: given.flags.contains("--all"),
+            })
+        },
+    },
+    CommandUsage {
+        name: "comments",
+        args: "<board>",
+        summary: "list the comment threads on a board's nodes and edges, those awaiting \
+                  your reply first",
+        values: &[],
+        flags: &[],
+        build: |given, usage| {
+            let [board] = given.exactly(usage)?;
+            Ok(Command::Comments { board })
+        },
+    },
+    CommandUsage {
+        name: "comment",
+        args: "<board> <node-or-edge-id> --body <text> [--node | --edge]",
+        summary: "start a comment thread on a node or edge",
+        values: &["--body"],
+        flags: &["--node", "--edge"],
+        build: |given, usage| {
+            let [board, target] = given.exactly(usage)?;
+            let body = given.required(usage, "--body")?;
+            let kind = match (
+                given.flags.contains("--node"),
+                given.flags.contains("--edge"),
+            ) {
+                (true, true) => {
+                    return Err(usage_error(usage, "--node and --edge conflict".into()))
+                }
+                (true, false) => Some(WireCommentTargetKind::Node),
+                (false, true) => Some(WireCommentTargetKind::Edge),
+                (false, false) => None,
+            };
+            Ok(Command::Comment {
+                board,
+                target,
+                kind,
+                body,
+            })
+        },
+    },
+    CommandUsage {
+        name: "thread",
+        args: "<board> <thread-id>",
+        summary: "print a comment thread with all its comments",
+        values: &[],
+        flags: &[],
+        build: |given, usage| {
+            let [board, thread] = given.exactly(usage)?;
+            Ok(Command::Thread { board, thread })
+        },
+    },
+    CommandUsage {
+        name: "reply",
+        args: "<board> <thread-id> --body <text>",
+        summary: "reply in a comment thread",
+        values: &["--body"],
+        flags: &[],
+        build: |given, usage| {
+            let [board, thread] = given.exactly(usage)?;
+            let body = given.required(usage, "--body")?;
+            Ok(Command::Reply {
+                board,
+                thread,
+                body,
             })
         },
     },

@@ -8,6 +8,7 @@
 //! forwarding to the twins.
 
 mod board_changes;
+mod board_comments;
 mod board_layouts;
 mod clone_roots;
 mod launch_options;
