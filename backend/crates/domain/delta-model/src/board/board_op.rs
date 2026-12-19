@@ -29,8 +29,16 @@ pub enum BoardOp {
         to: NodeId,
         label: Option<String>,
     },
-    /// Replaces the label of an edge; `None` clears it.
-    SetEdge { id: EdgeId, label: Option<String> },
+    /// Moves the ends of an edge and/or changes its label, keeping its id.
+    /// `from` and `to` name the node an end moves to, each a node on the
+    /// board; `None` leaves that end. `label: Some(None)` clears the label;
+    /// `None` leaves it as it is.
+    SetEdge {
+        id: EdgeId,
+        from: Option<NodeId>,
+        to: Option<NodeId>,
+        label: Option<Option<String>>,
+    },
     /// Removes an edge.
     RemoveEdge { id: EdgeId },
 }

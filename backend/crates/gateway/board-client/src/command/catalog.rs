@@ -188,9 +188,9 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     },
     CommandUsage {
         name: "set-edge",
-        args: "<board> <edge-id> (--label <text> | --no-label)",
-        summary: "change or clear an edge's label",
-        values: &["--label"],
+        args: "<board> <edge-id> [--label <text> | --no-label] [--from <id>] [--to <id>]",
+        summary: "change or clear an edge's label, or move its ends",
+        values: &["--label", "--from", "--to"],
         flags: &["--no-label"],
         build: |given, usage| {
             let [board, id] = given.exactly(usage)?;
@@ -201,15 +201,26 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
                 (Some(_), true) => {
                     return Err(usage_error(usage, "--label and --no-label conflict".into()))
                 }
-                (Some(label), false) => Some(label),
-                (None, true) => None,
-                (None, false) => {
-                    return Err(usage_error(usage, "give --label or --no-label".into()))
-                }
+                (Some(label), false) => Some(Some(label)),
+                (None, true) => Some(None),
+                (None, false) => None,
             };
+            let from = given.values.remove("--from");
+            let to = given.values.remove("--to");
+            if label.is_none() && from.is_none() && to.is_none() {
+                return Err(usage_error(
+                    usage,
+                    "give --label, --no-label, --from or --to".into(),
+                ));
+            }
             Ok(Command::Change {
                 board,
-                op: WireBoardOp::SetEdge { id, label },
+                op: WireBoardOp::SetEdge {
+                    id,
+                    from,
+                    to,
+                    label,
+                },
             })
         },
     },

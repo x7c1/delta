@@ -209,6 +209,14 @@ mod tests {
              usage: delta-board set-node <board> <node-id> [--label <text>] \
              [--note <text> | --no-note]\n"
         );
+        let (code, _, stderr) = run_outside_a_session(&["set-edge", "a.board.json", "e-1"]);
+        assert_eq!(code, 2);
+        assert_eq!(
+            stderr,
+            "delta-board: give --label, --no-label, --from or --to\n\
+             usage: delta-board set-edge <board> <edge-id> [--label <text> | --no-label] \
+             [--from <id>] [--to <id>]\n"
+        );
         let (code, _, stderr) = run_outside_a_session(&["draw"]);
         assert_eq!(code, 2);
         assert!(stderr.starts_with("delta-board: unknown command: draw\nusage: delta-board list\n"));

@@ -30,6 +30,11 @@ enum OpRecord {
     EdgeSet {
         edge: EdgeRecord,
         old_label: Option<String>,
+        /// Absent in records written before an edge's ends could move.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        old_from: Option<NodeRecord>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        old_to: Option<NodeRecord>,
     },
     EdgeRemoved {
         edge: EdgeRecord,
@@ -139,9 +144,16 @@ impl From<&OpDescription> for OpRecord {
                 edges: edges.iter().map(EdgeRecord::from).collect(),
             },
             OpDescription::EdgeAdded { edge } => OpRecord::EdgeAdded { edge: edge.into() },
-            OpDescription::EdgeSet { edge, old_label } => OpRecord::EdgeSet {
+            OpDescription::EdgeSet {
+                edge,
+                old_label,
+                old_from,
+                old_to,
+            } => OpRecord::EdgeSet {
                 edge: edge.into(),
                 old_label: old_label.clone(),
+                old_from: old_from.as_ref().map(NodeRecord::from),
+                old_to: old_to.as_ref().map(NodeRecord::from),
             },
             OpDescription::EdgeRemoved { edge } => OpRecord::EdgeRemoved { edge: edge.into() },
         }
@@ -169,9 +181,16 @@ impl From<OpRecord> for OpDescription {
                 edges: edges.into_iter().map(EdgeMention::from).collect(),
             },
             OpRecord::EdgeAdded { edge } => OpDescription::EdgeAdded { edge: edge.into() },
-            OpRecord::EdgeSet { edge, old_label } => OpDescription::EdgeSet {
+            OpRecord::EdgeSet {
+                edge,
+                old_label,
+                old_from,
+                old_to,
+            } => OpDescription::EdgeSet {
                 edge: edge.into(),
                 old_label,
+                old_from: old_from.map(NodeMention::from),
+                old_to: old_to.map(NodeMention::from),
             },
             OpRecord::EdgeRemoved { edge } => OpDescription::EdgeRemoved { edge: edge.into() },
         }
@@ -192,12 +211,15 @@ pub(crate) fn decode_op(json: &str) -> Result<OpDescription, serde_json::Error> 
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_node_removal_round_trips_with_its_edges() {
-        let mention = |id: &str, label: &str| NodeMention {
+    fn mention(id: &str, label: &str) -> NodeMention {
+        NodeMention {
             id: id.into(),
             label: label.into(),
-        };
+        }
+    }
+
+    #[test]
+    fn a_node_removal_round_trips_with_its_edges() {
         let op = OpDescription::NodeRemoved {
             node: mention("c", "Cache"),
             edges: vec![EdgeMention {
@@ -229,5 +251,40 @@ mod tests {
             };
             assert_eq!(decode_op(&encode_op(&op).unwrap()).unwrap(), op);
         }
+    }
+
+    #[test]
+    fn an_edge_set_written_before_ends_could_move_still_reads() {
+        let json = r#"{"kind":"edge_set","edge":{"id":"e-1","from":{"id":"a","label":"A"},"to":{"id":"b","label":"B"},"label":"puts"},"old_label":"enqueues"}"#;
+        assert_eq!(
+            decode_op(json).unwrap(),
+            OpDescription::EdgeSet {
+                edge: EdgeMention {
+                    id: "e-1".into(),
+                    from: mention("a", "A"),
+                    to: mention("b", "B"),
+                    label: Some("puts".into()),
+                },
+                old_label: Some("enqueues".into()),
+                old_from: None,
+                old_to: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_moved_edge_round_trips_with_its_old_ends() {
+        let op = OpDescription::EdgeSet {
+            edge: EdgeMention {
+                id: "e-1".into(),
+                from: mention("c", "Cache"),
+                to: mention("d", "Database"),
+                label: None,
+            },
+            old_label: None,
+            old_from: Some(mention("a", "API")),
+            old_to: Some(mention("b", "Queue")),
+        };
+        assert_eq!(decode_op(&encode_op(&op).unwrap()).unwrap(), op);
     }
 }

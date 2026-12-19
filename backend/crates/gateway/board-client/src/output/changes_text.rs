@@ -83,15 +83,36 @@ fn what_it_did(op: &WireBoardChangeOp) -> String {
             line
         }
         WireBoardChangeOp::EdgeAdded { edge } => format!("added edge {}", edge_text(edge)),
-        WireBoardChangeOp::EdgeSet { edge, old_label } => {
-            let mut line = match &edge.label {
-                Some(_) => format!("labeled edge {}", edge_text(edge)),
-                None => format!("cleared the label of edge {}", edge_text(edge)),
-            };
-            if let Some(old) = old_label {
-                line.push_str(&format!(" (was {old:?})"));
+        WireBoardChangeOp::EdgeSet {
+            edge,
+            old_label,
+            old_from,
+            old_to,
+        } => {
+            if old_from.is_some() || old_to.is_some() {
+                let was = WireEdgeMention {
+                    id: edge.id.clone(),
+                    from: old_from.clone().unwrap_or_else(|| edge.from.clone()),
+                    to: old_to.clone().unwrap_or_else(|| edge.to.clone()),
+                    label: old_label.clone(),
+                };
+                format!(
+                    "moved edge {} (was {})",
+                    edge_text(edge),
+                    edge_ends_text(&was)
+                )
+            } else if old_label == &edge.label {
+                format!("set edge {} without changing it", edge_text(edge))
+            } else {
+                let mut line = match &edge.label {
+                    Some(_) => format!("labeled edge {}", edge_text(edge)),
+                    None => format!("cleared the label of edge {}", edge_text(edge)),
+                };
+                if let Some(old) = old_label {
+                    line.push_str(&format!(" (was {old:?})"));
+                }
+                line
             }
-            line
         }
         WireBoardChangeOp::EdgeRemoved { edge } => format!("removed edge {}", edge_text(edge)),
     }
@@ -104,7 +125,12 @@ fn node_text(node: &WireNodeMention) -> String {
 
 /// `<id> "<from>" -> "<to>"`, and `"<label>"` when it has one.
 fn edge_text(edge: &WireEdgeMention) -> String {
-    let mut text = format!("{} {:?} -> {:?}", edge.id, edge.from.label, edge.to.label);
+    format!("{} {}", edge.id, edge_ends_text(edge))
+}
+
+/// `"<from>" -> "<to>"`, and `"<label>"` when it has one.
+fn edge_ends_text(edge: &WireEdgeMention) -> String {
+    let mut text = format!("{:?} -> {:?}", edge.from.label, edge.to.label);
     if let Some(label) = &edge.label {
         text.push_str(&format!(" {label:?}"));
     }
@@ -245,14 +271,20 @@ mod tests {
             person(WireBoardChangeOp::EdgeSet {
                 edge: edge("e-7a8b", ("n-1a2b", "API"), ("n-9", "Queue"), Some("puts")),
                 old_label: Some("enqueues".into()),
+                old_from: None,
+                old_to: None,
             }),
             person(WireBoardChangeOp::EdgeSet {
                 edge: edge("e-7a8c", ("n-1a2b", "API"), ("n-9", "Queue"), Some("polls")),
                 old_label: None,
+                old_from: None,
+                old_to: None,
             }),
             person(WireBoardChangeOp::EdgeSet {
                 edge: edge("e-7a8b", ("n-1a2b", "API"), ("n-9", "Queue"), None),
                 old_label: Some("puts".into()),
+                old_from: None,
+                old_to: None,
             }),
             person(WireBoardChangeOp::EdgeRemoved {
                 edge: edge("e-7a8c", ("n-1a2b", "API"), ("n-9", "Queue"), Some("polls")),
@@ -276,6 +308,36 @@ mod tests {
              person  labeled edge e-7a8c \"API\" -> \"Queue\" \"polls\"\n\
              person  cleared the label of edge e-7a8b \"API\" -> \"Queue\" (was \"puts\")\n\
              person  removed edge e-7a8c \"API\" -> \"Queue\" \"polls\"\n"
+        );
+    }
+
+    #[test]
+    fn a_moved_edge_reads_with_its_old_and_new_ends() {
+        let changes = vec![
+            person(WireBoardChangeOp::EdgeSet {
+                edge: edge("e-1", ("n-1", "API"), ("n-3", "Cache"), Some("reads")),
+                old_label: Some("reads".into()),
+                old_from: None,
+                old_to: Some(node("n-2", "Database")),
+            }),
+            person(WireBoardChangeOp::EdgeSet {
+                edge: edge("e-1", ("n-3", "Cache"), ("n-1", "API"), None),
+                old_label: Some("reads".into()),
+                old_from: Some(node("n-1", "API")),
+                old_to: Some(node("n-3", "Cache")),
+            }),
+            person(WireBoardChangeOp::EdgeSet {
+                edge: edge("e-1", ("n-3", "Cache"), ("n-1", "API"), None),
+                old_label: None,
+                old_from: None,
+                old_to: None,
+            }),
+        ];
+        assert_eq!(
+            text_of(changes),
+            "person  moved edge e-1 \"API\" -> \"Cache\" \"reads\" (was \"API\" -> \"Database\" \"reads\")\n\
+             person  moved edge e-1 \"Cache\" -> \"API\" (was \"API\" -> \"Cache\" \"reads\")\n\
+             person  set edge e-1 \"Cache\" -> \"API\" without changing it\n"
         );
     }
 

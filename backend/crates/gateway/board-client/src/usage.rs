@@ -87,18 +87,18 @@ mod tests {
         let expected = "\
 delta-board: read and change the boards (.board.json files) in this delta session's working directory
 
-delta-board list                                                                     list the boards under the session's working directory
-delta-board create <board> --title <text>                                            create an empty board
-delta-board show <board> [<node-id>]                                                 print a board, or one node and the edges touching it
-delta-board changes <board> [--all]                                                  print what the user changed on a board since you last looked (--all: yours too)
-delta-board add-node <board> --label <text> [--id <id>] [--note <text>]              add a node
-delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]  change a node's label or note
-delta-board rm-node <board> <node-id>                                                remove a node and every edge touching it
-delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]      add an edge between two nodes
-delta-board set-edge <board> <edge-id> (--label <text> | --no-label)                 change or clear an edge's label
-delta-board rm-edge <board> <edge-id>                                                remove an edge
-delta-board apply <board>                                                            apply the batch {\"ops\": [...]} read from stdin in one request
-delta-board help                                                                     print this list
+delta-board list                                                                                list the boards under the session's working directory
+delta-board create <board> --title <text>                                                       create an empty board
+delta-board show <board> [<node-id>]                                                            print a board, or one node and the edges touching it
+delta-board changes <board> [--all]                                                             print what the user changed on a board since you last looked (--all: yours too)
+delta-board add-node <board> --label <text> [--id <id>] [--note <text>]                         add a node
+delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]             change a node's label or note
+delta-board rm-node <board> <node-id>                                                           remove a node and every edge touching it
+delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]                 add an edge between two nodes
+delta-board set-edge <board> <edge-id> [--label <text> | --no-label] [--from <id>] [--to <id>]  change or clear an edge's label, or move its ends
+delta-board rm-edge <board> <edge-id>                                                           remove an edge
+delta-board apply <board>                                                                       apply the batch {\"ops\": [...]} read from stdin in one request
+delta-board help                                                                                print this list
 
 <board> is a path to a .board.json file, relative to the current directory or absolute, inside the session's working directory.
 ";
@@ -118,7 +118,7 @@ delta-board help                                                                
        delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
        delta-board rm-node <board> <node-id>
        delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]
-       delta-board set-edge <board> <edge-id> (--label <text> | --no-label)
+       delta-board set-edge <board> <edge-id> [--label <text> | --no-label] [--from <id>] [--to <id>]
        delta-board rm-edge <board> <edge-id>
        delta-board apply <board>
        delta-board help"
@@ -141,7 +141,7 @@ delta-board help                                                                
                 ("set-node", "change a node's label or note"),
                 ("rm-node", "remove a node and every edge touching it"),
                 ("add-edge", "add an edge between two nodes"),
-                ("set-edge", "change or clear an edge's label"),
+                ("set-edge", "change or clear an edge's label, or move its ends"),
                 ("rm-edge", "remove an edge"),
                 (
                     "apply",

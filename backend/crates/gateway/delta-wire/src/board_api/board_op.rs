@@ -16,8 +16,9 @@ use ts_rs::TS;
 /// - `{"op": "add-edge", "id"?, "from", "to", "label"?}` appends an edge.
 ///   With no `id`, one is minted (`e-<token>`); give one to bring an edge
 ///   back under the id it had, as an undo of its removal does.
-/// - `{"op": "set-edge", "id", "label"}` replaces an edge's label; `null`
-///   clears it.
+/// - `{"op": "set-edge", "id", "from"?, "to"?, "label"?}` moves an edge's
+///   ends and/or changes its label, keeping its id. A missing field is left
+///   as it is; `"label": null` clears the label.
 /// - `{"op": "remove-edge", "id"}` removes an edge.
 ///
 /// A field an operation does not define is refused rather than ignored, so a
@@ -25,7 +26,7 @@ use ts_rs::TS;
 ///
 /// It serializes to the same form, with an absent field left out, so a client
 /// sends exactly what it means: a `set-node` with no `note` leaves the note,
-/// one with `"note": null` clears it.
+/// one with `"note": null` clears it, and likewise for a `set-edge`'s `label`.
 ///
 /// Wire twin of the domain [`BoardOp`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -70,9 +71,20 @@ pub enum WireBoardOp {
     },
     SetEdge {
         id: String,
-        /// Required; `null` clears the label.
-        #[serde(deserialize_with = "nullable")]
-        label: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        from: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        to: Option<String>,
+        /// Missing: leave the label. `null`: clear it. A string: replace it.
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        #[ts(optional)]
+        label: Option<Option<String>>,
     },
     RemoveEdge {
         id: String,
@@ -83,13 +95,6 @@ pub enum WireBoardOp {
 /// distinct from a missing field (`None`, from `#[serde(default)]`).
 fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<String>>, D::Error> {
     Option::<String>::deserialize(deserializer).map(Some)
-}
-
-/// A field that must be given but may be `null`. Naming a deserializer makes
-/// serde require the field, where a plain `Option` would read a missing one as
-/// `None`.
-fn nullable<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    Option::<String>::deserialize(deserializer)
 }
 
 impl From<WireBoardOp> for BoardOp {
@@ -117,8 +122,15 @@ impl From<WireBoardOp> for BoardOp {
                 to: to.into(),
                 label,
             },
-            WireBoardOp::SetEdge { id, label } => BoardOp::SetEdge {
+            WireBoardOp::SetEdge {
+                id,
+                from,
+                to,
+                label,
+            } => BoardOp::SetEdge {
                 id: EdgeId::from(id),
+                from: from.map(NodeId::from),
+                to: to.map(NodeId::from),
                 label,
             },
             WireBoardOp::RemoveEdge { id } => BoardOp::RemoveEdge { id: id.into() },
@@ -209,15 +221,33 @@ mod tests {
     }
 
     #[test]
-    fn set_edge_requires_its_label_and_reads_null_as_clearing_it() {
-        assert_eq!(
-            op(r#"{"op":"set-edge","id":"e-1","label":null}"#),
-            BoardOp::SetEdge {
-                id: "e-1".into(),
-                label: None,
-            },
-        );
-        assert!(serde_json::from_str::<WireBoardOp>(r#"{"op":"set-edge","id":"e-1"}"#).is_err());
+    fn set_edge_reads_each_combination_of_its_ends_and_label() {
+        let ends = [
+            ("", None, None),
+            (r#","from":"a""#, Some("a"), None),
+            (r#","to":"b""#, None, Some("b")),
+            (r#","from":"a","to":"b""#, Some("a"), Some("b")),
+        ];
+        let labels = [
+            ("", None),
+            (r#","label":null"#, Some(None)),
+            (r#","label":"x""#, Some(Some("x"))),
+        ];
+        for (ends_json, from, to) in ends {
+            for (label_json, label) in labels {
+                let json = format!(r#"{{"op":"set-edge","id":"e-1"{ends_json}{label_json}}}"#);
+                assert_eq!(
+                    op(&json),
+                    BoardOp::SetEdge {
+                        id: "e-1".into(),
+                        from: from.map(NodeId::from),
+                        to: to.map(NodeId::from),
+                        label: label.map(|label| label.map(str::to_owned)),
+                    },
+                    "{json}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -233,6 +263,8 @@ mod tests {
             serde_json::json!({ "op": "add-edge", "id": "e-1", "from": "a", "to": "b", "label": "x" }),
             serde_json::json!({ "op": "set-edge", "id": "e-1", "label": null }),
             serde_json::json!({ "op": "set-edge", "id": "e-1", "label": "x" }),
+            serde_json::json!({ "op": "set-edge", "id": "e-1", "from": "a", "to": "b" }),
+            serde_json::json!({ "op": "set-edge", "id": "e-1" }),
             serde_json::json!({ "op": "remove-edge", "id": "e-1" }),
         ] {
             let op: WireBoardOp = serde_json::from_value(json.clone()).unwrap();

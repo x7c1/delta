@@ -33,8 +33,8 @@ export const KEPT_EDITS = 100;
  * ids the answer gave them; the reverse batch undoes them in reverse order:
  *
  * - an added node or edge is removed;
- * - a renamed node, a changed note and a changed edge label go back to what
- *   `before` had;
+ * - a renamed node, a changed note, a changed edge label and a moved edge end
+ *   go back to what `before` had;
  * - a removed edge comes back with its id, ends and label;
  * - a removed node comes back with its id, label and note, and every edge it
  *   took comes back with its id, ends and label.
@@ -103,10 +103,20 @@ export function historyEntry(
         forward.push({ ...op, id });
         reverse.push([{ op: 'remove-edge', id }]);
         break;
-      case 'set-edge':
+      case 'set-edge': {
         forward.push(op);
-        reverse.push([{ op: 'set-edge', id: op.id, label: edgeOf(op.id).label }]);
+        const edge = edgeOf(op.id);
+        reverse.push([
+          {
+            op: 'set-edge',
+            id: op.id,
+            ...(op.from === undefined ? {} : { from: edge.from }),
+            ...(op.to === undefined ? {} : { to: edge.to }),
+            ...(op.label === undefined ? {} : { label: edge.label }),
+          },
+        ]);
         break;
+      }
       case 'remove-edge': {
         forward.push(op);
         reverse.push([addEdge(edgeOf(op.id))]);

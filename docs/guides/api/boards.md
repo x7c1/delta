@@ -207,7 +207,7 @@ The operations:
 | `{"op": "set-node", "id", "label"?, "note"?}` | Changes a node. A missing field is left; `"note": null` clears the note. |
 | `{"op": "remove-node", "id"}` | Removes a node and every edge touching it. |
 | `{"op": "add-edge", "id"?, "from", "to", "label"?}` | Appends an edge; with no `id`, one is minted (`e-<token>`). A given id must be free, as for `add-node`; the board pane gives one to bring back an edge it removed. |
-| `{"op": "set-edge", "id", "label"}` | Replaces an edge's label; `null` clears it. |
+| `{"op": "set-edge", "id", "from"?, "to"?, "label"?}` | Moves an edge's ends and/or changes its label; the edge keeps its id. A missing field is left; `"label": null` clears the label. A new end must be a node on the board (`unknown_node` otherwise). |
 | `{"op": "remove-edge", "id"}` | Removes an edge. |
 
 An unknown operation or field is refused (plain-text `422` from the
@@ -279,7 +279,7 @@ author, so the next call answers only what came after.
   | `node-set` | `node` with the label after; `renamed_from`, the label before when it changed; `note`: `{"change": "kept"}`, `{"change": "set", "text"}` or `{"change": "cleared"}` |
   | `node-removed` | `node`, and the `edges` the removal took |
   | `edge-added` | `edge`: `id`, `from` and `to` (each `id`, `label`), `label` |
-  | `edge-set` | `edge` with the label after (`null` when cleared), `old_label` |
+  | `edge-set` | `edge` with its ends and label after (`null` when cleared), `old_label` (the label before; the same as `edge.label` when it was left), `old_from` and `old_to` (the end before, `id` and `label`, when that end moved; `null` when it stayed) |
   | `edge-removed` | `edge` |
 
   A session's first call for a board answers the newest 100 operations at

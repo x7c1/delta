@@ -208,20 +208,38 @@ impl Board {
                 self.edges.push(edge);
                 Ok((Applied::EdgeAdded { id }, description))
             }
-            BoardOp::SetEdge { id, label } => {
-                let edge = self
+            BoardOp::SetEdge {
+                id,
+                from,
+                to,
+                label,
+            } => {
+                let index = self
                     .edges
-                    .iter_mut()
-                    .find(|edge| &edge.id == id)
+                    .iter()
+                    .position(|edge| &edge.id == id)
                     .ok_or_else(|| BoardError::UnknownEdge { id: id.clone() })?;
-                if let Some(label) = label {
+                for end in [from, to].into_iter().flatten() {
+                    if self.node(end).is_none() {
+                        return Err(BoardError::UnknownNode { id: end.clone() });
+                    }
+                }
+                if let Some(Some(label)) = label {
                     check_line(label, || TextField::EdgeLabel(id.clone()))?;
                 }
-                let old_label = std::mem::replace(&mut edge.label, label.clone());
+                let edge = &mut self.edges[index];
+                let old_label = edge.label.clone();
+                if let Some(label) = label {
+                    edge.label = label.clone();
+                }
+                let old_from = moved(&mut edge.from, from);
+                let old_to = moved(&mut edge.to, to);
                 let edge = edge.clone();
                 let description = OpDescription::EdgeSet {
                     edge: self.mention_edge(&edge),
                     old_label,
+                    old_from: old_from.map(|end| self.mention_node(&end)),
+                    old_to: old_to.map(|end| self.mention_node(&end)),
                 };
                 Ok((Applied::EdgeSet { id: id.clone() }, description))
             }
@@ -238,6 +256,15 @@ impl Board {
                 Ok((Applied::EdgeRemoved { id: id.clone() }, description))
             }
         }
+    }
+}
+
+/// Moves `end` to `to` when it is given and differs, answering the node it
+/// was at before.
+fn moved(end: &mut NodeId, to: &Option<NodeId>) -> Option<NodeId> {
+    match to {
+        Some(to) if to != end => Some(std::mem::replace(end, to.clone())),
+        _ => None,
     }
 }
 
