@@ -3,6 +3,7 @@ import type { SessionId, ThreadId } from '@delta/model';
 import type { SessionEvent } from '@delta/wire-gen';
 import {
   firstOtherSessionId,
+  invalidateChangedBoardComments,
   invalidateChangedSessionBoard,
   invalidateRepositoriesAndPullRequests,
   invalidateSessions,
@@ -62,7 +63,9 @@ import { useNotificationStore } from '../store/notificationStore';
  * open-send list, but never touch the focused transcript.
  *
  * A `board_changed` touches the query cache only: the session's board list and
- * the board it names refetch where the board pane shows them.
+ * the board it names refetch where the board pane shows them. A
+ * `board_comments_changed` likewise refetches the comments of the board it
+ * names — its thread list and every thread of it held.
  *
  * The repository-clone events are the one family naming no session at all: they
  * report a workspace-level job, so they are routed by repository rather than by
@@ -399,6 +402,12 @@ export function applySessionEvent(
         event.path,
         event.revision,
       );
+      break;
+    case 'board_comments_changed':
+      // A comment was written on the board, by the agent or by a person, or
+      // a thread was marked read. The event names the thread but carries
+      // none of it, so the board's comments refetch where they are shown.
+      invalidateChangedBoardComments(queryClient, event.session_id, event.path);
       break;
     case 'repository_clone_completed':
     case 'repository_clone_failed':

@@ -88,16 +88,25 @@ export {
 export { useProvidersQuery } from './provider-queries';
 export {
   useApplySessionBoardOpsMutation,
+  useMarkSessionCommentThreadReadMutation,
+  useReplyToSessionCommentThreadMutation,
   useSessionBoardQuery,
   useSessionBoardsQuery,
+  useSessionCommentThreadQuery,
+  useSessionCommentThreadsQuery,
+  useStartSessionCommentThreadMutation,
   type BoardRevalidation,
+  type ReplyToSessionCommentThread,
   type SessionBoardOps,
+  type SessionCommentThreadRef,
+  type StartSessionCommentThread,
 } from './board-queries';
 export {
   appendSessionSend,
   firstOtherSessionId,
   hasPendingSessionsRefetch,
   invalidateAll,
+  invalidateChangedBoardComments,
   invalidateChangedSessionBoard,
   invalidateRepositoriesAndPullRequests,
   invalidateSessions,

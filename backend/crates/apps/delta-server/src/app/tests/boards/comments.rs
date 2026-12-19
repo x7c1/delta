@@ -2,21 +2,20 @@
 //! starts, reads and replies to them (`/board/board/threads…`), and the count
 //! of threads awaiting a reply on `GET /board/board`.
 
-use delta_model::{CommentAuthor, CommentBody, CommentThreadId, MAX_COMMENT_BODY_CHARS};
-use delta_usecase::{CommentThreadStore, NewComment};
+use delta_model::MAX_COMMENT_BODY_CHARS;
 
 use super::*;
 
 /// A session working in a directory holding `a.board.json` (`b-a`) with the
 /// nodes `api` and `q` and the edge `e-1` between them, with its board token.
-struct Commented {
-    state: AppState,
+pub(super) struct Commented {
+    pub(super) state: AppState,
     _cwd: tempfile::TempDir,
     token: String,
 }
 
 impl Commented {
-    async fn new() -> Commented {
+    pub(super) async fn new() -> Commented {
         let state = test_state().await;
         let cwd = tempfile::tempdir().unwrap();
         let token = session_in(&state, "sess-a", cwd.path()).await;
@@ -41,7 +40,7 @@ impl Commented {
         commented
     }
 
-    async fn request(
+    pub(super) async fn request(
         &self,
         method: &str,
         uri: &str,
@@ -51,7 +50,12 @@ impl Commented {
     }
 
     /// Start a thread on `kind` `id` with `text`, as the agent.
-    async fn start(&self, kind: &str, id: &str, text: &str) -> (StatusCode, serde_json::Value) {
+    pub(super) async fn start(
+        &self,
+        kind: &str,
+        id: &str,
+        text: &str,
+    ) -> (StatusCode, serde_json::Value) {
         self.request(
             "POST",
             "/board/board/threads?path=a.board.json",
@@ -60,7 +64,7 @@ impl Commented {
         .await
     }
 
-    async fn reply(&self, thread: &str, text: &str) -> (StatusCode, serde_json::Value) {
+    pub(super) async fn reply(&self, thread: &str, text: &str) -> (StatusCode, serde_json::Value) {
         let uri = format!("/board/board/threads/{thread}/comments?path=a.board.json");
         self.request("POST", &uri, Some(serde_json::json!({ "body": text })))
             .await
@@ -74,29 +78,23 @@ impl Commented {
         body
     }
 
-    /// A person's comment `text` added to `thread`, through the store since
-    /// no endpoint writes a person's comment.
-    async fn person_replies(&self, thread: &str, text: &str) {
-        let added = self
-            .state
-            .interactor()
-            .store()
-            .add_comment(
-                &"b-a".into(),
-                &CommentThreadId::from(thread),
-                NewComment {
-                    author: CommentAuthor::Person,
-                    session_id: &"sess-a".into(),
-                    body: &CommentBody::parse(text.to_owned()).unwrap(),
-                },
-            )
-            .await
-            .unwrap();
-        assert!(added);
+    /// A person's comment `text` added to `thread`, through the browser's
+    /// endpoint.
+    pub(super) async fn person_replies(&self, thread: &str, text: &str) {
+        let uri = format!("/api/sessions/sess-a/board/threads/{thread}/comments?path=a.board.json");
+        let (status, body) = send(
+            &self.state,
+            Some(&bearer()),
+            "POST",
+            &uri,
+            Some(serde_json::json!({ "body": text })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     }
 }
 
-fn listed_ids(listing: &serde_json::Value) -> Vec<&str> {
+pub(super) fn listed_ids(listing: &serde_json::Value) -> Vec<&str> {
     listing["threads"]
         .as_array()
         .unwrap()

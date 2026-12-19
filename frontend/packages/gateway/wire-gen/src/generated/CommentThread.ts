@@ -4,8 +4,9 @@ import type { CommentTarget } from "./CommentTarget";
 
 /**
  * Response for `POST /board/board/threads`, `GET /board/board/threads/{id}`
- * and `POST /board/board/threads/{id}/comments`: the thread with all its
- * comments, oldest first. `awaiting_reply` is `true` when its newest
+ * and `POST /board/board/threads/{id}/comments`, and for the browser's
+ * same routes under `/api/sessions/{id}/board/threads`: the thread with all
+ * its comments, oldest first. `awaiting_reply` is `true` when its newest
  * comment is a person's.
  */
 export type CommentThread = { id: string, target: CommentTarget, 

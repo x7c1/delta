@@ -23,12 +23,14 @@ directory. It is a surface of its own, beside the browser's `/api/*`:
   made it, so the agent can learn what a person changed
   ([Recorded changes](#recorded-changes)).
 
-The browser reads and changes the same boards through three `/api/*`
-endpoints that name the session in the path
+The browser reads and changes the same boards, and their comment threads,
+through `/api/*` endpoints that name the session in the path
 ([Browser endpoints](#browser-endpoints)), and hears of every write through
 Delta — the agent's or a person's — as a
 [`board_changed` event](#the-board_changed-event) on `/ws` that says who made
-it. A change made outside Delta is not announced; the pane showing a board
+it, or a [`board_comments_changed` event](#the-board_comments_changed-event)
+for a comment or a thread marked read. A change made outside Delta is not
+announced; the pane showing a board
 ([boards.md](../boards.md)) revalidates it by its revision, and keeps the
 layout it drew each board with through two more `/api/*` endpoints
 ([Kept layouts](#kept-layouts)).
@@ -317,9 +319,16 @@ in the board file:
   when read or replied to, and shows again once the board has that id again.
 - A thread **awaits the agent's reply** when its newest comment is a
   person's.
+- What the person has read is kept per thread (one person uses a Delta
+  server): a thread is **unread** while it holds a comment by the agent newer
+  than the last time the person marked it read or wrote in it. A comment the
+  person writes counts as read.
 
 Through `/board/*` the agent starts threads and replies, always as
-`agent`; these endpoints write no person's comment.
+`agent`. The browser does the same as `person`
+([Browser comment threads](#browser-comment-threads)), and marks threads
+read. Every comment written and every thread marked read is announced as
+[`board_comments_changed`](#the-board_comments_changed-event).
 
 ### `GET /board/board/threads`
 
@@ -443,14 +452,17 @@ in the event.
 
 The browser reads a session's boards — to show one beside the session's
 conversation — and changes them as a person through three endpoints under
-`/api/`. They take the per-run bearer token like every `/api/*` route (a board
-token opens none, `401`), name the session in the path, and act in that
-session's working directory with exactly the [path rules](#board-paths) and
-[errors](#errors) above: the server runs the same code as for the agent's
-`/board/*` and differs only in how it finds the session, and in the `author`
-its [`board_changed` event](#the-board_changed-event) carries. A session that
-does not exist is `404` with `code` `session_not_found`, as the other
-`/api/sessions/{id}/…` routes answer. The browser does not create boards.
+`/api/`, and holds the comment threads on them through five more
+([Browser comment threads](#browser-comment-threads)). They take the per-run
+bearer token like every `/api/*` route (a board token opens none, `401`),
+name the session in the path, and act in that session's working directory
+with exactly the [path rules](#board-paths) and [errors](#errors) above: the
+server runs the same code as for the agent's `/board/*` and differs only in
+how it finds the session, in the `author` of what it writes, and in what the
+comment threads add for the person (`unread`, and marking a thread read). A
+session that does not exist is `404` with `code` `session_not_found`, as the
+other `/api/sessions/{id}/…` routes answer. The browser does not create
+boards.
 
 ### `GET /api/sessions/{id}/boards`
 
@@ -476,6 +488,42 @@ answer, the same atomic batch and refusals (`404`, `422` with the refused
 operation's `index`, nothing written), and the same board-file lock, so a
 person's change and the agent's never lose each other. The write is announced
 as `board_changed` with `author` `person`.
+
+### Browser comment threads
+
+The [comment threads](#comment-threads) of the board at
+`?path=<board path>`, as the agent's `/board/board/threads…` endpoints hold
+them — the same code, the same bodies and the same refusals — but written as
+`person`, recorded with the session the path names. A request with a thread
+whose node or edge is not on the board is `404` (`thread_not_found`).
+
+- `GET /api/sessions/{id}/board/threads` — the listing of
+  [`GET /board/board/threads`](#get-boardboardthreads), in the same order,
+  each thread also with `unread`: whether it holds a comment by the agent the
+  person has not read.
+
+  ```json
+  { "threads": [
+      { "id": "t-3e4f5a6b",
+        "target": { "kind": "node", "node": { "id": "n-1a2b", "label": "API" } },
+        "comments": 2, "last_author": "agent",
+        "last_written_at": "2026-12-20T03:00:00Z", "awaiting_reply": false,
+        "unread": true } ] }
+  ```
+
+- `POST /api/sessions/{id}/board/threads` — starts a thread with the
+  person's first comment, as
+  [`POST /board/board/threads`](#post-boardboardthreads) does.
+- `GET /api/sessions/{id}/board/threads/{thread_id}` — the thread, as
+  [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
+  answers it.
+- `POST /api/sessions/{id}/board/threads/{thread_id}/comments` — adds the
+  person's reply, as
+  [`POST /board/board/threads/{thread_id}/comments`](#post-boardboardthreadsthread_idcomments)
+  adds the agent's.
+- `POST /api/sessions/{id}/board/threads/{thread_id}/read` — marks the thread
+  read by the person up to its newest comment: **204** with no body, or
+  **404** / **422** as reading the thread.
 
 ## Kept layouts
 
@@ -570,3 +618,26 @@ reader that needs a fresh board is the pane that shows it. So a write through
 Delta is pushed, and anything else is pulled by that one pane: it revalidates
 the board it shows with `If-None-Match` on focus and every few seconds while
 it is visible, and an unchanged board costs a `304`.
+
+## The `board_comments_changed` event
+
+After every comment written through Delta — a thread started or a reply, by
+the agent through `/board/*` or by a person through `/api/*` — and every
+thread the person marks read, the server sends a `board_comments_changed`
+event on the [`/ws` stream](live-channels.md#boards):
+
+```json
+{ "kind": "board_comments_changed",
+  "session_id": "sess-1",
+  "path": "docs/orders.board.json",
+  "thread_id": "t-9c0d1e2f" }
+```
+
+- It is sent once the store has taken the write, for the session the request
+  acted for, with `path` as the request named it, as
+  [`board_changed`](#the-board_changed-event) is.
+- It carries none of the thread: a pane refetches the board's threads and the
+  thread it shows.
+- A refused request sends nothing, and neither does a read.
+- Threads are kept by the board's id, so another session showing the same
+  board reads the change, but is not told of it.

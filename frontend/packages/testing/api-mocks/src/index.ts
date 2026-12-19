@@ -64,4 +64,5 @@ export {
   mockArchitectureBoard,
   mockBoardRevision,
   type MockBoardFile,
+  type MockCommentThread,
 } from './boardFixtures';

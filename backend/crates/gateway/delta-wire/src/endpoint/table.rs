@@ -8,7 +8,8 @@ use super::{Endpoint, EndpointSpec, Method};
 use crate::board_api::{
     WireBoard, WireBoardChangesResponse, WireBoardListResponse, WireBoardOpsRequest,
     WireBoardOpsResponse, WireBoardResponse, WireCommentRequest, WireCommentThread,
-    WireCommentThreadsResponse, WireCreateBoardRequest, WireStartCommentThreadRequest,
+    WireCommentThreadsResponse, WireCreateBoardRequest, WireSessionCommentThreadsResponse,
+    WireStartCommentThreadRequest,
 };
 use crate::hooks::{
     MessageDisplayPayload, PermissionRequestPayload, PermissionRequestResponse, PostToolUsePayload,
@@ -165,6 +166,34 @@ declare_endpoints! {
     ApplySessionBoardOps: POST "/api/sessions/{id}/board/ops",
         request = WireBoardOpsRequest,
         response = WireBoardOpsResponse;
+
+    /// The comment threads of the board at `?path=` in the session's working
+    /// directory, as `ListCommentThreads` lists them, each also saying
+    /// whether it holds an agent's comment the person has not read.
+    ListSessionCommentThreads: GET "/api/sessions/{id}/board/threads",
+        response = WireSessionCommentThreadsResponse;
+
+    /// Starts a thread on a node or edge of the board at `?path=` with a
+    /// person's first comment, as `StartCommentThread` does for the agent;
+    /// answers the thread.
+    StartSessionCommentThread: POST "/api/sessions/{id}/board/threads",
+        request = WireStartCommentThreadRequest,
+        response = WireCommentThread;
+
+    /// One thread of the board at `?path=` with all its comments, as
+    /// `GetCommentThread` answers it.
+    GetSessionCommentThread: GET "/api/sessions/{id}/board/threads/{thread_id}",
+        response = WireCommentThread;
+
+    /// Adds a person's reply to the end of a thread of the board at
+    /// `?path=`; answers the thread.
+    ReplyToSessionCommentThread: POST "/api/sessions/{id}/board/threads/{thread_id}/comments",
+        request = WireCommentRequest,
+        response = WireCommentThread;
+
+    /// Marks a thread of the board at `?path=` read by the person up to its
+    /// newest comment, and answers `204`.
+    MarkSessionCommentThreadRead: POST "/api/sessions/{id}/board/threads/{thread_id}/read";
 
     /// The layout the board pane last saved for the board with this id
     /// (the `id` in its file, not a path), so a reload draws the same

@@ -180,6 +180,15 @@ impl From<SessionEvent> for WireSessionEvent {
                 revision,
                 author: WireBoardChangeAuthor::from(author),
             },
+            SessionEvent::BoardCommentsChanged {
+                session_id,
+                path,
+                thread_id,
+            } => Self::BoardCommentsChanged {
+                session_id: session_id.0,
+                path,
+                thread_id: thread_id.as_str().to_owned(),
+            },
             SessionEvent::RepositoryCloneCompleted {
                 repo_owner,
                 repo_name,

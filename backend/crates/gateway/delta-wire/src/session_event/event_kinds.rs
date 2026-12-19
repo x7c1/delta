@@ -53,6 +53,7 @@ fn sample_events() -> Vec<WireSessionEvent> {
             | WireSessionEvent::SubagentFinished { .. }
             | WireSessionEvent::StatusUpdated { .. }
             | WireSessionEvent::BoardChanged { .. }
+            | WireSessionEvent::BoardCommentsChanged { .. }
             | WireSessionEvent::RepositoryCloneCompleted { .. }
             | WireSessionEvent::RepositoryCloneFailed { .. } => {}
         }
@@ -181,6 +182,11 @@ fn sample_events() -> Vec<WireSessionEvent> {
             path: "docs/orders.board.json".to_owned(),
             revision: "3f9a1c".to_owned(),
             author: WireBoardChangeAuthor::Agent,
+        },
+        WireSessionEvent::BoardCommentsChanged {
+            session_id: session_id(),
+            path: "docs/orders.board.json".to_owned(),
+            thread_id: "t-9c0d1e2f".to_owned(),
         },
         WireSessionEvent::RepositoryCloneCompleted {
             repo_owner: "x7c1".to_owned(),

@@ -317,6 +317,21 @@ export function invalidateChangedSessionBoard(
   invalidateDiscardingInFlight(queryClient, boardKey);
 }
 
+/**
+ * A comment thread on a board of a session was written to
+ * (`board_comments_changed`): mark everything cached of that board's comments
+ * stale — its thread list and every thread of it held — so what something is
+ * showing refetches. Threads are not patched from the event, which names the
+ * thread but carries none of it.
+ */
+export function invalidateChangedBoardComments(
+  queryClient: QueryClient,
+  sessionId: SessionId,
+  path: string,
+): void {
+  invalidateDiscardingInFlight(queryClient, queryKeys.sessionBoardComments(sessionId, path));
+}
+
 /** Mark a single session's open-send list stale so it refetches. */
 export function invalidateSessionSends(
   queryClient: QueryClient,

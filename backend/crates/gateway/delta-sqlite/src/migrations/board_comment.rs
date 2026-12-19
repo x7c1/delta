@@ -21,13 +21,21 @@
 //! - `author` is who wrote the comment, `agent` or `person`.
 //! - `body` is the comment as given, never empty; its upper bound on length
 //!   is the model's `MAX_COMMENT_BODY_CHARS`, checked before it is written.
+//! - `board_thread.person_read_seq` (v16) is the `seq` of the newest comment
+//!   of the thread the person has read; `NULL` when they have read none. One
+//!   person uses a Delta server, so one column holds what they have read. A
+//!   thread is unread for them while it holds an agent's comment above it;
+//!   writing a comment, or marking the thread read, moves it to the thread's
+//!   newest comment.
 
 use super::Step;
 
-/// The comment tables' history: created at v15.
-pub(super) const STEPS: &[Step] = &[Step::additive(
-    15,
-    "\
+/// The comment tables' history: created at v15, and what the person has read
+/// of each thread at v16.
+pub(super) const STEPS: &[Step] = &[
+    Step::additive(
+        15,
+        "\
 CREATE TABLE IF NOT EXISTS board_thread (
   id          TEXT PRIMARY KEY CHECK (id LIKE 't-%'),
   board_id    TEXT NOT NULL,
@@ -45,4 +53,13 @@ CREATE TABLE IF NOT EXISTS board_comment (
   written_at TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS ix_board_comment_thread ON board_comment (thread_id, seq);",
-)];
+    ),
+    // v16: what the person has read. Nullable with no default, so every
+    // existing thread reads "nothing read" — and a thread whose comments are
+    // all the person's own is still read, since only an agent's comment above
+    // the mark makes a thread unread.
+    Step::additive(
+        16,
+        "ALTER TABLE board_thread ADD COLUMN person_read_seq INTEGER;",
+    ),
+];

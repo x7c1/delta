@@ -82,6 +82,26 @@ fn api_router(state: AppState) -> Router {
             endpoint::ApplySessionBoardOps,
             board_api::apply_session_board_ops,
         )
+        .bind(
+            endpoint::ListSessionCommentThreads,
+            board_api::list_session_comment_threads,
+        )
+        .bind(
+            endpoint::StartSessionCommentThread,
+            board_api::start_session_comment_thread,
+        )
+        .bind(
+            endpoint::GetSessionCommentThread,
+            board_api::get_session_comment_thread,
+        )
+        .bind(
+            endpoint::ReplyToSessionCommentThread,
+            board_api::reply_to_session_comment_thread,
+        )
+        .bind(
+            endpoint::MarkSessionCommentThreadRead,
+            board_api::mark_session_comment_thread_read,
+        )
         .bind(endpoint::GetBoardLayout, api::get_board_layout)
         .bind(endpoint::SaveBoardLayout, api::save_board_layout)
         .bind(endpoint::ListThreadMessages, api::thread_messages)

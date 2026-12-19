@@ -1,6 +1,6 @@
 //! The comment threads on boards.
 
-use delta_model::{BoardId, CommentTarget, CommentThreadId};
+use delta_model::{BoardId, CommentAuthor, CommentTarget, CommentThreadId};
 
 use crate::error::Result;
 use crate::ports::{CommentThreadRead, CommentThreadSummary, NewComment, StoredComment};
@@ -14,6 +14,23 @@ pub(crate) struct FakeCommentThread {
     pub(crate) thread: CommentThreadRead,
     /// The sequence number of its newest comment, across every thread.
     pub(crate) last_seq: i64,
+    /// The sequence number of its newest comment by the agent; 0 when it has
+    /// none.
+    pub(crate) last_agent_seq: i64,
+    /// The `board_thread.person_read_seq` column: the sequence number of the
+    /// newest comment the person has read; 0 when none.
+    pub(crate) person_read_seq: i64,
+}
+
+impl FakeCommentThread {
+    /// Note the comment numbered `seq`, by `author`, as the thread's newest.
+    fn wrote(&mut self, seq: i64, author: CommentAuthor) {
+        self.last_seq = seq;
+        match author {
+            CommentAuthor::Agent => self.last_agent_seq = seq,
+            CommentAuthor::Person => self.person_read_seq = seq,
+        }
+    }
 }
 
 fn stored(comment: NewComment<'_>) -> StoredComment {
@@ -41,8 +58,8 @@ impl FakeStore {
             return Ok(false);
         }
         g.next_comment_seq += 1;
-        let last_seq = g.next_comment_seq;
-        g.comment_threads.push(FakeCommentThread {
+        let seq = g.next_comment_seq;
+        let mut row = FakeCommentThread {
             board_id: board_id.clone(),
             thread: CommentThreadRead {
                 id: thread_id.clone(),
@@ -50,8 +67,12 @@ impl FakeStore {
                 started_at: FAKE_CREATED_AT.to_owned(),
                 comments: vec![stored(first)],
             },
-            last_seq,
-        });
+            last_seq: 0,
+            last_agent_seq: 0,
+            person_read_seq: 0,
+        };
+        row.wrote(seq, first.author);
+        g.comment_threads.push(row);
         Ok(true)
     }
 
@@ -72,7 +93,7 @@ impl FakeStore {
             return Ok(false);
         };
         row.thread.comments.push(stored(comment));
-        row.last_seq = seq;
+        row.wrote(seq, comment.author);
         Ok(true)
     }
 
@@ -99,6 +120,7 @@ impl FakeStore {
                     comments: thread.comments.len() as u32,
                     last_author: last.author,
                     last_written_at: last.written_at.clone(),
+                    unread_by_person: row.last_agent_seq > row.person_read_seq,
                 }
             })
             .collect())
@@ -114,5 +136,22 @@ impl FakeStore {
             .iter()
             .find(|row| &row.board_id == board_id && &row.thread.id == thread_id)
             .map(|row| row.thread.clone()))
+    }
+
+    pub(super) async fn mark_comment_thread_read(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+    ) -> Result<bool> {
+        let mut g = self.inner.lock().unwrap();
+        let Some(row) = g
+            .comment_threads
+            .iter_mut()
+            .find(|row| &row.board_id == board_id && &row.thread.id == thread_id)
+        else {
+            return Ok(false);
+        };
+        row.person_read_seq = row.last_seq;
+        Ok(true)
     }
 }

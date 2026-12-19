@@ -20,7 +20,9 @@
 //! reverse with the same types, so the two cannot drift.
 //!
 //! The comment threads on a board's nodes and edges are read and written
-//! through the same surface (`/board/board/threads…`).
+//! through the same surface (`/board/board/threads…`), and by the browser
+//! under `/api/sessions/{id}/board/threads…` with the same shapes, besides
+//! its listing, which also says what the person has not read.
 //!
 //! The wire spells an operation and its result in kebab case (`add-node`,
 //! `node-added`), the way the agent's command line names them.
@@ -77,5 +79,9 @@ mod node_mention;
 pub use node_mention::WireNodeMention;
 mod note_change;
 pub use note_change::WireNoteChange;
+mod session_comment_thread_entry;
+pub use session_comment_thread_entry::WireSessionCommentThreadEntry;
+mod session_comment_threads_response;
+pub use session_comment_threads_response::WireSessionCommentThreadsResponse;
 mod start_comment_thread_request;
 pub use start_comment_thread_request::WireStartCommentThreadRequest;

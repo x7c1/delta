@@ -16,11 +16,17 @@ use crate::error::Result;
 /// comment. A thread's target is not checked against the board here — the
 /// same board can differ between worktrees and branches — so a reader leaves
 /// out the threads whose target is not on the board as it reads it now.
+///
+/// It also keeps, per thread, how far the person has read it: one person uses
+/// a Delta server, so there is one such mark per thread. A comment the person
+/// writes moves the mark to it, so their own comments never leave a thread
+/// unread.
 #[async_trait]
 pub trait CommentThreadStore: Send + Sync {
     /// Start the thread `thread_id` on `target` of `board_id` with its first
     /// comment, stamped with the current time. `false`, writing nothing, when
-    /// a thread already has that id.
+    /// a thread already has that id. A person's first comment leaves the
+    /// thread read by them.
     async fn start_comment_thread(
         &self,
         board_id: &BoardId,
@@ -31,7 +37,8 @@ pub trait CommentThreadStore: Send + Sync {
 
     /// Add `comment` to the end of the thread `thread_id` of `board_id`,
     /// stamped with the current time. `false`, writing nothing, when the
-    /// board has no such thread.
+    /// board has no such thread. A person's comment marks the thread read by
+    /// them up to it.
     async fn add_comment(
         &self,
         board_id: &BoardId,
@@ -49,6 +56,15 @@ pub trait CommentThreadStore: Send + Sync {
         board_id: &BoardId,
         thread_id: &CommentThreadId,
     ) -> Result<Option<CommentThreadRead>>;
+
+    /// Mark the thread `thread_id` of `board_id` read by the person up to its
+    /// newest comment. `false`, writing nothing, when the board has no such
+    /// thread.
+    async fn mark_comment_thread_read(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+    ) -> Result<bool>;
 }
 
 #[async_trait]
@@ -84,5 +100,13 @@ impl CommentThreadStore for Box<dyn SessionStore> {
         thread_id: &CommentThreadId,
     ) -> Result<Option<CommentThreadRead>> {
         (**self).comment_thread(board_id, thread_id).await
+    }
+
+    async fn mark_comment_thread_read(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+    ) -> Result<bool> {
+        (**self).mark_comment_thread_read(board_id, thread_id).await
     }
 }

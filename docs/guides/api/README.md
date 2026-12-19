@@ -39,10 +39,12 @@ kinds of traffic, and this directory has one page per area:
   directory, with a per-session board token instead of the bearer token, and
   what a person changed on a board since the agent last looked
   (`/board/board/changes`), and the comment threads on a board's nodes and
-  edges (`/board/board/threads`); the browser's reads and changes of them (`/api/sessions/{id}/boards`,
-  `/api/sessions/{id}/board`, `/api/sessions/{id}/board/ops`) with the
-  `board_changed` event that says who made a change, and the layout the board
-  pane keeps of each board (`/api/boards/{board_id}/layout`).
+  edges (`/board/board/threads`); the browser's reads and changes of them
+  (`/api/sessions/{id}/boards`, `/api/sessions/{id}/board`,
+  `/api/sessions/{id}/board/ops`, `/api/sessions/{id}/board/threads`) with
+  the `board_changed` event that says who made a change and the
+  `board_comments_changed` event, and the layout the board pane keeps of each
+  board (`/api/boards/{board_id}/layout`).
 
 The JSON shapes shared across those surfaces (`Session`, `Thread`, `Message`,
 `ContentBlock`, `Send`) live in **[shapes.md](shapes.md)**.
