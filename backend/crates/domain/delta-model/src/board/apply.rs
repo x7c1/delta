@@ -170,15 +170,29 @@ impl Board {
                 };
                 Ok((applied, description))
             }
-            BoardOp::AddEdge { from, to, label } => {
+            BoardOp::AddEdge {
+                id,
+                from,
+                to,
+                label,
+            } => {
                 for end in [from, to] {
                     if self.node(end).is_none() {
                         return Err(BoardError::UnknownNode { id: end.clone() });
                     }
                 }
-                let id = EdgeId(mint_id(IdKind::Edge, mint, |id| {
-                    self.edges.iter().any(|edge| edge.id.as_str() == id)
-                })?);
+                let id = match id {
+                    Some(id) => {
+                        check_id(id.as_str(), IdKind::Edge)?;
+                        if self.edges.iter().any(|edge| &edge.id == id) {
+                            return Err(BoardError::DuplicateEdge { id: id.clone() });
+                        }
+                        id.clone()
+                    }
+                    None => EdgeId(mint_id(IdKind::Edge, mint, |id| {
+                        self.edges.iter().any(|edge| edge.id.as_str() == id)
+                    })?),
+                };
                 if let Some(label) = label {
                     check_line(label, || TextField::EdgeLabel(id.clone()))?;
                 }

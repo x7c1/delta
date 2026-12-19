@@ -74,6 +74,7 @@ fn each_kind_of_operation_is_described_with_its_labels() {
             note: Some("jobs".to_owned()),
         },
         BoardOp::AddEdge {
+            id: None,
             from: "api".into(),
             to: "q".into(),
             label: Some("enqueues".to_owned()),

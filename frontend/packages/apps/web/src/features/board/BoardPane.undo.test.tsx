@@ -133,8 +133,8 @@ describe('BoardPane undo and redo', () => {
     await press(user, UNDO, 2);
     expect(posted[1]).toEqual([
       { op: 'add-node', id: 'n1', label: 'Middle' },
-      { op: 'add-edge', from: 'n0', to: 'n1', label: 'leads to' },
-      { op: 'add-edge', from: 'n1', to: 'n2' },
+      { op: 'add-edge', id: 'e0', from: 'n0', to: 'n1', label: 'leads to' },
+      { op: 'add-edge', id: 'e1', from: 'n1', to: 'n2' },
     ]);
     await waitFor(() => expect(edgeLabels()).toEqual(['leads to']));
     expect(node('Middle')).not.toHaveClass('delta-board-removing');
@@ -142,13 +142,13 @@ describe('BoardPane undo and redo', () => {
     await press(user, REDO, 3);
     expect(posted[2]).toEqual([{ op: 'remove-node', id: 'n1' }]);
 
-    // The edges came back under new ids: undoing the removal again still
-    // restores them.
+    // The edges came back under their old ids: undoing the removal again
+    // restores them under those ids once more.
     await press(user, UNDO, 4);
     expect(posted[3]).toEqual(posted[1]);
   });
 
-  it('undoes an edge removal and finds the edge under its new id on redo', async () => {
+  it('undoes an edge removal under the edge’s old id, and removes it again on redo', async () => {
     await showBoard(['Start', 'End']);
     const user = userEvent.setup();
     click(document.querySelector('[data-testid="board-edge-label"]') as Element);
@@ -156,13 +156,13 @@ describe('BoardPane undo and redo', () => {
     expect(posted[0]).toEqual([{ op: 'remove-edge', id: 'e0' }]);
 
     await press(user, UNDO, 2);
-    expect(posted[1]).toEqual([{ op: 'add-edge', from: 'n0', to: 'n1', label: 'leads to' }]);
+    expect(posted[1]).toEqual([
+      { op: 'add-edge', id: 'e0', from: 'n0', to: 'n1', label: 'leads to' },
+    ]);
     await waitFor(() => expect(edgeLabels()).toEqual(['leads to']));
 
     await press(user, REDO, 3);
-    const [redone] = posted[2];
-    expect(redone).toMatchObject({ op: 'remove-edge' });
-    expect(redone.op === 'remove-edge' && redone.id).not.toBe('e0');
+    expect(posted[2]).toEqual([{ op: 'remove-edge', id: 'e0' }]);
     await waitFor(() => expect(edgeLabels()).toEqual([]));
     expect(screen.queryByTestId('board-edit-error')).not.toBeInTheDocument();
   });
@@ -238,6 +238,46 @@ describe('BoardPane undo and redo', () => {
     const message = await screen.findByTestId('board-edit-error');
     expect(message).toHaveTextContent('Could not undo');
     expect(message).toHaveTextContent('no node "n0"');
+
+    // The edit before it is still there to undo.
+    await press(user, UNDO, 4);
+    expect(posted[3]).toEqual([{ op: 'set-node', id: 'n1', label: 'End' }]);
+    expect(await screen.findByText('End')).toBeInTheDocument();
+    expect(screen.queryByTestId('board-edit-error')).not.toBeInTheDocument();
+  });
+
+  it('says why an undo was refused when the agent took the edge’s id, and drops only that edit', async () => {
+    const queryClient = await showBoard(['Start', 'End']);
+    const user = userEvent.setup();
+    await rename(user, 'End', 'Finish');
+    click(document.querySelector('[data-testid="board-edge-label"]') as Element);
+    await press(user, '{Delete}', 2);
+    expect(posted[1]).toEqual([{ op: 'remove-edge', id: 'e0' }]);
+    await waitFor(() => expect(edgeLabels()).toEqual([]));
+
+    // The agent adds an edge of its own under the id the removed one had.
+    const byAgent: Board = {
+      id: 'b-1',
+      title: 'Flow',
+      nodes: [
+        { id: 'n0', label: 'Start', note: 'about Start' },
+        { id: 'n1', label: 'Finish', note: null },
+      ],
+      edges: [{ id: 'e0', from: 'n1', to: 'n0', label: 'returns' }],
+    };
+    mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: byAgent }]);
+    deliverBoardChanged(queryClient, PATH, mockBoardRevision(byAgent));
+    await waitFor(() => expect(edgeLabels()).toEqual(['returns']));
+    click(flowNode(node('Finish')));
+
+    await press(user, UNDO, 3);
+    expect(posted[2]).toEqual([
+      { op: 'add-edge', id: 'e0', from: 'n0', to: 'n1', label: 'leads to' },
+    ]);
+    const message = await screen.findByTestId('board-edit-error');
+    expect(message).toHaveTextContent('Could not undo');
+    expect(message).toHaveTextContent('"e0"');
+    expect(edgeLabels()).toEqual(['returns']);
 
     // The edit before it is still there to undo.
     await press(user, UNDO, 4);

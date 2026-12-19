@@ -171,13 +171,14 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     },
     CommandUsage {
         name: "add-edge",
-        args: "<board> --from <id> --to <id> [--label <text>]",
+        args: "<board> --from <id> --to <id> [--id <id>] [--label <text>]",
         summary: "add an edge between two nodes",
-        values: &["--from", "--to", "--label"],
+        values: &["--from", "--to", "--id", "--label"],
         flags: &[],
         build: |given, usage| {
             let [board] = given.exactly(usage)?;
             let op = WireBoardOp::AddEdge {
+                id: given.values.remove("--id"),
                 from: given.required(usage, "--from")?,
                 to: given.required(usage, "--to")?,
                 label: given.values.remove("--label"),

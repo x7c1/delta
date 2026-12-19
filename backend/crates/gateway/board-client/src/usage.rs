@@ -94,7 +94,7 @@ delta-board changes <board> [--all]                                             
 delta-board add-node <board> --label <text> [--id <id>] [--note <text>]              add a node
 delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]  change a node's label or note
 delta-board rm-node <board> <node-id>                                                remove a node and every edge touching it
-delta-board add-edge <board> --from <id> --to <id> [--label <text>]                  add an edge between two nodes
+delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]      add an edge between two nodes
 delta-board set-edge <board> <edge-id> (--label <text> | --no-label)                 change or clear an edge's label
 delta-board rm-edge <board> <edge-id>                                                remove an edge
 delta-board apply <board>                                                            apply the batch {\"ops\": [...]} read from stdin in one request
@@ -117,7 +117,7 @@ delta-board help                                                                
        delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
        delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
        delta-board rm-node <board> <node-id>
-       delta-board add-edge <board> --from <id> --to <id> [--label <text>]
+       delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]
        delta-board set-edge <board> <edge-id> (--label <text> | --no-label)
        delta-board rm-edge <board> <edge-id>
        delta-board apply <board>

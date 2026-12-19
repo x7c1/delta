@@ -21,8 +21,10 @@ pub enum BoardOp {
     },
     /// Removes a node and every edge that touches it.
     RemoveNode { id: NodeId },
-    /// Appends an edge with a minted id, `e-<token>`.
+    /// Appends an edge. With no `id`, one is minted as `e-<token>`; a given
+    /// `id` that already exists is an error.
     AddEdge {
+        id: Option<EdgeId>,
         from: NodeId,
         to: NodeId,
         label: Option<String>,

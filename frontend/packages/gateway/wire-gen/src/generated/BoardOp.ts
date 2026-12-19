@@ -10,8 +10,9 @@
  *   and/or note. A missing field is left as it is; `"note": null` clears the
  *   note.
  * - `{"op": "remove-node", "id"}` removes a node and every edge touching it.
- * - `{"op": "add-edge", "from", "to", "label"?}` appends an edge with a
- *   minted id (`e-<token>`).
+ * - `{"op": "add-edge", "id"?, "from", "to", "label"?}` appends an edge.
+ *   With no `id`, one is minted (`e-<token>`); give one to bring an edge
+ *   back under the id it had, as an undo of its removal does.
  * - `{"op": "set-edge", "id", "label"}` replaces an edge's label; `null`
  *   clears it.
  * - `{"op": "remove-edge", "id"}` removes an edge.
@@ -29,7 +30,7 @@ export type BoardOp = { "op": "add-node", id?: string, label: string, note?: str
 /**
  * Missing: leave the note. `null`: clear it. A string: replace it.
  */
-note?: string | null, } | { "op": "remove-node", id: string, } | { "op": "add-edge", from: string, to: string, label?: string, } | { "op": "set-edge", id: string, 
+note?: string | null, } | { "op": "remove-node", id: string, } | { "op": "add-edge", id?: string, from: string, to: string, label?: string, } | { "op": "set-edge", id: string, 
 /**
  * Required; `null` clears the label.
  */

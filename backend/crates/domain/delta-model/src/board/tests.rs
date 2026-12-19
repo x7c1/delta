@@ -70,6 +70,7 @@ fn add_node(id: Option<&str>, label: &str) -> BoardOp {
 
 fn add_edge(from: &str, to: &str, label: Option<&str>) -> BoardOp {
     BoardOp::AddEdge {
+        id: None,
         from: from.into(),
         to: to.into(),
         label: label.map(str::to_owned),
@@ -398,6 +399,59 @@ fn add_edge_appends_with_a_minted_id() {
             to: "b".into(),
             label: Some("loops".to_owned()),
         })
+    );
+}
+
+#[test]
+fn add_edge_with_a_given_id_keeps_it() {
+    let (board, applied) = sample()
+        .apply(
+            &[BoardOp::AddEdge {
+                id: Some("e-back".into()),
+                from: "a".into(),
+                to: "c".into(),
+                label: None,
+            }],
+            &mut ScriptedMint::new(&[]),
+        )
+        .unwrap();
+    assert_eq!(
+        applied,
+        vec![Applied::EdgeAdded {
+            id: "e-back".into()
+        }]
+    );
+    assert_eq!(board.edges.last(), Some(&edge("e-back", "a", "c")));
+    board.validate().unwrap();
+}
+
+#[test]
+fn a_duplicate_given_edge_id_fails() {
+    let (index, cause) = apply_failing(&[BoardOp::AddEdge {
+        id: Some("e-ab".into()),
+        from: "b".into(),
+        to: "a".into(),
+        label: None,
+    }]);
+    assert_eq!(index, 0);
+    assert!(
+        matches!(cause, BoardError::DuplicateEdge { ref id } if id.as_str() == "e-ab"),
+        "{cause:?}"
+    );
+}
+
+#[test]
+fn an_invalid_given_edge_id_fails() {
+    let (index, cause) = apply_failing(&[BoardOp::AddEdge {
+        id: Some("Bad Edge".into()),
+        from: "a".into(),
+        to: "b".into(),
+        label: None,
+    }]);
+    assert_eq!(index, 0);
+    assert!(
+        matches!(cause, BoardError::InvalidId { kind: IdKind::Edge, ref id } if id == "Bad Edge"),
+        "{cause:?}"
     );
 }
 

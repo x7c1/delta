@@ -206,7 +206,7 @@ The operations:
 | `{"op": "add-node", "id"?, "label", "note"?}` | Appends a node; with no `id`, one is minted (`n-<token>`). |
 | `{"op": "set-node", "id", "label"?, "note"?}` | Changes a node. A missing field is left; `"note": null` clears the note. |
 | `{"op": "remove-node", "id"}` | Removes a node and every edge touching it. |
-| `{"op": "add-edge", "from", "to", "label"?}` | Appends an edge with a minted id (`e-<token>`). |
+| `{"op": "add-edge", "id"?, "from", "to", "label"?}` | Appends an edge; with no `id`, one is minted (`e-<token>`). A given id must be free, as for `add-node`; the board pane gives one to bring back an edge it removed. |
 | `{"op": "set-edge", "id", "label"}` | Replaces an edge's label; `null` clears it. |
 | `{"op": "remove-edge", "id"}` | Removes an edge. |
 

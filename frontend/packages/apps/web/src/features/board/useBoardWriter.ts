@@ -4,14 +4,7 @@ import { queryKeys, useApplySessionBoardOpsMutation } from '@delta/api-client';
 import type { SessionId } from '@delta/model';
 import type { Board, BoardOp, BoardResponse } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
-import {
-  EMPTY_HISTORY,
-  historyEntry,
-  mintedEdges,
-  recordEdit,
-  renameEdges,
-  type BoardHistory,
-} from './history';
+import { EMPTY_HISTORY, historyEntry, recordEdit, type BoardHistory } from './history';
 import { notePersonRevision } from './personRevisions';
 
 /**
@@ -55,7 +48,9 @@ export interface WriteReport {
  * which the reverse batch is computed from. Undo posts the reverse batch to
  * the board as it is now, and redo the forward one: the agent's changes are
  * never undone. When the agent changed the board so that the batch is
- * refused, that entry is dropped and the rest of the history kept.
+ * refused — it removed a node the batch names, or took the id of an edge
+ * the batch brings back — that entry is dropped and the rest of the history
+ * kept.
  */
 export function useBoardWriter(sessionId: SessionId, report: WriteReport): BoardWriter {
   const client = useApiClient();
@@ -103,7 +98,7 @@ export function useBoardWriter(sessionId: SessionId, report: WriteReport): Board
           return;
         }
         const batch = direction === 'undo' ? entry.reverse : entry.forward;
-        const answer = await post(path, batch.ops, direction);
+        const answer = await post(path, batch, direction);
         // Nothing else touches the history while this post is the one in
         // flight, so `entry` is still the last of its list.
         const now = historyOf(path);
@@ -113,11 +108,12 @@ export function useBoardWriter(sessionId: SessionId, report: WriteReport): Board
           keep(path, direction === 'undo' ? { ...now, undo } : { ...now, redo });
           return;
         }
-        const moved =
+        keep(
+          path,
           direction === 'undo'
             ? { undo, redo: [...now.redo, entry] }
-            : { undo: [...now.undo, entry], redo };
-        keep(path, renameEdges(moved, mintedEdges(batch, answer.applied)));
+            : { undo: [...now.undo, entry], redo },
+        );
       });
 
     return {
