@@ -1,11 +1,13 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SessionId } from '@delta/model';
 import type { BoardEntry, BoardResponse } from '@delta/wire-gen';
 import { Panel } from '@delta/ui-kit';
 import { useNavStore } from '../../store/navStore';
-import { BoardView, isTextField } from './BoardView';
+import { BoardCommentDrawer } from './BoardCommentDrawer';
+import { BoardView, isTextField, type DrawnComments } from './BoardView';
 import { isPersonRevision } from './personRevisions';
-import { useBoardEditor, type BoardEditor } from './useBoardEditor';
+import { useBoardComments } from './useBoardComments';
+import { useBoardEditor, type BoardEditor, type BoardItem } from './useBoardEditor';
 import { useBoardLayout } from './useBoardLayout';
 import { useSessionBoard } from './useSessionBoard';
 
@@ -50,12 +52,14 @@ function LaidOutBoard({
   path,
   response,
   editor,
+  comments,
   fontFamily,
 }: {
   sessionId: SessionId;
   path: string;
   response: BoardResponse;
   editor: BoardEditor;
+  comments: DrawnComments;
   fontFamily: string;
 }) {
   const state = useBoardLayout(
@@ -82,6 +86,7 @@ function LaidOutBoard({
       placed={state.placed}
       editor={editor}
       writtenByPerson={(revision) => isPersonRevision(sessionId, path, revision)}
+      comments={comments}
     />
   );
 }
@@ -109,6 +114,11 @@ function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
  * the board shown — with a picker when the session has more than one — adds a
  * node to it, and closes the pane; the body draws the board as Delta lays it out, or says why there
  * is nothing to draw, and says why a change was refused.
+ *
+ * Under the drawing, the comment drawer opens on the node or edge whose
+ * **Comment** action or badge was clicked (see `BoardCommentDrawer`), which
+ * it selects; Escape, in the drawer or on the drawing, closes it and gives
+ * the drawing back the focus.
  */
 export function BoardPane({ sessionId }: { sessionId: SessionId }) {
   const setBoardOpen = useNavStore((state) => state.setBoardOpen);
@@ -123,6 +133,34 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
     void board.refetch();
   });
   const editable = selectedPath !== null && !board.isError && board.data !== undefined;
+  const comments = useBoardComments(sessionId, selectedPath, board.data?.board);
+  const pane = useRef<HTMLDivElement>(null);
+  const { select } = editor;
+  const { open: openDrawer, close: closeDrawer, badges, shown } = comments;
+  const openComments = useCallback(
+    (item: BoardItem) => {
+      select(item);
+      openDrawer(item);
+    },
+    [select, openDrawer],
+  );
+  const drawn = useMemo(
+    () => ({ badges, shown, open: openComments }),
+    [badges, shown, openComments],
+  );
+  // Closing the drawer takes the focus with it when it was in it: the drawing
+  // takes it back, so its keys work at once.
+  const closeComments = () => {
+    const container = pane.current;
+    const drawer = container?.querySelector('[data-testid="board-comment-drawer"]');
+    const active = document.activeElement;
+    closeDrawer();
+    if (drawer?.contains(active) === true || active === document.body || active === null) {
+      container?.querySelector<HTMLElement>('[data-testid="board-view"]')?.focus({
+        preventScroll: true,
+      });
+    }
+  };
 
   const header = (
     <div className="flex min-w-0 items-center gap-2">
@@ -209,6 +247,7 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
         path={selectedPath}
         response={board.data}
         editor={editor}
+        comments={drawn}
         fontFamily={fontFamily}
       />
     );
@@ -217,9 +256,14 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
   return (
     <Panel className="border-l border-border-default" header={header}>
       <div
+        ref={pane}
         data-testid="board-pane"
         className="flex h-full flex-col"
         onKeyDown={(event) => {
+          if (event.key === 'Escape' && shown !== null && !isTextField(event.target)) {
+            closeComments();
+            return;
+          }
           const asked = editable ? historyKey(event) : null;
           if (asked !== null) {
             event.preventDefault();
@@ -228,6 +272,16 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
         }}
       >
         <div className="min-h-0 flex-1">{body}</div>
+        {editable && shown !== null && board.data !== undefined && selectedPath !== null && (
+          <BoardCommentDrawer
+            sessionId={sessionId}
+            path={selectedPath}
+            board={board.data.board}
+            item={shown}
+            threads={comments.threads}
+            onClose={closeComments}
+          />
+        )}
         {editor.error !== null && (
           <div
             role="alert"
