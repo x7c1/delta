@@ -16,6 +16,7 @@ import type {
   BoardResponse,
   CommentTargetRef,
   CommentThread,
+  SessionCommentThread,
   SessionCommentThreadsResponse,
 } from '@delta/wire-gen';
 import type { ApiClient } from './http';
@@ -217,20 +218,25 @@ export interface SessionCommentThreadRef {
 }
 
 /**
- * Put a thread the server answered into its cached query, and mark the
- * board's thread list stale, so a pane draws the write without waiting for
- * its `board_comments_changed` event.
+ * Put the thread a person's comment was answered with into its cached query
+ * (as reading the thread answers it, without whether the agent was told),
+ * and mark the board's thread list stale, so a pane draws the write without
+ * waiting for its `board_comments_changed` event.
  */
 function holdAnsweredThread(
   queryClient: QueryClient,
   sessionId: SessionId,
   path: string,
-  thread: CommentThread,
+  answer: SessionCommentThread,
 ): void {
-  queryClient.setQueryData<CommentThread>(
-    queryKeys.sessionBoardThread(sessionId, path, thread.id),
-    thread,
-  );
+  const { id, target, started_at, awaiting_reply, comments } = answer;
+  queryClient.setQueryData<CommentThread>(queryKeys.sessionBoardThread(sessionId, path, id), {
+    id,
+    target,
+    started_at,
+    awaiting_reply,
+    comments,
+  });
   void queryClient.invalidateQueries({
     queryKey: queryKeys.sessionBoardThreads(sessionId, path),
     exact: true,
@@ -245,7 +251,7 @@ export function startSessionCommentThreadOptions(
   client: ApiClient,
   queryClient: QueryClient,
   sessionId: SessionId,
-): UseMutationOptions<CommentThread, Error, StartSessionCommentThread> {
+): UseMutationOptions<SessionCommentThread, Error, StartSessionCommentThread> {
   return {
     mutationFn: ({ path, target, body }) =>
       client.startSessionCommentThread(sessionId, path, { target, body }),
@@ -263,7 +269,7 @@ export function startSessionCommentThreadOptions(
 export function useStartSessionCommentThreadMutation(
   client: ApiClient,
   sessionId: SessionId,
-): UseMutationResult<CommentThread, Error, StartSessionCommentThread> {
+): UseMutationResult<SessionCommentThread, Error, StartSessionCommentThread> {
   const queryClient = useQueryClient();
   return useMutation(startSessionCommentThreadOptions(client, queryClient, sessionId));
 }
@@ -276,7 +282,7 @@ export function replyToSessionCommentThreadOptions(
   client: ApiClient,
   queryClient: QueryClient,
   sessionId: SessionId,
-): UseMutationOptions<CommentThread, Error, ReplyToSessionCommentThread> {
+): UseMutationOptions<SessionCommentThread, Error, ReplyToSessionCommentThread> {
   return {
     mutationFn: ({ path, threadId, body }) =>
       client.replyToSessionCommentThread(sessionId, path, threadId, { body }),
@@ -293,7 +299,7 @@ export function replyToSessionCommentThreadOptions(
 export function useReplyToSessionCommentThreadMutation(
   client: ApiClient,
   sessionId: SessionId,
-): UseMutationResult<CommentThread, Error, ReplyToSessionCommentThread> {
+): UseMutationResult<SessionCommentThread, Error, ReplyToSessionCommentThread> {
   const queryClient = useQueryClient();
   return useMutation(replyToSessionCommentThreadOptions(client, queryClient, sessionId));
 }

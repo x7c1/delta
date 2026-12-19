@@ -8,7 +8,7 @@ pub(crate) use app::{build_app, build_app_with_store};
 mod fake_tmux;
 pub(crate) use fake_tmux::FakeTmux;
 mod http;
-pub(crate) use http::{delete, get, listed_session_ids, post_json};
+pub(crate) use http::{delete, get, listed_session_ids, post_json, post_json_with_token};
 mod noop_git_worktree;
 use noop_git_worktree::NoopGitWorktree;
 mod noop_workspace;

@@ -248,3 +248,44 @@ async fn every_comment_and_mark_read_sends_board_comments_changed() {
     board.reply(&agent_thread, "").await;
     assert_eq!(comment_events(&mut events), []);
 }
+
+#[tokio::test]
+async fn a_comment_the_agent_cannot_be_told_of_is_kept_and_the_answer_says_why() {
+    // The session's transcript does not exist, so it cannot be resumed to
+    // take the notice.
+    let board = Commented::new().await;
+    let started = board.person_starts("node", "api", "Why here?").await;
+    let id = started["id"].as_str().unwrap().to_owned();
+    assert_eq!(started["agent_notice"]["status"], "not_sent", "{started}");
+    let reason = started["agent_notice"]["reason"].as_str().unwrap();
+    assert!(reason.contains("cannot be resumed"), "{reason}");
+
+    let uri = format!("/api/sessions/sess-a/board/threads/{id}/comments?path=a.board.json");
+    let (status, replied) = board
+        .browser("POST", &uri, Some(serde_json::json!({ "body": "Still?" })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{replied}");
+    assert_eq!(replied["agent_notice"]["status"], "not_sent", "{replied}");
+
+    // Both comments are kept.
+    let (status, read) = board
+        .browser(
+            "GET",
+            &format!("/api/sessions/sess-a/board/threads/{id}?path=a.board.json"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["comments"].as_array().unwrap().len(), 2);
+    assert!(
+        read.get("agent_notice").is_none(),
+        "reading says nothing of it"
+    );
+    let sends = board
+        .state
+        .interactor()
+        .open_sends_for(&SessionId::from("sess-a"))
+        .await
+        .unwrap();
+    assert!(sends.is_empty(), "no send was written: {sends:?}");
+}

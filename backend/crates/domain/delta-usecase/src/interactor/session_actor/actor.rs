@@ -151,6 +151,14 @@ where
                 .await;
             let _ = reply.send(result);
         }
+        SessionInput::EnqueueToThreadUnlessWaiting {
+            thread_id,
+            text,
+            reply,
+        } => {
+            let result = ctx.enqueue_to_thread_unless_waiting(thread_id, &text).await;
+            let _ = reply.send(result);
+        }
         SessionInput::SpawnFresh {
             first_prompt,
             workdir,

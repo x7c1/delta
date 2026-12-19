@@ -29,8 +29,9 @@ the user. Read and change boards only with the `delta-board` command.
   [What the user changed](#what-the-user-changed)).
 - The user and you can talk about one node or edge in a comment thread on
   it. When `show` prints a line such as `1 comment thread awaits your reply;
-  run delta-board comments`, read and answer it (see
-  [Comment threads](#comment-threads)).
+  run delta-board comments`, or delta sends you a message such as
+  `New comments on the board docs/orders.board.json. Read them with ...`,
+  read and answer it (see [Comment threads](#comment-threads)).
 
 ## Commands
 
@@ -142,13 +143,18 @@ one edge of a board, kept beside the board rather than in this conversation,
 so that the question stays attached to the thing it is about.
 
 ```text
-t-9c0d  node n-1a2b "API"  2 comments, last by person at 2026-12-20T03:00:00Z, awaiting your reply
-t-3e4f  edge e-7a8b "API" -> "Queue" "enqueues"  1 comment, last by you at 2026-12-20T02:00:00Z
+t-9c0d1e2f  node n-1a2b "API"  2 comments, last by person at 2026-12-20T03:00:00Z, awaiting your reply
+t-3e4f5a6b  edge e-7a8b "API" -> "Queue" "enqueues"  1 comment, last by you at 2026-12-20T02:00:00Z
 ```
 
 - A thread awaits your reply when its last comment is the user's. Read it
   with `delta-board thread <board> <thread-id>`, and answer in the thread with
   `delta-board reply`, not again in this conversation.
+- When the user comments, delta sends you a one-line message that starts
+  `New comments on the board <board>.` It is delta's notice, not the user's
+  words, and does not carry the comments: run `delta-board comments <board>`,
+  read each thread awaiting your reply, and answer in those threads. One
+  notice may stand for several comments.
 - Start a thread with `delta-board comment` only for a question you cannot
   settle yourself and that is about one node or edge. Ask about anything else
   in this conversation.
