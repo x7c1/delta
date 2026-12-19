@@ -13,8 +13,9 @@ use ts_rs::TS;
 ///   and/or note. A missing field is left as it is; `"note": null` clears the
 ///   note.
 /// - `{"op": "remove-node", "id"}` removes a node and every edge touching it.
-/// - `{"op": "add-edge", "from", "to", "label"?}` appends an edge with a
-///   minted id (`e-<token>`).
+/// - `{"op": "add-edge", "id"?, "from", "to", "label"?}` appends an edge.
+///   With no `id`, one is minted (`e-<token>`); give one to bring an edge
+///   back under the id it had, as an undo of its removal does.
 /// - `{"op": "set-edge", "id", "label"}` replaces an edge's label; `null`
 ///   clears it.
 /// - `{"op": "remove-edge", "id"}` removes an edge.
@@ -58,6 +59,9 @@ pub enum WireBoardOp {
         id: String,
     },
     AddEdge {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        id: Option<String>,
         from: String,
         to: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -102,7 +106,13 @@ impl From<WireBoardOp> for BoardOp {
                 note,
             },
             WireBoardOp::RemoveNode { id } => BoardOp::RemoveNode { id: id.into() },
-            WireBoardOp::AddEdge { from, to, label } => BoardOp::AddEdge {
+            WireBoardOp::AddEdge {
+                id,
+                from,
+                to,
+                label,
+            } => BoardOp::AddEdge {
+                id: id.map(EdgeId::from),
                 from: from.into(),
                 to: to.into(),
                 label,
@@ -149,9 +159,19 @@ mod tests {
         assert_eq!(
             op(r#"{"op":"add-edge","from":"a","to":"b","label":"buys"}"#),
             BoardOp::AddEdge {
+                id: None,
                 from: "a".into(),
                 to: "b".into(),
                 label: Some("buys".to_owned()),
+            },
+        );
+        assert_eq!(
+            op(r#"{"op":"add-edge","id":"e-1","from":"a","to":"b"}"#),
+            BoardOp::AddEdge {
+                id: Some("e-1".into()),
+                from: "a".into(),
+                to: "b".into(),
+                label: None,
             },
         );
         assert_eq!(
@@ -210,6 +230,7 @@ mod tests {
             serde_json::json!({ "op": "set-node", "id": "a", "note": "n" }),
             serde_json::json!({ "op": "remove-node", "id": "a" }),
             serde_json::json!({ "op": "add-edge", "from": "a", "to": "b" }),
+            serde_json::json!({ "op": "add-edge", "id": "e-1", "from": "a", "to": "b", "label": "x" }),
             serde_json::json!({ "op": "set-edge", "id": "e-1", "label": null }),
             serde_json::json!({ "op": "set-edge", "id": "e-1", "label": "x" }),
             serde_json::json!({ "op": "remove-edge", "id": "e-1" }),
@@ -229,6 +250,10 @@ mod tests {
             serde_json::from_str::<WireBoardOp>(r#"{"op":"remove-edge","id":"e","from":"a"}"#)
                 .is_err()
         );
+        assert!(serde_json::from_str::<WireBoardOp>(
+            r#"{"op":"add-edge","id":"e-1","from":"a","to":"b","colour":"red"}"#
+        )
+        .is_err());
         assert!(serde_json::from_str::<WireBoardOp>(r#"{"op":"rename-node","id":"a"}"#).is_err());
     }
 }

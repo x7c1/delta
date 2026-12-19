@@ -90,7 +90,13 @@ export function applyMockBoardOps(
       case 'add-edge': {
         nodeAt(op.from);
         nodeAt(op.to);
-        const id = mint('e');
+        const id = op.id ?? mint('e');
+        if (!ID.test(id)) {
+          refuse('invalid_id', `invalid edge id ${JSON.stringify(id)}`);
+        }
+        if (edges.some((edge) => edge.id === id)) {
+          refuse('duplicate_edge', `an edge ${JSON.stringify(id)} already exists`);
+        }
         if (op.label !== undefined) {
           checkText(op.label, `the label of edge ${JSON.stringify(id)}`);
         }

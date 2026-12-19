@@ -135,9 +135,10 @@ Ctrl+Z (Cmd+Z on a Mac) undoes your last edit of the board shown, and
 Ctrl+Shift+Z (Cmd+Shift+Z) or Ctrl+Y redoes it. A removed node comes back
 with its name, its note and every arrow it took with it, in the place it had;
 a renamed node, a changed note or a relabelled arrow gets its old text back;
-an added node or arrow is removed again. An undo or redo is written to the
-board file at once, like any other edit, and a new edit clears what you could
-redo.
+an added node or arrow is removed again. A node or arrow that comes back
+keeps the id it had, so the agent can still name it by the id it read
+before. An undo or redo is written to the board file at once, like any other
+edit, and a new edit clears what you could redo.
 
 Only your own edits in the pane are undone, never the agent's. An undo
 applies to the board as it is now: if the agent changed it in the meantime

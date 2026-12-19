@@ -12,9 +12,11 @@ the user. Read and change boards only with the `delta-board` command.
 - Never edit a `.board.json` file directly, not even to fix it: run
   `delta-board`, which checks every change and keeps the file valid.
 - Ids are minted by delta and stable: a node or edge keeps its id until it is
-  removed. Read them from the command's output (`added node <id>`) or from
-  `delta-board show`, and use them in later commands. `add-node --id <id>`
-  gives a node an id of your choice instead.
+  removed, and one the user removes and brings back with an undo returns
+  under the same id. Read them from the command's output (`added node <id>`)
+  or from `delta-board show`, and use them in later commands. `add-node --id
+  <id>` and `add-edge --id <id>` give a node or an edge an id of your choice
+  instead.
 - Do not place anything. No command takes or prints a position or a size:
   delta lays the board out.
 - `apply` batches many changes into one call, applied all or nothing. Prefer
@@ -45,8 +47,8 @@ or absolute, inside the session's working directory.
   — change a node's label or note.
 - `delta-board rm-node <board> <node-id>` — remove a node and every edge
   touching it.
-- `delta-board add-edge <board> --from <id> --to <id> [--label <text>]` — add
-  an edge between two nodes.
+- `delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]`
+  — add an edge between two nodes.
 - `delta-board set-edge <board> <edge-id> (--label <text> | --no-label)` —
   change or clear an edge's label.
 - `delta-board rm-edge <board> <edge-id>` — remove an edge.

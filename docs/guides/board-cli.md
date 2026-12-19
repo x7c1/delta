@@ -103,7 +103,7 @@ delta-board changes <board> [--all]
 delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
 delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
 delta-board rm-node <board> <node-id>
-delta-board add-edge <board> --from <id> --to <id> [--label <text>]
+delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]
 delta-board set-edge <board> <edge-id> (--label <text> | --no-label)
 delta-board rm-edge <board> <edge-id>
 delta-board apply <board>
@@ -245,7 +245,8 @@ $ delta-board rm-edge docs/orders.board.json e-5d6e7f80
 removed edge e-5d6e7f80
 ```
 
-`set-edge` needs exactly one of `--label` and `--no-label`.
+`add-edge` mints an id unless `--id` gives one. `set-edge` needs exactly one
+of `--label` and `--no-label`.
 
 ### `apply`
 

@@ -242,6 +242,7 @@ fn add_edge() {
     assert_eq!(
         change(&["add-edge", "a.board.json", "--from", "a", "--to", "b"]),
         WireBoardOp::AddEdge {
+            id: None,
             from: "a".into(),
             to: "b".into(),
             label: None,
@@ -259,9 +260,28 @@ fn add_edge() {
             "places",
         ]),
         WireBoardOp::AddEdge {
+            id: None,
             from: "a".into(),
             to: "b".into(),
             label: Some("places".into()),
+        }
+    );
+    assert_eq!(
+        change(&[
+            "add-edge",
+            "a.board.json",
+            "--from",
+            "a",
+            "--to",
+            "b",
+            "--id",
+            "e-k3x",
+        ]),
+        WireBoardOp::AddEdge {
+            id: Some("e-k3x".into()),
+            from: "a".into(),
+            to: "b".into(),
+            label: None,
         }
     );
     assert_usage_error(

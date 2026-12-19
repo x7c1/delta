@@ -2,12 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { applyMockBoardOps } from '@delta/api-mocks';
 import type { Board, BoardOp } from '@delta/wire-gen';
 import {
-  EMPTY_HISTORY,
   KEPT_EDITS,
   historyEntry,
-  mintedEdges,
   recordEdit,
-  renameEdges,
   type BoardHistory,
   type HistoryEntry,
 } from './history';
@@ -50,19 +47,14 @@ function shape(board: Board) {
 
 /**
  * Apply `ops` to `BEFORE` as the server would, record the entry, and apply
- * its reverse batch to the board after the edit: the entry returned names
- * the edges the undo brought back by their new ids.
+ * its reverse batch to the board after the edit.
  */
 function editAndUndo(ops: BoardOp[]) {
   const mint = minter();
   const edited = applyMockBoardOps(BEFORE, ops, mint);
-  const recorded = historyEntry(BEFORE, ops, edited.applied);
-  const undone = applyMockBoardOps(edited.board, recorded.reverse.ops, mint);
-  const [entry] = renameEdges(
-    { undo: [recorded], redo: [] },
-    mintedEdges(recorded.reverse, undone.applied),
-  ).undo;
-  return { edited, recorded, entry, undone, mint };
+  const entry = historyEntry(BEFORE, ops, edited.applied);
+  const undone = applyMockBoardOps(edited.board, entry.reverse, mint);
+  return { edited, entry, undone, mint };
 }
 
 describe('historyEntry', () => {
@@ -85,106 +77,84 @@ describe('historyEntry', () => {
     ['removes a node with its edges and note', [{ op: 'remove-node', id: 'b' }]],
   ];
 
-  it.each(edits)('reverses an edit that %s', (_, ops) => {
+  it.each(edits)('reverses an edit that %s, ids included', (_, ops) => {
     const { edited, undone } = editAndUndo(ops);
     expect(shape(edited.board)).not.toEqual(shape(BEFORE));
     expect(shape(undone.board)).toEqual(shape(BEFORE));
+    expect(undone.board.edges.map((edge) => edge.id).sort()).toEqual(['e-ab', 'e-bc', 'e-ca']);
   });
 
-  it.each(edits)('redoes an edit that %s after its undo', (_, ops) => {
+  it.each(edits)('redoes an edit that %s after its undo, ids included', (_, ops) => {
     const { edited, entry, undone, mint } = editAndUndo(ops);
-    const redone = applyMockBoardOps(undone.board, entry.forward.ops, mint);
-    expect(shape(redone.board)).toEqual(shape(edited.board));
+    const redone = applyMockBoardOps(undone.board, entry.forward, mint);
+    expect(redone.board).toEqual(edited.board);
+  });
+
+  it('keeps every entry valid across undo and redo, the edge keeping its id', () => {
+    // Remove e-ab, then relabel it back in: each step finds the edge by the
+    // id it had, as the agent, which read it before, does too.
+    const mint = minter();
+    const removal: BoardOp[] = [{ op: 'remove-edge', id: 'e-ab' }];
+    const removed = applyMockBoardOps(BEFORE, removal, mint);
+    const entry = historyEntry(BEFORE, removal, removed.applied);
+    const undone = applyMockBoardOps(removed.board, entry.reverse, mint);
+    expect(undone.applied).toEqual([{ kind: 'edge-added', id: 'e-ab' }]);
+    const relabelled = applyMockBoardOps(
+      undone.board,
+      [{ op: 'set-edge', id: 'e-ab', label: 'then' }],
+      mint,
+    );
+    const redone = applyMockBoardOps(relabelled.board, entry.forward, mint);
+    expect(redone.board.edges.some((edge) => edge.id === 'e-ab')).toBe(false);
   });
 
   it('gives the forward batch the ids the answer gave', () => {
     const ops: BoardOp[] = [{ op: 'add-node', label: 'New' }];
-    const { recorded: entry } = editAndUndo(ops);
-    expect(entry.forward.ops).toEqual([{ op: 'add-node', id: 'n-1', label: 'New' }]);
-    expect(entry.reverse.ops).toEqual([{ op: 'remove-node', id: 'n-1' }]);
+    const { entry } = editAndUndo(ops);
+    expect(entry.forward).toEqual([{ op: 'add-node', id: 'n-1', label: 'New' }]);
+    expect(entry.reverse).toEqual([{ op: 'remove-node', id: 'n-1' }]);
+
+    const added = editAndUndo([{ op: 'add-edge', from: 'a', to: 'c' }]).entry;
+    expect(added.forward).toEqual([{ op: 'add-edge', id: 'e-1', from: 'a', to: 'c' }]);
+    expect(added.reverse).toEqual([{ op: 'remove-edge', id: 'e-1' }]);
   });
 
-  it('names the edges each batch brings back', () => {
-    const added = editAndUndo([{ op: 'add-edge', from: 'a', to: 'c' }]).recorded;
-    expect(added.forward.edges).toEqual(['e-1']);
-    expect(added.reverse.ops).toEqual([{ op: 'remove-edge', id: 'e-1' }]);
-
-    const removed = editAndUndo([{ op: 'remove-node', id: 'b' }]).recorded;
-    expect(removed.reverse.ops[0]).toEqual({
-      op: 'add-node',
-      id: 'b',
-      label: 'B',
-      note: 'about b',
-    });
-    expect(removed.reverse.edges).toEqual([null, 'e-ab', 'e-bc']);
-  });
-});
-
-describe('renameEdges', () => {
-  it('rewrites every entry naming an edge that came back under a new id', () => {
-    // Remove e-ab, then relabel e-bc: undoing the removal mints e-ab anew.
-    const mint = minter();
-    const removal: BoardOp[] = [{ op: 'remove-edge', id: 'e-ab' }];
-    const first = applyMockBoardOps(BEFORE, removal, mint);
-    let history: BoardHistory = recordEdit(
-      EMPTY_HISTORY,
-      historyEntry(BEFORE, removal, first.applied),
-    );
-    const relabel: BoardOp[] = [{ op: 'set-edge', id: 'e-bc', label: 'then' }];
-    const second = applyMockBoardOps(first.board, relabel, mint);
-    history = recordEdit(history, historyEntry(first.board, relabel, second.applied));
-    // A third entry naming e-ab, as a later edit of the restored edge would.
-    const later: HistoryEntry = {
-      forward: { ops: [{ op: 'set-edge', id: 'e-ab', label: 'x' }], edges: [null] },
-      reverse: { ops: [{ op: 'set-edge', id: 'e-ab', label: 'leads to' }], edges: [null] },
-    };
-    history = { ...history, redo: [later] };
-
-    const restore = history.undo[0].reverse;
-    const restored = applyMockBoardOps(second.board, restore.ops, mint);
-    const renames = mintedEdges(restore, restored.applied);
-    expect(renames).toEqual(new Map([['e-ab', 'e-1']]));
-
-    const renamed = renameEdges(history, renames);
-    expect(renamed.undo[0].forward.ops).toEqual([{ op: 'remove-edge', id: 'e-1' }]);
-    expect(renamed.undo[0].reverse.edges).toEqual(['e-1']);
-    expect(renamed.undo[1]).toEqual(history.undo[1]);
-    expect(renamed.redo[0].forward.ops).toEqual([{ op: 'set-edge', id: 'e-1', label: 'x' }]);
-    expect(renamed.redo[0].reverse.ops).toEqual([
-      { op: 'set-edge', id: 'e-1', label: 'leads to' },
+  it('brings a removed edge back under its old id', () => {
+    const { entry, undone } = editAndUndo([{ op: 'remove-edge', id: 'e-ab' }]);
+    expect(entry.reverse).toEqual([
+      { op: 'add-edge', id: 'e-ab', from: 'a', to: 'b', label: 'leads to' },
     ]);
-    // The redone removal finds the edge under its new id.
-    const again = applyMockBoardOps(restored.board, renamed.undo[0].forward.ops, mint);
-    expect(again.board.edges.some((edge) => edge.from === 'a' && edge.to === 'b')).toBe(false);
+    expect(undone.board.edges).toContainEqual(BEFORE.edges[0]);
   });
 
-  it('renames the edge a redone addition mints', () => {
-    const mint = minter();
-    const ops: BoardOp[] = [{ op: 'add-edge', from: 'a', to: 'c', label: 'skip' }];
-    const added = applyMockBoardOps(BEFORE, ops, mint);
-    const entry = historyEntry(BEFORE, ops, added.applied);
-    const undone = applyMockBoardOps(added.board, entry.reverse.ops, mint);
-    const redone = applyMockBoardOps(undone.board, entry.forward.ops, mint);
-    const renamed = renameEdges(
-      { undo: [entry], redo: [] },
-      mintedEdges(entry.forward, redone.applied),
-    );
-    expect(renamed.undo[0].reverse.ops).toEqual([{ op: 'remove-edge', id: 'e-2' }]);
-    expect(renamed.undo[0].forward.edges).toEqual(['e-2']);
+  it('brings a removed node back with its edges under their old ids', () => {
+    const { entry, undone } = editAndUndo([{ op: 'remove-node', id: 'b' }]);
+    expect(entry.reverse).toEqual([
+      { op: 'add-node', id: 'b', label: 'B', note: 'about b' },
+      { op: 'add-edge', id: 'e-ab', from: 'a', to: 'b', label: 'leads to' },
+      { op: 'add-edge', id: 'e-bc', from: 'b', to: 'c' },
+    ]);
+    expect(undone.applied).toEqual([
+      { kind: 'node-added', id: 'b' },
+      { kind: 'edge-added', id: 'e-ab' },
+      { kind: 'edge-added', id: 'e-bc' },
+    ]);
   });
 
-  it('leaves the history as it is when nothing was renamed', () => {
-    const history: BoardHistory = { undo: [], redo: [] };
-    expect(renameEdges(history, new Map())).toBe(history);
+  it('redoes an edge addition under the id it was given', () => {
+    const { entry, undone, mint } = editAndUndo([
+      { op: 'add-edge', from: 'a', to: 'c', label: 'skip' },
+    ]);
+    const redone = applyMockBoardOps(undone.board, entry.forward, mint);
+    expect(redone.applied).toEqual([{ kind: 'edge-added', id: 'e-1' }]);
+    // The undo of the redone addition still names it.
+    expect(entry.reverse).toEqual([{ op: 'remove-edge', id: 'e-1' }]);
   });
 });
 
 describe('recordEdit', () => {
   it('clears redo and keeps the newest edits', () => {
-    const entry: HistoryEntry = {
-      forward: { ops: [], edges: [] },
-      reverse: { ops: [], edges: [] },
-    };
+    const entry: HistoryEntry = { forward: [], reverse: [] };
     let history: BoardHistory = { undo: [], redo: [entry] };
     for (let count = 0; count <= KEPT_EDITS; count += 1) {
       history = recordEdit(history, entry);

@@ -27,6 +27,7 @@ fn board() -> Board {
             note: None,
         },
         BoardOp::AddEdge {
+            id: None,
             from: "customer".into(),
             to: "n-1".into(),
             label: None,
