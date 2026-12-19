@@ -13,8 +13,9 @@
  * - `{"op": "add-edge", "id"?, "from", "to", "label"?}` appends an edge.
  *   With no `id`, one is minted (`e-<token>`); give one to bring an edge
  *   back under the id it had, as an undo of its removal does.
- * - `{"op": "set-edge", "id", "label"}` replaces an edge's label; `null`
- *   clears it.
+ * - `{"op": "set-edge", "id", "from"?, "to"?, "label"?}` moves an edge's
+ *   ends and/or changes its label, keeping its id. A missing field is left
+ *   as it is; `"label": null` clears the label.
  * - `{"op": "remove-edge", "id"}` removes an edge.
  *
  * A field an operation does not define is refused rather than ignored, so a
@@ -22,7 +23,7 @@
  *
  * It serializes to the same form, with an absent field left out, so a client
  * sends exactly what it means: a `set-node` with no `note` leaves the note,
- * one with `"note": null` clears it.
+ * one with `"note": null` clears it, and likewise for a `set-edge`'s `label`.
  *
  * Wire twin of the domain [`BoardOp`].
  */
@@ -30,8 +31,8 @@ export type BoardOp = { "op": "add-node", id?: string, label: string, note?: str
 /**
  * Missing: leave the note. `null`: clear it. A string: replace it.
  */
-note?: string | null, } | { "op": "remove-node", id: string, } | { "op": "add-edge", id?: string, from: string, to: string, label?: string, } | { "op": "set-edge", id: string, 
+note?: string | null, } | { "op": "remove-node", id: string, } | { "op": "add-edge", id?: string, from: string, to: string, label?: string, } | { "op": "set-edge", id: string, from?: string, to?: string, 
 /**
- * Required; `null` clears the label.
+ * Missing: leave the label. `null`: clear it. A string: replace it.
  */
-label: string | null, } | { "op": "remove-edge", id: string, };
+label?: string | null, } | { "op": "remove-edge", id: string, };

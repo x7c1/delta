@@ -293,19 +293,41 @@ fn add_edge() {
 
 #[test]
 fn set_edge() {
+    let set_edge =
+        |from: Option<&str>, to: Option<&str>, label: Option<Option<&str>>| WireBoardOp::SetEdge {
+            id: "e-1".into(),
+            from: from.map(Into::into),
+            to: to.map(Into::into),
+            label: label.map(|label| label.map(Into::into)),
+        };
     assert_eq!(
         change(&["set-edge", "a.board.json", "e-1", "--label", "x"]),
-        WireBoardOp::SetEdge {
-            id: "e-1".into(),
-            label: Some("x".into()),
-        }
+        set_edge(None, None, Some(Some("x")))
     );
     assert_eq!(
         change(&["set-edge", "a.board.json", "e-1", "--no-label"]),
-        WireBoardOp::SetEdge {
-            id: "e-1".into(),
-            label: None,
-        }
+        set_edge(None, None, Some(None))
+    );
+    assert_eq!(
+        change(&["set-edge", "a.board.json", "e-1", "--from", "a"]),
+        set_edge(Some("a"), None, None)
+    );
+    assert_eq!(
+        change(&["set-edge", "a.board.json", "e-1", "--to", "b"]),
+        set_edge(None, Some("b"), None)
+    );
+    assert_eq!(
+        change(&[
+            "set-edge",
+            "a.board.json",
+            "e-1",
+            "--from",
+            "a",
+            "--to",
+            "b",
+            "--no-label"
+        ]),
+        set_edge(Some("a"), Some("b"), Some(None))
     );
     assert_usage_error(&["set-edge", "a.board.json", "e-1"], Some("set-edge"));
     assert_usage_error(

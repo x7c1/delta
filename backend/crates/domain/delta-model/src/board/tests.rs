@@ -459,10 +459,7 @@ fn an_invalid_given_edge_id_fails() {
 fn set_edge_replaces_or_clears_the_label() {
     let (board, applied) = sample()
         .apply(
-            &[BoardOp::SetEdge {
-                id: "e-ab".into(),
-                label: Some("calls".to_owned()),
-            }],
+            &[set_edge_label("e-ab", Some("calls"))],
             &mut ScriptedMint::new(&[]),
         )
         .unwrap();
@@ -470,15 +467,102 @@ fn set_edge_replaces_or_clears_the_label() {
     assert_eq!(board.edges[0].label.as_deref(), Some("calls"));
 
     let (board, _) = board
-        .apply(
-            &[BoardOp::SetEdge {
+        .apply(&[set_edge_label("e-ab", None)], &mut ScriptedMint::new(&[]))
+        .unwrap();
+    assert_eq!(board.edges[0].label, None);
+}
+
+fn set_edge_label(id: &str, label: Option<&str>) -> BoardOp {
+    BoardOp::SetEdge {
+        id: id.into(),
+        from: None,
+        to: None,
+        label: Some(label.map(str::to_owned)),
+    }
+}
+
+fn move_edge(id: &str, from: Option<&str>, to: Option<&str>) -> BoardOp {
+    BoardOp::SetEdge {
+        id: id.into(),
+        from: from.map(NodeId::from),
+        to: to.map(NodeId::from),
+        label: None,
+    }
+}
+
+/// [`sample`] with `e-ab` labelled "reads".
+fn sample_with_a_labelled_edge() -> Board {
+    let mut board = sample();
+    board.edges[0].label = Some("reads".to_owned());
+    board
+}
+
+#[test]
+fn set_edge_moves_either_end_or_both_keeping_the_id_and_label() {
+    let cases = [
+        (move_edge("e-ab", Some("c"), None), ("c", "b")),
+        (move_edge("e-ab", None, Some("c")), ("a", "c")),
+        (move_edge("e-ab", Some("b"), Some("c")), ("b", "c")),
+    ];
+    for (op, (from, to)) in cases {
+        let (board, applied) = sample_with_a_labelled_edge()
+            .apply(&[op], &mut ScriptedMint::new(&[]))
+            .unwrap();
+        assert_eq!(applied, vec![Applied::EdgeSet { id: "e-ab".into() }]);
+        assert_eq!(
+            board.edges[0],
+            Edge {
                 id: "e-ab".into(),
-                label: None,
-            }],
+                from: from.into(),
+                to: to.into(),
+                label: Some("reads".to_owned()),
+            }
+        );
+        assert_eq!(board.edges[1..], sample().edges[1..]);
+    }
+}
+
+#[test]
+fn set_edge_with_only_a_label_leaves_the_ends() {
+    let (board, _) = sample()
+        .apply(
+            &[set_edge_label("e-ab", Some("calls"))],
             &mut ScriptedMint::new(&[]),
         )
         .unwrap();
-    assert_eq!(board.edges[0].label, None);
+    assert_eq!(board.edges[0].from.as_str(), "a");
+    assert_eq!(board.edges[0].to.as_str(), "b");
+}
+
+#[test]
+fn set_edge_with_nothing_to_set_leaves_the_edge() {
+    let (board, applied) = sample_with_a_labelled_edge()
+        .apply(
+            &[move_edge("e-ab", None, None)],
+            &mut ScriptedMint::new(&[]),
+        )
+        .unwrap();
+    assert_eq!(applied, vec![Applied::EdgeSet { id: "e-ab".into() }]);
+    assert_eq!(board, sample_with_a_labelled_edge());
+}
+
+#[test]
+fn set_edge_moving_an_end_to_a_missing_node_fails() {
+    let (_, cause) = apply_failing(&[move_edge("e-ab", Some("zz"), None)]);
+    assert_unknown_node(&cause, "zz");
+    let (_, cause) = apply_failing(&[move_edge("e-ab", None, Some("zz"))]);
+    assert_unknown_node(&cause, "zz");
+}
+
+#[test]
+fn set_edge_can_move_an_end_to_a_node_added_earlier_in_the_batch() {
+    let (board, _) = sample()
+        .apply(
+            &[add_node(Some("d"), "D"), move_edge("e-ab", None, Some("d"))],
+            &mut ScriptedMint::new(&[]),
+        )
+        .unwrap();
+    assert_eq!(board.edges[0].to.as_str(), "d");
 }
 
 #[test]
@@ -573,10 +657,7 @@ fn empty_or_multi_line_labels_fail() {
         "{cause:?}"
     );
 
-    let (_, cause) = apply_failing(&[BoardOp::SetEdge {
-        id: "e-ab".into(),
-        label: Some("a\nb".to_owned()),
-    }]);
+    let (_, cause) = apply_failing(&[set_edge_label("e-ab", Some("a\nb"))]);
     assert!(
         matches!(
             cause,
@@ -620,10 +701,7 @@ fn operations_on_a_missing_id_fail() {
     let (_, cause) = apply_failing(&[BoardOp::RemoveNode { id: "zz".into() }]);
     assert_unknown_node(&cause, "zz");
 
-    let (_, cause) = apply_failing(&[BoardOp::SetEdge {
-        id: "e-zz".into(),
-        label: None,
-    }]);
+    let (_, cause) = apply_failing(&[set_edge_label("e-zz", None)]);
     assert_unknown_edge(&cause, "e-zz");
 
     let (_, cause) = apply_failing(&[BoardOp::RemoveEdge { id: "e-zz".into() }]);
@@ -645,10 +723,7 @@ fn a_batch_failing_at_its_third_operation_changes_nothing() {
 fn a_later_operation_sees_an_earlier_removal() {
     let (index, cause) = apply_failing(&[
         BoardOp::RemoveNode { id: "a".into() },
-        BoardOp::SetEdge {
-            id: "e-ab".into(),
-            label: None,
-        },
+        set_edge_label("e-ab", None),
     ]);
     assert_eq!(index, 1);
     assert_unknown_edge(&cause, "e-ab");

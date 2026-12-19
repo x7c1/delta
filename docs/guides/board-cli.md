@@ -104,7 +104,7 @@ delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
 delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
 delta-board rm-node <board> <node-id>
 delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]
-delta-board set-edge <board> <edge-id> (--label <text> | --no-label)
+delta-board set-edge <board> <edge-id> [--label <text> | --no-label] [--from <id>] [--to <id>]
 delta-board rm-edge <board> <edge-id>
 delta-board apply <board>
 delta-board help
@@ -205,6 +205,8 @@ The lines are:
 | edge added | `added edge <id> "<from>" -> "<to>"`, with ` "<label>"` when it has one |
 | edge label set | `labeled edge <id> "<from>" -> "<to>" "<label>"`, with ` (was "<old>")` when it had one |
 | edge label cleared | `cleared the label of edge <id> "<from>" -> "<to>" (was "<old>")` |
+| edge moved | `moved edge <id> "<from>" -> "<to>"`, with ` "<label>"` when it has one, then ` (was "<from>" -> "<to>")` with the edge as it was before, its label too when it had one |
+| edge set to what it was | `set edge <id> "<from>" -> "<to>" without changing it` |
 | edge removed | `removed edge <id> "<from>" -> "<to>"`, with ` "<label>"` when it had one |
 
 Text is quoted with `"` and `\` escapes, so a note's line break reads `\n`.
@@ -241,12 +243,18 @@ $ delta-board add-edge docs/orders.board.json --from order --to n-1a2b3c4d --lab
 added edge e-5d6e7f80
 $ delta-board set-edge docs/orders.board.json e-5d6e7f80 --no-label
 changed edge e-5d6e7f80
+$ delta-board set-edge docs/orders.board.json e-5d6e7f80 --from n-1a2b3c4d --to order
+changed edge e-5d6e7f80
 $ delta-board rm-edge docs/orders.board.json e-5d6e7f80
 removed edge e-5d6e7f80
 ```
 
-`add-edge` mints an id unless `--id` gives one. `set-edge` needs exactly one
-of `--label` and `--no-label`.
+`add-edge` mints an id unless `--id` gives one. `set-edge` changes the label
+(`--label`), clears it (`--no-label`), or moves the edge's ends to other nodes
+(`--from`, `--to`), keeping the edge's id; it needs at least one of them, and
+`--label` with `--no-label` is a usage error. Moving an end, rather than
+removing the edge and adding another, keeps what is attached to the edge by
+its id.
 
 ### `apply`
 

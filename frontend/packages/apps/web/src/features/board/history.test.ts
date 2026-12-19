@@ -73,6 +73,8 @@ describe('historyEntry', () => {
     ['clears a note', [{ op: 'set-node', id: 'a', note: null }]],
     ['sets an edge label', [{ op: 'set-edge', id: 'e-bc', label: 'then' }]],
     ['clears an edge label', [{ op: 'set-edge', id: 'e-ab', label: null }]],
+    ['moves an edge end', [{ op: 'set-edge', id: 'e-ab', to: 'c' }]],
+    ['moves both edge ends and the label', [{ op: 'set-edge', id: 'e-ab', from: 'b', to: 'c', label: 'x' }]],
     ['removes an edge', [{ op: 'remove-edge', id: 'e-ab' }]],
     ['removes a node with its edges and note', [{ op: 'remove-node', id: 'b' }]],
   ];

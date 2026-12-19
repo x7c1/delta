@@ -86,7 +86,9 @@ fn each_kind_of_operation_is_described_with_its_labels() {
         },
         BoardOp::SetEdge {
             id: "e-1".into(),
-            label: None,
+            from: None,
+            to: None,
+            label: Some(None),
         },
         BoardOp::RemoveEdge { id: "e-t1".into() },
         BoardOp::RemoveNode { id: "db".into() },
@@ -109,6 +111,8 @@ fn each_kind_of_operation_is_described_with_its_labels() {
             OpDescription::EdgeSet {
                 edge: edge_mention("e-1", ("api", "API server"), ("db", "Database"), None),
                 old_label: Some("reads".to_owned()),
+                old_from: None,
+                old_to: None,
             },
             OpDescription::EdgeRemoved {
                 edge: edge_mention(
@@ -157,6 +161,59 @@ fn a_set_that_changes_nothing_is_told_so() {
                 node: mention("db", "Database"),
                 renamed_from: None,
                 note: NoteChange::Set("rows".to_owned()),
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_moved_edge_is_told_with_its_ends_before_and_after() {
+    let ops = [
+        BoardOp::AddNode {
+            id: Some("cache".into()),
+            label: "Cache".to_owned(),
+            note: None,
+        },
+        BoardOp::SetEdge {
+            id: "e-1".into(),
+            from: None,
+            to: Some("cache".into()),
+            label: None,
+        },
+        BoardOp::SetEdge {
+            id: "e-1".into(),
+            from: Some("db".into()),
+            to: Some("api".into()),
+            label: Some(Some("fills".to_owned())),
+        },
+        BoardOp::SetEdge {
+            id: "e-1".into(),
+            from: Some("db".into()),
+            to: None,
+            label: None,
+        },
+    ];
+    assert_eq!(
+        described(&ops)[1..],
+        [
+            OpDescription::EdgeSet {
+                edge: edge_mention("e-1", ("api", "API"), ("cache", "Cache"), Some("reads")),
+                old_label: Some("reads".to_owned()),
+                old_from: None,
+                old_to: Some(mention("db", "Database")),
+            },
+            OpDescription::EdgeSet {
+                edge: edge_mention("e-1", ("db", "Database"), ("api", "API"), Some("fills")),
+                old_label: Some("reads".to_owned()),
+                old_from: Some(mention("api", "API")),
+                old_to: Some(mention("cache", "Cache")),
+            },
+            // An end set to where it already is did not move.
+            OpDescription::EdgeSet {
+                edge: edge_mention("e-1", ("db", "Database"), ("api", "API"), Some("fills")),
+                old_label: Some("fills".to_owned()),
+                old_from: None,
+                old_to: None,
             },
         ]
     );

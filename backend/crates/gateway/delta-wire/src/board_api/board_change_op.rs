@@ -32,11 +32,15 @@ pub enum WireBoardChangeOp {
     },
     /// An edge was added.
     EdgeAdded { edge: WireEdgeMention },
-    /// An edge's label was set (`edge.label`) or cleared (`null`);
-    /// `old_label` is the label before.
+    /// An edge was changed: `edge` has its ends and label after the change,
+    /// `old_label` the label before it (the same as `edge.label` when the
+    /// label was left), and `old_from` / `old_to` the end before the change
+    /// when that end moved (`null` when it stayed).
     EdgeSet {
         edge: WireEdgeMention,
         old_label: Option<String>,
+        old_from: Option<WireNodeMention>,
+        old_to: Option<WireNodeMention>,
     },
     /// An edge was removed.
     EdgeRemoved { edge: WireEdgeMention },
@@ -63,9 +67,16 @@ impl From<&OpDescription> for WireBoardChangeOp {
                 edges: edges.iter().map(WireEdgeMention::from).collect(),
             },
             OpDescription::EdgeAdded { edge } => WireBoardChangeOp::EdgeAdded { edge: edge.into() },
-            OpDescription::EdgeSet { edge, old_label } => WireBoardChangeOp::EdgeSet {
+            OpDescription::EdgeSet {
+                edge,
+                old_label,
+                old_from,
+                old_to,
+            } => WireBoardChangeOp::EdgeSet {
                 edge: edge.into(),
                 old_label: old_label.clone(),
+                old_from: old_from.as_ref().map(WireNodeMention::from),
+                old_to: old_to.as_ref().map(WireNodeMention::from),
             },
             OpDescription::EdgeRemoved { edge } => {
                 WireBoardChangeOp::EdgeRemoved { edge: edge.into() }

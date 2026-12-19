@@ -49,8 +49,9 @@ or absolute, inside the session's working directory.
   touching it.
 - `delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]`
   — add an edge between two nodes.
-- `delta-board set-edge <board> <edge-id> (--label <text> | --no-label)` —
-  change or clear an edge's label.
+- `delta-board set-edge <board> <edge-id> [--label <text> | --no-label] [--from <id>] [--to <id>]`
+  — change or clear an edge's label, or move its ends to other nodes; the
+  edge keeps its id.
 - `delta-board rm-edge <board> <edge-id>` — remove an edge.
 - `delta-board apply <board>` — apply the batch `{"ops": [...]}` read from
   stdin in one request.
@@ -73,9 +74,31 @@ EOF
 ```
 
 The other operations are `set-node` (`id`, and `label`, `note` or `"note":
-null`), `remove-node` (`id`), `set-edge` (`id`, and `label` or `"label":
-null`) and `remove-edge` (`id`). A refused batch changes nothing, and the error
+null`), `remove-node` (`id`), `set-edge` (`id`, and `from`, `to`, `label` or
+`"label": null`) and `remove-edge` (`id`). A refused batch changes nothing, and the error
 names the index of the failing operation.
+
+## A node between two nodes
+
+To put a new node between two connected nodes, move one end of the existing
+edge to the new node and add an edge for the other half. Keep the id on the
+half that carries the edge's meaning (its label, what was said about it).
+To put a cart between the customer and the order of the batch above, keeping
+the id and the label `places` on the edge from the customer (here `e-7a8b`):
+
+```sh
+delta-board apply docs/orders.board.json <<'EOF'
+{"ops": [
+  {"op": "add-node", "id": "cart", "label": "Cart"},
+  {"op": "set-edge", "id": "e-7a8b", "to": "cart"},
+  {"op": "add-edge", "from": "cart", "to": "order", "label": "becomes"}
+]}
+EOF
+```
+
+Do not remove and re-add an edge whose meaning continues: things attached to
+an edge, such as comments or what you read of the board earlier, find it by
+its id.
 
 ## What the user changed
 

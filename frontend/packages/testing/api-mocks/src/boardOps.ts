@@ -106,10 +106,21 @@ export function applyMockBoardOps(
       }
       case 'set-edge': {
         const at = edgeAt(op.id);
-        if (op.label !== null) {
+        if (op.from !== undefined) {
+          nodeAt(op.from);
+        }
+        if (op.to !== undefined) {
+          nodeAt(op.to);
+        }
+        if (op.label !== undefined && op.label !== null) {
           checkText(op.label, `the label of edge ${JSON.stringify(op.id)}`);
         }
-        edges[at] = { ...edges[at], label: op.label };
+        edges[at] = {
+          ...edges[at],
+          ...(op.from === undefined ? {} : { from: op.from }),
+          ...(op.to === undefined ? {} : { to: op.to }),
+          ...(op.label === undefined ? {} : { label: op.label }),
+        };
         applied.push({ kind: 'edge-set', id: op.id });
         break;
       }

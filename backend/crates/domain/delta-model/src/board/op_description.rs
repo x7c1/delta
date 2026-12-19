@@ -30,11 +30,15 @@ pub enum OpDescription {
     },
     /// An edge was added.
     EdgeAdded { edge: EdgeMention },
-    /// An edge's label was set or cleared. `edge` carries the label after the
-    /// change, `old_label` the label before it.
+    /// An edge was changed. `edge` carries its ends and label after the
+    /// change, `old_label` the label before it (the same as `edge.label` when
+    /// the label was left), and `old_from` / `old_to` the end before the
+    /// change when that end moved.
     EdgeSet {
         edge: EdgeMention,
         old_label: Option<String>,
+        old_from: Option<NodeMention>,
+        old_to: Option<NodeMention>,
     },
     /// An edge was removed.
     EdgeRemoved { edge: EdgeMention },

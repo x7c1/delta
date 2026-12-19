@@ -21,6 +21,7 @@ import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import {
   SESSION_ID,
+  applyMockBoardOps,
   createMockApi,
   mockBoardRevision,
   type MockBoardFile,
@@ -374,6 +375,56 @@ describe('BoardPane', () => {
       expect(marked('board-node')).toEqual([]);
       expect(marked('board-edge-arrow')).toEqual([]);
       expect(marked('board-edge-label')).toEqual([]);
+    });
+
+    it('draws an edge the agent moved between its new ends, marked, from the picture before', async () => {
+      const before = board('b-1', 'Flow', ['Start', 'Middle', 'End']);
+      setBoards([{ path: 'flow.board.json', board: before }]);
+      const queryClient = renderPane();
+      expect(await screen.findByText('Middle')).toBeInTheDocument();
+      await waitFor(() => expect(layoutSpy.runs).toHaveLength(1));
+      const placedBefore = layoutSpy.runs[0].result;
+
+      // The agent moves e0 (Start > Middle) to Start > End, keeping its id.
+      const { board: after } = applyMockBoardOps(
+        before,
+        [{ op: 'set-edge', id: 'e0', to: 'n2' }],
+        () => 'unused',
+      );
+      setBoards([{ path: 'flow.board.json', board: after }]);
+      deliverBoardChanged(queryClient, 'flow.board.json', mockBoardRevision(after));
+
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('rf__edge-e0').querySelector('.delta-board-changed'),
+        ).not.toBeNull(),
+      );
+      expect(
+        screen.getByTestId('rf__edge-e1').querySelector('.delta-board-changed'),
+      ).toBeNull();
+      expect(marked('board-node')).toEqual([]);
+
+      const last = layoutSpy.runs[layoutSpy.runs.length - 1];
+      const placed = last.result;
+      // Laid out from the picture before, as an added edge is: every node
+      // stays in its row. (Middle, no longer led to, may slide along it.)
+      expect(last.previous?.nodes).toEqual(placedBefore.nodes);
+      for (const [id, rect] of placedBefore.nodes) {
+        expect(placed.nodes.get(id)?.y, id).toBe(rect.y);
+      }
+      const route = placed.edges.get('e0') ?? [];
+      const start = placed.nodes.get('n0');
+      const end = placed.nodes.get('n2');
+      expect(start).toBeDefined();
+      expect(end).toBeDefined();
+      const touches = (point: { x: number; y: number }, rect: typeof start) =>
+        rect !== undefined &&
+        point.x >= rect.x - 0.5 &&
+        point.x <= rect.x + rect.width + 0.5 &&
+        point.y >= rect.y - 0.5 &&
+        point.y <= rect.y + rect.height + 0.5;
+      expect(touches(route[0], start)).toBe(true);
+      expect(touches(route[route.length - 1], end)).toBe(true);
     });
 
     it('restarts the mark of what a second change touched only', async () => {
