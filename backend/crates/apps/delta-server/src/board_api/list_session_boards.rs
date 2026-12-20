@@ -24,5 +24,5 @@ pub(crate) async fn list_session_boards(
     Path(id): Path<String>,
 ) -> Result<Json<WireBoardListResponse>, BoardApiError> {
     let root = named_session_root(&state, SessionId::from(id)).await?;
-    Ok(Json(list_boards_in(root).await?))
+    Ok(Json(list_boards_in(&state, root).await?))
 }

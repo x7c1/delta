@@ -226,7 +226,9 @@ file (a FIFO or a device at a board path is never opened) of at most 4 MiB
 (`MAX_FILE_BYTES` in `board-file`). Listing the boards walks the working
 directory without following symbolic links, skips hidden directories,
 `node_modules` and `target`, and stops after 10,000 directory entries, so a huge
-tree cannot stall the server.
+tree cannot stall the server. The boards Delta created that the walk does not
+reach are then checked one path at a time, also without following a symbolic
+link anywhere on the way.
 
 ## The Claude Code trust-seeding trade-off
 

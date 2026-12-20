@@ -18,11 +18,11 @@ use delta_model::{
 };
 use delta_usecase::{
     BoardChangeAuthor, BoardChangeStore, BoardChangesRead, BoardLayoutStore, CloneRoot,
-    CloneRootStore, CommentThreadRead, CommentThreadStore, CommentThreadSummary, LaunchOptionStore,
-    MessageStore, NewComment, NewSession, PermissionStore, PromptTemplateStore, RecentWorkdir,
-    RememberedPane, RememberedPaneStore, RepositoryCloneRow, RunningSubagentLaunch, SendStore,
-    SessionHistoryStore, SessionPageCursor, SessionPageRow, SessionRecordStore, SpawningSession,
-    SubagentLaunchStore, ThreadStore,
+    CloneRootStore, CommentThreadRead, CommentThreadStore, CommentThreadSummary, CreatedBoardStore,
+    LaunchOptionStore, MessageStore, NewComment, NewSession, PermissionStore, PromptTemplateStore,
+    RecentWorkdir, RememberedPane, RememberedPaneStore, RepositoryCloneRow, RunningSubagentLaunch,
+    SendStore, SessionHistoryStore, SessionPageCursor, SessionPageRow, SessionRecordStore,
+    SpawningSession, SubagentLaunchStore, ThreadStore,
 };
 
 use super::SqliteStore;
@@ -702,5 +702,31 @@ impl CommentThreadStore for SqliteStore {
         thread_id: &CommentThreadId,
     ) -> std::result::Result<bool, delta_usecase::Error> {
         self.mark_comment_thread_read(board_id, thread_id).await
+    }
+}
+
+#[async_trait]
+impl CreatedBoardStore for SqliteStore {
+    async fn record_created_board(
+        &self,
+        workdir: &str,
+        path: &str,
+    ) -> std::result::Result<(), delta_usecase::Error> {
+        self.record_created_board(workdir, path).await
+    }
+
+    async fn created_boards(
+        &self,
+        workdir: &str,
+    ) -> std::result::Result<Vec<String>, delta_usecase::Error> {
+        self.created_boards(workdir).await
+    }
+
+    async fn forget_created_board(
+        &self,
+        workdir: &str,
+        path: &str,
+    ) -> std::result::Result<(), delta_usecase::Error> {
+        self.forget_created_board(workdir, path).await
     }
 }

@@ -270,6 +270,10 @@ async fn a_session_written_before_a_later_step_stays_a_claude_row() {
 /// duplicate column, a table that already exists).
 fn downgrade_sql(version: u32) -> String {
     let mut sql = String::new();
+    // v17 added the boards Delta created.
+    if version < 17 {
+        sql.push_str("DROP TABLE created_board;\n");
+    }
     // v16 added what the person has read of each comment thread.
     if version < 16 {
         sql.push_str("ALTER TABLE board_thread DROP COLUMN person_read_seq;\n");
