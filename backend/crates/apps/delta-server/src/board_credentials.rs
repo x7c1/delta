@@ -21,15 +21,23 @@
 //! When the server learns that a session ended — it closed, was removed, or
 //! its launch failed — [`BoardCredentials::withdraw_if_ended`] revokes the
 //! token and removes the file, so every path that ends a session is covered
-//! by the events it already broadcasts. At start, [`BoardCredentials::prepare`]
+//! by the events it already broadcasts. A credential belongs to one launch,
+//! named by its pane's tmux session, and a close or a failed launch names the
+//! pane it ended: those events are published asynchronously, so the end of a
+//! launch can arrive after the session was reopened under the same id and
+//! issued the next launch's credential, which the late event must leave
+//! alone. Only an event that names no launch (a removal of the whole session,
+//! say) withdraws whatever the session holds. At start, [`BoardCredentials::prepare`]
 //! writes the board plugin and removes every credentials file an earlier run
 //! left: tokens live in memory only, so theirs died with that run. Sessions
 //! re-adopted at boot are issued theirs again, as above.
 
+use std::collections::HashMap;
 use std::fs::{DirBuilder, OpenOptions};
 use std::io::{ErrorKind, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use board_client::{Credentials, CREDENTIALS_VAR};
 use delta_bootstrap::DataLayout;
@@ -52,6 +60,13 @@ const CREDENTIALS_FILE_MODE: u32 = 0o600;
 #[derive(Debug)]
 pub struct BoardCredentials {
     tokens: BoardTokens,
+    /// The launch — its pane's tmux session — each session's current
+    /// credential was issued to.
+    ///
+    /// The lock is held across a whole issue and a whole withdrawal, so a
+    /// withdrawal cannot decide the credential is the ending launch's and then
+    /// revoke the one a concurrent reopen issued in between.
+    launches: Mutex<HashMap<SessionId, String>>,
     /// Where the plugin and the credentials files go, and the URL the files
     /// name; `None` for a state that hands no session a credential (one built
     /// from an interactor in a test), which still keeps tokens and revokes
@@ -71,6 +86,7 @@ impl BoardCredentials {
     pub(crate) fn in_memory() -> Self {
         Self {
             tokens: BoardTokens::new(),
+            launches: Mutex::default(),
             files: None,
         }
     }
@@ -80,6 +96,7 @@ impl BoardCredentials {
     pub(crate) fn with_files(layout: DataLayout, port: u16) -> Self {
         Self {
             tokens: BoardTokens::new(),
+            launches: Mutex::default(),
             files: Some(CredentialFiles { layout, port }),
         }
     }
@@ -128,19 +145,49 @@ impl BoardCredentials {
 
     /// Withdraw the credential of the session `event` says ended: it closed,
     /// was removed, or its launch failed.
+    ///
+    /// A close or a failed launch that names its pane withdraws the credential
+    /// only when that launch is the one it was issued to: one that names an
+    /// earlier launch of a session reopened since leaves the new credential
+    /// alone. An event that names no launch — a removal, or a close of an
+    /// adapter-backed session or of one with nothing bound — withdraws
+    /// whatever the session holds.
     pub(crate) fn withdraw_if_ended(&self, event: &SessionEvent) {
-        match event {
-            SessionEvent::SessionClosed { session_id }
-            | SessionEvent::SessionRemoved { session_id }
-            | SessionEvent::SpawnFailed { session_id, .. } => self.withdraw(session_id),
-            _ => {}
+        let (session, launch) = match event {
+            SessionEvent::SessionClosed {
+                session_id,
+                pane_token,
+            }
+            | SessionEvent::SpawnFailed {
+                session_id,
+                pane_token,
+                ..
+            } => (session_id, pane_token.as_deref()),
+            SessionEvent::SessionRemoved { session_id } => (session_id, None),
+            _ => return,
+        };
+        let mut launches = self.launches();
+        if let (Some(ended), Some(current)) = (launch, launches.get(session)) {
+            if ended != current {
+                tracing::debug!(
+                    session_id = %session,
+                    ended_launch = ended,
+                    current_launch = %current,
+                    "an earlier launch of a reopened session ended; keeping the \
+                     board credential of the current one"
+                );
+                return;
+            }
         }
+        launches.remove(session);
+        self.withdraw_unlocked(session);
     }
 
-    /// Revoke `session`'s token and remove its credentials file. A file that
-    /// cannot be removed is logged; its token is revoked either way, so the
-    /// file holds nothing usable.
-    pub(crate) fn withdraw(&self, session: &SessionId) {
+    /// Revoke `session`'s token and remove its credentials file, with the
+    /// launches lock held by the caller. A file that cannot be removed is
+    /// logged; its token is revoked either way, so the file holds nothing
+    /// usable.
+    fn withdraw_unlocked(&self, session: &SessionId) {
         self.tokens.revoke(session);
         let Some(path) = self.credentials_path(session) else {
             return;
@@ -191,25 +238,45 @@ impl BoardCredentials {
             credentials_path: path.to_string_lossy().into_owned(),
         })
     }
+
+    /// The launch each session's current credential belongs to, taking over a
+    /// poisoned lock: every update is a single map operation made alongside
+    /// the token's, so a panic elsewhere cannot leave the map half-changed.
+    fn launches(&self) -> MutexGuard<'_, HashMap<SessionId, String>> {
+        self.launches.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 impl BoardCredentialIssuer for BoardCredentials {
-    fn issue(&self, session: &SessionId, workdir: &str) -> delta_usecase::Result<BoardCredential> {
+    fn issue(
+        &self,
+        session: &SessionId,
+        pane_token: &str,
+        workdir: &str,
+    ) -> delta_usecase::Result<BoardCredential> {
         let Some(files) = &self.files else {
             return Err(delta_usecase::Error::BoardCredential {
                 session: session.as_str().to_owned(),
                 cause: "this server writes no board credentials files".into(),
             });
         };
-        self.issue_with(files, session, workdir).map_err(|err| {
-            // Nothing is left issued: the token minted for the file is
-            // revoked with it.
-            self.withdraw(session);
-            delta_usecase::Error::BoardCredential {
-                session: session.as_str().to_owned(),
-                cause: Box::new(err),
+        let mut launches = self.launches();
+        match self.issue_with(files, session, workdir) {
+            Ok(credential) => {
+                launches.insert(session.clone(), pane_token.to_owned());
+                Ok(credential)
             }
-        })
+            Err(err) => {
+                // Nothing is left issued: the token minted for the file is
+                // revoked with it, and it replaced whatever the session held.
+                launches.remove(session);
+                self.withdraw_unlocked(session);
+                Err(delta_usecase::Error::BoardCredential {
+                    session: session.as_str().to_owned(),
+                    cause: Box::new(err),
+                })
+            }
+        }
     }
 }
 
@@ -340,7 +407,7 @@ mod tests {
             .prepare(Path::new("/usr/bin/delta-server"))
             .unwrap();
         credentials
-            .issue(&SessionId::from("sess-a"), "/work")
+            .issue(&SessionId::from("sess-a"), "delta-1", "/work")
             .unwrap();
 
         assert_eq!(
@@ -361,7 +428,7 @@ mod tests {
         let credentials = BoardCredentials::with_files(layout.clone(), 1);
         let session = SessionId::from("sess-a");
 
-        let err = credentials.issue(&session, "/work").unwrap_err();
+        let err = credentials.issue(&session, "delta-1", "/work").unwrap_err();
 
         let delta_usecase::Error::BoardCredential { cause, .. } = &err else {
             panic!("unexpected error: {err:?}");
@@ -392,7 +459,7 @@ mod tests {
         let credentials = BoardCredentials::with_files(layout.clone(), 1);
 
         let err = credentials
-            .issue(&SessionId::from("sess-a"), "/work")
+            .issue(&SessionId::from("sess-a"), "delta-1", "/work")
             .unwrap_err();
 
         let delta_usecase::Error::BoardCredential { cause, .. } = &err else {
@@ -421,11 +488,12 @@ mod tests {
     fn a_state_without_files_issues_nothing_but_still_revokes() {
         let credentials = BoardCredentials::in_memory();
         let session = SessionId::from("sess-a");
-        assert!(credentials.issue(&session, "/work").is_err());
+        assert!(credentials.issue(&session, "delta-1", "/work").is_err());
 
         let token = credentials.tokens().mint(&session);
         credentials.withdraw_if_ended(&SessionEvent::SessionClosed {
             session_id: session.clone(),
+            pane_token: None,
         });
         assert_eq!(credentials.tokens().session_of(&token), None);
     }

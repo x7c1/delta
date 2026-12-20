@@ -31,16 +31,17 @@ async fn a_fresh_launch_carries_the_board_credential() {
     ix.await_launch().await;
     let session = send.session_id.as_str().to_owned();
 
+    let created = ix.tmux_fake().created.lock().unwrap().clone();
+    assert_eq!(created.len(), 1, "one pane");
     assert_eq!(
         issuer.issued(),
         vec![IssuedCredential {
             session: session.clone(),
+            pane_token: created[0].name.clone(),
             workdir: FakeWorkspace::canonical(TEST_WORKDIR),
         }],
-        "one credential, for the session and its launch directory"
+        "one credential, for the session, its pane's launch and its launch directory"
     );
-    let created = ix.tmux_fake().created.lock().unwrap().clone();
-    assert_eq!(created.len(), 1, "one pane");
     assert_eq!(
         created[0].command,
         vec![

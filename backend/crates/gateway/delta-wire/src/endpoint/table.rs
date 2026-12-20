@@ -423,7 +423,8 @@ declare_endpoints! {
     /// The `.board.json` files under the session's working directory, each
     /// with its id and title or why it cannot be read. Skips hidden
     /// directories, `node_modules` and `target`, follows no symbolic link, and
-    /// stops after 10,000 directory entries.
+    /// stops after 10,000 directory entries; the boards Delta created there
+    /// that the walk does not reach are added.
     ListBoards: GET "/board/boards", response = WireBoardListResponse;
 
     /// Creates an empty board with a minted id at a new path. Refused with a

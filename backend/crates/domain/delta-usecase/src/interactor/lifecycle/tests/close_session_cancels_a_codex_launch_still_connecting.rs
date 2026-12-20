@@ -47,10 +47,19 @@ async fn close_session_cancels_a_codex_launch_still_connecting() {
         pane_token,
         reason,
         cancelled,
+    }, SessionEvent::SessionClosed {
+        session_id: closed_id,
+        pane_token: closed_pane,
     }] = events.as_slice()
     else {
-        panic!("expected exactly one SpawnFailed, got {events:?}");
+        panic!("expected one SpawnFailed, then SessionClosed, got {events:?}");
     };
+    assert_eq!(closed_id, &session_id, "the close names the closed session");
+    assert_eq!(
+        closed_pane.as_deref(),
+        None,
+        "the close names the launch it ended, as the failure does"
+    );
     assert_eq!(
         failed_id, &session_id,
         "the failure names the closed session"

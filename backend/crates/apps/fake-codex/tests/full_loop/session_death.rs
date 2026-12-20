@@ -100,7 +100,9 @@ async fn codex_app_server_death_settles_the_turn_and_its_pending_approvals() {
                 assert_eq!(sid.as_str(), session_id, "the settle names our session");
                 turn_interrupted = true;
             }
-            SessionEvent::SessionClosed { session_id: sid } => {
+            SessionEvent::SessionClosed {
+                session_id: sid, ..
+            } => {
                 assert_eq!(sid.as_str(), session_id, "the close names our session");
                 session_closed = true;
             }
@@ -249,7 +251,10 @@ async fn a_send_after_a_death_resumes_the_session_and_completes_a_fresh_turn() {
             .await
             .expect("timed out waiting for the death to close the session")
             .expect("the broadcast channel stayed open");
-        if let SessionEvent::SessionClosed { session_id: sid } = event {
+        if let SessionEvent::SessionClosed {
+            session_id: sid, ..
+        } = event
+        {
             assert_eq!(sid.as_str(), session_id);
             break;
         }

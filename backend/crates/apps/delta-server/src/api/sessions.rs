@@ -109,11 +109,12 @@ pub(crate) async fn open_session(
 /// the close and is persisted on the row.
 /// That event is in the returned batch, broadcast here like the sweep's.
 ///
-/// `SessionClosed` is broadcast either way: what a client does on it is refetch
-/// its session list (and that session's open sends), and for a cancelled launch
-/// the row coming back `failed` from that refetch is exactly right. It goes out
-/// *after* the batch above, so a `SpawnFailed` in it has already told the client
-/// the launch is over — the session's own screen is then what explains it.
+/// `SessionClosed` closes the batch either way: what a client does on it is
+/// refetch its session list (and that session's open sends), and for a
+/// cancelled launch the row coming back `failed` from that refetch is exactly
+/// right. It is the batch's last event, so a `SpawnFailed` in it has already
+/// told the client the launch is over — the session's own screen is then what
+/// explains it.
 pub(crate) async fn close_session(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -121,7 +122,6 @@ pub(crate) async fn close_session(
     let id = SessionId::from(id);
     let events = state.interactor().close_session(&id).await?;
     state.broadcast(events);
-    state.broadcast([delta_usecase::SessionEvent::SessionClosed { session_id: id }]);
     Ok(StatusCode::NO_CONTENT)
 }
 

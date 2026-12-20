@@ -57,8 +57,9 @@ where
     /// [`SessionEvent::PermissionResolved`] for every request the close
     /// stranded, then any [`SessionEvent::SubagentFinished`]s the process-gone
     /// sweep produced (a lingering background subagent cleared because its
-    /// completion notification can no longer arrive). The transport broadcasts
-    /// them, then `SessionClosed`.
+    /// completion notification can no longer arrive), the `SpawnFailed` of a
+    /// cancelled launch, and last the `SessionClosed` that announces the close.
+    /// The transport broadcasts them in that order.
     pub async fn close_session(&self, id: &SessionId) -> Result<Vec<SessionEvent>> {
         self.request(id, |reply| SessionInput::CloseSession { reply })
             .await

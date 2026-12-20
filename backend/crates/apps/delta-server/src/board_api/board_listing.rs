@@ -1,13 +1,16 @@
 //! Finding the board files under a working directory.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
 use delta_wire::board_api::{WireBoardEntry, WireBoardListResponse};
 
 use super::board_path::BOARD_FILE_SUFFIX;
+use super::board_presence::BoardPresence;
+use super::board_target::locate;
 use super::read_problem::ReadProblem;
-use super::BoardApiError;
+use super::{BoardApiError, BoardPath, PathRule};
 
 /// How many directory entries a listing reads before it stops, so a huge tree
 /// cannot stall the server.
@@ -88,6 +91,59 @@ pub(super) fn list(root: &Path) -> Result<WireBoardListResponse, BoardApiError> 
     }
     boards.sort_by(|a, b| entry_path(a).cmp(entry_path(b)));
     Ok(WireBoardListResponse { boards, truncated })
+}
+
+/// Add to `listing` the boards Delta created below `root` (`recorded`, paths
+/// relative to `root`) that its walk did not list, keeping it sorted by path,
+/// and answer the recorded paths that are no longer a regular board file, for
+/// the caller to forget.
+///
+/// A recorded board is listed only where a regular file is at its path, found
+/// without following a symbolic link anywhere on the way, as the walk finds
+/// one, and is read and reported as the walk reports a board. One the walk
+/// listed already is left as it is, so no board is listed twice. A path whose
+/// file is gone, is not a regular file, or lies past a symbolic link is not
+/// listed and is answered as gone; one that cannot be checked (an I/O error)
+/// is skipped with a warning and kept. The added boards count neither toward
+/// [`MAX_LISTED_ENTRIES`] nor toward `truncated`.
+pub(super) fn add_recorded(
+    root: &Path,
+    listing: &mut WireBoardListResponse,
+    recorded: Vec<String>,
+) -> Vec<String> {
+    let walked: HashSet<String> = listing
+        .boards
+        .iter()
+        .map(|entry| entry_path(entry).to_owned())
+        .collect();
+    let mut gone = Vec::new();
+    let mut added = false;
+    for relative in recorded {
+        if walked.contains(&relative) {
+            continue;
+        }
+        let Ok(path) = BoardPath::parse(&relative) else {
+            gone.push(relative);
+            continue;
+        };
+        match locate(root, &path) {
+            Ok(BoardPresence::File) => {
+                listing.boards.push(entry_for(root, relative));
+                added = true;
+            }
+            Ok(BoardPresence::NotAFile | BoardPresence::Missing { .. })
+            | Err(BoardApiError::Path(PathRule::SymbolicLink)) => gone.push(relative),
+            Err(err) => {
+                tracing::warn!(root = %root.display(), path = %relative, error = ?err, "skipped a board Delta created that the board listing cannot check");
+            }
+        }
+    }
+    if added {
+        listing
+            .boards
+            .sort_by(|a, b| entry_path(a).cmp(entry_path(b)));
+    }
+    gone
 }
 
 /// The listing entry of the board file at `relative` below `root`.

@@ -240,8 +240,10 @@ where
         // Closing last, so the steps above still saw the session's open agent
         // (the turn thread resolution and the provider correlations live there).
         if self.state.remove_open_agent().is_some() {
+            // An adapter-backed session has no pane, and no board credential.
             self.emit_async_event(SessionEvent::SessionClosed {
                 session_id: self.id.clone(),
+                pane_token: None,
             });
         }
     }

@@ -86,7 +86,9 @@ the local machine, five guards defend the surface:
   session and so cannot carry a per-session variable; the path is no secret,
   and the token stays in the owner-only file. When the session closes, is
   deleted, its pane is found gone or its launch fails, the server revokes the
-  token and removes the file; at start it removes every credentials file an
+  token and removes the file — the token of that launch only: a session
+  reopened in the meantime keeps the new launch's token when the end of the
+  earlier one is reported late; at start it removes every credentials file an
   earlier run left, whose tokens died with that run, and a session whose pane
   survived the restart is issued a fresh token at the same path when the
   server re-adopts it. The session settings
@@ -224,7 +226,9 @@ file (a FIFO or a device at a board path is never opened) of at most 4 MiB
 (`MAX_FILE_BYTES` in `board-file`). Listing the boards walks the working
 directory without following symbolic links, skips hidden directories,
 `node_modules` and `target`, and stops after 10,000 directory entries, so a huge
-tree cannot stall the server.
+tree cannot stall the server. The boards Delta created that the walk does not
+reach are then checked one path at a time, also without following a symbolic
+link anywhere on the way.
 
 ## The Claude Code trust-seeding trade-off
 

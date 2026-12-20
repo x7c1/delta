@@ -3,7 +3,8 @@
 //! The fake's state and shared stamps live here; the store's behaviour is
 //! split by area into sibling modules (sessions, session history, threads,
 //! sends, messages, permissions, subagent launches, launch options, prompt
-//! templates, clone roots, board layouts, board changes, comment threads), with [`session_store`] wiring them into the stores
+//! templates, clone roots, board layouts, board changes, comment threads, the
+//! boards Delta created), with [`session_store`] wiring them into the stores
 //! [`SessionStore`] gathers.
 //!
 //! [`SessionStore`]: crate::ports::SessionStore
@@ -12,6 +13,7 @@ mod board_changes;
 mod board_layouts;
 mod clone_roots;
 mod comment_threads;
+mod created_boards;
 mod launch_options;
 mod messages;
 mod permissions;
@@ -24,7 +26,7 @@ mod sessions;
 mod subagents;
 mod threads;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 
 use delta_attribution::SubagentLaunch;
@@ -78,6 +80,9 @@ pub(crate) struct FakeStoreInner {
     /// `board_comment` tables.
     pub(crate) comment_threads: Vec<comment_threads::FakeCommentThread>,
     pub(crate) next_comment_seq: i64,
+    /// The boards Delta created, as `(workdir, path)` and so sorted by path
+    /// within a working directory, mirroring the SQL `created_board` table.
+    pub(crate) created_boards: BTreeSet<(String, String)>,
     /// Outstanding background-task launches keyed by `(session_id,
     /// tool_use_id)`, mirroring the SQL `subagent_launch` table. The value is
     /// the `SubagentLaunch` carrying the launching thread plus the optional

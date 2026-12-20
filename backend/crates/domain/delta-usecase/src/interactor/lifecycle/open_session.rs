@@ -156,6 +156,7 @@ where
         // before any pane exists.
         let command = self.claude_command(
             id,
+            &token,
             &workdir,
             &[RESUME_FLAG.to_owned(), id.as_str().to_owned()],
         )?;
