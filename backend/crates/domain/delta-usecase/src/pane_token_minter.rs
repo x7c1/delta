@@ -14,6 +14,13 @@ use crate::PaneToken;
 /// without any external lock — a fresh spawn mints its token before taking the
 /// registry mutex. The counter restarts at `delta-1` on every server start,
 /// which is why [`Self::mint_free`] also probes tmux: see there.
+///
+/// Within one run a name is never handed out twice, whether this run minted it
+/// or adopted it from a pane that survived the previous run: an adopted name is
+/// [reserved](Self::reserve), which moves the counter past it. A launch is
+/// identified by its pane token (its board credential is withdrawn by it, for
+/// one), so a name reused after its pane was killed would let the old launch's
+/// late events reach the new one.
 #[derive(Debug)]
 pub struct PaneTokenMinter {
     next: AtomicU64,
@@ -50,6 +57,16 @@ impl PaneTokenMinter {
             if !tmux.has_session(token.as_str()).await? {
                 return Ok(token);
             }
+        }
+    }
+
+    /// Keep `token` — a name adopted from a pane that outlived the previous run
+    /// — from ever being minted in this run: for `delta-<n>`, the counter moves
+    /// past `n` if it has not already. A name of another form is ignored, since
+    /// the minter never produces one.
+    pub fn reserve(&self, token: &PaneToken) {
+        if let Some(n) = token.minted_index() {
+            self.next.fetch_max(n.saturating_add(1), Ordering::Relaxed);
         }
     }
 
@@ -108,6 +125,44 @@ mod tests {
 
         let second = minter.mint_free(&tmux).await.expect("probe succeeds");
         assert_eq!(second.as_str(), "delta-4", "the live delta-3 is skipped");
+    }
+
+    #[tokio::test]
+    async fn a_reserved_adopted_name_is_never_minted() {
+        let minter = PaneTokenMinter::new();
+        minter.reserve(&PaneToken::adopted("delta-5".to_owned()));
+
+        let next = minter
+            .mint_free(&FakeTmux::default())
+            .await
+            .expect("probe succeeds");
+        let n = next.minted_index().expect("a minted token");
+        assert!(n >= 6, "minted {next:?} at or below the reserved delta-5");
+    }
+
+    #[test]
+    fn reserving_a_lower_name_does_not_move_the_counter_back() {
+        let minter = PaneTokenMinter::new();
+        minter.reserve(&PaneToken::adopted("delta-5".to_owned()));
+        minter.reserve(&PaneToken::adopted("delta-2".to_owned()));
+        assert_eq!(minter.mint().as_str(), "delta-6");
+        assert_eq!(minter.mint().as_str(), "delta-7", "minting stays in order");
+    }
+
+    #[test]
+    fn reserving_a_name_of_another_form_leaves_the_counter_unchanged() {
+        let minter = PaneTokenMinter::new();
+        for name in [
+            "adapter-delta-9",
+            "delta-",
+            "delta-+9",
+            "delta-9x",
+            "other-9",
+            "delta-99999999999999999999999",
+        ] {
+            minter.reserve(&PaneToken::adopted(name.to_owned()));
+        }
+        assert_eq!(minter.mint().as_str(), "delta-1");
     }
 
     #[tokio::test]

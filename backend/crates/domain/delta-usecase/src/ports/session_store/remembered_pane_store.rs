@@ -30,8 +30,9 @@ pub trait RememberedPaneStore: Send + Sync {
     ///
     /// Also clears the record of any *other* row that names the same tmux
     /// session, in the same write. Delta reuses `delta-<n>` names across
-    /// restarts (the minter skips only names tmux still knows), so another row
-    /// naming this one can only be remembering a pane that died before the
+    /// restarts (the counter restarts at `delta-1` each run, and the minter
+    /// skips only names tmux still knows or that this run adopted), so another
+    /// row naming this one can only be remembering a pane that died before the
     /// name was minted again — a record left stale by a failed clear or a
     /// probe that could not run. Kept, it would make that row's next send
     /// adopt this session's pane as its own.

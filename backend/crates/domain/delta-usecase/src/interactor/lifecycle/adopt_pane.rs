@@ -294,6 +294,10 @@ where
     /// was. Each is logged instead.
     async fn adopt_live_pane(&mut self, session: &Session, remembered: RememberedPane) {
         let token = PaneToken::adopted(remembered.tmux_session.clone());
+        // Reserved before anything else, so no launch in this run is handed
+        // the name — even once this pane is killed (a moved port ends it at
+        // once) and the name is free in tmux again.
+        self.minter.reserve(&token);
         self.state.bind(OpenHandle {
             token: token.clone(),
             pane: remembered.pane.clone(),
