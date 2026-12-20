@@ -93,7 +93,7 @@ where
                 tracing::warn!(
                     session_id = %self.id,
                     tool_use_id = %subagent.tool_use_id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "clearing the launch row of a swept subagent failed; the row is \
                      left behind, but its SubagentFinished is still emitted so a \
                      live viewer's indicator clears"

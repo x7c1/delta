@@ -149,7 +149,7 @@ where
             Err(err) => tracing::warn!(
                 token = %token.as_str(),
                 session_id = %self.id,
-                error = %err,
+                error = %crate::with_causes(&err),
                 "a launch reported failure with no spawn left to roll back; ignoring it"
             ),
         }
@@ -180,21 +180,22 @@ where
     /// identical once the caller has removed whichever launch record the
     /// session was holding. That cleanup itself is
     /// [`Self::cancel_unbound_launch`]; this wrapper adds the two things
-    /// specific to a *reported* failure: the error text as the event's
+    /// specific to a *reported* failure: the error with its causes as the event's
     /// `reason`, and delivery on the async seam (the REST caller is long gone).
     ///
     /// `pane_token` is `Some` only for a pane-backed (Claude) launch — see the
     /// helper for what that decides.
     async fn roll_back_failed_launch(&mut self, pane_token: Option<&PaneToken>, err: &Error) {
+        let reason = crate::with_causes(err);
         tracing::error!(
             token = pane_token.map(PaneToken::as_str),
             session_id = %self.id,
-            error = %err,
+            error = %reason,
             "fresh spawn failed to launch; rolling back the eager session row \
              and reporting SpawnFailed"
         );
         let event = self
-            .cancel_unbound_launch(pane_token, UnboundLaunchEnd::Failed(Some(err.to_string())))
+            .cancel_unbound_launch(pane_token, UnboundLaunchEnd::Failed(Some(reason)))
             .await;
         self.emit_async_event(event);
     }

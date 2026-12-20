@@ -71,7 +71,7 @@ where
             if let Err(err) = self.git_worktree.prune_worktrees(repo_root).await {
                 tracing::warn!(
                     repo_root,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "git worktree prune failed after removing a leftover worktree"
                 );
             }
@@ -79,7 +79,7 @@ where
         if let Err(err) = self.git_worktree.forget_dir_trusted(path).await {
             tracing::warn!(
                 path,
-                error = %err,
+                error = %crate::with_causes(&err),
                 "forgetting the removed worktree's trust entry failed"
             );
         }

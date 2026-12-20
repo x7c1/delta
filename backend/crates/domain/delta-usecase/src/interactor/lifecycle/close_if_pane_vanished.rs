@@ -81,7 +81,7 @@ where
                 tracing::warn!(
                     session_id = %self.id,
                     token = %token.as_str(),
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "could not probe an open session's pane; leaving the session \
                      open and retrying on the next tick"
                 );

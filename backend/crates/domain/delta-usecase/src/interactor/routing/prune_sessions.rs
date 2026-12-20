@@ -104,7 +104,7 @@ where
                 Err(err) => {
                     tracing::warn!(
                         %session_id,
-                        error = %err,
+                        error = %crate::with_causes(&err),
                         "could not read the session before removing it; \
                          a worktree it shares will not be revisited"
                     );

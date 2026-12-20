@@ -169,10 +169,10 @@ where
                 tracing::warn!(
                     session_id = %id,
                     path,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "could not check whether another session uses the worktree; keeping it"
                 );
-                removal.kept(worktree, KeepReason::Failed(err.to_string()));
+                removal.kept(worktree, KeepReason::Failed(crate::with_causes(&err)));
                 owned.keep_branch(&mut removal, KeepReason::WorktreeKept);
                 return removal;
             }
@@ -190,10 +190,10 @@ where
                     session_id = %id,
                     repo_root,
                     path,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "removing the session's worktree failed; keeping it"
                 );
-                removal.kept(worktree, KeepReason::Failed(err.to_string()));
+                removal.kept(worktree, KeepReason::Failed(crate::with_causes(&err)));
                 owned.keep_branch(&mut removal, KeepReason::WorktreeKept);
                 return removal;
             }
@@ -205,7 +205,7 @@ where
             tracing::warn!(
                 session_id = %id,
                 repo_root,
-                error = %err,
+                error = %crate::with_causes(&err),
                 "git worktree prune failed after removing the session's worktree"
             );
         }
@@ -216,10 +216,10 @@ where
                 tracing::warn!(
                     session_id = %id,
                     path,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "forgetting the removed worktree's trust entry failed"
                 );
-                removal.kept(trust, KeepReason::Failed(err.to_string()));
+                removal.kept(trust, KeepReason::Failed(crate::with_causes(&err)));
             }
         }
 
@@ -303,10 +303,10 @@ where
                             session_id = %id,
                             repo_root = owned.repo_root,
                             branch = %owned.delta_branch,
-                            error = %err,
+                            error = %crate::with_causes(&err),
                             "deleting the session's branch failed; keeping it"
                         );
-                        removal.kept(item.clone(), KeepReason::Failed(err.to_string()));
+                        removal.kept(item.clone(), KeepReason::Failed(crate::with_causes(&err)));
                     }
                 }
             }

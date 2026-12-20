@@ -34,15 +34,14 @@ pub(super) async fn tell_the_agent(
         }
         Ok(None) => WireAgentNotice::AlreadyWaiting,
         Err(err) => {
+            let reason = delta_usecase::with_causes(&err);
             tracing::warn!(
                 session_id = %session,
                 path,
-                error = %err,
+                error = %reason,
                 "could not tell the agent of a person's comment on a board"
             );
-            WireAgentNotice::NotSent {
-                reason: err.to_string(),
-            }
+            WireAgentNotice::NotSent { reason }
         }
     }
 }

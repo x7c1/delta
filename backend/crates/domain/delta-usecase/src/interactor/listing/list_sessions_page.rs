@@ -163,7 +163,7 @@ where
         let main_thread_id = Thread::trunk_of(&threads)
             .map(|thread| thread.id)
             .ok_or_else(|| {
-                Error::Store(format!(
+                Error::store_message(format!(
                     "session {} has no main thread",
                     session.id.as_str()
                 ))

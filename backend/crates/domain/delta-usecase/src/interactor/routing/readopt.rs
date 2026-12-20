@@ -65,7 +65,7 @@ where
                 if let Err(err) = self.store.forget_pane(&id).await {
                     tracing::warn!(
                         session_id = %id,
-                        error = %err,
+                        error = %crate::with_causes(&err),
                         "could not clear a duplicated pane record"
                     );
                 }

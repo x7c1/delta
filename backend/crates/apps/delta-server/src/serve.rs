@@ -227,7 +227,10 @@ pub async fn serve(state: AppState, listener: TcpListener) -> anyhow::Result<Ser
     // `refresh_session_settings`). Not fatal: every spawn and resume writes it
     // again and reports its own failure.
     if let Err(err) = state.interactor().refresh_session_settings().await {
-        tracing::warn!("could not rewrite the session settings file at startup: {err}");
+        tracing::warn!(
+            "could not rewrite the session settings file at startup: {}",
+            delta_usecase::with_causes(&err)
+        );
     }
 
     // Continuously tail the transcript so assistant replies that Claude Code
