@@ -3,6 +3,7 @@ import type { SessionId } from '@delta/model';
 import type { BoardEntry, BoardResponse } from '@delta/wire-gen';
 import { Panel } from '@delta/ui-kit';
 import { useNavStore } from '../../store/navStore';
+import { isLetterKey } from '../../undoKeys';
 import { BoardCommentDrawer } from './BoardCommentDrawer';
 import { BoardView, isTextField, type DrawnComments } from './BoardView';
 import { isPersonRevision } from './personRevisions';
@@ -93,27 +94,29 @@ function LaidOutBoard({
 
 /**
  * Which of undo and redo a key press asks for, if either: Ctrl+Z (Cmd+Z on a
- * Mac) undoes, Ctrl+Shift+Z (Cmd+Shift+Z) and Ctrl+Y redo. A key typed in a
+ * Mac) undoes, Ctrl+Shift+Z (Cmd+Shift+Z) and Ctrl+Y redo. Z and Y are read
+ * as the text fields' undo reads Z (`isLetterKey`), so a layout without a
+ * Latin Z or Y uses the keys in their QWERTY positions. A key typed in a
  * field is the field's own (its text's undo).
  */
 function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
   if (isTextField(event.target) || event.altKey || !(event.ctrlKey || event.metaKey)) {
     return null;
   }
-  const key = event.key.toLowerCase();
-  if (key === 'z') {
+  if (isLetterKey(event, 'z')) {
     return event.shiftKey ? 'redo' : 'undo';
   }
-  return key === 'y' && event.ctrlKey && !event.shiftKey ? 'redo' : null;
+  return isLetterKey(event, 'y') && event.ctrlKey && !event.shiftKey ? 'redo' : null;
 }
 
 /**
  * The board pane: the focused session's boards, which the person can edit
  * node by node (see `BoardView`), undoing and redoing their own edits with
- * the keys `historyKey` reads while the pane has the focus. The header names
- * the board shown — with a picker when the session has more than one — adds a
- * node to it, and closes the pane; the body draws the board as Delta lays it out, or says why there
- * is nothing to draw, and says why a change was refused.
+ * the keys `historyKey` reads while the drawing has the focus (not the
+ * comment drawer). The header names the board shown — with a picker when the
+ * session has more than one — adds a node to it, and closes the pane; the
+ * body draws the board as Delta lays it out, or says why there is nothing to
+ * draw, and says why a change was refused.
  *
  * Under the drawing, the comment drawer opens on the node or edge whose
  * **Comment** action or badge was clicked (see `BoardCommentDrawer`), which
@@ -262,16 +265,24 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
         onKeyDown={(event) => {
           if (event.key === 'Escape' && shown !== null && !isTextField(event.target)) {
             closeComments();
-            return;
-          }
-          const asked = editable ? historyKey(event) : null;
-          if (asked !== null) {
-            event.preventDefault();
-            editor[asked]();
           }
         }}
       >
-        <div className="min-h-0 flex-1">{body}</div>
+        {/* Only keys pressed in the body undo and redo board edits: the
+            comment drawer and the error below it are not the drawing, and an
+            undo from there would change what the person is not looking at. */}
+        <div
+          className="min-h-0 flex-1"
+          onKeyDown={(event) => {
+            const asked = editable ? historyKey(event) : null;
+            if (asked !== null) {
+              event.preventDefault();
+              editor[asked]();
+            }
+          }}
+        >
+          {body}
+        </div>
         {editable && shown !== null && board.data !== undefined && selectedPath !== null && (
           <BoardCommentDrawer
             sessionId={sessionId}

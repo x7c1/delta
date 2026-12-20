@@ -344,6 +344,36 @@ describe('BoardPane comments', () => {
     expect(drawer()).toBeInTheDocument();
   });
 
+  it('keeps Ctrl+Z pressed on a button of the drawer from undoing the board', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+    doubleClick(flowNode(node('End')));
+    await screen.findByTestId('board-label-input');
+    await user.keyboard('{Control>}a{/Control}Finish{Enter}');
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await screen.findByText('Finish');
+
+    click(flowNode(node('Middle')));
+    await user.click(await screen.findByRole('button', { name: 'Comment' }));
+    const close = within(drawer()).getByRole('button', { name: 'Close comments' });
+    close.focus();
+    expect(close).toHaveFocus();
+    await user.keyboard('{Control>}z{/Control}');
+    await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+    await settle();
+
+    expect(posted).toHaveLength(1);
+    expect(node('Finish')).toBeInTheDocument();
+    expect(drawer()).toBeInTheDocument();
+
+    // The same key on the drawing still undoes the edit.
+    click(flowNode(node('Middle')));
+    await user.keyboard('{Control>}z{/Control}');
+    await waitFor(() => expect(posted).toHaveLength(2));
+    expect(posted[1]).toEqual([{ op: 'set-node', id: 'n2', label: 'End' }]);
+    expect(await screen.findByText('End')).toBeInTheDocument();
+  });
+
   it('brings in a new agent comment on board_comments_changed, without a reload', async () => {
     const queryClient = await showBoard();
     const user = userEvent.setup();
