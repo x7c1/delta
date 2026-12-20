@@ -12,8 +12,9 @@
 //! collide (no randomness or wall-clock seeds involved), and
 //! [`PaneTokenMinter::mint_free`] — the only way a token leaves the minter —
 //! skips every `n` whose tmux session is still alive (one that survived a
-//! server restart). `delta-<n>` is always a valid tmux session name (no `.` or
-//! `:`).
+//! server restart). A name adopted from such a surviving session is reserved
+//! with the minter, so within one run no name is handed out twice, minted or
+//! adopted. `delta-<n>` is always a valid tmux session name (no `.` or `:`).
 //!
 //! [`PaneTokenMinter`]: crate::PaneTokenMinter
 //! [`PaneTokenMinter::mint_free`]: crate::PaneTokenMinter::mint_free
@@ -32,6 +33,16 @@ impl PaneToken {
     /// `delta-<n>`.
     pub(crate) fn minted(n: u64) -> Self {
         Self(format!("delta-{n}"))
+    }
+
+    /// The `n` of a token shaped like one [`Self::minted`] makes, `delta-<n>`;
+    /// `None` for a name of any other form, which the minter never produces.
+    pub(crate) fn minted_index(&self) -> Option<u64> {
+        let digits = self.0.strip_prefix("delta-")?;
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        digits.parse().ok()
     }
 
     /// The launch key of an **adapter-backed** (terminal-less) session, derived
@@ -58,10 +69,11 @@ impl PaneToken {
     /// The token of a tmux session a session row remembered from an earlier
     /// binding — possibly one minted by a previous Delta process, whose pane
     /// survived it. Not minted, because the name already exists in tmux: the
-    /// whole point is to address *that* session again. The minter never hands
-    /// such a name out a second time while the session is alive, because
-    /// [`PaneTokenMinter::mint_free`](crate::PaneTokenMinter::mint_free) probes
-    /// tmux and skips every name it still knows.
+    /// whole point is to address *that* session again. The adopting path
+    /// reserves the name with
+    /// [`PaneTokenMinter::reserve`](crate::PaneTokenMinter::reserve), so the
+    /// minter never hands it out within this run, not even after the adopted
+    /// pane is killed.
     pub(crate) fn adopted(name: String) -> Self {
         Self(name)
     }
