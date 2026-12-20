@@ -4,6 +4,8 @@
 //! Each command's text is a function in a submodule of its own; the lines
 //! they share are built here.
 
+use delta_wire::board_api::FIRST_READ_BOARD_CHANGES;
+
 mod applied_text;
 pub(crate) use applied_text::applied_text;
 
@@ -62,8 +64,15 @@ impl Notices {
         let unread = self.unread_changes;
         if unread > 0 {
             let noun = if unread == 1 { "change" } else { "changes" };
+            // The server stops counting one past what a first `changes`
+            // prints, so a count above that reads as "that many and more".
+            let count = if unread as usize > FIRST_READ_BOARD_CHANGES {
+                format!("{FIRST_READ_BOARD_CHANGES}+")
+            } else {
+                unread.to_string()
+            };
             text.push_str(&format!(
-                "{unread} {noun} by the user since you last looked; run delta-board changes\n"
+                "{count} {noun} by the user since you last looked; run delta-board changes\n"
             ));
         }
         let awaiting = self.awaiting_replies;

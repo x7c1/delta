@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { setupServer } from 'msw/node';
@@ -121,6 +121,24 @@ describe('BoardPane undo and redo', () => {
     await user.keyboard(REDO_Y);
     await settle();
     expect(posted).toHaveLength(5);
+  });
+
+  it('undoes and redoes on the keys in Z’s and Y’s places under a layout without a Latin Z or Y', async () => {
+    await showBoard(['Start', 'End']);
+    const user = userEvent.setup();
+    await rename(user, 'End', 'Finish');
+    const drawing = screen.getByTestId('board-view');
+
+    // Russian ЙЦУКЕН: the keys in QWERTY's Z and Y places type я and н.
+    fireEvent.keyDown(drawing, { key: 'я', code: 'KeyZ', ctrlKey: true });
+    await waitFor(() => expect(posted).toHaveLength(2));
+    expect(posted[1]).toEqual([{ op: 'set-node', id: 'n1', label: 'End' }]);
+    expect(await screen.findByText('End')).toBeInTheDocument();
+
+    fireEvent.keyDown(drawing, { key: 'н', code: 'KeyY', ctrlKey: true });
+    await waitFor(() => expect(posted).toHaveLength(3));
+    expect(posted[2]).toEqual([{ op: 'set-node', id: 'n1', label: 'Finish' }]);
+    expect(await screen.findByText('Finish')).toBeInTheDocument();
   });
 
   it('brings a removed node back with its note and edges, and removes it again on redo', async () => {

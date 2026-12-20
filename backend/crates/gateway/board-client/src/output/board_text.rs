@@ -22,6 +22,8 @@ pub(crate) fn board_text(board: &WireBoard, notices: Notices) -> String {
 
 #[cfg(test)]
 mod tests {
+    use delta_wire::board_api::FIRST_READ_BOARD_CHANGES;
+
     use super::super::testing::board;
     use super::*;
 
@@ -55,6 +57,18 @@ mod tests {
         );
         assert!(board_text(&board(), unread(1))
             .contains("\n1 change by the user since you last looked; run delta-board changes\n"));
+    }
+
+    #[test]
+    fn an_unread_count_past_what_changes_first_prints_is_capped() {
+        let past = u32::try_from(FIRST_READ_BOARD_CHANGES + 1).unwrap();
+        assert!(board_text(&board(), unread(past)).contains(
+            "\n100+ changes by the user since you last looked; run delta-board changes\n"
+        ));
+        let at = u32::try_from(FIRST_READ_BOARD_CHANGES).unwrap();
+        assert!(board_text(&board(), unread(at)).contains(
+            "\n100 changes by the user since you last looked; run delta-board changes\n"
+        ));
     }
 
     #[test]

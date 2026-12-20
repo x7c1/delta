@@ -104,6 +104,7 @@ impl FakeStore {
             .iter()
             .filter(|row| &row.board_id == board_id && row.seq > cursor)
             .filter(|row| row.change.author == BoardChangeAuthor::Person)
+            .take(FIRST_READ_BOARD_CHANGES + 1)
             .count();
         Ok(unread as u64)
     }

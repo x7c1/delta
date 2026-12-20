@@ -53,8 +53,10 @@ pub trait BoardChangeStore: Send + Sync {
     ) -> Result<BoardChangesRead>;
 
     /// How many operations by a person on `board_id` are newer than
-    /// `session_id`'s cursor for it (every one recorded, with no cursor yet).
-    /// Leaves the cursor where it is.
+    /// `session_id`'s cursor for it (every one recorded, with no cursor yet),
+    /// counted up to one more than [`FIRST_READ_BOARD_CHANGES`] and no
+    /// further: an answer above that constant means "more than a first read
+    /// shows", not an exact count. Leaves the cursor where it is.
     async fn unread_board_changes(&self, session_id: &SessionId, board_id: &BoardId)
         -> Result<u64>;
 }

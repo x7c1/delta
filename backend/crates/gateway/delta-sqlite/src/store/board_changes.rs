@@ -166,13 +166,21 @@ impl SqliteStore {
         board_id: &BoardId,
     ) -> std::result::Result<u64, delta_usecase::Error> {
         let conn = self.conn.lock().await;
+        // The count stops one past what a first read answers: the subquery's
+        // `LIMIT` keeps the database from counting a long history in full.
         let unread: i64 = conn
             .query_row(
-                "SELECT COUNT(*) FROM board_change
-                 WHERE board_id = ?2 AND author = 'person'
-                   AND seq > COALESCE((SELECT seen_seq FROM board_change_cursor
-                                       WHERE session_id = ?1 AND board_id = ?2), 0)",
-                params![session_id.as_str(), board_id.as_str()],
+                "SELECT COUNT(*) FROM (
+                     SELECT 1 FROM board_change
+                     WHERE board_id = ?2 AND author = 'person'
+                       AND seq > COALESCE((SELECT seen_seq FROM board_change_cursor
+                                           WHERE session_id = ?1 AND board_id = ?2), 0)
+                     LIMIT ?3)",
+                params![
+                    session_id.as_str(),
+                    board_id.as_str(),
+                    FIRST_READ_BOARD_CHANGES as i64 + 1
+                ],
                 |row| row.get(0),
             )
             .map_err(Error::from)?;
