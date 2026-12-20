@@ -130,6 +130,9 @@ broken.board.json  unreadable: not valid JSON: expected value at line 1 column 1
 docs/orders.board.json  b-3f9a1c2d  Orders
 ```
 
+The search skips hidden directories, `node_modules` and `target`, but a
+board created with `create` is listed wherever it is, a hidden directory such
+as `.tmp/` included ([`GET /board/boards`](api/boards.md#get-boardboards)).
 `no boards` is printed when there are none, and a last line says so when the
 search stopped at its limit on directory entries.
 

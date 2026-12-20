@@ -100,6 +100,13 @@ what a person and the agent wrote about one node or edge, and
 exist only in the overlay as well: a reset loses them, including any thread
 still awaiting the agent's reply; the boards themselves are untouched.
 
+The record of the boards Delta created (`created_board`, one row per working
+directory and board path) exists only in the overlay too. A reset loses it,
+and with it the board listing's view of the boards Delta created where the
+listing does not walk (a hidden directory such as `.tmp/`); those boards
+stay on disk and still open by path, and boards in walked directories are
+listed as before.
+
 ### Operational safety net: the startup gate
 
 A monotonically incremented `SCHEMA_VERSION` constant lives in the

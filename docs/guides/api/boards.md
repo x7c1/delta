@@ -132,6 +132,18 @@ symbolic link, skips names that are not UTF-8, and stops after 10,000
 directory entries, so a huge tree cannot stall the server. A subdirectory it
 cannot read is skipped.
 
+The boards Delta created there (`POST /board/boards`, recorded by working
+directory and path) are added after the walk when it did not list them, so a
+board created in a hidden directory such as `.tmp/` is listed too. Each is
+listed only where a regular file is at its path, reached without a symbolic
+link, and is read and reported as the walk reports a board; one the walk
+listed is listed once. A created board whose file is gone or is no longer a
+regular file is left out, and its record removed. The added boards count
+neither toward the cap nor toward `truncated`, and are added to a truncated
+listing too. Where the record cannot be read, the walk's boards are listed
+alone. A board in a hidden directory that Delta did not create stays
+unlisted.
+
 - **200** — `truncated` is `true` when the walk stopped at its cap. A file that
   cannot be read is listed with why, rather than failing the list:
 
