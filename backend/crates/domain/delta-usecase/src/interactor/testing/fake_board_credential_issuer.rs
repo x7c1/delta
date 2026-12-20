@@ -17,6 +17,8 @@ pub(crate) const FAKE_BOARD_CREDENTIALS_VAR: &str = "DELTA_BOARD_CREDENTIALS";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct IssuedCredential {
     pub(crate) session: String,
+    /// The tmux session of the launch the credential belongs to.
+    pub(crate) pane_token: String,
     pub(crate) workdir: String,
 }
 
@@ -58,9 +60,15 @@ impl FakeBoardCredentialIssuer {
 }
 
 impl BoardCredentialIssuer for FakeBoardCredentialIssuer {
-    fn issue(&self, session: &SessionId, workdir: &str) -> Result<BoardCredential> {
+    fn issue(
+        &self,
+        session: &SessionId,
+        pane_token: &str,
+        workdir: &str,
+    ) -> Result<BoardCredential> {
         self.issued.lock().unwrap().push(IssuedCredential {
             session: session.as_str().to_owned(),
+            pane_token: pane_token.to_owned(),
             workdir: workdir.to_owned(),
         });
         if self.fail {

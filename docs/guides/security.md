@@ -86,7 +86,9 @@ the local machine, five guards defend the surface:
   session and so cannot carry a per-session variable; the path is no secret,
   and the token stays in the owner-only file. When the session closes, is
   deleted, its pane is found gone or its launch fails, the server revokes the
-  token and removes the file; at start it removes every credentials file an
+  token and removes the file — the token of that launch only: a session
+  reopened in the meantime keeps the new launch's token when the end of the
+  earlier one is reported late; at start it removes every credentials file an
   earlier run left, whose tokens died with that run, and a session whose pane
   survived the restart is issued a fresh token at the same path when the
   server re-adopts it. The session settings

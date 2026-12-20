@@ -15,10 +15,11 @@ use crate::HookEndpointChange;
 use super::readoption_support::{left_behind, pane_for, survives, SURVIVING_TOKEN};
 
 /// The one credential a re-adoption of `sess-A` (left behind in `/work`)
-/// should ask for.
+/// should ask for: for the surviving pane's launch.
 fn issued_for_sess_a() -> Vec<IssuedCredential> {
     vec![IssuedCredential {
         session: "sess-A".to_owned(),
+        pane_token: SURVIVING_TOKEN.to_owned(),
         workdir: "/work".to_owned(),
     }]
 }

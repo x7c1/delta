@@ -14,7 +14,12 @@ impl From<SessionEvent> for WireSessionEvent {
             SessionEvent::SessionOpened { session_id } => Self::SessionOpened {
                 session_id: session_id.0,
             },
-            SessionEvent::SessionClosed { session_id } => Self::SessionClosed {
+            // The pane token is the server's own key for withdrawing the
+            // session's board credential; the browser never sees it.
+            SessionEvent::SessionClosed {
+                session_id,
+                pane_token: _,
+            } => Self::SessionClosed {
                 session_id: session_id.0,
             },
             SessionEvent::SessionRemoved { session_id } => Self::SessionRemoved {

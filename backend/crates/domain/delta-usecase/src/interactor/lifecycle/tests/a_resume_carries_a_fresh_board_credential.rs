@@ -24,16 +24,17 @@ async fn a_resume_carries_a_fresh_board_credential() {
 
     ix.open_session(&id).await.unwrap();
 
+    let created = ix.tmux_fake().created.lock().unwrap().clone();
+    assert_eq!(created.len(), 1, "one resumed pane");
     assert_eq!(
         issuer.issued(),
         vec![IssuedCredential {
             session: "sess-R".to_owned(),
+            pane_token: created[0].name.clone(),
             workdir: "/elsewhere".to_owned(),
         }],
-        "one credential, for the session and its stored cwd"
+        "one credential, for the session, the resumed pane's launch and its stored cwd"
     );
-    let created = ix.tmux_fake().created.lock().unwrap().clone();
-    assert_eq!(created.len(), 1, "one resumed pane");
     assert_eq!(
         created[0].command,
         vec![

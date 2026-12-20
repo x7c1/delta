@@ -40,9 +40,7 @@ use crate::interactor::session_actor::actor::SessionContext;
 use crate::interactor::session_actor::runtime::OpenHandle;
 use crate::interactor::HookEndpointChange;
 use crate::pane_token::PaneToken;
-use crate::ports::{
-    GitWorktree, RememberedPane, SessionEvent, SessionStore, TmuxDriver, Transcript, Workspace,
-};
+use crate::ports::{GitWorktree, RememberedPane, SessionStore, TmuxDriver, Transcript, Workspace};
 use crate::with_causes;
 
 /// The reason recorded on a session boot closed because the server moved to a
@@ -225,16 +223,13 @@ where
     /// synced a last time, the pane killed, the remembered pane forgotten, the
     /// dialogs it stranded settled. So the session is left exactly as a user's
     /// Close leaves it, and the next send resumes it with this run's settings.
-    /// Its events, and the `SessionClosed` an explicit close's caller would
-    /// announce, go out on the async seam, since no request is waiting on them.
+    /// Its events, the closing `SessionClosed` among them, go out on the async
+    /// seam, since no request is waiting on them.
     async fn end_for_moved_port(&mut self) -> Result<()> {
-        let mut events = self.close_session().await?;
+        let events = self.close_session().await?;
         self.store
             .record_closed_reason(self.id, PORT_MOVED_REASON)
             .await?;
-        events.push(SessionEvent::SessionClosed {
-            session_id: self.id.clone(),
-        });
         for event in events {
             self.emit_async_event(event);
         }
@@ -298,12 +293,13 @@ where
     /// and an `Err` would tell a caller the session was not adopted when it
     /// was. Each is logged instead.
     async fn adopt_live_pane(&mut self, session: &Session, remembered: RememberedPane) {
+        let token = PaneToken::adopted(remembered.tmux_session.clone());
         self.state.bind(OpenHandle {
-            token: PaneToken::adopted(remembered.tmux_session.clone()),
+            token: token.clone(),
             pane: remembered.pane.clone(),
             hooks_unreachable: remembered.hooks_unreachable,
         });
-        if let Err(err) = self.reissue_board_credential(session) {
+        if let Err(err) = self.reissue_board_credential(session, &token) {
             tracing::warn!(
                 session_id = %self.id,
                 error = %with_causes(&err),

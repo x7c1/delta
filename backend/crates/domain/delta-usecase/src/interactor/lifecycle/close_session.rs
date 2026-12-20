@@ -5,6 +5,7 @@ use crate::interactor::lifecycle::{PaneTeardown, UnboundLaunchEnd};
 use crate::interactor::session_actor::actor::SessionContext;
 use crate::interactor::session_actor::runtime::LaunchTarget;
 use crate::ports::{GitWorktree, SessionEvent, SessionStore, TmuxDriver, Transcript, Workspace};
+use crate::PaneToken;
 
 /// The `reason` a launch cancelled by an explicit close reports — carried on
 /// the event and persisted on the row, which is where the failed session's own
@@ -93,7 +94,9 @@ where
     /// tears down the `claude` process, so a lingering background subagent's
     /// completion notification can no longer arrive to clear its indicator, and
     /// the sweep clears it here instead — plus the `SpawnFailed` of a cancelled
-    /// launch. The caller announces `SessionClosed` after all of them.
+    /// launch — and, last, the [`SessionEvent::SessionClosed`] that announces
+    /// the close, naming the pane of the launch it ended (none when nothing
+    /// pane-backed was bound).
     ///
     /// [`SessionRuntime::take_launching`]: crate::interactor::session_actor::runtime::SessionRuntime::take_launching
     pub(in crate::interactor) async fn close_session(&mut self) -> Result<Vec<SessionEvent>> {
@@ -108,7 +111,7 @@ where
             // adapter launch has no pane at all. The shared rollback covers
             // both — it probes before it kills.
             let pane_token = match &launching.target {
-                LaunchTarget::Pane(_) => Some(&launching.token),
+                LaunchTarget::Pane(_) => Some(launching.token.clone()),
                 LaunchTarget::Adapter(_) => None,
             };
             tracing::info!(
@@ -120,11 +123,11 @@ where
             );
             let event = self
                 .cancel_unbound_launch(
-                    pane_token,
+                    pane_token.as_ref(),
                     UnboundLaunchEnd::Cancelled(CLOSED_WHILE_STARTING.to_owned()),
                 )
                 .await;
-            return Ok(vec![event]);
+            return Ok(vec![event, self.closed(pane_token.as_ref())]);
         }
         if let Some(spawn) = self.state.take_unbound_pending() {
             tracing::info!(
@@ -139,7 +142,7 @@ where
                     UnboundLaunchEnd::Cancelled(CLOSED_WHILE_STARTING.to_owned()),
                 )
                 .await;
-            return Ok(vec![event]);
+            return Ok(vec![event, self.closed(Some(&spawn.token))]);
         }
         // The bound teardown, shared with the pane-gone close that the
         // background tick performs: one last transcript sync, the binding
@@ -177,6 +180,16 @@ where
                 .await,
             );
         }
+        events.push(self.closed(closed_pane.as_ref().map(|handle| &handle.token)));
         Ok(events)
+    }
+
+    /// The [`SessionEvent::SessionClosed`] that ends a close, naming the pane
+    /// of the launch it ended, if any.
+    fn closed(&self, pane_token: Option<&PaneToken>) -> SessionEvent {
+        SessionEvent::SessionClosed {
+            session_id: self.id.clone(),
+            pane_token: pane_token.map(|token| token.as_str().to_owned()),
+        }
     }
 }

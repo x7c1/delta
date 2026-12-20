@@ -111,6 +111,7 @@ where
             .await?;
         events.push(SessionEvent::SessionClosed {
             session_id: self.id.clone(),
+            pane_token: Some(token.as_str().to_owned()),
         });
         Ok(events)
     }

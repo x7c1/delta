@@ -44,11 +44,19 @@ async fn boot_ends_a_surviving_session_when_the_port_moved() {
     assert_eq!(session.closed_reason.as_deref(), Some(PORT_MOVED_REASON));
     let mut closed = Vec::new();
     while let Ok(event) = sink.try_recv() {
-        if let SessionEvent::SessionClosed { session_id } = event {
-            closed.push(session_id);
+        if let SessionEvent::SessionClosed {
+            session_id,
+            pane_token,
+        } = event
+        {
+            closed.push((session_id, pane_token));
         }
     }
-    assert_eq!(closed, vec![alive.clone()]);
+    assert_eq!(
+        closed,
+        vec![(alive.clone(), Some("delta-7".to_owned()))],
+        "the close names the surviving pane it ended"
+    );
 
     // The session whose pane was already gone gets no reason: Delta did not
     // close it.
