@@ -181,6 +181,10 @@ nodes:
 …
 ```
 
+The count stops at `100+`: past the 100 changes that the first
+[`changes`](#changes) on a board prints, the line reads `100+ changes by the
+user since you last looked; run delta-board changes`.
+
 Likewise, when any of the board's [comment threads](#comments-comment-thread-reply)
 await the agent's reply, a line says how many, after the changes line:
 `1 comment thread awaits your reply; run delta-board comments`.

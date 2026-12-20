@@ -173,6 +173,28 @@ async fn a_first_read_answers_only_the_newest_operations() {
 }
 
 #[tokio::test]
+async fn the_unread_count_stops_one_past_what_a_first_read_answers() {
+    let store = store().await;
+    let labels: Vec<String> = (0..FIRST_READ_BOARD_CHANGES + 5)
+        .map(|i| format!("op {i}"))
+        .collect();
+    let batch: Vec<&str> = labels.iter().map(String::as_str).collect();
+    record(&store, "b-1", BoardChangeAuthor::Person, &batch).await;
+    assert_eq!(
+        unread(&store, "sess-a", "b-1").await,
+        FIRST_READ_BOARD_CHANGES as u64 + 1
+    );
+
+    // Fewer than that are counted exactly.
+    let fewer = &batch[..FIRST_READ_BOARD_CHANGES - 1];
+    record(&store, "b-2", BoardChangeAuthor::Person, fewer).await;
+    assert_eq!(
+        unread(&store, "sess-a", "b-2").await,
+        FIRST_READ_BOARD_CHANGES as u64 - 1
+    );
+}
+
+#[tokio::test]
 async fn a_read_of_a_board_with_no_history_answers_nothing() {
     let store = store().await;
     assert_eq!(read(&store, "sess-a", "b-1", true).await, (vec![], false));
