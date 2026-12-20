@@ -234,7 +234,7 @@ impl FakeStore {
     pub(super) async fn cancel_send(&self, id: i64) -> Result<()> {
         let mut g = self.inner.lock().unwrap();
         if g.fail_cancel_send {
-            return Err(Error::Store("injected cancel_send failure".into()));
+            return Err(Error::store_message("injected cancel_send failure"));
         }
         if let Some(s) = g.sends.iter_mut().find(|s| s.id == id) {
             s.status = SendStatus::Cancelled;

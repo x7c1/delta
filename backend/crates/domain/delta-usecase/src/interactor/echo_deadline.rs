@@ -210,7 +210,7 @@ where
             Err(err) => {
                 tracing::warn!(
                     session_id = %self.id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "failed to re-type or promote a send after its echo deadline"
                 );
                 Ok(None)
@@ -228,7 +228,7 @@ where
         if let Err(err) = self.press_escape(&pane).await {
             tracing::warn!(
                 session_id = %self.id,
-                error = %err,
+                error = %crate::with_causes(&err),
                 "failed to clear the pane before typing into it after an echo deadline \
                  (continuing: the next dispatch reports its own failure)"
             );

@@ -169,7 +169,7 @@ where
             tracing::warn!(
                 session_id = %self.id,
                 step = "turn_close",
-                error = %err,
+                error = %crate::with_causes(&err),
                 "closing the turn of a session being torn down failed; its send row \
                  may be left unsettled, but the teardown carries on so the session \
                  still closes and its settled permission requests are announced"

@@ -7,8 +7,8 @@ use crate::ports::SessionEvent;
 use crate::SendTarget;
 
 /// A fresh launch whose credentials file cannot be written fails the way a
-/// failed settings write does: a `spawn_failed` naming the cause, the eager row
-/// marked failed, and no pane.
+/// failed settings write does: a `spawn_failed` naming the error and its
+/// cause, the eager row marked failed, and no pane.
 #[tokio::test]
 async fn a_failed_board_credential_fails_a_fresh_launch_without_a_pane() {
     let issuer = Arc::new(FakeBoardCredentialIssuer::failing());
@@ -40,9 +40,17 @@ async fn a_failed_board_credential_fails_a_fresh_launch_without_a_pane() {
     let SessionEvent::SpawnFailed { reason, .. } = event else {
         panic!("expected SpawnFailed, got {event:?}");
     };
+    let reason = reason.expect("the failure carries a reason");
     assert!(
-        reason.is_some_and(|reason| reason.contains("credentials file could not be written")),
-        "the failure names its cause"
+        reason.contains("could not issue the board credential of session"),
+        "the reason names the error, got {reason:?}"
+    );
+    assert_eq!(
+        reason
+            .matches("the credentials file could not be written")
+            .count(),
+        1,
+        "the reason names the error's cause once, got {reason:?}"
     );
     let row = ix.store().session(&send.session_id).await.unwrap().unwrap();
     assert_eq!(row.status, SessionStatus::Failed);

@@ -72,7 +72,7 @@ where
     ) -> Result<EraseReport> {
         self.close_every_session(now).await?;
         if let Err(err) = self.tmux.kill_server().await {
-            tracing::warn!(error = %err, "killing Delta's tmux server failed; erasing the rest");
+            tracing::warn!(error = %crate::with_causes(&err), "killing Delta's tmux server failed; erasing the rest");
         }
         let mut report = EraseReport::default();
         self.remove_every_session(now, &mut report).await?;
@@ -181,7 +181,7 @@ where
                     return;
                 }
                 Err(err) => {
-                    tracing::warn!(dir, error = %err, "removing an emptied directory failed");
+                    tracing::warn!(dir, error = %crate::with_causes(&err), "removing an emptied directory failed");
                     return;
                 }
             }
@@ -205,6 +205,6 @@ fn leftover_keep_reason(err: Error) -> KeepReason {
         Error::WorktreeDirty(_) => KeepReason::Dirty,
         Error::WorktreeNotRegistered(_) => KeepReason::NotRegistered,
         Error::WorktreeInUse(_) => KeepReason::InUseByAnotherSession,
-        other => KeepReason::Failed(other.to_string()),
+        other => KeepReason::Failed(crate::with_causes(&other)),
     }
 }

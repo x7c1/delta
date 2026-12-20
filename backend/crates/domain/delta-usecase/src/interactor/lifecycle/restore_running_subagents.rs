@@ -53,7 +53,7 @@ where
             Err(err) => {
                 tracing::warn!(
                     session_id = %self.id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "reading the outstanding subagent launches of a re-adopted session \
                      failed; its running subagents stay dark until they complete"
                 );
@@ -106,7 +106,7 @@ where
             Err(err) => {
                 tracing::warn!(
                     session_id = %self.id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "reading the subagent launches a resumed session's previous process \
                      left behind failed; a later re-adoption may light them"
                 );
@@ -125,7 +125,7 @@ where
                 tracing::warn!(
                     session_id = %self.id,
                     tool_use_id = %launch.tool_use_id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "clearing a subagent launch the resumed session's previous process \
                      left behind failed; a later re-adoption may light it"
                 );

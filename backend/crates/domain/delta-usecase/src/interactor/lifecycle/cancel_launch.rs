@@ -85,7 +85,7 @@ where
             if let Err(close_err) = agent.adapter.close(&agent.handle).await {
                 tracing::warn!(
                     session_id = %self.id,
-                    error = %close_err,
+                    error = %crate::with_causes(&close_err),
                     "failed to close the adapter of a launch that could not be \
                      completed (the connection is dropped regardless)"
                 );
@@ -113,7 +113,7 @@ where
         {
             tracing::error!(
                 session_id = %session_id,
-                error = %mark_err,
+                error = %crate::with_causes(&mark_err),
                 "failed to mark the session row of a launch that never bound as failed \
                  (it is left reading `spawning`)"
             );

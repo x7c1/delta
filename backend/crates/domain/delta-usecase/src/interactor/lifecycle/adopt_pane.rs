@@ -98,7 +98,7 @@ where
             tracing::warn!(
                 session_id = %self.id,
                 token = %handle.token.as_str(),
-                error = %err,
+                error = %crate::with_causes(&err),
                 "could not record the session's pane on its row; the session works, \
                  but a restart of Delta will not re-adopt it"
             );
@@ -114,7 +114,7 @@ where
         if let Err(err) = self.store.forget_pane(self.id).await {
             tracing::warn!(
                 session_id = %self.id,
-                error = %err,
+                error = %crate::with_causes(&err),
                 "could not clear the pane a session remembered after killing it; \
                  the stale record is cleared when the pane is next looked for"
             );
@@ -206,7 +206,7 @@ where
                 tracing::warn!(
                     session_id = %self.id,
                     token = %remembered.tmux_session,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "could not ask tmux whether a session's remembered pane survived \
                      the restart; leaving it closed, and a send to it checks again \
                      before resuming"
@@ -314,7 +314,7 @@ where
         if let Err(err) = self.apply_turn_input(crate::turn::TurnInput::Close).await {
             tracing::warn!(
                 session_id = %self.id,
-                error = %err,
+                error = %crate::with_causes(&err),
                 "closing the stale turn of a re-adopted session failed; its send row \
                  may be left unsettled"
             );
@@ -355,7 +355,7 @@ where
             Err(err) => {
                 tracing::warn!(
                     session_id = %self.id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "could not list the held sends of a re-adopted session; any the \
                      surviving pane already submitted stay held"
                 );
@@ -375,7 +375,7 @@ where
                 Err(err) => tracing::warn!(
                     session_id = %self.id,
                     send_id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "could not settle a held send the surviving pane already submitted; \
                      it stays held"
                 ),
