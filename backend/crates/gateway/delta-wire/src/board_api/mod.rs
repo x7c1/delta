@@ -58,6 +58,10 @@ mod board_ops_response;
 pub use board_ops_response::WireBoardOpsResponse;
 mod board_response;
 pub use board_response::WireBoardResponse;
+/// How many changes a session's first read of a board's changes shows at
+/// most. The unread count in [`WireBoardResponse`] counts one past it, so a
+/// count above it means "more than this".
+pub use delta_usecase::FIRST_READ_BOARD_CHANGES;
 mod comment;
 pub use comment::WireComment;
 mod comment_author;

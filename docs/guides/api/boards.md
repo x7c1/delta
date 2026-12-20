@@ -188,7 +188,9 @@ file.
   `unread_changes` is how many operations a person made on the board since
   this session last read its changes
   ([`GET /board/board/changes`](#get-boardboardchanges)), so the agent notices
-  there is something to read. Counting does not mark them read.
+  there is something to read. It counts no further than 101, one more than
+  the 100 a first read of the changes answers, so a value of 101 means "more
+  than 100". Counting does not mark them read.
   `awaiting_replies` is how many of the board's
   [comment threads](#comment-threads) await the agent's reply. The browser's
   read of the board leaves both fields out.

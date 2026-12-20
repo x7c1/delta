@@ -26,7 +26,8 @@ the user. Read and change boards only with the `delta-board` command.
   the user may have edited, and whenever `show` prints a line such as
   `3 changes by the user since you last looked; run delta-board changes`, run
   `delta-board changes <board>` to learn what they changed (see
-  [What the user changed](#what-the-user-changed)).
+  [What the user changed](#what-the-user-changed)). The count stops at
+  `100+`: more than the 100 that the first `changes` on a board prints.
 - The user and you can talk about one node or edge in a comment thread on
   it. When `show` prints a line such as `1 comment thread awaits your reply;
   run delta-board comments`, or delta sends you a message such as
