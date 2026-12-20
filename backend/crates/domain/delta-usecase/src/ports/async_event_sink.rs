@@ -73,12 +73,14 @@ mod tests {
         let (sink, mut rx) = AsyncEventSink::channel();
         sink.emit(SessionEvent::SessionClosed {
             session_id: SessionId::from("sess-1"),
+            pane_token: None,
         });
         let received = rx.recv().await.expect("the emitted event is received");
         assert_eq!(
             received,
             SessionEvent::SessionClosed {
                 session_id: SessionId::from("sess-1"),
+                pane_token: None,
             }
         );
     }
@@ -90,6 +92,7 @@ mod tests {
         // Must not panic: a dropped receiver is a benign "no drain" case.
         sink.emit(SessionEvent::SessionClosed {
             session_id: SessionId::from("sess-1"),
+            pane_token: None,
         });
     }
 }

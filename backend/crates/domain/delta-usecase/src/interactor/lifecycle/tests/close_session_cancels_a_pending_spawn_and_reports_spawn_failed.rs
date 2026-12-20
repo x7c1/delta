@@ -43,17 +43,23 @@ async fn close_session_cancels_a_pending_spawn_and_reports_spawn_failed() {
 
     let events = ix.close_session(&session_id).await.unwrap();
 
-    // Reported as a cancelled launch, naming the close.
+    // Reported as a cancelled launch, naming the close, then closed.
     assert_eq!(
         events,
-        vec![SessionEvent::SpawnFailed {
-            session_id: session_id.clone(),
-            pane_token: Some("delta-1".to_owned()),
-            reason: Some("closed while starting".to_owned()),
-            // The user asked for this, so the browser words it as a cancel
-            // rather than a failure.
-            cancelled: true,
-        }],
+        vec![
+            SessionEvent::SpawnFailed {
+                session_id: session_id.clone(),
+                pane_token: Some("delta-1".to_owned()),
+                reason: Some("closed while starting".to_owned()),
+                // The user asked for this, so the browser words it as a cancel
+                // rather than a failure.
+                cancelled: true,
+            },
+            SessionEvent::SessionClosed {
+                session_id: session_id.clone(),
+                pane_token: Some("delta-1".to_owned()),
+            },
+        ],
     );
     // The pane the launch stood up is gone…
     assert_eq!(

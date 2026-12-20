@@ -236,7 +236,7 @@ async fn a_vanished_pane_whose_turn_close_fails_still_announces_the_settled_dial
     assert!(
         matches!(
             events.last(),
-            Some(SessionEvent::SessionClosed { session_id }) if *session_id == session
+            Some(SessionEvent::SessionClosed { session_id, .. }) if *session_id == session
         ),
         "the session is still announced closed, after the settle: {events:?}"
     );

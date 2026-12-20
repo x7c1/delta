@@ -84,9 +84,11 @@ async fn a_vanished_pane_closes_its_open_session() {
     assert!(
         events.iter().any(|event| matches!(
             event,
-            SessionEvent::SessionClosed { session_id } if *session_id == id
+            SessionEvent::SessionClosed { session_id, pane_token }
+                if *session_id == id && pane_token.as_deref() == Some("delta-1")
         )),
-        "SessionClosed is reported so the browser refetches, got {events:?}"
+        "SessionClosed is reported, naming the pane that vanished, so the browser \
+         refetches, got {events:?}"
     );
     assert!(
         events.iter().any(|event| matches!(

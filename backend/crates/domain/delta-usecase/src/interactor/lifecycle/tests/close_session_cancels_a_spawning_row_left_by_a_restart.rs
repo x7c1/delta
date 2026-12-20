@@ -33,12 +33,19 @@ async fn close_session_cancels_a_spawning_row_left_by_a_restart() {
 
     assert_eq!(
         events,
-        vec![SessionEvent::SpawnFailed {
-            session_id: session_id.clone(),
-            pane_token: None,
-            reason: Some("closed while starting".to_owned()),
-            cancelled: true,
-        }],
+        vec![
+            SessionEvent::SpawnFailed {
+                session_id: session_id.clone(),
+                pane_token: None,
+                reason: Some("closed while starting".to_owned()),
+                cancelled: true,
+            },
+            // No pane was bound, so the close names no launch.
+            SessionEvent::SessionClosed {
+                session_id: session_id.clone(),
+                pane_token: None,
+            },
+        ],
     );
     assert!(
         ix.store()

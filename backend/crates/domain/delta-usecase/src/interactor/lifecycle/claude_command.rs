@@ -7,6 +7,7 @@ use delta_model::{AgentProvider, Session, SessionId};
 use crate::error::Result;
 use crate::interactor::InteractorCore;
 use crate::ports::BoardCredential;
+use crate::PaneToken;
 
 use super::SETTINGS_FLAG;
 
@@ -22,13 +23,13 @@ const PLUGIN_DIR_FLAG: &str = "--plugin-dir";
 const ENV_COMMAND: &str = "env";
 
 impl<T, X, S, W, G> InteractorCore<T, X, S, W, G> {
-    /// The argv that launches `claude` for `session` in `workdir`, with `args`
-    /// (`--session-id …` or `--resume …`, the user's launch options, a first
-    /// prompt) after Delta's own flags.
+    /// The argv that launches `claude` for `session` in `workdir`, in the tmux
+    /// session `pane_token`, with `args` (`--session-id …` or `--resume …`,
+    /// the user's launch options, a first prompt) after Delta's own flags.
     ///
     /// When a [board credential issuer](Self::board_credentials) is wired,
-    /// this issues the session its credential first — minting its token and
-    /// writing its credentials file — and the argv becomes
+    /// this issues the launch its credential first — minting the session's
+    /// token and writing its credentials file — and the argv becomes
     /// `env <VAR>=<file> claude --settings <file> --plugin-dir <dir> <args>`.
     /// A failure to issue it is returned, so the caller fails the launch before
     /// any pane exists. Without an issuer the argv is
@@ -36,11 +37,12 @@ impl<T, X, S, W, G> InteractorCore<T, X, S, W, G> {
     pub(in crate::interactor) fn claude_command(
         &self,
         session: &SessionId,
+        pane_token: &PaneToken,
         workdir: &str,
         args: &[String],
     ) -> Result<Vec<String>> {
         let credential = match &self.board_credentials {
-            Some(issuer) => Some(issuer.issue(session, workdir)?),
+            Some(issuer) => Some(issuer.issue(session, pane_token.as_str(), workdir)?),
             None => None,
         };
         Ok(compose(
@@ -53,8 +55,9 @@ impl<T, X, S, W, G> InteractorCore<T, X, S, W, G> {
 }
 
 impl<T, X, S, W, G> InteractorCore<T, X, S, W, G> {
-    /// Issue `session` its board credential again, for a pane Delta adopts
-    /// rather than launches: one that survived a restart of the server.
+    /// Issue `session` its board credential again, for the pane `pane_token`
+    /// Delta adopts rather than launches: one that survived a restart of the
+    /// server.
     ///
     /// The tokens of the server that launched the pane died with it, and the
     /// new server removed its credentials file at start, so without this the
@@ -71,12 +74,16 @@ impl<T, X, S, W, G> InteractorCore<T, X, S, W, G> {
     /// Only a session Delta gives a credential at launch gets one here (see
     /// [`issues_board_credential`]); for any other session, and when no issuer
     /// is wired, this does nothing. A failure to issue is returned.
-    pub(in crate::interactor) fn reissue_board_credential(&self, session: &Session) -> Result<()> {
+    pub(in crate::interactor) fn reissue_board_credential(
+        &self,
+        session: &Session,
+        pane_token: &PaneToken,
+    ) -> Result<()> {
         if !issues_board_credential(session.provider) {
             return Ok(());
         }
         if let Some(issuer) = &self.board_credentials {
-            issuer.issue(&session.id, &session.cwd)?;
+            issuer.issue(&session.id, pane_token.as_str(), &session.cwd)?;
         }
         Ok(())
     }

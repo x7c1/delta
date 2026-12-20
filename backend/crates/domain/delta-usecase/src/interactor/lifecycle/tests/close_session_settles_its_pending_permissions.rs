@@ -61,8 +61,8 @@ async fn close_session_denies_its_pending_dialog_and_announces_the_resolution() 
 
     let events = ix.close_session(&session).await.unwrap();
 
-    // The whole batch is broadcast before the `SessionClosed` the API layer
-    // appends, so a settle anywhere in it reaches the browser first.
+    // The batch ends with the `SessionClosed`, so a settle anywhere before it
+    // reaches the browser first.
     assert_eq!(
         resolved_ids(&events),
         vec![wait.request_id],
@@ -209,8 +209,12 @@ async fn close_session_with_nothing_pending_announces_nothing_extra() {
 
     let events = ix.close_session(&session).await.unwrap();
 
-    assert!(
-        events.is_empty(),
-        "a close with nothing pending emits exactly what it always did: {events:?}"
+    assert_eq!(
+        events,
+        vec![SessionEvent::SessionClosed {
+            session_id: session.clone(),
+            pane_token: Some("delta-seed".to_owned()),
+        }],
+        "a close with nothing pending announces the close alone, naming its pane"
     );
 }
