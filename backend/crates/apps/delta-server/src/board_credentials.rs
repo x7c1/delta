@@ -214,7 +214,10 @@ impl BoardCredentialIssuer for BoardCredentials {
 }
 
 /// A credentials file, or a directory it goes in, that could not be written:
-/// the I/O error names no path, so this says which one failed.
+/// the I/O error names no path, so this says which one failed. Its text
+/// names the path alone and leaves the I/O error to its `source`, so a
+/// renderer that walks the chain (`delta_usecase::with_causes`, `anyhow`'s
+/// `{:#}`) names the I/O error once.
 #[derive(Debug)]
 struct WriteFailure {
     path: PathBuf,
@@ -223,7 +226,7 @@ struct WriteFailure {
 
 impl std::fmt::Display for WriteFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: {}", self.path.display(), self.source)
+        write!(f, "{}", self.path.display())
     }
 }
 
@@ -400,10 +403,17 @@ mod tests {
             .unwrap_or_else(|| panic!("unexpected cause: {cause:?}"));
         assert_eq!(failure.source.kind(), ErrorKind::NotADirectory);
         let dir = layout.board_credentials_dir(1).display().to_string();
+        let rendered = delta_usecase::with_causes(&err);
         assert_eq!(
-            failure.to_string().matches(&dir).count(),
+            rendered.matches(&dir).count(),
             1,
-            "the path is named once: {failure}"
+            "the path is named once: {rendered}"
+        );
+        let io_text = failure.source.to_string();
+        assert_eq!(
+            rendered.matches(&io_text).count(),
+            1,
+            "the I/O error is named once: {rendered}"
         );
     }
 

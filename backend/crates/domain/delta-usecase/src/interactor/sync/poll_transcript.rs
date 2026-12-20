@@ -110,7 +110,7 @@ where
                 Ok(None) => {}
                 Err(err) => tracing::warn!(
                     session_id = %self.id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "failed to release a queued send after a tailed-in interrupt"
                 ),
             }

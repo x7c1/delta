@@ -92,7 +92,7 @@ where
             Err(err) => {
                 tracing::error!(
                     session_id = %self.id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "failed to deny the pending permission requests of a session whose agent \
                      is gone; their rows stay pending, but their dialogs are still cleared below"
                 );

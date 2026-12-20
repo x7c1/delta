@@ -161,7 +161,7 @@ where
             Ok(None) => {}
             Err(err) => tracing::error!(
                 session_id = %self.id,
-                error = %err,
+                error = %crate::with_causes(&err),
                 "failed to dispatch a queued send; it stays queued for the next flush"
             ),
         }

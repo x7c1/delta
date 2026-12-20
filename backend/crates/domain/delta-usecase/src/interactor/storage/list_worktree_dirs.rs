@@ -88,7 +88,7 @@ where
         let modified = match self.workspace.modified_at(path).await {
             Ok(modified) => modified,
             Err(err) => {
-                tracing::warn!(path, error = %err, "could not read a worktree directory's modification time");
+                tracing::warn!(path, error = %crate::with_causes(&err), "could not read a worktree directory's modification time");
                 return None;
             }
         };

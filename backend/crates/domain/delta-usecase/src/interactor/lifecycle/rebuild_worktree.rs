@@ -76,7 +76,7 @@ where
                     session_id = %session.id,
                     path = cwd,
                     branch = %source.branch,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "could not rebuild the vanished worktree of a closed session; \
                      the resume fails"
                 );

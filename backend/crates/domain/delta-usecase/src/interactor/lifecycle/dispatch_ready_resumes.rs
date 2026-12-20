@@ -86,7 +86,7 @@ where
                 Err(err) => {
                     tracing::warn!(
                         session_id = %self.id,
-                        error = %err,
+                        error = %crate::with_causes(&err),
                         "failed to flush a queued send at resume settle"
                     );
                     Ok(None)
@@ -108,7 +108,7 @@ where
         if let Err(err) = self.tmux.send_line(&resuming.pane, &text).await {
             tracing::warn!(
                 session_id = %self.id,
-                error = %err,
+                error = %crate::with_causes(&err),
                 "failed to dispatch the held resume first prompt; cancelling its open send"
             );
             let _ = self

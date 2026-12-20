@@ -137,7 +137,7 @@ where
             Err(err) => {
                 tracing::error!(
                     session_id = %self.id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "failed to record a Codex permission request; dropping it"
                 );
                 return;
@@ -364,7 +364,7 @@ where
             Err(err) => {
                 tracing::error!(
                     session_id = %self.id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "failed to persist a Codex content batch; dropping it"
                 );
             }
@@ -383,7 +383,7 @@ where
             Err(err) => {
                 tracing::error!(
                     session_id = %self.id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "failed to resolve the in-progress thread for a Codex streaming delta"
                 );
                 return;
@@ -412,7 +412,7 @@ where
             Err(err) => {
                 tracing::error!(
                     session_id = %self.id,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "failed to resolve the in-progress thread for a Codex turn end"
                 );
                 None
@@ -421,7 +421,7 @@ where
         if let Err(err) = self.apply_turn_end(status).await {
             tracing::error!(
                 session_id = %self.id,
-                error = %err,
+                error = %crate::with_causes(&err),
                 "failed to apply a Codex turn end to the turn machine"
             );
         }

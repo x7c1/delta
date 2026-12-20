@@ -316,7 +316,7 @@ impl FakeStore {
     pub(super) async fn session(&self, id: &SessionId) -> Result<Option<Session>> {
         let g = self.inner.lock().unwrap();
         if g.fail_session_lookup_for.as_ref() == Some(id) {
-            return Err(Error::Store(format!(
+            return Err(Error::store_message(format!(
                 "injected session lookup failure for {id}"
             )));
         }

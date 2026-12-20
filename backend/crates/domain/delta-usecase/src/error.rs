@@ -447,9 +447,12 @@ pub enum Error {
     #[error(transparent)]
     Transcript(#[from] TranscriptError),
 
-    /// A persistence failure.
-    #[error("store error: {0}")]
-    Store(String),
+    /// A persistence failure. The store's own error is kept as the
+    /// `source`, not repeated in this text, so [`crate::with_causes()`]
+    /// renders each level of it once. A store that has only a message wraps
+    /// it in an error value ([`Error::store_message`]). Surfaced as `500`.
+    #[error("store error")]
+    Store(#[source] Box<dyn std::error::Error + Send + Sync>),
 
     /// Preparing the session working directory failed.
     #[error("workspace error: {0}")]
@@ -457,12 +460,13 @@ pub enum Error {
 
     /// Issuing `session` its board credential failed (its credentials file
     /// could not be written, say). Fails the launch, like a settings write
-    /// that fails. `cause` is part of the text rather than the `source`: a
-    /// failed fresh launch reports only the error's text on its
-    /// `spawn_failed`. Surfaced as `500`.
-    #[error("could not issue the board credential of session {session}: {cause}")]
+    /// that fails. `cause` is kept as the `source`, not repeated in this
+    /// text, so [`crate::with_causes()`] renders it once (a failed fresh
+    /// launch's `spawn_failed` carries that rendering). Surfaced as `500`.
+    #[error("could not issue the board credential of session {session}")]
     BoardCredential {
         session: String,
+        #[source]
         cause: Box<dyn std::error::Error + Send + Sync>,
     },
 
@@ -471,6 +475,14 @@ pub enum Error {
     /// Surfaced as `500`.
     #[error("internal error: {0}")]
     Internal(String),
+}
+
+impl Error {
+    /// A [`Error::Store`] whose cause is only a message, for a store that
+    /// has no error value of its own to keep (an in-memory store, say).
+    pub fn store_message(message: impl Into<String>) -> Self {
+        Self::Store(message.into().into())
+    }
 }
 
 /// Convenience result alias for this crate.

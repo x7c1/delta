@@ -225,7 +225,7 @@ impl AppState {
                 "re-adopted the sessions that survived the restart"
             ),
             Err(err) => tracing::error!(
-                error = %err,
+                error = %delta_usecase::with_causes(&err),
                 "could not list the sessions that may have survived the restart; \
                  they stay closed until a send re-adopts or resumes each one"
             ),

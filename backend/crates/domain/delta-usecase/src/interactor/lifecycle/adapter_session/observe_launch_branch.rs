@@ -50,7 +50,7 @@ where
                 tracing::warn!(
                     session_id = %session_id,
                     cwd = %cwd,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "could not observe the launch directory's git branch; \
                      the session's messages will report no branch"
                 );

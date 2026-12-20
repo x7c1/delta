@@ -66,7 +66,7 @@ impl FakeStore {
     ) -> Result<()> {
         let mut g = self.inner.lock().unwrap();
         if g.fail_set_transcript_lines_read {
-            return Err(Error::Store(format!(
+            return Err(Error::store_message(format!(
                 "injected line cursor write failure for {session_id}"
             )));
         }

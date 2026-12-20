@@ -193,7 +193,7 @@ where
             Err(err) => {
                 tracing::warn!(
                     pane = %pane,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "could not capture the pane of a launch being reaped; \
                      reporting the deadline alone"
                 );
@@ -231,7 +231,7 @@ where
                 Err(err) => {
                     tracing::warn!(
                         token = %token,
-                        error = %err,
+                        error = %crate::with_causes(&err),
                         "failed to kill the failed launch's pane (continuing)"
                     );
                     false
@@ -241,7 +241,7 @@ where
             Err(err) => {
                 tracing::warn!(
                     token = %token,
-                    error = %err,
+                    error = %crate::with_causes(&err),
                     "failed to probe the failed launch's pane (continuing)"
                 );
                 false
