@@ -19,6 +19,9 @@ pub use board_error::BoardError;
 mod board_id;
 pub use board_id::BoardId;
 
+mod board_index;
+pub use board_index::BoardIndex;
+
 mod board_op;
 pub use board_op::BoardOp;
 

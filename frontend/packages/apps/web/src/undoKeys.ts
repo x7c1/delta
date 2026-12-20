@@ -14,7 +14,7 @@ import { isLinuxShell } from './shell';
  * those back. {@link TypingSteps} splits that run where an editor would.
  *
  * Z is the key labelled Z, or the key in QWERTY's Z position under a layout
- * without a Latin Z (Russian, Greek, Hebrew, ...); see {@link isZKey}.
+ * without a Latin Z (Russian, Greek, Hebrew, ...); see {@link isLetterKey}.
  *
  * The terminal is left alone: Ctrl-Z there goes to the tmux pane (SIGTSTP).
  */
@@ -48,18 +48,23 @@ function isEditableTextField(target: EventTarget | null): boolean {
 const ASCII_CHARACTER = /^[\x20-\x7E]$/;
 
 /**
- * Whether a key press is the Z key. An ASCII `event.key` decides, so a layout
- * that moves Z (Dvorak, AZERTY, QWERTZ) matches on the key labelled Z, and the
- * key in QWERTY's Z position does not undo when it types something else there
- * (`;` under Dvorak, `y` under QWERTZ). Any other `event.key` — a Cyrillic,
- * Greek or Hebrew letter under a layout without a Latin Z — falls back to the
- * physical key, `event.code`, as editors and browsers do for shortcuts.
+ * Whether a key press is the key of `letter`, a lowercase Latin letter. An
+ * ASCII `event.key` decides, so a layout that moves the letter (Dvorak,
+ * AZERTY, QWERTZ) matches on the key labelled with it, and the key in
+ * QWERTY's position of the letter does not match when it types something else
+ * there (`;` for Z under Dvorak, `y` for Z under QWERTZ). Any other
+ * `event.key` — a Cyrillic, Greek or Hebrew letter under a layout without a
+ * Latin one — falls back to the physical key, `event.code`, as editors and
+ * browsers do for shortcuts.
+ *
+ * Shared by the text fields' undo and the board's, so the two agree on which
+ * key is Z.
  */
-function isZKey(event: KeyboardEvent): boolean {
+export function isLetterKey(event: { key: string; code: string }, letter: string): boolean {
   if (ASCII_CHARACTER.test(event.key)) {
-    return event.key.toLowerCase() === 'z';
+    return event.key.toLowerCase() === letter;
   }
-  return event.code === 'KeyZ';
+  return event.code === `Key${letter.toUpperCase()}`;
 }
 
 /** The command a key press asks for, or `null` when it is not ours to handle. */
@@ -70,7 +75,7 @@ function commandFor(event: KeyboardEvent): 'undo' | 'redo' | null {
     !event.ctrlKey ||
     event.altKey ||
     event.metaKey ||
-    !isZKey(event) ||
+    !isLetterKey(event, 'z') ||
     !isEditableTextField(event.target)
   ) {
     return null;

@@ -12,7 +12,8 @@
 use std::path::PathBuf;
 
 use delta_model::{
-    Board, CommentAuthor, CommentBody, CommentTarget, CommentTargetMention, CommentThreadId,
+    Board, BoardIndex, CommentAuthor, CommentBody, CommentTarget, CommentTargetMention,
+    CommentThreadId,
 };
 use delta_usecase::{
     CommentThreadStore, CommentThreadSummary, NewComment, SessionEvent, SessionId,
@@ -236,10 +237,13 @@ pub(super) async fn shown_threads(
         .comment_threads(&board.id)
         .await
         .map_err(|source| comment_store(board, source))?;
+    // One index per listing, so that resolving every thread's target is
+    // linear in threads, nodes and edges rather than their product.
+    let index = BoardIndex::new(board);
     let mut shown: Vec<(CommentThreadSummary, CommentTargetMention)> = threads
         .into_iter()
         .filter_map(|thread| {
-            let target = thread.target.mention(board)?;
+            let target = thread.target.mention_in(&index)?;
             Some((thread, target))
         })
         .collect();
