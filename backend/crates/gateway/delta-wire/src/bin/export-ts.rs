@@ -24,7 +24,9 @@ use std::path::PathBuf;
 
 use delta_wire::board_api::{
     WireBoard, WireBoardChangesResponse, WireBoardErrorBody, WireBoardListResponse,
-    WireBoardOpsRequest, WireBoardOpsResponse, WireBoardResponse, WireCreateBoardRequest,
+    WireBoardOpsRequest, WireBoardOpsResponse, WireBoardResponse, WireCommentRequest,
+    WireCommentThread, WireCommentThreadsResponse, WireCreateBoardRequest,
+    WireSessionCommentThread, WireSessionCommentThreadsResponse, WireStartCommentThreadRequest,
 };
 use delta_wire::rest::{
     WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse, WireBoardLayout,
@@ -127,6 +129,14 @@ fn main() {
     WireBoardOpsResponse::export_all(&config).expect("export BoardOpsResponse.ts");
     WireBoardChangesResponse::export_all(&config).expect("export BoardChangesResponse.ts");
     WireBoardErrorBody::export_all(&config).expect("export BoardErrorBody.ts");
+    WireCommentThreadsResponse::export_all(&config).expect("export CommentThreadsResponse.ts");
+    WireStartCommentThreadRequest::export_all(&config)
+        .expect("export StartCommentThreadRequest.ts");
+    WireCommentThread::export_all(&config).expect("export CommentThread.ts");
+    WireCommentRequest::export_all(&config).expect("export CommentRequest.ts");
+    WireSessionCommentThreadsResponse::export_all(&config)
+        .expect("export SessionCommentThreadsResponse.ts");
+    WireSessionCommentThread::export_all(&config).expect("export SessionCommentThread.ts");
     // The board pane's kept layouts, on the browser's `/api/*`.
     WireBoardLayout::export_all(&config).expect("export BoardLayout.ts");
     WireSaveBoardLayoutRequest::export_all(&config).expect("export SaveBoardLayoutRequest.ts");

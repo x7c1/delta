@@ -1,0 +1,385 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import type { QueryClient } from '@tanstack/react-query';
+import { SESSION_ID, createMockApi, type MockCommentThread } from '@delta/api-mocks';
+import type { SessionCommentThread } from '@delta/wire-gen';
+import { applySessionEvent } from '../../data/applySessionEvent';
+import { useNavStore } from '../../store/navStore';
+import {
+  board,
+  click,
+  doubleClick,
+  drawingReady,
+  flowNode,
+  node,
+  recordBoardOps,
+  renderPane,
+  settle,
+  stubBoardBrowser,
+  warmUpLayout,
+} from './BoardPane.testkit';
+import { forgetPersonRevisions } from './personRevisions';
+import { forgetBoardLayouts } from './useBoardLayout';
+import { forgetBoardChoices } from './useSessionBoard';
+
+/**
+ * Commenting on a board's nodes and edges in the pane, against the mock
+ * backend: the badges and their states, opening and closing the comment
+ * drawer, writing in it, marking threads read, the keys that stay in it, and
+ * comments arriving on `board_comments_changed`.
+ */
+
+const PATH = 'flow.board.json';
+const BOARD_ID = 'b-1';
+const mockApi = createMockApi();
+const server = setupServer(...mockApi.handlers);
+/** The board batches the pane posted, in order. */
+const posted = recordBoardOps(server);
+
+/** A comment-thread request the pane made: its method, the route's tail, its body. */
+interface ThreadRequest {
+  method: string;
+  route: string;
+  body: unknown;
+}
+const threadRequests: ThreadRequest[] = [];
+server.events.on('request:start', ({ request }) => {
+  const { pathname } = new URL(request.url);
+  const at = pathname.indexOf('/board/threads');
+  if (at === -1 || request.method !== 'POST') {
+    return;
+  }
+  const route = pathname.slice(at + '/board/'.length);
+  void request
+    .clone()
+    .text()
+    .then((text) =>
+      threadRequests.push({
+        method: request.method,
+        route,
+        body: text === '' ? null : JSON.parse(text),
+      }),
+    );
+});
+
+beforeAll(async () => {
+  server.listen({ onUnhandledFrame: 'error' });
+  stubBoardBrowser();
+  await warmUpLayout();
+});
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+  forgetBoardLayouts();
+});
+afterAll(() => server.close());
+
+beforeEach(() => {
+  posted.length = 0;
+  threadRequests.length = 0;
+  forgetBoardLayouts();
+  forgetBoardChoices();
+  forgetPersonRevisions();
+  useNavStore.setState({
+    focusedSessionId: SESSION_ID,
+    boardOpenBySession: { [SESSION_ID]: true },
+  });
+});
+
+const AT = '2026-12-20T02:00:00Z';
+
+/**
+ * The threads the board starts with: one on Start with an agent's reply the
+ * person has not read, one on Middle read through, and one on the arrow from
+ * Middle to End awaiting the agent's reply.
+ */
+function threads(): MockCommentThread[] {
+  return [
+    {
+      id: 't-start',
+      target: { kind: 'node', id: 'n0' },
+      started_at: AT,
+      comments: [
+        { author: 'person', written_at: AT, body: 'Why start here?' },
+        { author: 'agent', written_at: AT, body: 'It is the entry point.' },
+      ],
+      personRead: 1,
+    },
+    {
+      id: 't-middle',
+      target: { kind: 'node', id: 'n1' },
+      started_at: AT,
+      comments: [
+        { author: 'person', written_at: AT, body: 'Rename this?' },
+        { author: 'agent', written_at: AT, body: 'Done.' },
+      ],
+      personRead: 2,
+    },
+    {
+      id: 't-arrow',
+      target: { kind: 'edge', id: 'e1' },
+      started_at: AT,
+      comments: [{ author: 'person', written_at: AT, body: 'Is this arrow right?' }],
+      personRead: 1,
+    },
+  ];
+}
+
+/** Show Start → Middle → End with {@link threads} and wait for it to be drawn. */
+async function showBoard(): Promise<QueryClient> {
+  mockApi.setBoardFiles(SESSION_ID, [
+    { path: PATH, board: board(BOARD_ID, 'Flow', ['Start', 'Middle', 'End']) },
+  ]);
+  mockApi.setBoardComments(BOARD_ID, threads());
+  const queryClient = renderPane();
+  await screen.findByText('Start');
+  await drawingReady();
+  await waitFor(() => expect(screen.getAllByTestId('board-comment-badge')).toHaveLength(3));
+  return queryClient;
+}
+
+/** The comment badge on the node labelled `label`, if it has one. */
+function nodeBadge(label: string): HTMLElement | null {
+  return within(node(label)).queryByTestId('board-comment-badge');
+}
+
+/** The comment badge of the edge `id`, if it has one. */
+function edgeBadge(id: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
+    `[data-testid="board-comment-badge"][data-edge="${id}"]`,
+  );
+}
+
+function drawer(): HTMLElement {
+  return screen.getByTestId('board-comment-drawer');
+}
+
+function commentInput(): HTMLTextAreaElement {
+  return screen.getByTestId('board-comment-input') as HTMLTextAreaElement;
+}
+
+/** The comments the drawer shows, as `author: body`, in order. */
+function shownComments(): string[] {
+  return within(drawer())
+    .queryAllByTestId('board-comment')
+    .map(
+      (element) =>
+        `${element.getAttribute('data-author')}: ${element.querySelector('p:last-child')?.textContent}`,
+    );
+}
+
+describe('BoardPane comments', () => {
+  it('badges nodes and edges with their comment count, in the state of their threads', async () => {
+    await showBoard();
+
+    expect(nodeBadge('Start')).toHaveTextContent('2');
+    expect(nodeBadge('Start')).toHaveAttribute('data-state', 'unread');
+    expect(nodeBadge('Start')).toHaveAccessibleName('2 comments, with an unread reply from the agent');
+    expect(nodeBadge('Middle')).toHaveTextContent('2');
+    expect(nodeBadge('Middle')).toHaveAttribute('data-state', 'read');
+    expect(nodeBadge('End')).toBeNull();
+    expect(edgeBadge('e1')).toHaveTextContent('1');
+    expect(edgeBadge('e1')).toHaveAttribute('data-state', 'awaiting');
+    expect(edgeBadge('e1')).toHaveAccessibleName("1 comment, awaiting the agent's reply");
+    expect(edgeBadge('e0')).toBeNull();
+  });
+
+  it('opens the drawer on the selected node with Comment, and on a badge; Esc closes it', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+
+    click(flowNode(node('End')));
+    await user.click(screen.getByRole('button', { name: 'Comment' }));
+
+    expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('End');
+    expect(commentInput()).toHaveFocus();
+    expect(node('End')).toHaveAttribute('data-selected', 'true');
+    // The drawing stays in view above the drawer.
+    expect(screen.getByTestId('board-view')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+    expect(screen.getByTestId('board-view')).toHaveFocus();
+
+    // A badge opens the drawer on its edge, which it selects.
+    await user.click(edgeBadge('e1') as HTMLElement);
+    expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Middle → End');
+    expect(await within(drawer()).findByText('Is this arrow right?')).toBeInTheDocument();
+    expect(
+      document.querySelector('[data-testid="board-edge-arrow"][data-edge="e1"]'),
+    ).toHaveAttribute('data-selected', 'true');
+
+    // Esc on the drawing closes it too.
+    click(flowNode(node('Start')));
+    expect(drawer()).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+  });
+
+  it('starts a thread on a target with none, then replies in it; Ctrl+Enter sends, Enter adds a line', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+    click(flowNode(node('End')));
+    await user.click(screen.getByRole('button', { name: 'Comment' }));
+    expect(within(drawer()).getByText(/No comments yet/)).toBeInTheDocument();
+
+    await user.keyboard('Is this the end?{Enter}Or a pause?');
+    expect(commentInput()).toHaveValue('Is this the end?\nOr a pause?');
+    expect(threadRequests).toEqual([]);
+    // Ctrl+Enter while an input method is composing does not send.
+    fireEvent.keyDown(commentInput(), { key: 'Enter', ctrlKey: true, isComposing: true });
+    expect(threadRequests).toEqual([]);
+    await user.keyboard('{Control>}{Enter}{/Control}');
+
+    await waitFor(() => expect(threadRequests).toHaveLength(1));
+    expect(threadRequests[0]).toEqual({
+      method: 'POST',
+      route: 'threads',
+      body: { target: { kind: 'node', id: 'n2' }, body: 'Is this the end?\nOr a pause?' },
+    });
+    expect(await screen.findByTestId('board-comment-outcome')).toHaveTextContent(
+      'The agent was notified.',
+    );
+    await waitFor(() => expect(shownComments()).toEqual(['person: Is this the end?\nOr a pause?']));
+    expect(commentInput()).toHaveValue('');
+    await waitFor(() => expect(nodeBadge('End')).toHaveTextContent('1'));
+    expect(nodeBadge('End')).toHaveAttribute('data-state', 'awaiting');
+
+    await user.keyboard('Never mind.{Meta>}{Enter}{/Meta}');
+    await waitFor(() => expect(threadRequests).toHaveLength(2));
+    expect(threadRequests[1].route).toMatch(/^threads\/t-mock[0-9a-f]+\/comments$/);
+    expect(threadRequests[1].body).toEqual({ body: 'Never mind.' });
+    await waitFor(() =>
+      expect(shownComments()).toEqual([
+        'person: Is this the end?\nOr a pause?',
+        'person: Never mind.',
+      ]),
+    );
+  });
+
+  it('replies in the open thread, and says when the agent was not notified and why', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+    server.use(
+      http.post('*/api/sessions/:id/board/threads/:threadId/comments', async ({ request }) => {
+        const { body } = (await request.json()) as { body: string };
+        const answer: SessionCommentThread = {
+          id: 't-arrow',
+          target: {
+            kind: 'edge',
+            edge: {
+              id: 'e1',
+              from: { id: 'n1', label: 'Middle' },
+              to: { id: 'n2', label: 'End' },
+              label: null,
+            },
+          },
+          started_at: AT,
+          awaiting_reply: true,
+          comments: [
+            { author: 'person', written_at: AT, body: 'Is this arrow right?' },
+            { author: 'person', written_at: AT, body },
+          ],
+          agent_notice: { status: 'not_sent', reason: 'session cannot be resumed' },
+        };
+        return HttpResponse.json(answer);
+      }),
+    );
+    await user.click(edgeBadge('e1') as HTMLElement);
+    await within(drawer()).findByText('Is this arrow right?');
+
+    await user.type(commentInput(), 'Anyone?{Control>}{Enter}{/Control}');
+
+    await waitFor(() => expect(threadRequests).toHaveLength(1));
+    expect(threadRequests[0]).toMatchObject({
+      route: 'threads/t-arrow/comments',
+      body: { body: 'Anyone?' },
+    });
+    const outcome = await screen.findByTestId('board-comment-outcome');
+    expect(outcome).toHaveTextContent('The agent was not notified: session cannot be resumed');
+    expect(outcome).toHaveAttribute('data-outcome', 'not-notified');
+  });
+
+  it('marks a thread read when it is opened', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+
+    await user.click(nodeBadge('Start') as HTMLElement);
+
+    await within(drawer()).findByText('It is the entry point.');
+    expect(shownComments()).toEqual(['person: Why start here?', 'agent: It is the entry point.']);
+    await waitFor(() =>
+      expect(threadRequests).toEqual([{ method: 'POST', route: 'threads/t-start/read', body: null }]),
+    );
+    await waitFor(() => expect(nodeBadge('Start')).toHaveAttribute('data-state', 'read'));
+    // A thread already read is not marked again.
+    await user.click(nodeBadge('Middle') as HTMLElement);
+    await within(drawer()).findByText('Done.');
+    await settle();
+    expect(threadRequests).toHaveLength(1);
+  });
+
+  it('keeps Ctrl+Z and Delete typed in the drawer from the board', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+    // An edit there would be to undo.
+    doubleClick(flowNode(node('End')));
+    await screen.findByTestId('board-label-input');
+    await user.keyboard('{Control>}a{/Control}Finish{Enter}');
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await screen.findByText('Finish');
+
+    click(flowNode(node('Middle')));
+    // The toolbar shows once the renamed node has glided to its new size.
+    await user.click(await screen.findByRole('button', { name: 'Comment' }));
+    await user.keyboard('ab{Control>}z{/Control}{Delete}{Backspace}');
+    await settle();
+
+    expect(posted).toHaveLength(1);
+    expect(node('Finish')).toBeInTheDocument();
+    expect(node('Middle')).toHaveAttribute('data-selected', 'true');
+    expect(drawer()).toBeInTheDocument();
+  });
+
+  it('brings in a new agent comment on board_comments_changed, without a reload', async () => {
+    const queryClient = await showBoard();
+    const user = userEvent.setup();
+    await user.click(edgeBadge('e1') as HTMLElement);
+    await within(drawer()).findByText('Is this arrow right?');
+
+    const next = threads();
+    next[2].comments.push({ author: 'agent', written_at: AT, body: 'Yes, it is.' });
+    next[0].comments.push({ author: 'agent', written_at: AT, body: 'And it stays so.' });
+    mockApi.setBoardComments(BOARD_ID, next);
+    act(() => {
+      applySessionEvent(
+        {
+          kind: 'board_comments_changed',
+          session_id: SESSION_ID,
+          path: PATH,
+          thread_id: 't-arrow',
+        },
+        queryClient,
+        null,
+        SESSION_ID,
+      );
+    });
+
+    await waitFor(() =>
+      expect(shownComments()).toEqual(['person: Is this arrow right?', 'agent: Yes, it is.']),
+    );
+    await waitFor(() => expect(nodeBadge('Start')).toHaveTextContent('3'));
+    expect(nodeBadge('Start')).toHaveAttribute('data-state', 'unread');
+    // The open thread's new reply is read where it is shown.
+    await waitFor(() =>
+      expect(threadRequests).toContainEqual({
+        method: 'POST',
+        route: 'threads/t-arrow/read',
+        body: null,
+      }),
+    );
+  });
+});

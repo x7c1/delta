@@ -100,6 +100,10 @@ delta-board list
 delta-board create <board> --title <text>
 delta-board show <board> [<node-id>]
 delta-board changes <board> [--all]
+delta-board comments <board>
+delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]
+delta-board thread <board> <thread-id>
+delta-board reply <board> <thread-id> --body <text>
 delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
 delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
 delta-board rm-node <board> <node-id>
@@ -177,6 +181,10 @@ nodes:
 …
 ```
 
+Likewise, when any of the board's [comment threads](#comments-comment-thread-reply)
+await the agent's reply, a line says how many, after the changes line:
+`1 comment thread awaits your reply; run delta-board comments`.
+
 ### `changes`
 
 What the user changed on the board since this session last ran `changes` on
@@ -219,6 +227,47 @@ newest`.
 
 Only changes made through Delta are recorded: a board edited by hand or
 changed by a `git checkout` is not listed, though `show` prints it as it is.
+
+### `comments`, `comment`, `thread`, `reply`
+
+The [comment threads](api/boards.md#comment-threads) on the board's nodes and
+edges: conversations between the user and the agent about one node or edge,
+kept beside the board.
+
+```console
+$ delta-board comments docs/orders.board.json
+t-9c0d1e2f  node n-1a2b "API"  2 comments, last by person at 2026-12-20T03:00:00Z, awaiting your reply
+t-3e4f5a6b  edge e-7a8b "API" -> "Queue" "enqueues"  1 comment, last by you at 2026-12-20T02:00:00Z
+$ delta-board thread docs/orders.board.json t-9c0d1e2f
+thread t-9c0d1e2f  node n-1a2b "API"
+you  2026-12-20T02:00:00Z
+    Is this
+    the only entry?
+person  2026-12-20T03:00:00Z
+    Yes, for now.
+awaiting your reply
+$ delta-board reply docs/orders.board.json t-9c0d1e2f --body "Then I will route the queue through it."
+replied in thread t-9c0d1e2f on node n-1a2b "API"
+$ delta-board comment docs/orders.board.json e-7a8b --body "Sync or async?"
+started thread t-5a6b7c8d on edge e-7a8b "API" -> "Queue" "enqueues"
+```
+
+- `comments` lists one thread per line: its id, its target as the board has
+  it now (`node <id> "<label>"`, or `edge <id> "<from>" -> "<to>"` with
+  ` "<label>"` when it has one), how many comments it has and who wrote last
+  (`person` or `you`) and when. Threads awaiting the agent's reply — the
+  user wrote last — come first and end with `, awaiting your reply`. A thread
+  whose node or edge is no longer on the board is not listed. With none it
+  prints `no comment threads on this board`.
+- `thread` prints the thread's id and target, then each comment, oldest
+  first: who wrote it and when, then its text indented, line by line; then
+  `awaiting your reply` when the user wrote last.
+- `comment` starts a thread on a node or edge with the first comment. The
+  command reads the board to tell whether the id is a node's or an edge's;
+  `--node` or `--edge` says which, and is needed when both have the id. An id
+  the board does not have is refused by the server (`no node has id …`).
+- `reply` adds a comment to the end of a thread.
+- A `--body` is not blank, at most 4000 characters, and may span lines.
 
 ### `add-node`, `set-node`, `rm-node`
 

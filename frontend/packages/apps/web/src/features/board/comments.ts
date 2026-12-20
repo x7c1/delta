@@ -1,0 +1,106 @@
+import type {
+  AgentNotice,
+  Board,
+  CommentTarget,
+  SessionCommentThreadEntry,
+} from '@delta/wire-gen';
+import type { BoardItem } from './useBoardEditor';
+
+/**
+ * How a node's or edge's comment badge looks, strongest first: it holds a
+ * comment by the agent the person has not read (an agent's reply shows
+ * nowhere else); it awaits the agent's reply; or neither.
+ */
+export type CommentBadgeState = 'unread' | 'awaiting' | 'read';
+
+/** The comment badge of one node or edge: how many comments, and its look. */
+export interface CommentBadge {
+  count: number;
+  state: CommentBadgeState;
+}
+
+/** The key a node or edge goes by in a map of badges. */
+export function itemKey(item: BoardItem): string {
+  return `${item.kind}\u0000${item.id}`;
+}
+
+/** The node or edge a thread is about. */
+export function targetItem(target: CommentTarget): BoardItem {
+  return target.kind === 'node'
+    ? { kind: 'node', id: target.node.id }
+    : { kind: 'edge', id: target.edge.id };
+}
+
+/** Whether the thread `entry` is about `item`. */
+export function isAbout(entry: SessionCommentThreadEntry, item: BoardItem): boolean {
+  const target = targetItem(entry.target);
+  return target.kind === item.kind && target.id === item.id;
+}
+
+/**
+ * The badge of each node and edge that has threads, by {@link itemKey}: the
+ * comments of all its threads, in the strongest state any of them is in.
+ */
+export function commentBadges(
+  threads: readonly SessionCommentThreadEntry[],
+): Map<string, CommentBadge> {
+  const badges = new Map<string, CommentBadge>();
+  for (const entry of threads) {
+    const key = itemKey(targetItem(entry.target));
+    const state: CommentBadgeState = entry.unread
+      ? 'unread'
+      : entry.awaiting_reply
+        ? 'awaiting'
+        : 'read';
+    const held = badges.get(key);
+    badges.set(key, {
+      count: (held?.count ?? 0) + entry.comments,
+      state: held === undefined ? state : stronger(held.state, state),
+    });
+  }
+  return badges;
+}
+
+const STRENGTH: Record<CommentBadgeState, number> = { unread: 2, awaiting: 1, read: 0 };
+
+function stronger(a: CommentBadgeState, b: CommentBadgeState): CommentBadgeState {
+  return STRENGTH[a] >= STRENGTH[b] ? a : b;
+}
+
+/** What a badge in `state` with `count` comments says to assistive technology. */
+export function badgeLabel({ count, state }: CommentBadge): string {
+  const comments = `${count} comment${count === 1 ? '' : 's'}`;
+  if (state === 'unread') {
+    return `${comments}, with an unread reply from the agent`;
+  }
+  return state === 'awaiting' ? `${comments}, awaiting the agent's reply` : comments;
+}
+
+/**
+ * The name the comment drawer gives `item` of `board`: a node's label, or an
+ * edge's ends with its label; `null` when the board does not have it.
+ */
+export function itemName(board: Board, item: BoardItem): string | null {
+  const label = (id: string) => board.nodes.find((node) => node.id === id)?.label ?? id;
+  if (item.kind === 'node') {
+    return board.nodes.some((node) => node.id === item.id) ? label(item.id) : null;
+  }
+  const edge = board.edges.find((entry) => entry.id === item.id);
+  if (edge === undefined) {
+    return null;
+  }
+  const ends = `${label(edge.from)} → ${label(edge.to)}`;
+  return edge.label === null ? ends : `${ends} (${edge.label})`;
+}
+
+/** What the drawer says after a comment was kept, from the answer's notice. */
+export function noticeText(notice: AgentNotice): string {
+  switch (notice.status) {
+    case 'sent':
+      return 'The agent was notified.';
+    case 'already_waiting':
+      return 'The agent was already notified of new comments on this board.';
+    case 'not_sent':
+      return `The agent was not notified: ${notice.reason}`;
+  }
+}

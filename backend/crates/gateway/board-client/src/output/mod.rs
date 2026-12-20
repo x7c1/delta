@@ -16,6 +16,12 @@ pub(crate) use changes_text::changes_text;
 mod created_text;
 pub(crate) use created_text::created_text;
 
+mod comment_threads_text;
+pub(crate) use comment_threads_text::comment_threads_text;
+
+mod comment_thread_text;
+pub(crate) use comment_thread_text::{comment_thread_text, replied_text, started_text};
+
 mod listing_text;
 pub(crate) use listing_text::listing_text;
 
@@ -40,17 +46,39 @@ fn push_node(text: &mut String, id: &str, label: &str, note: Option<&str>) {
     }
 }
 
-/// The line `show` prints when the user changed the board since the agent
-/// last read its changes; `None` when there is nothing unread.
-fn unread_line(unread: u32) -> Option<String> {
-    let noun = match unread {
-        0 => return None,
-        1 => "change",
-        _ => "changes",
-    };
-    Some(format!(
-        "{unread} {noun} by the user since you last looked; run delta-board changes\n"
-    ))
+/// What `show` tells the agent before the board: how many changes the user
+/// made since it last read them, and how many comment threads await its
+/// reply.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Notices {
+    pub unread_changes: u32,
+    pub awaiting_replies: u32,
+}
+
+impl Notices {
+    /// The lines `show` prints, one for each count that is not zero.
+    fn lines(&self) -> String {
+        let mut text = String::new();
+        let unread = self.unread_changes;
+        if unread > 0 {
+            let noun = if unread == 1 { "change" } else { "changes" };
+            text.push_str(&format!(
+                "{unread} {noun} by the user since you last looked; run delta-board changes\n"
+            ));
+        }
+        let awaiting = self.awaiting_replies;
+        if awaiting > 0 {
+            let (noun, verb) = if awaiting == 1 {
+                ("thread", "awaits")
+            } else {
+                ("threads", "await")
+            };
+            text.push_str(&format!(
+                "{awaiting} comment {noun} {verb} your reply; run delta-board comments\n"
+            ));
+        }
+        text
+    }
 }
 
 /// Two spaces and the label when there is one, then the end of the line.

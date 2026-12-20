@@ -3,7 +3,8 @@
 //! [`SessionStore`] is the whole port; the stores it gathers each own one
 //! concern of the overlay (session rows, threads, the send FIFO, the message
 //! cache, permission requests, the settings registries, the kept board
-//! layouts and the recorded board changes), one module each.
+//! layouts, the recorded board changes and the comment threads on boards),
+//! one module each.
 
 use async_trait::async_trait;
 
@@ -19,6 +20,12 @@ mod board_layout_store;
 pub use board_layout_store::BoardLayoutStore;
 mod clone_root;
 pub use clone_root::CloneRoot;
+mod comment_thread_read;
+pub use comment_thread_read::CommentThreadRead;
+mod comment_thread_store;
+pub use comment_thread_store::CommentThreadStore;
+mod comment_thread_summary;
+pub use comment_thread_summary::CommentThreadSummary;
 mod clone_root_store;
 pub use clone_root_store::CloneRootStore;
 mod launch_option_store;
@@ -47,6 +54,8 @@ mod session_page_row;
 pub use session_page_row::SessionPageRow;
 mod session_record_store;
 pub use session_record_store::SessionRecordStore;
+mod stored_comment;
+pub use stored_comment::{NewComment, StoredComment};
 mod subagent_launch_store;
 pub use subagent_launch_store::SubagentLaunchStore;
 mod thread_store;
@@ -77,6 +86,7 @@ pub trait SessionStore:
     + PromptTemplateStore
     + BoardLayoutStore
     + BoardChangeStore
+    + CommentThreadStore
 {
     /// The thread the session's in-progress turn belongs to.
     ///
@@ -130,5 +140,6 @@ impl<T> SessionStore for T where
         + PromptTemplateStore
         + BoardLayoutStore
         + BoardChangeStore
+        + CommentThreadStore
 {
 }

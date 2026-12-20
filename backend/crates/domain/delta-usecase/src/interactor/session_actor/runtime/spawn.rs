@@ -281,6 +281,12 @@ impl SessionRuntime {
         }
     }
 
+    /// The first prompt held until the resume is ready, if one is: its `send`
+    /// row is written (as `dispatched`) but its keystrokes are not typed yet.
+    pub fn held_prompt(&self) -> Option<&str> {
+        self.resuming.as_ref()?.held_prompt.as_deref()
+    }
+
     /// Drop the held first prompt, keeping the resuming entry itself, and
     /// report whether one was actually held.
     ///

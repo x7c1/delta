@@ -1,6 +1,6 @@
 //! An event the Interactor emits for the browser to render.
 
-use delta_model::{MessageUuid, SessionId, ThreadId};
+use delta_model::{CommentThreadId, MessageUuid, SessionId, ThreadId};
 
 use crate::agent::AgentFileChangeDetail;
 
@@ -488,6 +488,24 @@ pub enum SessionEvent {
         revision: String,
         /// Who made the change: the agent or a person.
         author: BoardChangeAuthor,
+    },
+    /// A comment thread on a board was written to through Delta: a comment
+    /// was added (a thread started, or a reply) by the agent through the board
+    /// API (`/board/*`) or by a person through the browser's endpoints
+    /// (`/api/*`), or the person marked the thread read.
+    ///
+    /// Sent after the store took the write, for the session the request acted
+    /// for (the one its board token was minted for, or the one the browser
+    /// named), and only for a write that succeeded. A thread is kept by the
+    /// board's id, so every session showing the board can read the change,
+    /// but only that session is told.
+    BoardCommentsChanged {
+        session_id: SessionId,
+        /// The board's path, relative to the session's working directory, as
+        /// the request named it.
+        path: String,
+        /// The thread written to.
+        thread_id: CommentThreadId,
     },
     /// An asynchronous repository clone finished successfully: the clone the
     /// browser asked for with `POST /api/repositories/clone` now exists at

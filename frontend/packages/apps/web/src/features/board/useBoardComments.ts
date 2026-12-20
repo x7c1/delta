@@ -1,0 +1,55 @@
+import { useCallback, useMemo, useState } from 'react';
+import { useSessionCommentThreadsQuery } from '@delta/api-client';
+import type { SessionId } from '@delta/model';
+import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
+import { useApiClient } from '../../data/apiContext';
+import { commentBadges, itemName, type CommentBadge } from './comments';
+import type { BoardItem } from './useBoardEditor';
+
+/** The comments of the board the pane shows, and the drawer open on them. */
+export interface BoardComments {
+  /** The board's threads, in the server's order; empty while none are read. */
+  threads: SessionCommentThreadEntry[];
+  /** The badge of each node and edge with threads, by `itemKey`. */
+  badges: ReadonlyMap<string, CommentBadge>;
+  /** The node or edge the drawer is open on, while the board has it; or `null`. */
+  shown: BoardItem | null;
+  /** Open the drawer on a node or an edge. */
+  open: (item: BoardItem) => void;
+  /** Close the drawer. */
+  close: () => void;
+}
+
+interface DrawerState {
+  /** The board the drawer belongs to; any other board starts with it closed. */
+  key: string;
+  item: BoardItem | null;
+}
+
+/**
+ * The comment threads of the board at `path` in `sessionId`, whose newest
+ * version is `board`, with their badges, and which node or edge the comment
+ * drawer is open on. The threads are read through TanStack Query and refetch
+ * on the `board_comments_changed` event naming the board (see
+ * `applySessionEvent`), so a comment written by the agent or in another pane
+ * appears without a reload. The drawer closes by itself when its node or edge
+ * leaves the board, and starts closed on every other board.
+ */
+export function useBoardComments(
+  sessionId: SessionId,
+  path: string | null,
+  board: Board | undefined,
+): BoardComments {
+  const client = useApiClient();
+  const query = useSessionCommentThreadsQuery(client, sessionId, path);
+  const key = `${sessionId}\u0000${path ?? ''}`;
+  const [drawer, setDrawer] = useState<DrawerState>({ key, item: null });
+  const threads = useMemo(() => query.data?.threads ?? [], [query.data]);
+  const badges = useMemo(() => commentBadges(threads), [threads]);
+  const open = useCallback((item: BoardItem) => setDrawer({ key, item }), [key]);
+  const close = useCallback(() => setDrawer({ key, item: null }), [key]);
+  const item = drawer.key === key ? drawer.item : null;
+  const shown =
+    item !== null && board !== undefined && itemName(board, item) !== null ? item : null;
+  return { threads, badges, shown, open, close };
+}

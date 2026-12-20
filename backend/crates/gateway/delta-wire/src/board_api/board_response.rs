@@ -15,8 +15,9 @@ use super::WireBoard;
 ///
 /// `unread_changes` is answered to the agent only (`GET /board/board`): how
 /// many operations a person made on the board since the session last read
-/// its changes (`GET /board/board/changes`). The browser's read leaves it
-/// out.
+/// its changes (`GET /board/board/changes`); `awaiting_replies` how many of
+/// the board's comment threads await the agent's reply. The browser's read
+/// leaves both out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "BoardResponse")]
 pub struct WireBoardResponse {
@@ -25,4 +26,7 @@ pub struct WireBoardResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub unread_changes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub awaiting_replies: Option<u32>,
 }

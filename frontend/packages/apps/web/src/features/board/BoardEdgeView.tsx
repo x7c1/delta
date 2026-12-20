@@ -1,5 +1,7 @@
 import { useContext, useState, type MouseEvent } from 'react';
 import { BaseEdge, EdgeLabelRenderer, type Edge, type EdgeProps } from '@xyflow/react';
+import { CommentBadgeButton } from './CommentBadge';
+import type { CommentBadge } from './comments';
 import { lineStyle, midpoint, routeShape } from './drawing';
 import { EditActionsContext } from './editActions';
 import { InlineText } from './InlineText';
@@ -13,6 +15,8 @@ import { EDGE_LABEL_PADDING_X, NOTE_FONT } from './measure';
 const EDGE_HIT_WIDTH = 18;
 /** The width of the input that opens on an edge with no label, px. */
 const EMPTY_LABEL_INPUT_WIDTH = 48;
+/** The gap between an edge's label and its comment badge, px. */
+const COMMENT_BADGE_GAP = 4;
 
 export type RouteEdgeData = {
   points: readonly Point[];
@@ -27,6 +31,8 @@ export type RouteEdgeData = {
   selected: boolean;
   /** Whether its label is open in an input. */
   editing: boolean;
+  /** Its comment badge, when it has threads. */
+  comments: CommentBadge | null;
 };
 export type RouteFlowEdge = Edge<RouteEdgeData, 'route'>;
 
@@ -43,6 +49,20 @@ export function labelCentre(points: readonly Point[], box: Rect | undefined): Po
 /** The style that centres an element on `point` of the drawing. */
 function centredOn(point: Point) {
   return { transform: `translate(-50%, -50%) translate(${point.x}px, ${point.y}px)` };
+}
+
+/**
+ * The style that puts an edge's comment badge just right of its label's box,
+ * centred on it vertically; or, with no label, on the middle of its route,
+ * where the label would be.
+ */
+function besideLabel(points: readonly Point[], box: Rect | undefined) {
+  if (box === undefined) {
+    return centredOn(midpoint(points));
+  }
+  const x = box.x + box.width + COMMENT_BADGE_GAP;
+  const y = box.y + box.height / 2;
+  return { transform: `translate(0, -50%) translate(${x}px, ${y}px)` };
 }
 
 /**
@@ -65,11 +85,15 @@ function centredOn(point: Point) {
  * with the text — or, for an edge with no label, a small input sits at the
  * middle of its route.
  *
+ * An edge with comment threads shows their badge beside its label, or where
+ * its label would be when it has none (see `CommentBadgeButton`), which opens
+ * the comment drawer on it.
+ *
  * An edge being removed is drawn dashed in the danger colour and takes no
  * pointer.
  */
 export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
-  const { finishEdit, select, startEdit } = useContext(EditActionsContext);
+  const { finishEdit, select, startEdit, openComments } = useContext(EditActionsContext);
   const [hovered, setHovered] = useState(false);
   if (data === undefined || data.points.length < 2) {
     return null;
@@ -181,6 +205,17 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
             </div>
           </EdgeLabelRenderer>
         )
+      )}
+      {data.comments !== null && !data.removing && !data.editing && (
+        <EdgeLabelRenderer>
+          <CommentBadgeButton
+            badge={data.comments}
+            edge={id}
+            className="absolute"
+            style={besideLabel(data.points, box)}
+            onOpen={() => openComments({ kind: 'edge', id })}
+          />
+        </EdgeLabelRenderer>
       )}
     </>
   );

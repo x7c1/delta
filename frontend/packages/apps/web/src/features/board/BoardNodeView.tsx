@@ -1,5 +1,7 @@
 import { useContext } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+import { CommentBadgeButton } from './CommentBadge';
+import type { CommentBadge } from './comments';
 import { lineStyle } from './drawing';
 import { EditActionsContext } from './editActions';
 import { InlineText } from './InlineText';
@@ -11,6 +13,9 @@ import {
   NOTE_FONT,
   NOTE_GAP,
 } from './measure';
+
+/** How far a node's comment badge sits past its top right corner, px. */
+const COMMENT_BADGE_OFFSET = 8;
 
 export type BoardNodeData = {
   label: string;
@@ -27,6 +32,8 @@ export type BoardNodeData = {
   draft: boolean;
   /** Which of its texts is open in an input, if any. */
   editing: 'label' | 'note' | null;
+  /** Its comment badge, when it has threads. */
+  comments: CommentBadge | null;
 };
 export type BoardFlowNode = Node<BoardNodeData, 'board'>;
 
@@ -45,9 +52,12 @@ export type BoardFlowNode = Node<BoardNodeData, 'board'>;
  * label's place inside the box, in the label's type, and the box keeps its
  * laid-out size: a longer name scrolls inside the input. Its note is edited in
  * a larger field that opens under the box.
+ *
+ * A node with comment threads shows their badge at its top right (see
+ * `CommentBadgeButton`), which opens the comment drawer on it.
  */
 export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
-  const { finishEdit } = useContext(EditActionsContext);
+  const { finishEdit, openComments } = useContext(EditActionsContext);
   const look = data.removing
     ? 'delta-board-node-removing'
     : `border-border-strong bg-surface-elevated text-fg shadow-sm${data.changed ? ' delta-board-changed' : ''}${data.selected ? ' delta-board-selected' : ''}${data.draft ? ' delta-board-draft' : ''}`;
@@ -110,6 +120,14 @@ export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
           />
           <div className="delta-board-note-hint">Ctrl+Enter to save, Esc to cancel</div>
         </div>
+      )}
+      {data.comments !== null && !data.removing && (
+        <CommentBadgeButton
+          badge={data.comments}
+          className="absolute"
+          style={{ top: -COMMENT_BADGE_OFFSET, right: -COMMENT_BADGE_OFFSET }}
+          onOpen={() => openComments({ kind: 'node', id })}
+        />
       )}
       <Handle
         type="source"

@@ -14,6 +14,10 @@ import type {
   BoardOp,
   BoardOpsResponse,
   BoardResponse,
+  CommentTargetRef,
+  CommentThread,
+  SessionCommentThread,
+  SessionCommentThreadsResponse,
 } from '@delta/wire-gen';
 import type { ApiClient } from './http';
 import { queryKeys } from './query-keys';
@@ -141,4 +145,195 @@ export function useApplySessionBoardOpsMutation(
 ): UseMutationResult<BoardOpsResponse, Error, SessionBoardOps> {
   const queryClient = useQueryClient();
   return useMutation(applySessionBoardOpsOptions(client, queryClient, sessionId));
+}
+
+/**
+ * The comment threads of one of a session's boards
+ * (`GET /api/sessions/{id}/board/threads?path=`), each saying whether the
+ * person has an agent's comment in it to read. Refetched when a
+ * `board_comments_changed` event names the board (see
+ * `invalidateChangedBoardComments`). Disabled while no session or no path is
+ * given.
+ */
+export function useSessionCommentThreadsQuery(
+  client: ApiClient,
+  sessionId: SessionId | null,
+  path: string | null,
+): UseQueryResult<SessionCommentThreadsResponse> {
+  return useQuery({
+    queryKey:
+      sessionId === null || path === null
+        ? queryKeys.sessionBoardThreadsNone
+        : queryKeys.sessionBoardThreads(sessionId, path),
+    queryFn:
+      sessionId === null || path === null
+        ? skipToken
+        : () => client.getSessionCommentThreads(sessionId, path),
+  });
+}
+
+/**
+ * One comment thread of a session's board with all its comments
+ * (`GET /api/sessions/{id}/board/threads/{thread_id}?path=`), refetched as
+ * {@link useSessionCommentThreadsQuery} is. A thread whose node or edge left
+ * the board is the query's error (an `ApiError`, `404`). Disabled while no
+ * session, path or thread is given.
+ */
+export function useSessionCommentThreadQuery(
+  client: ApiClient,
+  sessionId: SessionId | null,
+  path: string | null,
+  threadId: string | null,
+): UseQueryResult<CommentThread> {
+  return useQuery({
+    queryKey:
+      sessionId === null || path === null || threadId === null
+        ? queryKeys.sessionBoardThreadNone
+        : queryKeys.sessionBoardThread(sessionId, path, threadId),
+    queryFn:
+      sessionId === null || path === null || threadId === null
+        ? skipToken
+        : () => client.getSessionCommentThread(sessionId, path, threadId),
+  });
+}
+
+/** A thread to start on a node or edge of one of a session's boards. */
+export interface StartSessionCommentThread {
+  path: string;
+  target: CommentTargetRef;
+  body: string;
+}
+
+/** A person's reply in one thread of one of a session's boards. */
+export interface ReplyToSessionCommentThread {
+  path: string;
+  threadId: string;
+  body: string;
+}
+
+/** One thread of one of a session's boards, to be marked read. */
+export interface SessionCommentThreadRef {
+  path: string;
+  threadId: string;
+}
+
+/**
+ * Put the thread a person's comment was answered with into its cached query
+ * (as reading the thread answers it, without whether the agent was told),
+ * and mark the board's thread list stale, so a pane draws the write without
+ * waiting for its `board_comments_changed` event.
+ */
+function holdAnsweredThread(
+  queryClient: QueryClient,
+  sessionId: SessionId,
+  path: string,
+  answer: SessionCommentThread,
+): void {
+  const { id, target, started_at, awaiting_reply, comments } = answer;
+  queryClient.setQueryData<CommentThread>(queryKeys.sessionBoardThread(sessionId, path, id), {
+    id,
+    target,
+    started_at,
+    awaiting_reply,
+    comments,
+  });
+  void queryClient.invalidateQueries({
+    queryKey: queryKeys.sessionBoardThreads(sessionId, path),
+    exact: true,
+  });
+}
+
+/**
+ * The mutation behind {@link useStartSessionCommentThreadMutation}, apart from
+ * the hook so it can run without React.
+ */
+export function startSessionCommentThreadOptions(
+  client: ApiClient,
+  queryClient: QueryClient,
+  sessionId: SessionId,
+): UseMutationOptions<SessionCommentThread, Error, StartSessionCommentThread> {
+  return {
+    mutationFn: ({ path, target, body }) =>
+      client.startSessionCommentThread(sessionId, path, { target, body }),
+    onSuccess: (thread, { path }) => {
+      holdAnsweredThread(queryClient, sessionId, path, thread);
+    },
+  };
+}
+
+/**
+ * Start a thread on a node or edge of one of a session's boards with the
+ * person's first comment (`POST /api/sessions/{id}/board/threads?path=`). A
+ * refused target or body is the mutation's error (an `ApiError`, `422`).
+ */
+export function useStartSessionCommentThreadMutation(
+  client: ApiClient,
+  sessionId: SessionId,
+): UseMutationResult<SessionCommentThread, Error, StartSessionCommentThread> {
+  const queryClient = useQueryClient();
+  return useMutation(startSessionCommentThreadOptions(client, queryClient, sessionId));
+}
+
+/**
+ * The mutation behind {@link useReplyToSessionCommentThreadMutation}, apart
+ * from the hook so it can run without React.
+ */
+export function replyToSessionCommentThreadOptions(
+  client: ApiClient,
+  queryClient: QueryClient,
+  sessionId: SessionId,
+): UseMutationOptions<SessionCommentThread, Error, ReplyToSessionCommentThread> {
+  return {
+    mutationFn: ({ path, threadId, body }) =>
+      client.replyToSessionCommentThread(sessionId, path, threadId, { body }),
+    onSuccess: (thread, { path }) => {
+      holdAnsweredThread(queryClient, sessionId, path, thread);
+    },
+  };
+}
+
+/**
+ * Add the person's reply to a thread of one of a session's boards
+ * (`POST /api/sessions/{id}/board/threads/{thread_id}/comments?path=`).
+ */
+export function useReplyToSessionCommentThreadMutation(
+  client: ApiClient,
+  sessionId: SessionId,
+): UseMutationResult<SessionCommentThread, Error, ReplyToSessionCommentThread> {
+  const queryClient = useQueryClient();
+  return useMutation(replyToSessionCommentThreadOptions(client, queryClient, sessionId));
+}
+
+/**
+ * The mutation behind {@link useMarkSessionCommentThreadReadMutation}, apart
+ * from the hook so it can run without React. On success the board's thread
+ * list is marked stale, so the thread stops showing as unread.
+ */
+export function markSessionCommentThreadReadOptions(
+  client: ApiClient,
+  queryClient: QueryClient,
+  sessionId: SessionId,
+): UseMutationOptions<void, Error, SessionCommentThreadRef> {
+  return {
+    mutationFn: ({ path, threadId }) =>
+      client.markSessionCommentThreadRead(sessionId, path, threadId),
+    onSuccess: async (_, { path }) => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.sessionBoardThreads(sessionId, path),
+        exact: true,
+      });
+    },
+  };
+}
+
+/**
+ * Mark a thread of one of a session's boards read by the person up to its
+ * newest comment (`POST /api/sessions/{id}/board/threads/{thread_id}/read?path=`).
+ */
+export function useMarkSessionCommentThreadReadMutation(
+  client: ApiClient,
+  sessionId: SessionId,
+): UseMutationResult<void, Error, SessionCommentThreadRef> {
+  const queryClient = useQueryClient();
+  return useMutation(markSessionCommentThreadReadOptions(client, queryClient, sessionId));
 }

@@ -11,17 +11,18 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 use delta_attribution::SubagentLaunch;
 use delta_model::{
-    AgentProvider, BoardId, BoardLayout, LaunchOption, Message, MessageUuid, OpDescription,
-    PermissionRequest, PromptTemplate, Send, Session, SessionId, SessionStatus, Thread, ThreadId,
+    AgentProvider, BoardId, BoardLayout, CommentTarget, CommentThreadId, LaunchOption, Message,
+    MessageUuid, OpDescription, PermissionRequest, PromptTemplate, Send, Session, SessionId,
+    SessionStatus, Thread, ThreadId,
 };
 
 use crate::error::Result;
 use crate::ports::{
     BoardChangeAuthor, BoardChangeStore, BoardChangesRead, BoardLayoutStore, CloneRoot,
-    CloneRootStore, LaunchOptionStore, MessageStore, NewSession, PermissionStore,
-    PromptTemplateStore, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
-    RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageRow, SessionRecordStore,
-    SpawningSession, SubagentLaunchStore, ThreadStore,
+    CloneRootStore, CommentThreadRead, CommentThreadStore, CommentThreadSummary, LaunchOptionStore,
+    MessageStore, NewComment, NewSession, PermissionStore, PromptTemplateStore, RememberedPane,
+    RememberedPaneStore, RepositoryCloneRow, RunningSubagentLaunch, SendStore, SessionHistoryStore,
+    SessionPageRow, SessionRecordStore, SpawningSession, SubagentLaunchStore, ThreadStore,
 };
 use crate::SessionPageCursor;
 
@@ -529,5 +530,48 @@ impl BoardChangeStore for FakeStore {
         board_id: &BoardId,
     ) -> Result<u64> {
         self.unread_board_changes(session_id, board_id).await
+    }
+}
+
+#[async_trait]
+impl CommentThreadStore for FakeStore {
+    async fn start_comment_thread(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+        target: &CommentTarget,
+        first: NewComment<'_>,
+    ) -> Result<bool> {
+        self.start_comment_thread(board_id, thread_id, target, first)
+            .await
+    }
+
+    async fn add_comment(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+        comment: NewComment<'_>,
+    ) -> Result<bool> {
+        self.add_comment(board_id, thread_id, comment).await
+    }
+
+    async fn comment_threads(&self, board_id: &BoardId) -> Result<Vec<CommentThreadSummary>> {
+        self.comment_threads(board_id).await
+    }
+
+    async fn comment_thread(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+    ) -> Result<Option<CommentThreadRead>> {
+        self.comment_thread(board_id, thread_id).await
+    }
+
+    async fn mark_comment_thread_read(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+    ) -> Result<bool> {
+        self.mark_comment_thread_read(board_id, thread_id).await
     }
 }

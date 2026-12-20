@@ -5,7 +5,7 @@
 //! rather than acting on one it is handed; its later steps (`cancel_send`,
 //! `release_send`) live in `send_cancellation`.
 
-use delta_model::Send;
+use delta_model::{Send, ThreadId};
 
 use crate::error::{Error, Result};
 use crate::interactor::session_actor::input::SessionInput;
@@ -100,5 +100,39 @@ where
                 Ok((send, Vec::new()))
             }
         }
+    }
+
+    /// Enqueue a plain send of `text` into the thread `thread_id`, as
+    /// [`Self::enqueue_send`] does for a [`SendTarget::Thread`] with no
+    /// branch, unless the thread's session already has a send with the same
+    /// text waiting in its queue, not yet typed.
+    ///
+    /// For a notice Delta sends on its own, which repeats with the same text
+    /// for as long as what it announces keeps happening: announced once while
+    /// the agent is busy, and again once the earlier one was typed.
+    ///
+    /// Returns `None`, enqueueing nothing, when such a send is waiting;
+    /// otherwise the created send and the events the enqueue produced, as
+    /// [`Self::enqueue_send`] does. A closed session is resumed as it is
+    /// there, and one that cannot be resumed is an error.
+    pub async fn enqueue_send_unless_waiting(
+        &self,
+        thread_id: ThreadId,
+        text: &str,
+    ) -> Result<Option<(Send, Vec<SessionEvent>)>> {
+        let thread = self
+            .store
+            .thread(thread_id)
+            .await?
+            .ok_or_else(|| Error::ThreadNotFound(thread_id.value()))?;
+        let text = text.to_owned();
+        self.request(&thread.session_id, move |reply| {
+            SessionInput::EnqueueToThreadUnlessWaiting {
+                thread_id,
+                text,
+                reply,
+            }
+        })
+        .await
     }
 }

@@ -1,0 +1,160 @@
+//! The agent's board command lists, starts, reads and replies to the comment
+//! threads of a board, and `show` counts those awaiting its reply.
+
+use delta_model::{CommentAuthor, CommentBody, CommentThreadId};
+use delta_usecase::{CommentThreadStore, NewComment};
+
+use super::cli::Served;
+use super::*;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_holds_comment_threads_on_nodes_and_edges() {
+    let served = Served::start().await;
+    board_file_at(served.workdir(), "a.board.json", "b-a", "Plan");
+    let workdir = served.workdir().to_owned();
+    let batch = serde_json::json!({ "ops": [
+        { "op": "add-node", "id": "api", "label": "API" },
+        { "op": "add-node", "id": "q", "label": "Queue" },
+        { "op": "add-edge", "id": "e-1", "from": "api", "to": "q", "label": "enqueues" },
+    ] });
+    let (code, _, stderr) = served
+        .run(&workdir, &["apply", "a.board.json"], &batch.to_string())
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+
+    let (code, listed, stderr) = served
+        .run(&workdir, &["comments", "a.board.json"], "")
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(listed, "no comment threads on this board\n");
+
+    let (code, started, stderr) = served
+        .run(
+            &workdir,
+            &[
+                "comment",
+                "a.board.json",
+                "e-1",
+                "--body",
+                "Sync or\nasync?",
+            ],
+            "",
+        )
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    let thread = started
+        .strip_prefix("started thread ")
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap_or_else(|| panic!("{started}"))
+        .to_owned();
+    assert_eq!(
+        started,
+        format!("started thread {thread} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n")
+    );
+
+    // A person answers, written straight to the store as the browser's
+    // endpoint would; `show` then counts the thread as awaiting the agent's reply.
+    let answered = served
+        .state
+        .interactor()
+        .store()
+        .add_comment(
+            &"b-a".into(),
+            &CommentThreadId::from(thread.as_str()),
+            NewComment {
+                author: CommentAuthor::Person,
+                session_id: &"sess-cli".into(),
+                body: &CommentBody::parse("Async.".to_owned()).unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(answered);
+    let (code, shown, stderr) = served.run(&workdir, &["show", "a.board.json"], "").await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        shown.starts_with(
+            "board b-a  Plan\n\
+             1 comment thread awaits your reply; run delta-board comments\n"
+        ),
+        "{shown}"
+    );
+
+    let (code, listed, stderr) = served
+        .run(&workdir, &["comments", "a.board.json"], "")
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        listed.starts_with(&format!(
+            "{thread}  edge e-1 \"API\" -> \"Queue\" \"enqueues\"  2 comments, last by person at "
+        )) && listed.ends_with(", awaiting your reply\n"),
+        "{listed}"
+    );
+
+    let (code, replied, stderr) = served
+        .run(
+            &workdir,
+            &[
+                "reply",
+                "a.board.json",
+                &thread,
+                "--body",
+                "Then a queue it is.",
+            ],
+            "",
+        )
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        replied,
+        format!("replied in thread {thread} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n")
+    );
+
+    let (code, read, stderr) = served
+        .run(&workdir, &["thread", "a.board.json", &thread], "")
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    let lines: Vec<&str> = read.lines().collect();
+    assert_eq!(
+        lines[0],
+        format!("thread {thread}  edge e-1 \"API\" -> \"Queue\" \"enqueues\"")
+    );
+    assert!(lines[1].starts_with("you  "), "{read}");
+    assert_eq!(lines[2..4], ["    Sync or", "    async?"]);
+    assert!(lines[4].starts_with("person  "), "{read}");
+    assert_eq!(lines[5], "    Async.");
+    assert!(lines[6].starts_with("you  "), "{read}");
+    assert_eq!(lines[7], "    Then a queue it is.");
+    assert_eq!(lines.len(), 8, "no longer awaiting: {read}");
+
+    let (code, started, stderr) = served
+        .run(
+            &workdir,
+            &["comment", "a.board.json", "api", "--body", "Why?"],
+            "",
+        )
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(started.ends_with(" on node api \"API\"\n"), "{started}");
+
+    let (code, stdout, stderr) = served
+        .run(
+            &workdir,
+            &["comment", "a.board.json", "ghost", "--body", "?"],
+            "",
+        )
+        .await;
+    assert_eq!(code, 1);
+    assert!(stdout.is_empty(), "{stdout}");
+    assert!(stderr.contains("no node has id \"ghost\""), "{stderr}");
+
+    let (code, _, stderr) = served
+        .run(
+            &workdir,
+            &["reply", "a.board.json", &thread, "--body", " "],
+            "",
+        )
+        .await;
+    assert_eq!(code, 1);
+    assert!(stderr.contains("the comment is empty"), "{stderr}");
+}

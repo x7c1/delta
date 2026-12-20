@@ -5,13 +5,31 @@ import type {
   BoardOpsRequest,
   BoardOpsResponse,
   BoardResponse,
+  CommentRequest,
+  CommentThread,
   SaveBoardLayoutRequest,
+  SessionCommentThread,
+  SessionCommentThreadsResponse,
+  StartCommentThreadRequest,
 } from '@delta/wire-gen';
 import { ApiError } from './errors';
 import { SendEndpoints } from './send-endpoints';
 
+/** The path of a session's board route, with the board's path as `?path=`. */
+function sessionBoardRoute(sessionId: SessionId, route: string, path: string): string {
+  return `/api/sessions/${encodeURIComponent(sessionId)}/${route}?path=${encodeURIComponent(path)}`;
+}
+
+/** The route of one comment thread of a session's board, below `threads/`. */
+function threadRoute(threadId: string, rest = ''): string {
+  return `board/threads/${encodeURIComponent(threadId)}${rest}`;
+}
+
+const JSON_POST = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
+
 /**
- * A session's boards and the layout the board pane keeps for each.
+ * A session's boards, the comment threads on them, and the layout the board
+ * pane keeps for each.
  *
  * One link of the chain that ends in `ApiClient` (see `ApiTransport`).
  */
@@ -71,6 +89,84 @@ export class BoardEndpoints extends SendEndpoints {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       },
+    );
+  }
+
+  /**
+   * `GET /api/sessions/{id}/board/threads?path=` — the comment threads on the
+   * nodes and edges the board has now, those awaiting the agent's reply first,
+   * each saying whether it holds an agent's comment the person has not read.
+   */
+  getSessionCommentThreads(
+    sessionId: SessionId,
+    path: string,
+  ): Promise<SessionCommentThreadsResponse> {
+    return this.request<SessionCommentThreadsResponse>(
+      sessionBoardRoute(sessionId, 'board/threads', path),
+    );
+  }
+
+  /**
+   * `POST /api/sessions/{id}/board/threads?path=` — start a thread on a node
+   * or edge of the board with the person's first comment; answers the thread
+   * and whether the session's agent was told of the comment. A target the
+   * board does not have, or an empty or too long body, is an
+   * {@link ApiError} (`422`, `comment_refused`).
+   */
+  startSessionCommentThread(
+    sessionId: SessionId,
+    path: string,
+    body: StartCommentThreadRequest,
+  ): Promise<SessionCommentThread> {
+    return this.request<SessionCommentThread>(
+      sessionBoardRoute(sessionId, 'board/threads', path),
+      { ...JSON_POST, body: JSON.stringify(body) },
+    );
+  }
+
+  /**
+   * `GET /api/sessions/{id}/board/threads/{thread_id}?path=` — one thread with
+   * all its comments, oldest first. A thread the board does not have, or whose
+   * node or edge is not on it now, is an {@link ApiError} (`404`,
+   * `thread_not_found`).
+   */
+  getSessionCommentThread(
+    sessionId: SessionId,
+    path: string,
+    threadId: string,
+  ): Promise<CommentThread> {
+    return this.request<CommentThread>(sessionBoardRoute(sessionId, threadRoute(threadId), path));
+  }
+
+  /**
+   * `POST /api/sessions/{id}/board/threads/{thread_id}/comments?path=` — add
+   * the person's reply to the end of the thread; answers the thread and
+   * whether the session's agent was told of the comment.
+   */
+  replyToSessionCommentThread(
+    sessionId: SessionId,
+    path: string,
+    threadId: string,
+    body: CommentRequest,
+  ): Promise<SessionCommentThread> {
+    return this.request<SessionCommentThread>(
+      sessionBoardRoute(sessionId, threadRoute(threadId, '/comments'), path),
+      { ...JSON_POST, body: JSON.stringify(body) },
+    );
+  }
+
+  /**
+   * `POST /api/sessions/{id}/board/threads/{thread_id}/read?path=` — mark the
+   * thread read by the person up to its newest comment (`204`).
+   */
+  markSessionCommentThreadRead(
+    sessionId: SessionId,
+    path: string,
+    threadId: string,
+  ): Promise<void> {
+    return this.requestNoContent(
+      sessionBoardRoute(sessionId, threadRoute(threadId, '/read'), path),
+      { method: 'POST' },
     );
   }
 

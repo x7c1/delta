@@ -5,14 +5,13 @@ use axum::extract::{Query, State};
 use axum::{Extension, Json};
 use serde::Deserialize;
 
-use delta_model::BoardId;
 use delta_usecase::BoardChangeStore;
 use delta_wire::board_api::{WireBoardChange, WireBoardChangesResponse};
 
 use crate::board_auth_guard::BoardSession;
 use crate::state::AppState;
 
-use super::get_board::read_board_in;
+use super::get_board::read_board_model_in;
 use super::session_root::token_session_root;
 use super::BoardApiError;
 
@@ -42,7 +41,7 @@ pub(crate) async fn get_board_changes(
     Query(query): Query<BoardChangesQuery>,
 ) -> Result<Json<WireBoardChangesResponse>, BoardApiError> {
     let root = token_session_root(&state, &session).await?;
-    let board = BoardId::from(read_board_in(root, &query.path).await?.board.id);
+    let board = read_board_model_in(root, &query.path).await?.0.id;
     let read = state
         .interactor()
         .store()

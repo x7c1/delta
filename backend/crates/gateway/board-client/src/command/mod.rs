@@ -1,6 +1,6 @@
 //! A `delta-board` command line, parsed.
 
-use delta_wire::board_api::WireBoardOp;
+use delta_wire::board_api::{WireBoardOp, WireCommentTargetKind};
 
 use crate::usage::all_usage_lines;
 use crate::BoardCliError;
@@ -33,6 +33,30 @@ pub(crate) enum Command {
     Changes {
         board: String,
         all: bool,
+    },
+    /// `comments`: the comment threads of the board.
+    Comments {
+        board: String,
+    },
+    /// `comment`: start a thread on the node or edge `target`, of the kind
+    /// given, or of the kind the board has with that id when `kind` is
+    /// `None`.
+    Comment {
+        board: String,
+        target: String,
+        kind: Option<WireCommentTargetKind>,
+        body: String,
+    },
+    /// `thread`: one thread with all its comments.
+    Thread {
+        board: String,
+        thread: String,
+    },
+    /// `reply`: add a comment to the end of a thread.
+    Reply {
+        board: String,
+        thread: String,
+        body: String,
     },
     /// A command that sends one operation: `add-node`, `set-node`, `rm-node`,
     /// `add-edge`, `set-edge` and `rm-edge`.

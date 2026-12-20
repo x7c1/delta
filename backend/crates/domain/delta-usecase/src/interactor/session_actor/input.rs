@@ -42,6 +42,13 @@ pub(in crate::interactor) enum SessionInput {
         locator_quote: Option<String>,
         reply: Reply<(Send, Vec<SessionEvent>)>,
     },
+    /// Enqueue a plain send of `text` to a thread of this session, unless a
+    /// send with the same text is already waiting for it, not yet typed.
+    EnqueueToThreadUnlessWaiting {
+        thread_id: ThreadId,
+        text: String,
+        reply: Reply<Option<(Send, Vec<SessionEvent>)>>,
+    },
     /// Spawn this (freshly-minted) session's pane, optionally delivering a
     /// first prompt on the launch command line.
     SpawnFresh {

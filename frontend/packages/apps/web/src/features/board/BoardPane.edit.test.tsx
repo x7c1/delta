@@ -91,7 +91,7 @@ describe('BoardPane editing', () => {
       within(toolbar)
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['Add after', 'Rename', 'Note', 'Remove']);
+    ).toEqual(['Add after', 'Rename', 'Note', 'Comment', 'Remove']);
     // Clicking the drawing gave it the focus its keys need.
     expect(screen.getByTestId('board-view')).toHaveFocus();
 

@@ -91,6 +91,10 @@ delta-board list                                                                
 delta-board create <board> --title <text>                                                       create an empty board
 delta-board show <board> [<node-id>]                                                            print a board, or one node and the edges touching it
 delta-board changes <board> [--all]                                                             print what the user changed on a board since you last looked (--all: yours too)
+delta-board comments <board>                                                                    list the comment threads on a board's nodes and edges, those awaiting your reply first
+delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]                   start a comment thread on a node or edge
+delta-board thread <board> <thread-id>                                                          print a comment thread with all its comments
+delta-board reply <board> <thread-id> --body <text>                                             reply in a comment thread
 delta-board add-node <board> --label <text> [--id <id>] [--note <text>]                         add a node
 delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]             change a node's label or note
 delta-board rm-node <board> <node-id>                                                           remove a node and every edge touching it
@@ -114,6 +118,10 @@ delta-board help                                                                
        delta-board create <board> --title <text>
        delta-board show <board> [<node-id>]
        delta-board changes <board> [--all]
+       delta-board comments <board>
+       delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]
+       delta-board thread <board> <thread-id>
+       delta-board reply <board> <thread-id> --body <text>
        delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
        delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
        delta-board rm-node <board> <node-id>
@@ -137,6 +145,14 @@ delta-board help                                                                
                     "changes",
                     "print what the user changed on a board since you last looked (--all: yours too)"
                 ),
+                (
+                    "comments",
+                    "list the comment threads on a board's nodes and edges, those awaiting your \
+                     reply first"
+                ),
+                ("comment", "start a comment thread on a node or edge"),
+                ("thread", "print a comment thread with all its comments"),
+                ("reply", "reply in a comment thread"),
                 ("add-node", "add a node"),
                 ("set-node", "change a node's label or note"),
                 ("rm-node", "remove a node and every edge touching it"),

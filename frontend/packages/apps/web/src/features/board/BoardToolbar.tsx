@@ -77,6 +77,7 @@ export function NodeToolbar({
   onAddAfter,
   onRename,
   onNote,
+  onComment,
   onRemove,
 }: {
   /** The node's rectangle, in flow coordinates. */
@@ -84,6 +85,7 @@ export function NodeToolbar({
   onAddAfter: () => void;
   onRename: () => void;
   onNote: () => void;
+  onComment: () => void;
   onRemove: () => void;
 }) {
   return (
@@ -96,6 +98,9 @@ export function NodeToolbar({
       </button>
       <button type="button" className={BUTTON} onClick={onNote}>
         Note
+      </button>
+      <button type="button" className={BUTTON} onClick={onComment}>
+        Comment
       </button>
       <button type="button" className={DANGER_BUTTON} onClick={onRemove}>
         Remove
@@ -112,16 +117,21 @@ export function NodeToolbar({
 export function EdgeToolbar({
   at,
   onLabel,
+  onComment,
   onRemove,
 }: {
   at: Rect;
   onLabel: () => void;
+  onComment: () => void;
   onRemove: () => void;
 }) {
   return (
     <FloatingToolbar rect={at} label="Arrow actions" testId="board-edge-toolbar">
       <button type="button" className={BUTTON} onClick={onLabel}>
         Label
+      </button>
+      <button type="button" className={BUTTON} onClick={onComment}>
+        Comment
       </button>
       <button type="button" className={DANGER_BUTTON} onClick={onRemove}>
         Remove
