@@ -21,7 +21,9 @@
 //!
 //! A change holds the board file's lock ([`BoardLocks`]) across its read,
 //! apply and write, so two callers changing one board at once lose neither
-//! change. Reads take no lock: a write replaces the file atomically, so a
+//! change; every spelling of one file (`Plan.board.json` and
+//! `plan.board.json` on a case-insensitive file system) takes the same lock.
+//! Reads take no lock: a write replaces the file atomically, so a
 //! reader sees the old board or the new one. A read answers the file's
 //! revision (a digest of its bytes) and a write the revision it wrote; once a
 //! write's lock is released it is announced on `/ws` as `board_changed`, which
