@@ -1,6 +1,6 @@
 //! What a comment thread is about.
 
-use crate::board::{Board, BoardError, EdgeId, EdgeMention, NodeId, NodeMention};
+use crate::board::{Board, BoardError, BoardIndex, EdgeId, EdgeMention, NodeId, NodeMention};
 
 /// The node or edge of a board a comment thread is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +28,19 @@ impl CommentTarget {
             CommentTarget::Edge(id) => board
                 .edge(id)
                 .map(|edge| CommentTargetMention::Edge(board.mention_edge(edge))),
+        }
+    }
+
+    /// What [`CommentTarget::mention`] gives for the board `index` was built
+    /// from, looked up in the index instead of by searching the board.
+    pub fn mention_in(&self, index: &BoardIndex<'_>) -> Option<CommentTargetMention> {
+        match self {
+            CommentTarget::Node(id) => index
+                .node(id)
+                .map(|_| CommentTargetMention::Node(index.mention_node(id))),
+            CommentTarget::Edge(id) => index
+                .edge(id)
+                .map(|edge| CommentTargetMention::Edge(index.mention_edge(edge))),
         }
     }
 
@@ -83,6 +96,51 @@ mod tests {
         assert_eq!(edge.from.label, "API");
         assert_eq!(edge.to.label, "Queue");
         assert_eq!(edge.label.as_deref(), Some("enqueues"));
+    }
+
+    #[test]
+    fn a_target_resolved_through_the_index_is_named_as_mention_names_it() {
+        let mut board = board();
+        // An edge whose end is not on the board: its end falls back to its id.
+        board.edges.push(Edge {
+            id: "e-2".into(),
+            from: "q".into(),
+            to: "gone".into(),
+            label: None,
+        });
+        let index = BoardIndex::new(&board);
+        let targets = [
+            CommentTarget::Node("api".into()),
+            CommentTarget::Edge("e-1".into()),
+            CommentTarget::Edge("e-2".into()),
+            CommentTarget::Node("missing".into()),
+            CommentTarget::Edge("missing".into()),
+            CommentTarget::Node("e-1".into()),
+            CommentTarget::Edge("api".into()),
+        ];
+        for target in &targets {
+            assert_eq!(
+                target.mention_in(&index),
+                target.mention(&board),
+                "{target:?}"
+            );
+        }
+        let Some(CommentTargetMention::Edge(edge)) =
+            CommentTarget::Edge("e-2".into()).mention_in(&index)
+        else {
+            panic!("the edge is on the board");
+        };
+        assert_eq!(edge.from.label, "Queue");
+        assert_eq!(edge.to.label, "gone");
+        assert_eq!(edge.label, None);
+        assert_eq!(
+            CommentTarget::Node("missing".into()).mention_in(&index),
+            None
+        );
+        assert_eq!(
+            CommentTarget::Edge("missing".into()).mention_in(&index),
+            None
+        );
     }
 
     #[test]
