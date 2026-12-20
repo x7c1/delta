@@ -11,6 +11,7 @@ mod board_changes;
 mod board_comments;
 mod board_layouts;
 mod clone_roots;
+mod created_boards;
 mod launch_options;
 mod messages;
 mod permissions;
