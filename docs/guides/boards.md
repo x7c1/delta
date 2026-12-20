@@ -147,8 +147,8 @@ so that the undo no longer fits — it removed the node you renamed, say — the
 pane says why under the drawing, drops that edit from the history and keeps
 the rest. Each board has its own history of your last 100 edits while the
 board pane stays open, so switching boards keeps it; closing the pane or
-reloading the page starts with none. The keys act only while the board pane
-has the focus, never while you type in a field, where Ctrl+Z undoes your
+reloading the page starts with none. The keys act only while the drawing has the focus, not the comment drawer,
+and never while you type in a field, where Ctrl+Z undoes your
 typing instead.
 
 ## Commenting on the board
