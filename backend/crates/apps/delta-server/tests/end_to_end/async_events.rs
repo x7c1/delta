@@ -32,6 +32,7 @@ async fn async_event_seam_reaches_the_broadcast() {
     // Emit as an async producer would, after its driving call has returned.
     let event = delta_usecase::SessionEvent::SessionClosed {
         session_id: delta_usecase::SessionId::from("async-seam-session"),
+        pane_token: None,
     };
     state.interactor().emit_async_event(event.clone());
 

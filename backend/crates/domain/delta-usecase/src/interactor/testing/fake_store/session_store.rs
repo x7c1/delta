@@ -19,10 +19,11 @@ use delta_model::{
 use crate::error::Result;
 use crate::ports::{
     BoardChangeAuthor, BoardChangeStore, BoardChangesRead, BoardLayoutStore, CloneRoot,
-    CloneRootStore, CommentThreadRead, CommentThreadStore, CommentThreadSummary, LaunchOptionStore,
-    MessageStore, NewComment, NewSession, PermissionStore, PromptTemplateStore, RememberedPane,
-    RememberedPaneStore, RepositoryCloneRow, RunningSubagentLaunch, SendStore, SessionHistoryStore,
-    SessionPageRow, SessionRecordStore, SpawningSession, SubagentLaunchStore, ThreadStore,
+    CloneRootStore, CommentThreadRead, CommentThreadStore, CommentThreadSummary, CreatedBoardStore,
+    LaunchOptionStore, MessageStore, NewComment, NewSession, PermissionStore, PromptTemplateStore,
+    RememberedPane, RememberedPaneStore, RepositoryCloneRow, RunningSubagentLaunch, SendStore,
+    SessionHistoryStore, SessionPageRow, SessionRecordStore, SpawningSession, SubagentLaunchStore,
+    ThreadStore,
 };
 use crate::SessionPageCursor;
 
@@ -573,5 +574,20 @@ impl CommentThreadStore for FakeStore {
         thread_id: &CommentThreadId,
     ) -> Result<bool> {
         self.mark_comment_thread_read(board_id, thread_id).await
+    }
+}
+
+#[async_trait]
+impl CreatedBoardStore for FakeStore {
+    async fn record_created_board(&self, workdir: &str, path: &str) -> Result<()> {
+        self.record_created_board(workdir, path).await
+    }
+
+    async fn created_boards(&self, workdir: &str) -> Result<Vec<String>> {
+        self.created_boards(workdir).await
+    }
+
+    async fn forget_created_board(&self, workdir: &str, path: &str) -> Result<()> {
+        self.forget_created_board(workdir, path).await
     }
 }

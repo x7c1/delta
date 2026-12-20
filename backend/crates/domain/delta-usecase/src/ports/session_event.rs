@@ -36,7 +36,17 @@ pub enum SessionEvent {
     /// the session now has a live pane.
     SessionOpened { session_id: SessionId },
     /// An open session was closed: its pane was torn down but its data remains.
-    SessionClosed { session_id: SessionId },
+    SessionClosed {
+        session_id: SessionId,
+        /// The tmux session of the launch that ended, for a pane-backed
+        /// (Claude) session; `None` when no pane was bound (an adapter-backed
+        /// session, or a close of a session that was not open).
+        ///
+        /// Internal only: the wire twin does not carry it. The server withdraws
+        /// the session's board credential only when this is the launch it was
+        /// issued to (see [`BoardCredentialIssuer`](super::BoardCredentialIssuer)).
+        pane_token: Option<String>,
+    },
     /// A closed session was removed from Delta's list: its row and every row
     /// that hangs off it are gone, so the session no longer exists to be
     /// listed, focused or resumed.

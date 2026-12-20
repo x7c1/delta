@@ -5,6 +5,7 @@ mod board_changes;
 mod board_comments;
 mod board_layouts;
 mod clone_roots;
+mod created_boards;
 mod file_modes;
 mod file_size;
 mod launch_options;

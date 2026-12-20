@@ -71,7 +71,7 @@ async fn a_vanished_pane_settles_the_dialog_it_stranded_before_closing() {
     let closed = events
         .iter()
         .position(|event| {
-            matches!(event, SessionEvent::SessionClosed { session_id } if *session_id == session)
+            matches!(event, SessionEvent::SessionClosed { session_id, .. } if *session_id == session)
         })
         .expect("the session is announced closed");
     assert!(

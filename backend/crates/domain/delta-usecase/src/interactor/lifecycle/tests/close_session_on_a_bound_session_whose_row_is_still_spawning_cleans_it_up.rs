@@ -38,12 +38,18 @@ async fn close_session_on_a_bound_session_whose_row_is_still_spawning_cleans_it_
     // card disappears rather than outliving its pane.
     assert_eq!(
         events,
-        vec![SessionEvent::SpawnFailed {
-            session_id: session_id.clone(),
-            pane_token: Some("delta-7".to_owned()),
-            reason: Some("closed while starting".to_owned()),
-            cancelled: true,
-        }],
+        vec![
+            SessionEvent::SpawnFailed {
+                session_id: session_id.clone(),
+                pane_token: Some("delta-7".to_owned()),
+                reason: Some("closed while starting".to_owned()),
+                cancelled: true,
+            },
+            SessionEvent::SessionClosed {
+                session_id: session_id.clone(),
+                pane_token: Some("delta-7".to_owned()),
+            },
+        ],
     );
     assert!(
         ix.store()

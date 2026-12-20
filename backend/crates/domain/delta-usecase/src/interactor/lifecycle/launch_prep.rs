@@ -204,7 +204,8 @@ where
         if await_recorded_spawn(self_sender, launching).await == LaunchApproval::Abandon {
             return Ok(());
         }
-        let command = self.claude_command(session_id, &launching.workdir, &pane.args)?;
+        let command =
+            self.claude_command(session_id, &launching.token, &launching.workdir, &pane.args)?;
         self.tmux
             .create_session(launching.token.as_str(), &launching.workdir, &command)
             .await
