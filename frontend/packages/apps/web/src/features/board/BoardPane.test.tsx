@@ -14,7 +14,6 @@ import {
   isInaccessible,
   screen,
   waitFor,
-  within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
@@ -44,9 +43,10 @@ import { forgetBoardChoices } from './useSessionBoard';
 
 /**
  * The board pane against the mock backend's board routes: what it shows for
- * no board, one board and several, a board the server cannot read, how it
- * follows a board that changes (showing what it removes in place first), and
- * how it keeps a board's layout across reloads.
+ * no board and for a board the server cannot read, how it follows a board
+ * that changes (showing what it removes in place first), and how it keeps a
+ * board's layout across reloads. The board tabs are tested in
+ * `BoardPane.tabs.test.tsx`.
  */
 
 // Every layout the pane computes, so a test can tell a revalidation that found
@@ -145,46 +145,8 @@ describe('BoardPane', () => {
     const empty = await screen.findByTestId('board-empty');
     expect(empty).toHaveTextContent('This session has no board yet.');
     expect(empty).toHaveTextContent('Ask the agent to draw one');
-    expect(screen.queryByTestId('board-picker')).not.toBeInTheDocument();
-  });
-
-  it('shows a single board by its title, without a picker', async () => {
-    setBoards([
-      { path: 'flow.board.json', board: board('b-1', 'Flow', ['Start', 'End']) },
-    ]);
-    renderPane();
-
-    expect(await screen.findByText('Start')).toBeInTheDocument();
-    expect(screen.getByText('about Start')).toBeInTheDocument();
-    expect(screen.getByText('End')).toBeInTheDocument();
-    expect(screen.getByTestId('board-title')).toHaveTextContent('Flow');
-    expect(screen.queryByTestId('board-picker')).not.toBeInTheDocument();
-  });
-
-  it('offers a picker for several boards and remembers the choice', async () => {
-    setBoards([
-      { path: 'a.board.json', board: board('b-a', 'Orders', ['Cart']) },
-      { path: 'b.board.json', board: board('b-b', 'Billing', ['Invoice']) },
-      { path: 'c/a.board.json', board: board('b-c', 'Orders', ['Refund']) },
-    ]);
-    renderPane();
-
-    const picker = await screen.findByTestId('board-picker');
-    expect(
-      within(picker)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual([
-      'Orders (a.board.json)',
-      'Billing',
-      'Orders (c/a.board.json)',
-    ]);
-    expect(await screen.findByText('Cart')).toBeInTheDocument();
-
-    await userEvent.selectOptions(picker, 'b.board.json');
-
-    expect(await screen.findByText('Invoice')).toBeInTheDocument();
-    expect(screen.queryByText('Cart')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.getByTestId('board-title')).toHaveTextContent('Board');
   });
 
   it('shows the server’s message and the path for a board it cannot read', async () => {
@@ -252,8 +214,11 @@ describe('BoardPane', () => {
     ]);
     deliverBoardChanged(queryClient, 'plan.board.json', mockBoardRevision(created));
 
-    const picker = await screen.findByTestId('board-picker');
-    expect(picker).toHaveValue('flow.board.json');
+    expect(await screen.findByRole('tab', { name: 'Plan' })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    );
+    expect(screen.getByRole('tab', { name: 'Flow' })).toHaveAttribute('aria-selected', 'true');
     expect(boardReads).toEqual([200]);
     expect(layoutSpy.calls).toBe(1);
   });
@@ -515,12 +480,12 @@ describe('BoardPane', () => {
       expect(anythingRemoving()).toBeNull();
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
-      await user.selectOptions(screen.getByTestId('board-picker'), 'b.board.json');
+      await user.click(screen.getByRole('tab', { name: 'Billing' }));
       expect(await screen.findByText('Invoice')).toBeInTheDocument();
       expect(screen.queryByText('Cart')).toBeNull();
       expect(anythingRemoving()).toBeNull();
 
-      await user.selectOptions(screen.getByTestId('board-picker'), 'a.board.json');
+      await user.click(screen.getByRole('tab', { name: 'Orders' }));
       expect(await screen.findByText('Cart')).toBeInTheDocument();
       expect(screen.queryByText('Invoice')).toBeNull();
       expect(anythingRemoving()).toBeNull();

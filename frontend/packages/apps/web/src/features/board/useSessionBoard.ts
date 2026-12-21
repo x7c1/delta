@@ -28,25 +28,91 @@ export const BOARD_REVALIDATION: BoardRevalidation = {
   refetchOnWindowFocus: true,
 };
 
+/** localStorage key for the board chosen in each session's tabs. */
+export const BOARD_CHOICE_STORAGE_KEY = 'delta.board.chosen';
+
 /**
- * The board path chosen in each session's picker, for this page load. A
- * session with no choice, or whose chosen board is gone, shows its first
- * board.
+ * How many sessions' choices are kept in storage. Choosing in a session
+ * moves it to the newest place, and the oldest beyond this are dropped, so
+ * the stored map does not grow with every session ever opened.
+ */
+const STORED_CHOICES_LIMIT = 200;
+
+/**
+ * The choices stored by an earlier page load. Stored data that is not an
+ * object (hand-edited, or left by another build) reads as no choice, as does
+ * any storage failure; an entry whose value is not a string is dropped.
+ */
+function readStoredChoices(): Record<SessionId, string> {
+  try {
+    const raw = window.localStorage.getItem(BOARD_CHOICE_STORAGE_KEY);
+    if (raw === null) {
+      return {};
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return {};
+    }
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string',
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+/** Store the choices for the next page load. */
+function writeStoredChoices(chosen: Record<SessionId, string>): void {
+  try {
+    window.localStorage.setItem(BOARD_CHOICE_STORAGE_KEY, JSON.stringify(chosen));
+  } catch {
+    // Storage may be unavailable (private mode, quota). The in-memory choice
+    // still holds for the rest of the page load.
+  }
+}
+
+/**
+ * The board path chosen in each session's tabs. Kept in memory, which is
+ * what the pane reads, and written through to `localStorage` so a reload
+ * shows the same board. A session with no choice, or whose chosen board is
+ * gone, shows its first board.
  */
 const useBoardChoiceStore = create<{
   chosenBySession: Record<SessionId, string>;
   choose: (sessionId: SessionId, path: string) => void;
 }>()((set) => ({
-  chosenBySession: {},
+  chosenBySession: readStoredChoices(),
   choose: (sessionId, path) =>
-    set((state) => ({
-      chosenBySession: { ...state.chosenBySession, [sessionId]: path },
-    })),
+    set((state) => {
+      const others = Object.entries(state.chosenBySession).filter(
+        ([session]) => session !== sessionId,
+      );
+      const chosenBySession = Object.fromEntries(
+        [...others, [sessionId, path]].slice(-STORED_CHOICES_LIMIT),
+      );
+      writeStoredChoices(chosenBySession);
+      return { chosenBySession };
+    }),
 }));
 
-/** Forget every session's choice. For tests, which share one module. */
+/** Forget every session's choice, stored ones too. For tests, which share one module. */
 export function forgetBoardChoices(): void {
   useBoardChoiceStore.setState({ chosenBySession: {} });
+  try {
+    window.localStorage.removeItem(BOARD_CHOICE_STORAGE_KEY);
+  } catch {
+    // Nothing stored to forget.
+  }
+}
+
+/**
+ * Drop the in-memory choices and read the stored ones again, as a page
+ * reload would. For tests.
+ */
+export function reloadBoardChoices(): void {
+  useBoardChoiceStore.setState({ chosenBySession: readStoredChoices() });
 }
 
 /** What the board pane shows for a session. */
