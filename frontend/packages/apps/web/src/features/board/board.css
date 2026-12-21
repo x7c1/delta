@@ -330,6 +330,27 @@
   z-index: 10;
 }
 
+/* The drawing's editing tools (see DrawingTools): a column at the top left,
+ * over the nodes, edges, badges and the selected item's toolbar, so it stays
+ * usable when one of them comes near. Its buttons are React Flow's controls
+ * buttons in size and border; only they take the pointer, so the column's
+ * margin and any gap stay the drawing's. */
+.delta-board .delta-board-tools {
+  display: flex;
+  flex-direction: column;
+  z-index: 11;
+  pointer-events: none;
+}
+
+.delta-board .delta-board-tool {
+  pointer-events: auto;
+}
+
+/* The board's icons are stroked, where React Flow fills its controls'. */
+.delta-board .delta-board-tool svg {
+  fill: none;
+}
+
 /* What a new version removed, kept where it was for a moment before the board
  * closes up (see Removals): dashed and faded in the danger colour, so it reads
  * apart from the accent of what was added or changed. It turns so at once,

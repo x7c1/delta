@@ -5,6 +5,8 @@ import './board.css';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { labelCentre, RouteEdgeView, type RouteFlowEdge } from './BoardEdgeView';
 import { BoardNodeView, type BoardFlowNode } from './BoardNodeView';
+import { AddNodeIcon } from './BoardIcons';
+import { DrawingTools, type DrawingTool } from './DrawingTools';
 import { EdgeToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
 import { boardChanges, type BoardChanges } from './changes';
 import { itemKey, NO_THREADS_BADGE, type CommentBadge } from './comments';
@@ -145,7 +147,10 @@ const NO_EXTRA = { width: 0, height: 0 };
  * The person edits nodes and edges on the drawing itself, through `editor`.
  * Clicking a node selects it and shows a toolbar of its actions just above it;
  * double-clicking it, or Enter, renames it in place; Delete or Backspace
- * removes it; and double-clicking empty space adds an unconnected node.
+ * removes it; and double-clicking empty space, or the add-node tool in the
+ * column of editing tools at the top left (see `DrawingTools`), adds an
+ * unconnected node. The pane draws a board only when it can be edited, so the
+ * tools are always shown with it.
  * Dragging the handle at a node's bottom to another node connects the two:
  * the line follows the pointer, and the node a drop would join is outlined
  * (see `ConnectionTarget`). Clicking an edge (along a wide band around its
@@ -395,6 +400,14 @@ export function BoardView({
   // The toolbars go with the selection; the keys stay with the drawing.
   const keepFocus = () => drawing.current?.focus({ preventScroll: true });
   const toolbarShown = editing === null && !moving;
+  const tools: DrawingTool[] = [
+    {
+      id: 'add-node',
+      label: 'Add a node (or double-click empty space)',
+      icon: <AddNodeIcon />,
+      onClick: () => editor.addNode(null),
+    },
+  ];
 
   return (
     <EditActionsContext.Provider value={actions}>
@@ -484,6 +497,7 @@ export function BoardView({
           proOptions={{ hideAttribution: true }}
         >
           <Controls showInteractive={false} />
+          <DrawingTools tools={tools} />
           <ConnectionTarget placed={placed} />
           {selectedNode !== null && selectedRect !== undefined && toolbarShown && !posting && (
             <NodeToolbar
