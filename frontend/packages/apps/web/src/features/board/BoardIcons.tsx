@@ -16,15 +16,20 @@ const STROKE = {
 } as const;
 
 /**
- * A speech bubble with two lines of text: the threads of a node or an edge.
- * The same glyph is on the comment badge, the toolbars' thread button and the
- * comment drawer's heading, so all three read as the threads.
+ * A square speech bubble with two lines of text: the threads of a node or an
+ * edge. The same glyph is on the comment badge, the toolbars' thread button
+ * and the comment drawer's heading, so all three read as the threads. Its
+ * bubble is marked (`data-part="bubble"`) so the badge can fill it (see
+ * `.delta-board-thread-icon` in board.css).
  */
 export function ThreadIcon({ className }: { className?: string }) {
   return (
     <svg {...STROKE} className={className} data-icon="thread">
-      <path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z" />
-      <path d="M8 10h8M8 14h5" />
+      <path
+        data-part="bubble"
+        d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-4 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"
+      />
+      <path d="M8 9h8M8 13h5" />
     </svg>
   );
 }

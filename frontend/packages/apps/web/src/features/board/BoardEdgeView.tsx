@@ -93,7 +93,8 @@ function besideLabel(points: readonly Point[], box: Rect | undefined) {
  * An edge with comment threads shows their badge beside its label, or where
  * its label would be when it has none (see `CommentBadgeButton`), which opens
  * the comment drawer on it; while the drawer is open on the edge, the badge is
- * drawn larger in a ring, and is there even when the edge has no thread yet.
+ * drawn in the foreground colour, and is there even when the edge has no
+ * thread yet.
  *
  * An edge being removed is drawn dashed in the danger colour and takes no
  * pointer.

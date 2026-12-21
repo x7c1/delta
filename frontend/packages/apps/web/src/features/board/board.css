@@ -21,7 +21,7 @@
 
 .delta-board .delta-board-edge {
   stroke: rgb(var(--delta-color-fg-subtle));
-  stroke-width: 1.5;
+  stroke-width: 1.25;
   transition:
     stroke 1s ease-out,
     stroke-width 1s ease-out;
@@ -188,16 +188,24 @@
   color: rgb(var(--delta-color-accent));
 }
 
-/* The node the person selected: an outline set off from the box, so it does
- * not read as the change mark (a glow around the border). */
+/* The node the person selected: its own border, in the accent colour and
+ * doubled inwards (an inset shadow, so the box keeps its size), so it does not
+ * read as the change mark (a glow around the border). A node both selected
+ * and changed shows both. */
 .delta-board .delta-board-node.delta-board-selected {
-  outline: 2px solid rgb(var(--delta-color-accent));
-  outline-offset: 2px;
+  border-color: rgb(var(--delta-color-accent));
+  box-shadow: inset 0 0 0 1px rgb(var(--delta-color-accent));
+}
+
+.delta-board .delta-board-node.delta-board-selected.delta-board-changed {
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--delta-color-accent)),
+    0 0 0 3px rgb(var(--delta-color-accent) / 0.35);
 }
 
 /* The edge the person selected: drawn heavier in the accent colour over a
  * faint halo, so it does not read as the hover highlight or the change mark.
- * Its label gets an outline set off from it, as a selected node does. */
+ * Its label gets an outline set off from it. */
 .delta-board .delta-board-edge-halo {
   fill: none;
   stroke: rgb(var(--delta-color-accent) / 0.2);
@@ -217,7 +225,7 @@
 .delta-board .delta-board-arrow-selected {
   fill: rgb(var(--delta-color-accent));
   stroke: rgb(var(--delta-color-accent));
-  stroke-width: 1.5;
+  stroke-width: 1.25;
   stroke-linejoin: round;
   pointer-events: none;
 }
@@ -234,6 +242,16 @@
 /* A node being added, not written yet: dashed in the accent colour. */
 .delta-board .delta-board-node.delta-board-draft {
   border-color: rgb(var(--delta-color-accent));
+}
+
+/* A node's label and note, centred in the box (a flex column, see
+ * BoardNodeView) by their glyphs rather than their line boxes: the fonts they
+ * fall back to, CJK ones in particular, have a taller ascent than descent, so
+ * text centred by its line boxes reads high. The box keeps its measured size;
+ * where text-box is not supported, the text is centred by its line boxes. Not
+ * while the label is edited, since its input is no line of text. */
+.delta-board .delta-board-node-text {
+  text-box: trim-both cap alphabetic;
 }
 
 /* An input in place of the text it edits. */
@@ -309,20 +327,57 @@
  * open the comment drawer, even where React Flow's label layer takes none, and
  * sits over the edges and labels around it. */
 .delta-board .delta-board-comment-badge {
+  --thread-fill: rgb(var(--delta-color-surface));
+  --thread-edge: rgb(var(--delta-color-border-strong));
+  --thread-lines: rgb(var(--delta-color-fg-muted));
   pointer-events: auto;
   cursor: pointer;
   z-index: 5;
+  background: none;
+  border: none;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.3));
 }
 
-/* The badge of the node or edge the comment drawer is open on: an outer ring
- * in the foreground colour, set off from it by a gap of the surface, on top of
- * the badge's larger size. Not a state colour (unread fills with the accent,
- * awaiting borders with it), so a badge both open and awaiting shows both. */
+/* The badge has no frame: its icon's bubble, filled, is its shape (see
+ * .delta-board-thread-icon). Its colours say the threads' state: unread fills
+ * it with the accent, awaiting edges it with the accent, read is muted. */
+.delta-board .delta-board-comment-badge[data-state='unread'] {
+  --thread-fill: rgb(var(--delta-color-accent));
+  --thread-edge: rgb(var(--delta-color-accent));
+  --thread-lines: rgb(var(--delta-color-accent-fg));
+}
+
+.delta-board .delta-board-comment-badge[data-state='awaiting'] {
+  --thread-edge: rgb(var(--delta-color-accent));
+  --thread-lines: rgb(var(--delta-color-accent));
+}
+
 .delta-board .delta-board-comment-badge[data-open] {
-  box-shadow:
-    0 0 0 1.5px rgb(var(--delta-color-surface)),
-    0 0 0 3px rgb(var(--delta-color-fg));
   z-index: 6;
+}
+
+/* A thread icon drawn as a filled bubble, in the colours its container sets
+ * (--thread-fill, --thread-edge and --thread-lines): the comment badges, and
+ * the comment drawer's heading. Not scoped to .delta-board, since the drawer
+ * sits outside the drawing. */
+.delta-board-thread-icon {
+  color: var(--thread-lines, currentColor);
+  stroke-width: 1.5;
+}
+
+.delta-board-thread-icon [data-part='bubble'] {
+  fill: var(--thread-fill, none);
+  stroke: var(--thread-edge, currentColor);
+}
+
+/* The thread icon of what the comment drawer is open on, on its badge and in
+ * the drawer's heading: the icon itself in the foreground colour, its lines
+ * cut out in the surface's. Not a state colour, so it reads apart from every
+ * state; the drawer shows the threads' state while it is open. */
+.delta-board-thread-icon.delta-board-thread-open {
+  --thread-fill: rgb(var(--delta-color-fg));
+  --thread-edge: rgb(var(--delta-color-fg));
+  --thread-lines: rgb(var(--delta-color-surface));
 }
 
 /* The selected node's or edge's toolbar, over the drawing and its controls. */
@@ -344,11 +399,20 @@
 
 .delta-board .delta-board-tool {
   pointer-events: auto;
+  padding: 0;
+  border-radius: 6px;
 }
 
-/* The board's icons are stroked, where React Flow fills its controls'. */
+/* The board's icons are stroked, where React Flow fills its controls'. Here
+ * they fill the whole button, in a finer stroke than elsewhere: React Flow
+ * caps a control's icon at 12px, and a stroked icon already draws inside its
+ * own margin, so the capped icon was too small to read. The button's rounded
+ * corners follow the icon's square. */
 .delta-board .delta-board-tool svg {
   fill: none;
+  max-width: 26px;
+  max-height: 26px;
+  stroke-width: 1.25;
 }
 
 /* What a new version removed, kept where it was for a moment before the board
