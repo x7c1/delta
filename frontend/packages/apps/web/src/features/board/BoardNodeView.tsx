@@ -32,8 +32,13 @@ export type BoardNodeData = {
   draft: boolean;
   /** Which of its texts is open in an input, if any. */
   editing: 'label' | 'note' | null;
-  /** Its comment badge, when it has threads. */
+  /**
+   * Its comment badge, when it has threads or the comment drawer is open on
+   * it (see `NO_THREADS_BADGE`).
+   */
   comments: CommentBadge | null;
+  /** Whether the comment drawer is open on it. */
+  commentsOpen: boolean;
 };
 export type BoardFlowNode = Node<BoardNodeData, 'board'>;
 
@@ -54,7 +59,9 @@ export type BoardFlowNode = Node<BoardNodeData, 'board'>;
  * a larger field that opens under the box.
  *
  * A node with comment threads shows their badge at its top right (see
- * `CommentBadgeButton`), which opens the comment drawer on it.
+ * `CommentBadgeButton`), which opens the comment drawer on it; while the
+ * drawer is open on the node, the badge is drawn larger in a ring, and is
+ * there even when the node has no thread yet.
  */
 export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
   const { finishEdit, openComments } = useContext(EditActionsContext);
@@ -124,6 +131,7 @@ export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
       {data.comments !== null && !data.removing && (
         <CommentBadgeButton
           badge={data.comments}
+          open={data.commentsOpen}
           className="absolute"
           style={{ top: -COMMENT_BADGE_OFFSET, right: -COMMENT_BADGE_OFFSET }}
           onOpen={() => openComments({ kind: 'node', id })}

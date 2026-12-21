@@ -7,7 +7,7 @@ import { labelCentre, RouteEdgeView, type RouteFlowEdge } from './BoardEdgeView'
 import { BoardNodeView, type BoardFlowNode } from './BoardNodeView';
 import { EdgeToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
 import { boardChanges, type BoardChanges } from './changes';
-import { itemKey, type CommentBadge } from './comments';
+import { itemKey, NO_THREADS_BADGE, type CommentBadge } from './comments';
 import { connectTargetAt } from './connect';
 import { ConnectionTarget } from './ConnectionTarget';
 import { EditActionsContext } from './editActions';
@@ -117,6 +117,22 @@ export interface DrawnComments {
   open: (item: BoardItem) => void;
 }
 
+/**
+ * The badge drawn on `item`: its threads', or, while the comment drawer is
+ * open on an item with none, the empty one that says what is being written
+ * about; `null` otherwise.
+ */
+function badgeOf(comments: DrawnComments, item: BoardItem): CommentBadge | null {
+  const badge = comments.badges.get(itemKey(item));
+  if (badge !== undefined) {
+    return badge;
+  }
+  const shown = comments.shown;
+  return shown !== null && shown.kind === item.kind && shown.id === item.id
+    ? NO_THREADS_BADGE
+    : null;
+}
+
 /** How much more than its node a note input needs in view, px. */
 const NOTE_EDITOR_EXTRA = { width: MAX_TEXT_WIDTH, height: 110 };
 const NO_EXTRA = { width: 0, height: 0 };
@@ -135,7 +151,7 @@ const NO_EXTRA = { width: 0, height: 0 };
  * (see `ConnectionTarget`). Clicking an edge (along a wide band around its
  * route) or its label selects the edge and shows its toolbar by the label, or
  * by the middle of the route when it has none; double-clicking it, or Enter,
- * opens its label in place; Delete or Backspace removes it. One node or edge
+ * opens its label in place, even when it has none yet; Delete or Backspace removes it. One node or edge
  * is selected at a time; clicking empty space or Escape clears the selection.
  * The keys act only while focus is in the drawing, which clicking it gives,
  * and never while it is in an input. A node the pane cuts off is brought into
@@ -160,10 +176,13 @@ const NO_EXTRA = { width: 0, height: 0 };
  * (Delta's visual-effects setting governs decorative painting, not motion, so
  * it does not apply here.)
  *
- * Nodes and edges with comment threads show a badge of their count
- * (`comments.badges`); the node and edge toolbars' **Comment**, or a badge,
- * opens the comment drawer on it (`comments.open`), and the node or edge the
- * drawer is open on is drawn selected while it is (`comments.shown`).
+ * Nodes and edges with comment threads show a badge (`comments.badges`); the
+ * node and edge toolbars' thread button, or a badge, opens the comment drawer
+ * on it (`comments.open`). The node or edge the drawer is open on
+ * (`comments.shown`) is marked by its badge, drawn larger in a ring and shown
+ * even while it has no thread, to start one. The drawer's target is kept apart
+ * from the selection, so the drawer can stay on one item while the toolbar
+ * acts on another.
  *
  * React Flow sets itself up in effects after the drawing is first committed:
  * until then edge labels are not drawn and a handle starts no connection. The
@@ -236,8 +255,8 @@ export function BoardView({
           return [];
         }
         const removing = placed.removing.nodes.has(node.id);
-        const isSelected =
-          !removing && (isNode(selected, node.id) || isNode(comments.shown, node.id));
+        const isSelected = !removing && isNode(selected, node.id);
+        const commentsOpen = !removing && isNode(comments.shown, node.id);
         const isEditing = !removing && editingNode?.id === node.id;
         return [
           {
@@ -272,7 +291,8 @@ export function BoardView({
               selected: isSelected,
               draft: node.id === placed.draft,
               editing: isEditing ? editingNode.kind : null,
-              comments: comments.badges.get(itemKey({ kind: 'node', id: node.id })) ?? null,
+              comments: badgeOf(comments, { kind: 'node', id: node.id }),
+              commentsOpen,
             },
             ...(removing ? REMOVING_NODE : {}),
           },
@@ -297,10 +317,10 @@ export function BoardView({
             labelBox: placed.labels.get(edge.id),
             changed: !removing && marked.edges.has(edge.id),
             removing,
-            selected:
-              !removing && (isEdge(selected, edge.id) || isEdge(comments.shown, edge.id)),
+            selected: !removing && isEdge(selected, edge.id),
             editing: !removing && editing?.kind === 'edge-label' && editing.id === edge.id,
-            comments: comments.badges.get(itemKey({ kind: 'edge', id: edge.id })) ?? null,
+            comments: badgeOf(comments, { kind: 'edge', id: edge.id }),
+            commentsOpen: !removing && isEdge(comments.shown, edge.id),
           },
           ...(removing ? REMOVING_EDGE : {}),
         };
@@ -469,9 +489,8 @@ export function BoardView({
             <NodeToolbar
               rect={selectedRect}
               onAddAfter={() => editor.addNode(selectedNode)}
-              onRename={() => editor.startEdit({ kind: 'label', id: selectedNode })}
               onNote={() => editor.startEdit({ kind: 'note', id: selectedNode })}
-              onComment={() => comments.open({ kind: 'node', id: selectedNode })}
+              onThreads={() => comments.open({ kind: 'node', id: selectedNode })}
               onRemove={() => {
                 keepFocus();
                 editor.removeNode(selectedNode);
@@ -481,8 +500,7 @@ export function BoardView({
           {selectedEdge !== null && edgeAnchor !== undefined && toolbarShown && (
             <EdgeToolbar
               at={edgeAnchor}
-              onLabel={() => editor.startEdit({ kind: 'edge-label', id: selectedEdge })}
-              onComment={() => comments.open({ kind: 'edge', id: selectedEdge })}
+              onThreads={() => comments.open({ kind: 'edge', id: selectedEdge })}
               onRemove={() => {
                 keepFocus();
                 editor.removeEdge(selectedEdge);

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useReactFlow, useViewportStore } from '@xyflow/react';
+import { CrossIcon, PlusIcon, ThreadIcon } from './BoardIcons';
 import type { Rect } from './layout';
 
 /** The toolbar's distance from what it acts on, and the least from the pane's edge, px. */
@@ -71,40 +72,79 @@ function FloatingToolbar({
   );
 }
 
-/** The actions on the selected node, in a toolbar just above it. */
+/** One action of a toolbar: an icon, or a short word, named by `label`. */
+function ToolbarButton({
+  label,
+  danger = false,
+  onClick,
+  children,
+}: {
+  /** Its accessible name and tooltip; also its text when it has no icon. */
+  label: string;
+  danger?: boolean;
+  onClick: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={children === undefined ? undefined : label}
+      title={label}
+      className={`inline-flex items-center justify-center ${danger ? DANGER_BUTTON : BUTTON}`}
+      onClick={onClick}
+    >
+      {children ?? label}
+    </button>
+  );
+}
+
+const ICON = 'h-3.5 w-3.5';
+
+/** The thread button: opens the comment drawer on the node or edge. */
+function ThreadsButton({ onClick }: { onClick: () => void }) {
+  return (
+    <ToolbarButton label="Threads" onClick={onClick}>
+      <ThreadIcon className={ICON} />
+    </ToolbarButton>
+  );
+}
+
+/** The remove button, a cross in the danger colour. */
+function RemoveButton({ onClick }: { onClick: () => void }) {
+  return (
+    <ToolbarButton label="Remove" danger onClick={onClick}>
+      <CrossIcon className={ICON} />
+    </ToolbarButton>
+  );
+}
+
+/**
+ * The actions on the selected node, in a toolbar just above it: add a node
+ * after it, its note, its threads (the badge's icon), and remove it. Renaming
+ * is by double-click or Enter, so it has no button.
+ */
 export function NodeToolbar({
   rect,
   onAddAfter,
-  onRename,
   onNote,
-  onComment,
+  onThreads,
   onRemove,
 }: {
   /** The node's rectangle, in flow coordinates. */
   rect: Rect;
   onAddAfter: () => void;
-  onRename: () => void;
   onNote: () => void;
-  onComment: () => void;
+  onThreads: () => void;
   onRemove: () => void;
 }) {
   return (
     <FloatingToolbar rect={rect} label="Node actions" testId="board-node-toolbar">
-      <button type="button" className={BUTTON} onClick={onAddAfter}>
-        Add after
-      </button>
-      <button type="button" className={BUTTON} onClick={onRename}>
-        Rename
-      </button>
-      <button type="button" className={BUTTON} onClick={onNote}>
-        Note
-      </button>
-      <button type="button" className={BUTTON} onClick={onComment}>
-        Comment
-      </button>
-      <button type="button" className={DANGER_BUTTON} onClick={onRemove}>
-        Remove
-      </button>
+      <ToolbarButton label="Add after" onClick={onAddAfter}>
+        <PlusIcon className={ICON} />
+      </ToolbarButton>
+      <ToolbarButton label="Note" onClick={onNote} />
+      <ThreadsButton onClick={onThreads} />
+      <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
   );
 }
@@ -112,30 +152,22 @@ export function NodeToolbar({
 /**
  * The actions on the selected edge, in a toolbar just above its label (`at`
  * is the label's box), or above the middle of its route when it has none (`at`
- * is then that point, as an empty rectangle).
+ * is then that point, as an empty rectangle): its threads, and remove it.
+ * Labelling is by double-click or Enter, so it has no button.
  */
 export function EdgeToolbar({
   at,
-  onLabel,
-  onComment,
+  onThreads,
   onRemove,
 }: {
   at: Rect;
-  onLabel: () => void;
-  onComment: () => void;
+  onThreads: () => void;
   onRemove: () => void;
 }) {
   return (
     <FloatingToolbar rect={at} label="Arrow actions" testId="board-edge-toolbar">
-      <button type="button" className={BUTTON} onClick={onLabel}>
-        Label
-      </button>
-      <button type="button" className={BUTTON} onClick={onComment}>
-        Comment
-      </button>
-      <button type="button" className={DANGER_BUTTON} onClick={onRemove}>
-        Remove
-      </button>
+      <ThreadsButton onClick={onThreads} />
+      <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
   );
 }

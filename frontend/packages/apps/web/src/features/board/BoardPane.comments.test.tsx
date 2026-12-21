@@ -172,27 +172,109 @@ function shownComments(): string[] {
 }
 
 describe('BoardPane comments', () => {
-  it('badges nodes and edges with their comment count, in the state of their threads', async () => {
+  it('badges nodes and edges with a thread icon in the state of their threads, the count in its name', async () => {
     await showBoard();
 
-    expect(nodeBadge('Start')).toHaveTextContent('2');
-    expect(nodeBadge('Start')).toHaveAttribute('data-state', 'unread');
-    expect(nodeBadge('Start')).toHaveAccessibleName('2 comments, with an unread reply from the agent');
-    expect(nodeBadge('Middle')).toHaveTextContent('2');
-    expect(nodeBadge('Middle')).toHaveAttribute('data-state', 'read');
+    const start = nodeBadge('Start') as HTMLElement;
+    expect(start).toHaveAttribute('data-state', 'unread');
+    expect(start).toHaveAccessibleName('2 comments, with an unread reply from the agent');
+    expect(start).toHaveAttribute('title', '2 comments, with an unread reply from the agent');
+    const middle = nodeBadge('Middle') as HTMLElement;
+    expect(middle).toHaveAttribute('data-state', 'read');
+    expect(middle).toHaveAccessibleName('2 comments');
+    expect(middle).toHaveAttribute('title', '2 comments');
     expect(nodeBadge('End')).toBeNull();
-    expect(edgeBadge('e1')).toHaveTextContent('1');
-    expect(edgeBadge('e1')).toHaveAttribute('data-state', 'awaiting');
-    expect(edgeBadge('e1')).toHaveAccessibleName("1 comment, awaiting the agent's reply");
+    const arrow = edgeBadge('e1') as HTMLElement;
+    expect(arrow).toHaveAttribute('data-state', 'awaiting');
+    expect(arrow).toHaveAccessibleName("1 comment, awaiting the agent's reply");
+    expect(arrow).toHaveAttribute('title', "1 comment, awaiting the agent's reply");
     expect(edgeBadge('e0')).toBeNull();
+    // An icon, not a number; none is open while the drawer is closed.
+    for (const badge of [start, middle, arrow]) {
+      expect(badge).toHaveTextContent(/^$/);
+      expect(badge.querySelector('svg[data-icon="thread"]')).not.toBeNull();
+      expect(badge).not.toHaveAttribute('data-open');
+    }
   });
 
-  it('opens the drawer on the selected node with Comment, and on a badge; Esc closes it', async () => {
+  it('marks the item the drawer is open on by its badge, apart from the selection', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+
+    await user.click(nodeBadge('Start') as HTMLElement);
+    expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Start');
+    expect(nodeBadge('Start')).toHaveAttribute('data-open', 'true');
+    expect(node('Start')).toHaveAttribute('data-selected', 'true');
+
+    click(flowNode(node('Middle')));
+
+    // The drawer stays on Start; only Middle is drawn selected.
+    expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Start');
+    expect(node('Middle')).toHaveAttribute('data-selected', 'true');
+    expect(node('Start')).not.toHaveAttribute('data-selected');
+    expect(nodeBadge('Start')).toHaveAttribute('data-open', 'true');
+    expect(nodeBadge('Middle')).not.toHaveAttribute('data-open');
+    expect(
+      screen.getAllByTestId('board-node').filter((element) => element.hasAttribute('data-selected')),
+    ).toHaveLength(1);
+
+    // An open badge keeps the colour of its state: open and awaiting together.
+    await user.click(edgeBadge('e1') as HTMLElement);
+    expect(edgeBadge('e1')).toHaveAttribute('data-open', 'true');
+    expect(edgeBadge('e1')).toHaveAttribute('data-state', 'awaiting');
+    expect(nodeBadge('Start')).not.toHaveAttribute('data-open');
+  });
+
+  it('shows an open badge on a node or an arrow with no thread while the drawer is open on it', async () => {
     await showBoard();
     const user = userEvent.setup();
 
     click(flowNode(node('End')));
-    await user.click(screen.getByRole('button', { name: 'Comment' }));
+    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    const nodeOpen = nodeBadge('End') as HTMLElement;
+    expect(nodeOpen).toHaveAttribute('data-open', 'true');
+    expect(nodeOpen).toHaveAccessibleName('No comments yet');
+    expect(screen.getAllByTestId('board-comment-badge')).toHaveLength(4);
+
+    await user.click(within(drawer()).getByRole('button', { name: 'Close comments' }));
+    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+    expect(nodeBadge('End')).toBeNull();
+    expect(screen.getAllByTestId('board-comment-badge')).toHaveLength(3);
+
+    click(screen.getByTestId('board-edge-label'));
+    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Start → Middle');
+    expect(edgeBadge('e0')).toHaveAttribute('data-open', 'true');
+    expect(edgeBadge('e0')).toHaveAccessibleName('No comments yet');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+    expect(edgeBadge('e0')).toBeNull();
+    expect(screen.getAllByTestId('board-comment-badge')).toHaveLength(3);
+  });
+
+  it('names what the drawer is about beside the thread icon, saying node or arrow to assistive technology only', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+
+    await user.click(nodeBadge('Start') as HTMLElement);
+    let heading = within(drawer()).getByRole('heading');
+    expect(heading).toHaveAccessibleName('Node Start');
+    expect(heading.querySelector('svg[data-icon="thread"]')).not.toBeNull();
+    expect(within(heading).getByText('Node')).toHaveClass('sr-only');
+
+    await user.click(edgeBadge('e1') as HTMLElement);
+    heading = within(drawer()).getByRole('heading');
+    expect(heading).toHaveAccessibleName('Arrow Middle → End');
+    expect(within(heading).getByText('Arrow')).toHaveClass('sr-only');
+  });
+
+  it('opens the drawer on the selected node with Threads, and on a badge; Esc closes it', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+
+    click(flowNode(node('End')));
+    await user.click(screen.getByRole('button', { name: 'Threads' }));
 
     expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('End');
     expect(commentInput()).toHaveFocus();
@@ -223,7 +305,7 @@ describe('BoardPane comments', () => {
     await showBoard();
     const user = userEvent.setup();
     click(flowNode(node('End')));
-    await user.click(screen.getByRole('button', { name: 'Comment' }));
+    await user.click(screen.getByRole('button', { name: 'Threads' }));
     expect(within(drawer()).getByText(/No comments yet/)).toBeInTheDocument();
 
     await user.keyboard('Is this the end?{Enter}Or a pause?');
@@ -245,7 +327,9 @@ describe('BoardPane comments', () => {
     );
     await waitFor(() => expect(shownComments()).toEqual(['person: Is this the end?\nOr a pause?']));
     expect(commentInput()).toHaveValue('');
-    await waitFor(() => expect(nodeBadge('End')).toHaveTextContent('1'));
+    await waitFor(() =>
+      expect(nodeBadge('End')).toHaveAccessibleName("1 comment, awaiting the agent's reply"),
+    );
     expect(nodeBadge('End')).toHaveAttribute('data-state', 'awaiting');
 
     await user.keyboard('Never mind.{Meta>}{Enter}{/Meta}');
@@ -334,7 +418,7 @@ describe('BoardPane comments', () => {
 
     click(flowNode(node('Middle')));
     // The toolbar shows once the renamed node has glided to its new size.
-    await user.click(await screen.findByRole('button', { name: 'Comment' }));
+    await user.click(await screen.findByRole('button', { name: 'Threads' }));
     await user.keyboard('ab{Control>}z{/Control}{Delete}{Backspace}');
     await settle();
 
@@ -354,7 +438,7 @@ describe('BoardPane comments', () => {
     await screen.findByText('Finish');
 
     click(flowNode(node('Middle')));
-    await user.click(await screen.findByRole('button', { name: 'Comment' }));
+    await user.click(await screen.findByRole('button', { name: 'Threads' }));
     const close = within(drawer()).getByRole('button', { name: 'Close comments' });
     close.focus();
     expect(close).toHaveFocus();
@@ -401,7 +485,11 @@ describe('BoardPane comments', () => {
     await waitFor(() =>
       expect(shownComments()).toEqual(['person: Is this arrow right?', 'agent: Yes, it is.']),
     );
-    await waitFor(() => expect(nodeBadge('Start')).toHaveTextContent('3'));
+    await waitFor(() =>
+      expect(nodeBadge('Start')).toHaveAccessibleName(
+        '3 comments, with an unread reply from the agent',
+      ),
+    );
     expect(nodeBadge('Start')).toHaveAttribute('data-state', 'unread');
     // The open thread's new reply is read where it is shown.
     await waitFor(() =>

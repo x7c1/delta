@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
+import { ThreadIcon } from './BoardIcons';
 import { CommentReply } from './CommentReply';
 import { CommentThreadView } from './CommentThreadView';
 import { isAbout, itemKey, itemName } from './comments';
@@ -10,7 +11,9 @@ import type { BoardItem } from './useBoardEditor';
  * The comment drawer at the bottom of the board column, open on one node or
  * edge (`item`) of `board`: not floating over the drawing, which stays in
  * view above it and moves when the agent changes the board. It names what it
- * is about, shows the threads on it in the server's order (those awaiting the
+ * is about beside the threads' icon — whether that is a node or an arrow is
+ * said to assistive technology only, since an arrow's name already reads
+ * `A → B` — shows the threads on it in the server's order (those awaiting the
  * agent's reply first), each with its comments oldest first, and ends in an
  * input that replies in a thread or, when there is none, starts one (see
  * `CommentReply`). With several threads, the input writes in the first until
@@ -56,10 +59,13 @@ export function BoardCommentDrawer({
       }}
     >
       <header className="flex shrink-0 items-center gap-2 px-3 pt-2">
-        <h3 className="min-w-0 flex-1 truncate text-secondary text-fg">
-          <span className="text-fg-muted">{item.kind === 'node' ? 'Node' : 'Arrow'} </span>
-          <span data-testid="board-comment-target" className="font-medium">
-            {name}
+        <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-secondary text-fg">
+          <ThreadIcon className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
+          <span className="min-w-0 truncate">
+            <span className="sr-only">{item.kind === 'node' ? 'Node' : 'Arrow'}</span>{' '}
+            <span data-testid="board-comment-target" className="font-medium">
+              {name}
+            </span>
           </span>
         </h3>
         <button

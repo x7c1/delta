@@ -156,6 +156,16 @@ export function emptySpace(): HTMLElement {
   return document.querySelector<HTMLElement>('.react-flow__pane') as HTMLElement;
 }
 
+/**
+ * The accessible names of a toolbar's buttons, in order: an icon button's
+ * `aria-label`, or the text of one that shows a word.
+ */
+export function toolbarButtonNames(toolbar: HTMLElement): (string | null)[] {
+  return Array.from(toolbar.querySelectorAll('button')).map(
+    (button) => button.getAttribute('aria-label') ?? button.textContent,
+  );
+}
+
 /*
  * Clicks on the drawing are fired rather than typed through `userEvent`: its
  * `mousedown` reaches d3-zoom, which cannot handle the event jsdom builds
