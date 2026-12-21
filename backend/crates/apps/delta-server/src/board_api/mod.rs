@@ -19,6 +19,11 @@
 //! - `board_file::write` refuses to write through a symbolic link, as the
 //!   last line of defense rather than the only one.
 //!
+//! A board file is deleted (`DELETE /board/board`, and the browser's
+//! `DELETE /api/sessions/{id}/board`) under the same lock, and announced on
+//! `/ws` as `board_deleted`; only the file goes, never what the store keeps
+//! by the board's id.
+//!
 //! A change holds the board file's lock ([`BoardLocks`]) across its read,
 //! apply and write, so two callers changing one board at once lose neither
 //! change; every spelling of one file (`Plan.board.json` and
@@ -62,6 +67,8 @@ mod comment_notice;
 mod comment_threads;
 mod create_board;
 pub(crate) use create_board::create_board;
+mod delete_board;
+pub(crate) use delete_board::{delete_board, delete_session_board};
 mod get_board;
 pub(crate) use get_board::get_board;
 mod get_board_changes;

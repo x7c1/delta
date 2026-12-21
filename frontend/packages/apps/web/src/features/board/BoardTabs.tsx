@@ -39,20 +39,31 @@ function tooltip(entry: BoardEntry): string {
  * leaving the field confirms, Escape cancels. A confirmed title is trimmed,
  * and `onRetitle` is called with the board's path and the new title — or
  * with `null` when nothing is to change: cancelled, empty, or the same title.
+ *
+ * When `onDelete` is given, a tab shows a close-style `×` while it is
+ * hovered or has the keyboard focus within it (the tab or the `×` itself),
+ * as a browser's tab does; pressing it calls `onDelete` with the board,
+ * which asks before anything is deleted.
  */
 export function BoardTabs({
   boards,
   selectedPath,
   onChoose,
   onRetitle,
+  onDelete,
 }: {
   boards: BoardEntry[];
   selectedPath: string;
   onChoose: (path: string) => void;
   onRetitle?: (path: string, title: string | null) => void;
+  onDelete?: (entry: BoardEntry) => void;
 }) {
   const chosen = useRef<HTMLButtonElement>(null);
   const [editingPath, setEditingPath] = useState<string | null>(null);
+  // The tab under the pointer and the tab holding the keyboard focus, each
+  // of which shows its `×`.
+  const [hoveredPath, setHoveredPath] = useState<string | null>(null);
+  const [focusedPath, setFocusedPath] = useState<string | null>(null);
   useEffect(() => {
     // jsdom has no `scrollIntoView`.
     chosen.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
@@ -85,31 +96,65 @@ export function BoardTabs({
             />
           );
         }
+        const name = boardName(entry, boards);
+        const revealed = entry.path === hoveredPath || entry.path === focusedPath;
         return (
-          <button
+          <div
             key={entry.path}
-            ref={selected ? chosen : undefined}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            title={tooltip(entry)}
-            onClick={() => onChoose(entry.path)}
-            onDoubleClick={() => {
-              if (entry.state === 'readable' && onRetitle) {
-                onChoose(entry.path);
-                setEditingPath(entry.path);
+            role="presentation"
+            className="relative flex shrink-0 items-center"
+            // `over` rather than `enter`: it fires again on the `×`, so moving
+            // from the tab onto it keeps the tab hovered.
+            onMouseOver={() => setHoveredPath(entry.path)}
+            onMouseLeave={() => setHoveredPath((path) => (path === entry.path ? null : path))}
+            onFocus={() => setFocusedPath(entry.path)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) {
+                setFocusedPath((path) => (path === entry.path ? null : path));
               }
             }}
-            data-testid={`board-tab-${entry.path}`}
-            className={cn(
-              'max-w-40 shrink-0 truncate rounded-sm px-3 py-1.5 text-caption font-medium transition',
-              selected
-                ? 'bg-accent/10 text-accent ring-1 ring-accent-disabled'
-                : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
-            )}
           >
-            {boardName(entry, boards)}
-          </button>
+            <button
+              ref={selected ? chosen : undefined}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              title={tooltip(entry)}
+              onClick={() => onChoose(entry.path)}
+              onDoubleClick={() => {
+                if (entry.state === 'readable' && onRetitle) {
+                  onChoose(entry.path);
+                  setEditingPath(entry.path);
+                }
+              }}
+              data-testid={`board-tab-${entry.path}`}
+              className={cn(
+                'max-w-40 shrink-0 truncate rounded-sm py-1.5 pl-3 text-caption font-medium transition',
+                onDelete ? 'pr-6' : 'pr-3',
+                selected
+                  ? 'bg-accent/10 text-accent ring-1 ring-accent-disabled'
+                  : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
+              )}
+            >
+              {name}
+            </button>
+            {onDelete && (
+              // Kept in the page while hidden, so the pointer moving from the
+              // tab onto it never finds it gone; `visibility: hidden` also
+              // keeps the keyboard and the accessibility tree off it.
+              <button
+                type="button"
+                aria-label={`Delete board ${name}`}
+                title="Delete board"
+                style={revealed ? undefined : { visibility: 'hidden' }}
+                onClick={() => onDelete(entry)}
+                data-testid={`board-tab-delete-${entry.path}`}
+                className="absolute right-1 flex size-4 items-center justify-center rounded-sm text-caption leading-none text-fg-muted hover:bg-surface-elevated-hover hover:text-fg"
+              >
+                ×
+              </button>
+            )}
+          </div>
         );
       })}
     </div>

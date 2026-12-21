@@ -57,6 +57,10 @@ or absolute, inside the session's working directory.
 - `delta-board reply <board> <thread-id> --body <text>` — reply in a thread.
 - `delta-board set-board <board> --title <text>` — change a board's title;
   its id and its file stay as they are.
+- `delta-board rm-board <board>` — delete the board's file. Run it only when
+  the user asks for that board to be deleted; never to tidy up, or to replace
+  a board you would rather draw again. Its comment threads stay with delta,
+  and come back if the file is restored.
 - `delta-board add-node <board> --label <text> [--id <id>] [--note <text>]` —
   add a node.
 - `delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]`

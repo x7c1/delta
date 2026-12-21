@@ -397,3 +397,47 @@ async fn the_command_and_the_browser_change_a_boards_title_and_both_are_recorded
          person  retitled the board \"Checkout flow\" -> \"Orders\"\n"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_deletes_a_board_file_and_nothing_else() {
+    let served = Served::start().await;
+    let docs = served.workdir().join("docs");
+    std::fs::create_dir(&docs).unwrap();
+    board_file_at(&docs, "a.board.json", "b-a", "A");
+    board_file_at(&docs, "b.board.json", "b-b", "B");
+    let mut events = served.state.subscribe();
+
+    let (code, deleted, stderr) = served.run(&docs, &["rm-board", "a.board.json"], "").await;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(deleted, "deleted board at a.board.json\n");
+    assert!(!docs.join("a.board.json").exists());
+    assert!(docs.join("b.board.json").exists());
+    let mut announced = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        if let delta_usecase::SessionEvent::BoardDeleted { path, author, .. } = event {
+            announced.push((path, author));
+        }
+    }
+    assert_eq!(
+        announced,
+        [(
+            "docs/a.board.json".to_owned(),
+            delta_usecase::BoardChangeAuthor::Agent
+        )]
+    );
+
+    // Gone already, and a file that is not a board, are refused.
+    let (code, stdout, stderr) = served.run(&docs, &["rm-board", "a.board.json"], "").await;
+    assert_eq!(code, 1);
+    assert!(stdout.is_empty(), "{stdout}");
+    assert!(stderr.contains("no file is there"), "{stderr}");
+    std::fs::write(docs.join("notes.json"), "{}").unwrap();
+    let (code, _, stderr) = served.run(&docs, &["rm-board", "notes.json"], "").await;
+    assert_eq!(code, 1);
+    assert!(stderr.contains(".board.json"), "{stderr}");
+    assert!(docs.join("notes.json").exists());
+
+    let (code, listed, stderr) = served.run(&docs, &["list"], "").await;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(listed, "b.board.json  b-b  B\n");
+}

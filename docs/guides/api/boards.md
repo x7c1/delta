@@ -12,9 +12,9 @@ directory. It is a surface of its own, beside the browser's `/api/*`:
 - Every board is named by a **path relative to the session's working
   directory**, checked before any file is opened, and never resolved through a
   symbolic link.
-- Five endpoints for boards — list them, create one, read one, apply a batch
-  of operations to one, and read what a person changed on one since the
-  session last looked — and four for the
+- Six endpoints for boards — list them, create one, read one, apply a batch
+  of operations to one, read what a person changed on one since the
+  session last looked, and delete one — and four for the
   [comment threads](#comment-threads) on a board's nodes and edges.
 - Reading a board, and applying operations to one, answers the file's
   **revision**, a digest of its bytes, so a reader can tell versions of a
@@ -28,7 +28,8 @@ through `/api/*` endpoints that name the session in the path
 ([Browser endpoints](#browser-endpoints)), and hears of every write through
 Delta — the agent's or a person's — as a
 [`board_changed` event](#the-board_changed-event) on `/ws` that says who made
-it, or a [`board_comments_changed` event](#the-board_comments_changed-event)
+it, a [`board_deleted` event](#the-board_deleted-event) for a board file
+deleted, or a [`board_comments_changed` event](#the-board_comments_changed-event)
 for a comment or a thread marked read. A change made outside Delta is not
 announced; the pane showing a board
 ([boards.md](../boards.md)) revalidates it by its revision, and keeps the
@@ -268,6 +269,28 @@ file's lock across the read, the apply and the write, so the second waits for
 the first. A read takes no lock; a write replaces the file atomically, so a
 reader sees the board before or after a change.
 
+### `DELETE /board/board`
+
+Deletes the board file at `?path=<board path>`.
+
+- **204** — the file is gone. No body.
+- **400** — the path breaks a rule: it does not end in `.board.json`, leads
+  outside the working directory, or passes through a symbolic link.
+- **404** — no regular file is at the path.
+
+Only that one file is removed: nothing else in the working directory, and
+nothing Delta keeps by the board's id — its comment threads, the layout the
+pane kept, the [recorded changes](#recorded-changes) and each session's read
+position in them. A board with the same id may still live in another worktree
+or branch, and a file restored at a path (with git, say) brings all of them
+back, since they are found by the id in the file. A file that cannot be read
+as a board is deleted all the same, since the listing shows it too.
+
+The delete holds the board file's lock as a write does, so it waits for a
+change in progress, and a change that comes after it finds no board (`404`).
+It is announced as [`board_deleted`](#the-board_deleted-event) with `author`
+`agent`.
+
 ### `GET /board/board/changes`
 
 The operations a person made on the board at `?path=<board path>` since this
@@ -470,7 +493,7 @@ in the event.
 ## Browser endpoints
 
 The browser reads a session's boards — to show one beside the session's
-conversation — and changes them as a person through three endpoints under
+conversation — and changes and deletes them as a person through four endpoints under
 `/api/`, and holds the comment threads on them through five more
 ([Browser comment threads](#browser-comment-threads)). They take the per-run
 bearer token like every `/api/*` route (a board token opens none, `401`),
@@ -507,6 +530,15 @@ answer, the same atomic batch and refusals (`404`, `422` with the refused
 operation's `index`, nothing written), and the same board-file lock, so a
 person's change and the agent's never lose each other. The write is announced
 as `board_changed` with `author` `person`.
+
+### `DELETE /api/sessions/{id}/board`
+
+A person deletes the board file at `?path=<board path>` exactly as
+[`DELETE /board/board`](#delete-boardboard) does — the same checks, answers
+(`204`, `400`, `404`) and lock, and the same file alone removed, with what is
+kept by the board's id left in place. The delete is announced as
+`board_deleted` with `author` `person`. The pane does not record it in its
+undo history: Ctrl+Z does not bring a deleted board back.
 
 ### Browser comment threads
 
@@ -682,6 +714,28 @@ reader that needs a fresh board is the pane that shows it. So a write through
 Delta is pushed, and anything else is pulled by that one pane: it revalidates
 the board it shows with `If-None-Match` on focus and every few seconds while
 it is visible, and an unchanged board costs a `304`.
+
+## The `board_deleted` event
+
+After every board file deleted through Delta — the agent's
+`DELETE /board/board` and the browser's `DELETE /api/sessions/{id}/board` —
+the server sends a `board_deleted` event on the
+[`/ws` stream](live-channels.md#boards):
+
+```json
+{ "kind": "board_deleted",
+  "session_id": "sess-1",
+  "path": "docs/orders.board.json",
+  "author": "person" }
+```
+
+- It is sent after the file is removed and the board's lock released, for the
+  session the request acted for, with `path` as the request named it and
+  `author` by the route it came through, as
+  [`board_changed`](#the-board_changed-event) is.
+- A pane refetches the session's board list, and drops the board's tab.
+- A refused request sends nothing, and neither does a file deleted from
+  outside Delta, which the pane finds when it next lists the boards.
 
 ## The `board_comments_changed` event
 

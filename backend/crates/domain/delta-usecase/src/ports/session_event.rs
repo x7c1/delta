@@ -499,6 +499,24 @@ pub enum SessionEvent {
         /// Who made the change: the agent or a person.
         author: BoardChangeAuthor,
     },
+    /// A board file in the session's working directory was deleted through
+    /// Delta: by the agent through the board API (`/board/*`) or by a person
+    /// through the browser's board endpoints (`/api/*`).
+    ///
+    /// Sent after the file is removed and its lock released, for the session
+    /// the request acted for, and only for a delete that succeeded. Only the
+    /// file goes: what the store keeps by the board's id (its comment
+    /// threads, layout and change log) stays, so restoring the file brings
+    /// them back. A board removed from outside Delta sends nothing, as with
+    /// [`SessionEvent::BoardChanged`].
+    BoardDeleted {
+        session_id: SessionId,
+        /// The board's path, relative to the session's working directory, as
+        /// the request named it.
+        path: String,
+        /// Who deleted it: the agent or a person.
+        author: BoardChangeAuthor,
+    },
     /// A comment thread on a board was written to through Delta: a comment
     /// was added (a thread started, or a reply) by the agent through the board
     /// API (`/board/*`) or by a person through the browser's endpoints

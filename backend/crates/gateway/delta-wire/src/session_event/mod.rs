@@ -254,6 +254,17 @@ pub enum WireSessionEvent {
         revision: String,
         author: WireBoardChangeAuthor,
     },
+    /// A board file in the session's working directory was deleted through
+    /// Delta, by the session's agent or by a person in the browser (`author`
+    /// says which). Only the file is gone: the comment threads and layout
+    /// kept by the board's id stay, and come back with the file. `path` is
+    /// relative to the session's working directory. A client refreshes the
+    /// session's board list.
+    BoardDeleted {
+        session_id: String,
+        path: String,
+        author: WireBoardChangeAuthor,
+    },
     /// A comment thread on a board was written to through Delta: a comment
     /// added by the agent or by a person, or the thread marked read by the
     /// person. Sent for the session the request acted for; `path` is the

@@ -12,7 +12,8 @@ beside the conversation.
 - The **Board** button above the conversation opens the session's board in a
   pane beside the conversation, where you can also add, rename, annotate and
   remove its nodes, and connect, label and remove its arrows, yourself, and
-  comment on them to ask the agent about them.
+  comment on them to ask the agent about them, and delete a board you no
+  longer need from its tab.
 - Delta lays the board out itself: the file holds the nodes, edges, labels and
   notes, never a position.
 - The pane keeps up with the file: a change the agent makes appears at once,
@@ -67,6 +68,26 @@ it is no longer listed: then the pane shows the first board again.
 
 A board file Delta cannot read — invalid JSON, or a board written by a newer
 version of Delta — shows the reason and the file's path instead of a diagram.
+
+### Deleting a board
+
+Point at a tab, or move the keyboard focus to it, and a `×` appears at its
+right end, as on a browser's tab. Pressing it asks first: the dialog names
+the board by its title and path, and says the file will be deleted and that
+Ctrl+Z cannot bring it back. Cancel (or Escape) deletes nothing; **Delete**
+removes the `.board.json` file, and nothing else. If it was the board shown,
+the pane shows the tab to its right, or the one to its left when it was the
+last; deleting the only board leaves the pane saying the session has no board
+yet. Every other pane showing the session's boards drops the tab as well. The
+agent deletes a board with `delta-board rm-board`, which its skill tells it to
+run only when you ask for that.
+
+Only the file goes. What Delta keeps of the board in its own database, by the
+board's id — its comment threads, its layout, the changes recorded for the
+agent and what the agent has read of them — stays, because the same board can
+still live in another worktree or branch. Restoring the file, with git say,
+brings its threads and layout back. A deletion is not one of your edits, so
+it is not in the undo history.
 
 ## Reading the board
 

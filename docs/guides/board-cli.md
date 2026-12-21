@@ -105,6 +105,7 @@ delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]
 delta-board thread <board> <thread-id>
 delta-board reply <board> <thread-id> --body <text>
 delta-board set-board <board> --title <text>
+delta-board rm-board <board>
 delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
 delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
 delta-board rm-node <board> <node-id>
@@ -291,6 +292,23 @@ changed the title of board b-3f9a1c2d
 
 The same change in a batch for [`apply`](#apply) is
 `{"op": "set-board", "title": "Orders and payments"}`.
+
+### `rm-board`
+
+Deletes the board's file
+([`DELETE /board/board`](api/boards.md#delete-boardboard)). Only that file
+goes: its comment threads and what delta keeps of it by the board's id stay,
+and come back if the file is restored (with git, say). The skill tells the
+agent to run it only when the user asks for that board to be deleted.
+
+```console
+$ delta-board rm-board docs/orders.board.json
+deleted board at docs/orders.board.json
+```
+
+A path with no board file is refused with `no board at …: no file is there`,
+and one that does not end in `.board.json` with the path rule it breaks;
+nothing is removed either way.
 
 ### `add-node`, `set-node`, `rm-node`
 

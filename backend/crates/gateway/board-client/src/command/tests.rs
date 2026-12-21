@@ -158,6 +158,25 @@ fn set_board() {
 }
 
 #[test]
+fn rm_board() {
+    assert_eq!(
+        parse(&["rm-board", "a.board.json"]).unwrap(),
+        Command::Remove {
+            board: "a.board.json".into(),
+        }
+    );
+    assert_usage_error(&["rm-board"], Some("rm-board"));
+    assert_usage_error(
+        &["rm-board", "a.board.json", "b.board.json"],
+        Some("rm-board"),
+    );
+    assert_usage_error(
+        &["rm-board", "a.board.json", "--title", "T"],
+        Some("rm-board"),
+    );
+}
+
+#[test]
 fn add_node() {
     assert_eq!(
         change(&["add-node", "a.board.json", "--label", "Order"]),

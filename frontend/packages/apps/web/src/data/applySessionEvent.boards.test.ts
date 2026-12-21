@@ -1,5 +1,6 @@
 /**
- * Board events: what a `board_comments_changed` marks stale.
+ * Board events: what a `board_comments_changed` and a `board_deleted` mark
+ * stale.
  *
  * Shared fixtures live in applySessionEvent.testkit.ts.
  */
@@ -46,5 +47,34 @@ describe('applySessionEvent on board_comments_changed', () => {
     expect(stale(otherBoard)).toBe(false);
     expect(stale(otherSession)).toBe(false);
     expect(stale(board)).toBe(false);
+  });
+});
+
+describe('applySessionEvent on board_deleted', () => {
+  beforeEach(resetApplySessionEventState);
+
+  it("refreshes the session's board list, and nothing else", () => {
+    const queryClient = new QueryClient();
+    const list = queryKeys.sessionBoards(FOCUSED);
+    const otherList = queryKeys.sessionBoards('sess-2');
+    const board = queryKeys.sessionBoard(FOCUSED, PATH);
+    const threads = queryKeys.sessionBoardThreads(FOCUSED, PATH);
+    for (const key of [list, otherList, board, threads]) {
+      queryClient.setQueryData(key, {});
+    }
+
+    applySessionEvent(
+      { kind: 'board_deleted', session_id: FOCUSED, path: PATH, author: 'agent' },
+      queryClient,
+      null,
+      FOCUSED,
+    );
+
+    const stale = (key: readonly unknown[]) =>
+      queryClient.getQueryState(key)?.isInvalidated ?? false;
+    expect(stale(list)).toBe(true);
+    expect(stale(otherList)).toBe(false);
+    expect(stale(board)).toBe(false);
+    expect(stale(threads)).toBe(false);
   });
 });

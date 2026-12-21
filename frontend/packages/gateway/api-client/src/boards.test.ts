@@ -3,7 +3,7 @@ import { MutationObserver, QueryClient } from '@tanstack/react-query';
 import type { BoardListResponse, BoardOpsResponse, BoardResponse } from '@delta/wire-gen';
 import { ApiClient } from './http';
 import { ApiError } from './errors';
-import { applySessionBoardOpsOptions } from './board-queries';
+import { applySessionBoardOpsOptions, deleteSessionBoardOptions } from './board-queries';
 import { invalidateChangedSessionBoard } from './cache';
 import { queryKeys } from './query-keys';
 
@@ -208,6 +208,54 @@ describe('changing a session’s board', () => {
       }),
     ).rejects.toMatchObject({ status: 422 });
     expect(queryClient.getQueryData(boardKey)).toBe(BOARD);
+  });
+});
+
+describe('deleting a session’s board', () => {
+  it('sends the delete and takes the board out of the cached list', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
+    const queryClient = new QueryClient();
+    const listKey = queryKeys.sessionBoards('sess 1');
+    const other = { state: 'readable', path: 'b.board.json', id: 'b-2', title: 'Other' } as const;
+    queryClient.setQueryData<BoardListResponse>(listKey, {
+      boards: [{ state: 'readable', path: 'docs/a b.board.json', id: 'b-1', title: 'A' }, other],
+      truncated: false,
+    });
+    const mutation = new MutationObserver(
+      queryClient,
+      deleteSessionBoardOptions(client, queryClient, 'sess 1'),
+    );
+
+    await mutation.mutate('docs/a b.board.json');
+
+    const [url, init] = fetchFn.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      'http://localhost/api/sessions/sess%201/board?path=docs%2Fa%20b.board.json',
+    );
+    expect(init.method).toBe('DELETE');
+    expect(queryClient.getQueryData(listKey)).toEqual({ boards: [other], truncated: false });
+  });
+
+  it('keeps the cached list when the delete is refused', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ error: 'no board', code: 'board_not_found' }, 404));
+    const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
+    const queryClient = new QueryClient();
+    const listKey = queryKeys.sessionBoards('sess-1');
+    const list: BoardListResponse = {
+      boards: [{ state: 'readable', path: 'a.board.json', id: 'b-1', title: 'A' }],
+      truncated: false,
+    };
+    queryClient.setQueryData(listKey, list);
+    const mutation = new MutationObserver(
+      queryClient,
+      deleteSessionBoardOptions(client, queryClient, 'sess-1'),
+    );
+
+    await expect(mutation.mutate('a.board.json')).rejects.toMatchObject({ status: 404 });
+    expect(queryClient.getQueryData(listKey)).toBe(list);
   });
 });
 
