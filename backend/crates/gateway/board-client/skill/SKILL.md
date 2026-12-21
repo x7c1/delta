@@ -55,6 +55,8 @@ or absolute, inside the session's working directory.
 - `delta-board thread <board> <thread-id>` — print a thread with all its
   comments, oldest first.
 - `delta-board reply <board> <thread-id> --body <text>` — reply in a thread.
+- `delta-board set-board <board> --title <text>` — change a board's title;
+  its id and its file stay as they are.
 - `delta-board add-node <board> --label <text> [--id <id>] [--note <text>]` —
   add a node.
 - `delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]`
@@ -89,8 +91,9 @@ EOF
 
 The other operations are `set-node` (`id`, and `label`, `note` or `"note":
 null`), `remove-node` (`id`), `set-edge` (`id`, and `from`, `to`, `label` or
-`"label": null`) and `remove-edge` (`id`). A refused batch changes nothing, and the error
-names the index of the failing operation.
+`"label": null`), `remove-edge` (`id`) and `set-board` (`title`, the board's
+new title). A refused batch changes nothing, and the error names the index of
+the failing operation.
 
 ## A node between two nodes
 
@@ -125,6 +128,7 @@ the ids with the labels as they were, so it reads without the board:
 person  renamed node n-1a2b "API" -> "API server"
 person  removed node n-3c4d "Cache" (and edge e-5e6f to "Database")
 person  added edge e-7a8b "API" -> "Queue" "enqueues"
+person  retitled the board "Orders" -> "Checkout"
 ```
 
 - Running it marks those changes as read: the next run prints only newer

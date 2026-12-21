@@ -250,6 +250,21 @@ impl Board {
                 };
                 Ok((Applied::EdgeRemoved { id: id.clone() }, description))
             }
+            BoardOp::SetBoard { title } => {
+                check_line(title, || TextField::Title)?;
+                let renamed_from = (&self.title != title)
+                    .then(|| std::mem::replace(&mut self.title, title.clone()));
+                let description = OpDescription::BoardSet {
+                    title: title.clone(),
+                    renamed_from,
+                };
+                Ok((
+                    Applied::BoardSet {
+                        id: self.id.clone(),
+                    },
+                    description,
+                ))
+            }
         }
     }
 }

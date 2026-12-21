@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MutationObserver, QueryClient } from '@tanstack/react-query';
-import type { BoardOpsResponse, BoardResponse } from '@delta/wire-gen';
+import type { BoardListResponse, BoardOpsResponse, BoardResponse } from '@delta/wire-gen';
 import { ApiClient } from './http';
 import { ApiError } from './errors';
 import { applySessionBoardOpsOptions } from './board-queries';
@@ -144,6 +144,40 @@ describe('changing a session’s board', () => {
       board: APPLIED.board,
       revision: 'r2',
     });
+  });
+
+  it('gives the cached list the answered title of a retitled board', async () => {
+    const retitled: BoardOpsResponse = {
+      board: { ...BOARD.board, title: 'Checkout' },
+      applied: [{ kind: 'board-set', id: 'b-1' }],
+      revision: 'r2',
+    };
+    const fetchFn = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse(retitled)));
+    const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
+    const queryClient = new QueryClient();
+    const listKey = queryKeys.sessionBoards('sess-1');
+    const other = { state: 'readable', path: 'b.board.json', id: 'b-2', title: 'Other' } as const;
+    const list: BoardListResponse = {
+      boards: [{ state: 'readable', path: 'a.board.json', id: 'b-1', title: 'Orders' }, other],
+      truncated: false,
+    };
+    queryClient.setQueryData(listKey, list);
+    const mutation = new MutationObserver(
+      queryClient,
+      applySessionBoardOpsOptions(client, queryClient, 'sess-1'),
+    );
+
+    await mutation.mutate({ path: 'a.board.json', ops: [{ op: 'set-board', title: 'Checkout' }] });
+
+    expect(queryClient.getQueryData(listKey)).toEqual({
+      boards: [{ state: 'readable', path: 'a.board.json', id: 'b-1', title: 'Checkout' }, other],
+      truncated: false,
+    });
+
+    // A write that leaves the title keeps the very same list.
+    const held = queryClient.getQueryData(listKey);
+    await mutation.mutate({ path: 'a.board.json', ops: [{ op: 'set-board', title: 'Checkout' }] });
+    expect(queryClient.getQueryData(listKey)).toBe(held);
   });
 
   it('leaves the cached board alone when the batch is refused', async () => {

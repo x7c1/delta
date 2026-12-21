@@ -132,6 +132,32 @@ fn changes() {
 }
 
 #[test]
+fn set_board() {
+    assert_eq!(
+        change(&["set-board", "a.board.json", "--title", "Checkout"]),
+        WireBoardOp::SetBoard {
+            title: "Checkout".into(),
+        }
+    );
+    assert_eq!(
+        change(&["set-board", "--title=Checkout", "a.board.json"]),
+        WireBoardOp::SetBoard {
+            title: "Checkout".into(),
+        }
+    );
+    assert_usage_error(&["set-board", "a.board.json"], Some("set-board"));
+    assert_usage_error(&["set-board", "--title", "T"], Some("set-board"));
+    assert_usage_error(
+        &["set-board", "a.board.json", "b-1", "--title", "T"],
+        Some("set-board"),
+    );
+    assert_usage_error(
+        &["set-board", "a.board.json", "--title", "T", "--label", "L"],
+        Some("set-board"),
+    );
+}
+
+#[test]
 fn add_node() {
     assert_eq!(
         change(&["add-node", "a.board.json", "--label", "Order"]),

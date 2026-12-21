@@ -143,6 +143,15 @@ describe('historyEntry', () => {
     ]);
   });
 
+  it('gives a changed title back on undo, and the new one on redo', () => {
+    const ops: BoardOp[] = [{ op: 'set-board', title: 'Checkout' }];
+    const { edited, entry, undone, mint } = editAndUndo(ops);
+    expect(edited.board.title).toBe('Checkout');
+    expect(entry).toEqual({ forward: ops, reverse: [{ op: 'set-board', title: 'Flow' }] });
+    expect(undone.board).toEqual(BEFORE);
+    expect(applyMockBoardOps(undone.board, entry.forward, mint).board).toEqual(edited.board);
+  });
+
   it('redoes an edge addition under the id it was given', () => {
     const { entry, undone, mint } = editAndUndo([
       { op: 'add-edge', from: 'a', to: 'c', label: 'skip' },

@@ -21,14 +21,15 @@ const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
  * Apply `ops` to `board` in order, all or nothing, as the server does: the
  * changed board and what each operation did, or {@link MockBoardOpsRefused}
  * for the first operation that breaks a rule. Ids are minted from `mint`.
- * The text rules (no empty text, no line break in a label) are checked; the
- * size limits are not.
+ * The text rules (no empty text, no line break in a title or label) are
+ * checked; the size limits are not.
  */
 export function applyMockBoardOps(
   board: Board,
   ops: readonly BoardOp[],
   mint: (prefix: 'n' | 'e') => string,
 ): { board: Board; applied: BoardApplied[] } {
+  let title = board.title;
   let nodes = [...board.nodes];
   let edges = [...board.edges];
   const applied: BoardApplied[] = [];
@@ -130,7 +131,13 @@ export function applyMockBoardOps(
         applied.push({ kind: 'edge-removed', id: op.id });
         break;
       }
+      case 'set-board': {
+        checkText(op.title, 'the board title');
+        title = op.title;
+        applied.push({ kind: 'board-set', id: board.id });
+        break;
+      }
     }
   });
-  return { board: { ...board, nodes, edges }, applied };
+  return { board: { ...board, title, nodes, edges }, applied };
 }

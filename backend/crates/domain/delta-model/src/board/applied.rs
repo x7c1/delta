@@ -1,6 +1,6 @@
 //! What one operation did to a board.
 
-use super::{EdgeId, NodeId};
+use super::{BoardId, EdgeId, NodeId};
 
 /// What one [`BoardOp`](super::BoardOp) did, in the order of the batch, so a caller can tell
 /// the agent which ids were minted and what a removal took with it.
@@ -18,4 +18,6 @@ pub enum Applied {
     EdgeSet { id: EdgeId },
     /// An edge was removed.
     EdgeRemoved { id: EdgeId },
+    /// The board itself (its title) was changed.
+    BoardSet { id: BoardId },
 }

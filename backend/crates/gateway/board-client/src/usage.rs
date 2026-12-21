@@ -95,6 +95,7 @@ delta-board comments <board>                                                    
 delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]                   start a comment thread on a node or edge
 delta-board thread <board> <thread-id>                                                          print a comment thread with all its comments
 delta-board reply <board> <thread-id> --body <text>                                             reply in a comment thread
+delta-board set-board <board> --title <text>                                                    change a board's title
 delta-board add-node <board> --label <text> [--id <id>] [--note <text>]                         add a node
 delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]             change a node's label or note
 delta-board rm-node <board> <node-id>                                                           remove a node and every edge touching it
@@ -122,6 +123,7 @@ delta-board help                                                                
        delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]
        delta-board thread <board> <thread-id>
        delta-board reply <board> <thread-id> --body <text>
+       delta-board set-board <board> --title <text>
        delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
        delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
        delta-board rm-node <board> <node-id>
@@ -153,6 +155,7 @@ delta-board help                                                                
                 ("comment", "start a comment thread on a node or edge"),
                 ("thread", "print a comment thread with all its comments"),
                 ("reply", "reply in a comment thread"),
+                ("set-board", "change a board's title"),
                 ("add-node", "add a node"),
                 ("set-node", "change a node's label or note"),
                 ("rm-node", "remove a node and every edge touching it"),
