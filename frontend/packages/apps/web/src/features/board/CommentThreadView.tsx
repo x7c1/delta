@@ -6,18 +6,17 @@ import {
 import type { SessionId } from '@delta/model';
 import type { Comment, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
+import { formatLocalDateTime } from '../../utils/formatLocalDateTime';
+import { MessageTimestamp } from '../transcript/MessageTimestamp';
 
-/** When a comment was written, in the reader's locale, to the minute. */
-function writtenAt(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? ''
-    : date.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-}
-
-/** One comment: who wrote it — the person or the agent — when, and its text. */
-function CommentView({ comment }: { comment: Comment }) {
+/**
+ * One comment: who wrote it — the person or the agent — when, and its text.
+ * The time matches the conversation pane's message timestamps, to the second,
+ * because the reader compares the two panes' times side by side.
+ */
+export function CommentView({ comment }: { comment: Comment }) {
   const agent = comment.author === 'agent';
+  const time = formatLocalDateTime(comment.written_at, true);
   return (
     <li
       data-testid="board-comment"
@@ -28,9 +27,11 @@ function CommentView({ comment }: { comment: Comment }) {
         <span className={`font-medium ${agent ? 'text-accent' : 'text-fg'}`}>
           {agent ? 'Agent' : 'You'}
         </span>
-        <time dateTime={comment.written_at} className="text-fg-subtle">
-          {writtenAt(comment.written_at)}
-        </time>
+        {time !== null && (
+          <time dateTime={comment.written_at} className="ml-auto">
+            <MessageTimestamp timestamp={time} />
+          </time>
+        )}
       </p>
       <p className="whitespace-pre-wrap break-words text-secondary text-fg">{comment.body}</p>
     </li>
