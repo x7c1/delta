@@ -119,7 +119,7 @@ function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
  * draw, and says why a change was refused.
  *
  * Under the drawing, the comment drawer opens on the node or edge whose
- * **Comment** action or badge was clicked (see `BoardCommentDrawer`), which
+ * thread button or badge was clicked (see `BoardCommentDrawer`), which
  * it selects; Escape, in the drawer or on the drawing, closes it and gives
  * the drawing back the focus.
  */

@@ -31,8 +31,13 @@ export type RouteEdgeData = {
   selected: boolean;
   /** Whether its label is open in an input. */
   editing: boolean;
-  /** Its comment badge, when it has threads. */
+  /**
+   * Its comment badge, when it has threads or the comment drawer is open on
+   * it (see `NO_THREADS_BADGE`).
+   */
   comments: CommentBadge | null;
+  /** Whether the comment drawer is open on it. */
+  commentsOpen: boolean;
 };
 export type RouteFlowEdge = Edge<RouteEdgeData, 'route'>;
 
@@ -87,7 +92,8 @@ function besideLabel(points: readonly Point[], box: Rect | undefined) {
  *
  * An edge with comment threads shows their badge beside its label, or where
  * its label would be when it has none (see `CommentBadgeButton`), which opens
- * the comment drawer on it.
+ * the comment drawer on it; while the drawer is open on the edge, the badge is
+ * drawn larger in a ring, and is there even when the edge has no thread yet.
  *
  * An edge being removed is drawn dashed in the danger colour and takes no
  * pointer.
@@ -210,6 +216,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
         <EdgeLabelRenderer>
           <CommentBadgeButton
             badge={data.comments}
+            open={data.commentsOpen}
             edge={id}
             className="absolute"
             style={besideLabel(data.points, box)}

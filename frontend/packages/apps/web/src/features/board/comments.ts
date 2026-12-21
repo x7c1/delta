@@ -19,6 +19,13 @@ export interface CommentBadge {
   state: CommentBadgeState;
 }
 
+/**
+ * The badge drawn on a node or edge with no thread while the comment drawer
+ * is open on it, to start one: so the drawing says what is being written
+ * about. It goes when the drawer closes.
+ */
+export const NO_THREADS_BADGE: CommentBadge = { count: 0, state: 'read' };
+
 /** The key a node or edge goes by in a map of badges. */
 export function itemKey(item: BoardItem): string {
   return `${item.kind}\u0000${item.id}`;
@@ -67,8 +74,14 @@ function stronger(a: CommentBadgeState, b: CommentBadgeState): CommentBadgeState
   return STRENGTH[a] >= STRENGTH[b] ? a : b;
 }
 
-/** What a badge in `state` with `count` comments says to assistive technology. */
+/**
+ * What a badge in `state` with `count` comments says to assistive technology
+ * and in its tooltip; with none ({@link NO_THREADS_BADGE}), that there are none.
+ */
 export function badgeLabel({ count, state }: CommentBadge): string {
+  if (count === 0) {
+    return 'No comments yet';
+  }
   const comments = `${count} comment${count === 1 ? '' : 's'}`;
   if (state === 'unread') {
     return `${comments}, with an unread reply from the agent`;

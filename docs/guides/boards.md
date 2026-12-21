@@ -77,18 +77,20 @@ when it is first shown; after that the pane keeps your pan and zoom.
 You can change a board's nodes right on the drawing.
 
 - **Select** a node by clicking it. It is outlined, and a small toolbar
-  appears just above it (below it when there is no room above) with **Add
-  after**, **Rename**, **Note**, **Comment** and **Remove**. Click empty
-  space or press Escape to clear the selection. A node the pane cuts off is
-  brought into view when you select or edit it.
+  appears just above it (below it when there is no room above) with **+**
+  (Add after), **Note**, the thread icon (Threads) and **×** (Remove), each
+  icon named by its tooltip. Click empty space or press Escape to clear the
+  selection. A node the pane cuts off is brought into view when you select
+  or edit it.
 - **Add after** adds a node joined by a new arrow from the selected one and
   opens a name input on it. **Add node** in the pane's header, or a
   double-click on empty space, adds a node joined to nothing. The new node is
   drawn dashed until you confirm its name with Enter or by leaving the input;
   Escape, or an empty name, drops it. Nothing is written until you confirm.
-- **Rename**, a double-click on a node, or Enter on the selected node turns
-  its label into an input in place. Enter, or leaving the input, saves the
-  new name; Escape cancels; an empty or unchanged name changes nothing.
+- **Rename** a node by a double-click on it, or Enter on the selected node:
+  either turns its label into an input in place. Enter, or leaving the
+  input, saves the new name; Escape cancels; an empty or unchanged name
+  changes nothing.
 - **Note** opens a larger field under the node for its note. Ctrl+Enter
   (Cmd+Enter on a Mac), or leaving the field, saves it; Escape cancels; an
   empty note removes it.
@@ -118,14 +120,14 @@ Arrows are edited on the drawing the same way, with the same keys.
   way is allowed.
 - **Select** an arrow by clicking it — anywhere along a band a little wider
   than the line — or its label. It is drawn heavier in the accent colour, and
-  a toolbar with **Label**, **Comment** and **Remove** appears just above its
-  label (above the middle of the arrow when it has none; below when there is
-  no room above). Selecting a node clears it, and the other way round; click
-  empty space or press Escape to clear it.
-- **Label**, a double-click on an arrow or its label, or Enter on the
-  selected arrow turns the label into an input exactly where it is, at its
-  size, that grows as you type; an arrow with no label gets a small input at
-  its middle. Enter, or leaving the input, saves the label; Escape cancels;
+  a toolbar with the thread icon (Threads) and **×** (Remove) appears just
+  above its label (above the middle of the arrow when it has none; below
+  when there is no room above). Selecting a node clears it, and the other way
+  round; click empty space or press Escape to clear it.
+- **Label** an arrow by a double-click on it or its label, or Enter on the
+  selected arrow: either turns the label into an input exactly where it is,
+  at its size, that grows as you type; an arrow with no label gets a small
+  input at its middle. Enter, or leaving the input, saves the label; Escape cancels;
   an empty label removes it; an unchanged one changes nothing.
 - **Remove**, or Delete or Backspace on the selected arrow, removes it at
   once, without asking.
@@ -157,19 +159,24 @@ A comment thread is a conversation between you and the agent about one node
 or arrow of a board, kept by Delta beside the board rather than in the
 conversation, so the question stays attached to what it is about.
 
-A node with comment threads shows a small badge with the number of its
-comments at its top right; an arrow shows it beside its label, or at its
-middle when it has none. The badge is filled in the accent colour when a
+A node with comment threads shows a small badge with a thread icon at its
+top right; an arrow shows it beside its label, or at its middle when it has
+none. The badge's tooltip says how many comments there are. The badge is filled in the accent colour when a
 thread holds a reply from the agent you have not read — the agent's replies
 appear nowhere else — and outlined in the accent colour when a thread awaits
 the agent's reply. New comments, the agent's or those written in another
 window, appear while you watch, without a reload.
 
-To read or write comments, select the node or arrow and press **Comment** in
-its toolbar, or click its badge. A drawer opens at the bottom of the board
-column, under the drawing — which stays in view, with the node or arrow
-selected — rather than over it, since the drawing moves when the agent
-changes the board. The drawer names the node or arrow and shows its threads,
+To read or write comments, select the node or arrow and press the thread
+icon in its toolbar, or click its badge. A drawer opens at the bottom of the
+board column, under the drawing — which stays in view, with the node or
+arrow selected — rather than over it, since the drawing moves when the agent
+changes the board. The badge of the node or arrow the drawer is open on is
+drawn larger, in a ring; one with no thread yet shows that badge while the
+drawer is open on it, so you can see what you are writing about. Selecting
+another node or arrow leaves the drawer where it is: the selection outline
+shows what the toolbar acts on, the ringed badge what the drawer is about.
+The drawer names the node or arrow beside the thread icon and shows its threads,
 each comment oldest first and marked as yours or the agent's. Opening a
 thread marks it read. Write in the input at the bottom: Ctrl+Enter
 (Cmd+Enter on a Mac) sends and Enter starts a new line, as in the composer.
