@@ -318,6 +318,17 @@ export function invalidateChangedSessionBoard(
 }
 
 /**
+ * A board file of a session was deleted (`board_deleted`): mark the session's
+ * board list stale, so a pane showing its boards drops it.
+ */
+export function invalidateDeletedSessionBoard(
+  queryClient: QueryClient,
+  sessionId: SessionId,
+): void {
+  invalidateDiscardingInFlight(queryClient, queryKeys.sessionBoards(sessionId));
+}
+
+/**
  * A comment thread on a board of a session was written to
  * (`board_comments_changed`): mark everything cached of that board's comments
  * stale — its thread list and every thread of it held — so what something is

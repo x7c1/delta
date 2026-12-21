@@ -58,6 +58,10 @@ pub(crate) enum Command {
         thread: String,
         body: String,
     },
+    /// `rm-board`: delete the board's file.
+    Remove {
+        board: String,
+    },
     /// A command that sends one operation: `set-board`, `add-node`,
     /// `set-node`, `rm-node`, `add-edge`, `set-edge` and `rm-edge`.
     Change {

@@ -28,6 +28,22 @@ impl BoardServer {
         }
     }
 
+    /// Send one request whose success carries no body (`204`), or read the
+    /// error it is.
+    pub(super) fn call_without_answer(
+        &self,
+        method: &str,
+        target: &str,
+        body: Option<Vec<u8>>,
+    ) -> Result<(), BoardCliError> {
+        let response = self.exchange(method, target, body)?;
+        match response.status {
+            200..=299 => Ok(()),
+            401 => Err(BoardCliError::CredentialRefused),
+            status => Err(error_of(status, &response.body)),
+        }
+    }
+
     fn exchange(
         &self,
         method: &str,

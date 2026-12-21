@@ -9,6 +9,7 @@ mod call;
 mod changes;
 mod comments;
 mod create;
+mod delete;
 mod list;
 
 use std::time::Duration;

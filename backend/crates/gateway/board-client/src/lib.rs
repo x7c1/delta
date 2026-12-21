@@ -186,6 +186,11 @@ fn execute(
             let changes = server.changes(&workspace.board_path(&board)?, all)?;
             Ok(output::changes_text(&changes, all))
         }
+        Command::Remove { board } => {
+            let path = workspace.board_path(&board)?;
+            server.delete(&path)?;
+            Ok(output::deleted_text(&workspace.display(&path)))
+        }
         Command::Change { board, op } => {
             let path = workspace.board_path(&board)?;
             let response = server.apply(&path, &WireBoardOpsRequest { ops: vec![op] })?;

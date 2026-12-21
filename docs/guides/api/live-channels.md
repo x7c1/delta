@@ -568,6 +568,20 @@ which frames arrive, and a client must handle each event whenever it lands.
   nothing to rebuild: the next revalidation reads the new board.
 
 ```json
+{ "kind": "board_deleted",
+  "session_id": "sess-1",
+  "path": "docs/orders.board.json",
+  "author": "person" }
+```
+
+- `board_deleted` — the board file at `path` was deleted through Delta, by
+  the session's agent (`author` `agent`) or by a person in the browser
+  (`author` `person`). Only the file is gone: its comment threads and kept
+  layout stay, and come back with the file. A client refetches the session's
+  board list ([boards.md](boards.md#the-board_deleted-event)). A missed event
+  leaves nothing to rebuild: the next listing no longer has the board.
+
+```json
 { "kind": "board_comments_changed",
   "session_id": "sess-1",
   "path": "docs/orders.board.json",

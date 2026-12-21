@@ -173,6 +173,44 @@ export function useApplySessionBoardOpsMutation(
 }
 
 /**
+ * The mutation behind {@link useDeleteSessionBoardMutation}, apart from the
+ * hook so it can run without React. Its variable is the board's path. On
+ * success the board leaves the cached list of the session's boards at once,
+ * and the list is marked stale, as its `board_deleted` event would mark it.
+ */
+export function deleteSessionBoardOptions(
+  client: ApiClient,
+  queryClient: QueryClient,
+  sessionId: SessionId,
+): UseMutationOptions<void, Error, string> {
+  return {
+    mutationFn: (path) => client.deleteSessionBoard(sessionId, path),
+    onSuccess: async (_, path) => {
+      const listKey = queryKeys.sessionBoards(sessionId);
+      await queryClient.cancelQueries({ queryKey: listKey, exact: true });
+      queryClient.setQueryData<BoardListResponse>(listKey, (list) =>
+        list && { ...list, boards: list.boards.filter((entry) => entry.path !== path) },
+      );
+      void queryClient.invalidateQueries({ queryKey: listKey, exact: true });
+    },
+  };
+}
+
+/**
+ * Delete one of a session's board files
+ * (`DELETE /api/sessions/{id}/board?path=`) as a person, taking it out of the
+ * cached board list (see {@link deleteSessionBoardOptions}). A refused delete
+ * is the mutation's error (an `ApiError` with the server's message).
+ */
+export function useDeleteSessionBoardMutation(
+  client: ApiClient,
+  sessionId: SessionId,
+): UseMutationResult<void, Error, string> {
+  const queryClient = useQueryClient();
+  return useMutation(deleteSessionBoardOptions(client, queryClient, sessionId));
+}
+
+/**
  * The comment threads of one of a session's boards
  * (`GET /api/sessions/{id}/board/threads?path=`), each saying whether the
  * person has an agent's comment in it to read. Refetched when a

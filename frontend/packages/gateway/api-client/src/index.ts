@@ -88,6 +88,7 @@ export {
 export { useProvidersQuery } from './provider-queries';
 export {
   useApplySessionBoardOpsMutation,
+  useDeleteSessionBoardMutation,
   useMarkSessionCommentThreadReadMutation,
   useReplyToSessionCommentThreadMutation,
   useSessionBoardQuery,
@@ -108,6 +109,7 @@ export {
   invalidateAll,
   invalidateChangedBoardComments,
   invalidateChangedSessionBoard,
+  invalidateDeletedSessionBoard,
   invalidateRepositoriesAndPullRequests,
   invalidateSessions,
   invalidateSessionsCoalesced,

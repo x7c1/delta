@@ -10,7 +10,7 @@ use super::*;
 /// nodes `api` and `q` and the edge `e-1` between them, with its board token.
 pub(super) struct Commented {
     pub(super) state: AppState,
-    _cwd: tempfile::TempDir,
+    cwd: tempfile::TempDir,
     token: String,
 }
 
@@ -20,11 +20,7 @@ impl Commented {
         let cwd = tempfile::tempdir().unwrap();
         let token = session_in(&state, "sess-a", cwd.path()).await;
         board_file_at(cwd.path(), "a.board.json", "b-a", "A");
-        let commented = Commented {
-            state,
-            _cwd: cwd,
-            token,
-        };
+        let commented = Commented { state, cwd, token };
         let (status, body) = commented
             .request(
                 "POST",
@@ -38,6 +34,11 @@ impl Commented {
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         commented
+    }
+
+    /// The session's working directory, which holds `a.board.json`.
+    pub(super) fn cwd(&self) -> &Path {
+        self.cwd.path()
     }
 
     pub(super) async fn request(

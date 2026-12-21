@@ -5,6 +5,7 @@ import {
   firstOtherSessionId,
   invalidateChangedBoardComments,
   invalidateChangedSessionBoard,
+  invalidateDeletedSessionBoard,
   invalidateRepositoriesAndPullRequests,
   invalidateSessions,
   invalidateSessionsCoalesced,
@@ -65,7 +66,8 @@ import { useNotificationStore } from '../store/notificationStore';
  * A `board_changed` touches the query cache only: the session's board list and
  * the board it names refetch where the board pane shows them. A
  * `board_comments_changed` likewise refetches the comments of the board it
- * names — its thread list and every thread of it held.
+ * names — its thread list and every thread of it held. A `board_deleted`
+ * refetches the session's board list alone.
  *
  * The repository-clone events are the one family naming no session at all: they
  * report a workspace-level job, so they are routed by repository rather than by
@@ -402,6 +404,12 @@ export function applySessionEvent(
         event.path,
         event.revision,
       );
+      break;
+    case 'board_deleted':
+      // A board file was deleted through Delta, by the agent or by a person.
+      // The session's board list refetches, so a pane showing it drops the
+      // board's tab and chooses another.
+      invalidateDeletedSessionBoard(queryClient, event.session_id);
       break;
     case 'board_comments_changed':
       // A comment was written on the board, by the agent or by a person, or

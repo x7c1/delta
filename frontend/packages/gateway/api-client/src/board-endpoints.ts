@@ -93,6 +93,18 @@ export class BoardEndpoints extends SendEndpoints {
   }
 
   /**
+   * `DELETE /api/sessions/{id}/board?path=` — delete one of the session's
+   * board files, as a person (`204`). Only the file goes: the comment threads
+   * and layout kept by the board's id stay, and come back with the file. A
+   * path with no board file is an {@link ApiError} (`404`).
+   */
+  deleteSessionBoard(sessionId: SessionId, path: string): Promise<void> {
+    return this.requestNoContent(sessionBoardRoute(sessionId, 'board', path), {
+      method: 'DELETE',
+    });
+  }
+
+  /**
    * `GET /api/sessions/{id}/board/threads?path=` — the comment threads on the
    * nodes and edges the board has now, those awaiting the agent's reply first,
    * each saying whether it holds an agent's comment the person has not read.

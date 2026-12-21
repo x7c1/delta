@@ -1,11 +1,14 @@
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SessionId } from '@delta/model';
-import type { BoardResponse } from '@delta/wire-gen';
+import type { BoardEntry, BoardResponse } from '@delta/wire-gen';
+import { useDeleteSessionBoardMutation } from '@delta/api-client';
 import { Panel } from '@delta/ui-kit';
+import { useApiClient } from '../../data/apiContext';
 import { useNavStore } from '../../store/navStore';
 import { isLetterKey } from '../../undoKeys';
 import { BoardCommentDrawer } from './BoardCommentDrawer';
 import { BoardTabs } from './BoardTabs';
+import { DeleteBoardDialog } from './DeleteBoardDialog';
 import { BoardView, isTextField, type DrawnComments } from './BoardView';
 import { isPersonRevision } from './personRevisions';
 import { useBoardComments } from './useBoardComments';
@@ -21,6 +24,36 @@ function Note({ children, testId }: { children: ReactNode; testId: string }) {
       className="flex h-full flex-col items-center justify-center gap-1 p-6 text-center text-secondary text-fg-muted"
     >
       {children}
+    </div>
+  );
+}
+
+/** Why something the person asked of the board was refused, until dismissed. */
+function ErrorBar({
+  children,
+  testId,
+  onDismiss,
+}: {
+  children: ReactNode;
+  testId: string;
+  onDismiss: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      data-testid={testId}
+      className="flex shrink-0 items-start gap-2 border-t border-border-default bg-danger/5 px-3 py-1.5 text-caption text-danger"
+    >
+      <p className="min-w-0 flex-1 break-words">{children}</p>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss"
+        title="Dismiss"
+        className="shrink-0 rounded-sm px-1 leading-none hover:bg-danger/10"
+      >
+        ×
+      </button>
     </div>
   );
 }
@@ -101,6 +134,11 @@ function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
  * the pane; the body draws the board as Delta lays it out, or says why there
  * is nothing to draw, and says why a change was refused.
  *
+ * A tab's `×` deletes its board's file once the person confirms it (see
+ * `DeleteBoardDialog`); the deletion is not an edit, so undo does not bring
+ * it back. Deleting the board shown shows its right neighbour, or its left
+ * one when it was the last tab.
+ *
  * Under the drawing, the comment drawer opens on the node or edge whose
  * thread button or badge was clicked (see `BoardCommentDrawer`), which
  * it selects; Escape, in the drawer or on the drawing, closes it and gives
@@ -147,6 +185,38 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
     }
   };
 
+  const client = useApiClient();
+  const deleteBoard = useDeleteSessionBoardMutation(client, sessionId);
+  const [deleting, setDeleting] = useState<BoardEntry | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  // The board shown moves to the deleted one's right neighbour (its left
+  // one when it was last) as the delete is sent, so the pane never falls
+  // back to the first board in between; a refused delete moves it back.
+  const confirmDelete = () => {
+    if (deleting === null) {
+      return;
+    }
+    const { path } = deleting;
+    setDeleting(null);
+    setDeleteError(null);
+    const wasShown = path === selectedPath;
+    if (wasShown) {
+      const at = boards.findIndex((entry) => entry.path === path);
+      const neighbour = boards[at + 1] ?? boards[at - 1];
+      if (neighbour !== undefined) {
+        choose(neighbour.path);
+      }
+    }
+    deleteBoard.mutate(path, {
+      onError: (error) => {
+        if (wasShown) {
+          choose(path);
+        }
+        setDeleteError(`Could not delete ${path}: ${error.message}`);
+      },
+    });
+  };
+
   // When a tab's title edit ends, the drawing takes the focus, so the keys
   // that undo and redo work at once.
   const retitle = (path: string, title: string | null) => {
@@ -166,6 +236,7 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
           selectedPath={selectedPath}
           onChoose={choose}
           onRetitle={editable ? retitle : undefined}
+          onDelete={setDeleting}
         />
       ) : (
         <h2
@@ -280,22 +351,14 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
           />
         )}
         {editor.error !== null && (
-          <div
-            role="alert"
-            data-testid="board-edit-error"
-            className="flex shrink-0 items-start gap-2 border-t border-border-default bg-danger/5 px-3 py-1.5 text-caption text-danger"
-          >
-            <p className="min-w-0 flex-1 break-words">{editor.error}</p>
-            <button
-              type="button"
-              onClick={editor.dismissError}
-              aria-label="Dismiss"
-              title="Dismiss"
-              className="shrink-0 rounded-sm px-1 leading-none hover:bg-danger/10"
-            >
-              ×
-            </button>
-          </div>
+          <ErrorBar testId="board-edit-error" onDismiss={editor.dismissError}>
+            {editor.error}
+          </ErrorBar>
+        )}
+        {deleteError !== null && (
+          <ErrorBar testId="board-delete-error" onDismiss={() => setDeleteError(null)}>
+            {deleteError}
+          </ErrorBar>
         )}
         {list.data?.truncated === true && (
           <p className="shrink-0 border-t border-border-default px-3 py-1.5 text-caption text-fg-subtle">
@@ -304,6 +367,11 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
           </p>
         )}
       </div>
+      <DeleteBoardDialog
+        entry={deleting}
+        onCancel={() => setDeleting(null)}
+        onConfirm={confirmDelete}
+      />
     </Panel>
   );
 }

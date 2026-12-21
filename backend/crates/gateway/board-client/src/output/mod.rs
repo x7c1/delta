@@ -18,6 +18,9 @@ pub(crate) use changes_text::changes_text;
 mod created_text;
 pub(crate) use created_text::created_text;
 
+mod deleted_text;
+pub(crate) use deleted_text::deleted_text;
+
 mod comment_threads_text;
 pub(crate) use comment_threads_text::comment_threads_text;
 

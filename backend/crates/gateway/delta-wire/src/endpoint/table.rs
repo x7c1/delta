@@ -167,6 +167,11 @@ declare_endpoints! {
         request = WireBoardOpsRequest,
         response = WireBoardOpsResponse;
 
+    /// Deletes the board file at `?path=` in the session's working directory,
+    /// as `DeleteBoard` does for an agent: a person's delete, made in the
+    /// browser. Answers `204`.
+    DeleteSessionBoard: DELETE "/api/sessions/{id}/board";
+
     /// The comment threads of the board at `?path=` in the session's working
     /// directory, as `ListCommentThreads` lists them, each also saying
     /// whether it holds an agent's comment the person has not read.
@@ -449,6 +454,12 @@ declare_endpoints! {
     ApplyBoardOps: POST "/board/board/ops",
         request = WireBoardOpsRequest,
         response = WireBoardOpsResponse;
+
+    /// Deletes the board file at `?path=` and answers `204`. Only the file
+    /// is removed: the comment threads, layout and change log kept by the
+    /// board's id stay, so restoring the file brings them back. `404` unless
+    /// a regular file is there.
+    DeleteBoard: DELETE "/board/board";
 
     /// The comment threads on the nodes and edges the board at `?path=` has
     /// now, those awaiting the agent's reply first. A thread whose target is

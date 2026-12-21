@@ -49,7 +49,9 @@ const MAX_BOARD_LAYOUT_ENGINE_BYTES = 64;
  * board. A batch of operations (`POST /api/sessions/{id}/board/ops`) is
  * applied to the file all or nothing, answered with the board as written,
  * and announced as a person's `board_changed`; a batch that breaks a rule is
- * refused with `422 board_ops_refused`. The kept layouts
+ * refused with `422 board_ops_refused`. A delete
+ * (`DELETE /api/sessions/{id}/board`) removes the file alone, keeping its
+ * comments and layout, and is announced as a person's `board_deleted`. The kept layouts
  * (`/api/boards/{board_id}/layout`) answer from `MockStore.boardLayouts`, with
  * the server's checks and `404` when none is kept.
  */
@@ -181,6 +183,33 @@ export function boardHandlers({
       });
       const body: BoardOpsResponse = { ...written, revision };
       return HttpResponse.json(body);
+    }),
+
+    http.delete('*/api/sessions/:id/board', ({ params, request }) => {
+      const id = String(params.id);
+      if (!sessionExists(id)) {
+        return boardError(404, {
+          error: `no session ${id}`,
+          code: 'session_not_found',
+        });
+      }
+      const path = new URL(request.url).searchParams.get('path') ?? '';
+      const files = store.boardFiles[id] ?? [];
+      const at = files.findIndex((entry) => entry.path === path);
+      if (at < 0) {
+        return boardError(404, {
+          error: `no board at ${path}`,
+          code: 'board_not_found',
+        });
+      }
+      files.splice(at, 1);
+      announceServerEvent({
+        kind: 'board_deleted',
+        session_id: id,
+        path,
+        author: 'person',
+      });
+      return new HttpResponse(null, { status: 204 });
     }),
 
     http.get('*/api/boards/:boardId/layout', ({ params }) => {

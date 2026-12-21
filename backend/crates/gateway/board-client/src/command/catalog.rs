@@ -189,6 +189,17 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
         },
     },
     CommandUsage {
+        name: "rm-board",
+        args: "<board>",
+        summary: "delete a board's file, only when the user asks for it",
+        values: &[],
+        flags: &[],
+        build: |given, usage| {
+            let [board] = given.exactly(usage)?;
+            Ok(Command::Remove { board })
+        },
+    },
+    CommandUsage {
         name: "add-node",
         args: "<board> --label <text> [--id <id>] [--note <text>]",
         summary: "add a node",

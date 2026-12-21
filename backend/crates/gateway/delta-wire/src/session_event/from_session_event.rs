@@ -185,6 +185,15 @@ impl From<SessionEvent> for WireSessionEvent {
                 revision,
                 author: WireBoardChangeAuthor::from(author),
             },
+            SessionEvent::BoardDeleted {
+                session_id,
+                path,
+                author,
+            } => Self::BoardDeleted {
+                session_id: session_id.0,
+                path,
+                author: WireBoardChangeAuthor::from(author),
+            },
             SessionEvent::BoardCommentsChanged {
                 session_id,
                 path,
