@@ -1,34 +1,17 @@
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SessionId } from '@delta/model';
-import type { BoardEntry, BoardResponse } from '@delta/wire-gen';
+import type { BoardResponse } from '@delta/wire-gen';
 import { Panel } from '@delta/ui-kit';
 import { useNavStore } from '../../store/navStore';
 import { isLetterKey } from '../../undoKeys';
 import { BoardCommentDrawer } from './BoardCommentDrawer';
+import { BoardTabs } from './BoardTabs';
 import { BoardView, isTextField, type DrawnComments } from './BoardView';
 import { isPersonRevision } from './personRevisions';
 import { useBoardComments } from './useBoardComments';
 import { useBoardEditor, type BoardEditor, type BoardItem } from './useBoardEditor';
 import { useBoardLayout } from './useBoardLayout';
 import { useSessionBoard } from './useSessionBoard';
-
-/**
- * The name a board goes by in the pane: its title, with its path beside it
- * when another listed board has the same title, or just its path when the
- * file cannot be read (and so has no title).
- */
-export function boardName(entry: BoardEntry, entries: BoardEntry[]): string {
-  if (entry.state === 'unreadable') {
-    return entry.path;
-  }
-  const shared = entries.some(
-    (other) =>
-      other !== entry &&
-      other.state === 'readable' &&
-      other.title === entry.title,
-  );
-  return shared ? `${entry.title} (${entry.path})` : entry.title;
-}
 
 /** A line of text in the pane's body, for the states with no diagram. */
 function Note({ children, testId }: { children: ReactNode; testId: string }) {
@@ -113,10 +96,10 @@ function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
  * The board pane: the focused session's boards, which the person can edit
  * node by node (see `BoardView`), undoing and redoing their own edits with
  * the keys `historyKey` reads while the drawing has the focus (not the
- * comment drawer). The header names the board shown — with a picker when the
- * session has more than one — adds a node to it, and closes the pane; the
- * body draws the board as Delta lays it out, or says why there is nothing to
- * draw, and says why a change was refused.
+ * comment drawer). The header lists the session's boards as tabs (see
+ * `BoardTabs`), adds a node to the one shown, and closes the pane; the body
+ * draws the board as Delta lays it out, or says why there is nothing to draw,
+ * and says why a change was refused.
  *
  * Under the drawing, the comment drawer opens on the node or edge whose
  * thread button or badge was clicked (see `BoardCommentDrawer`), which
@@ -131,7 +114,6 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
   const [fontFamily] = useState(
     () => getComputedStyle(document.body).fontFamily || 'sans-serif',
   );
-  const selected = boards.find((entry) => entry.path === selectedPath);
   const editor = useBoardEditor(sessionId, selectedPath, board.data?.board, () => {
     void board.refetch();
   });
@@ -167,26 +149,14 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
 
   const header = (
     <div className="flex min-w-0 items-center gap-2">
-      {boards.length > 1 && selectedPath !== null ? (
-        <select
-          value={selectedPath}
-          onChange={(event) => choose(event.target.value)}
-          aria-label="Board"
-          data-testid="board-picker"
-          className="min-w-0 flex-1 truncate rounded-sm border border-border-default bg-surface px-2 py-1 text-secondary text-fg focus:border-accent-hover focus:outline-hidden"
-        >
-          {boards.map((entry) => (
-            <option key={entry.path} value={entry.path}>
-              {boardName(entry, boards)}
-            </option>
-          ))}
-        </select>
+      {selectedPath !== null ? (
+        <BoardTabs boards={boards} selectedPath={selectedPath} onChoose={choose} />
       ) : (
         <h2
           data-testid="board-title"
           className="min-w-0 flex-1 truncate text-secondary font-medium text-fg"
         >
-          {selected === undefined ? 'Board' : boardName(selected, boards)}
+          Board
         </h2>
       )}
       {editable && (
