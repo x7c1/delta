@@ -84,9 +84,9 @@ function besideLabel(points: readonly Point[], box: Rect | undefined) {
  *
  * Clicking the band selects the edge through React Flow (see `BoardView`);
  * clicking its label selects it here, and double-clicking the label opens it
- * in an input. The selected edge is drawn heavier in the accent colour, with a
- * halo that sets it apart from the hover highlight. While its label is open,
- * an input takes the label's place — the same point, size and type, growing
+ * in an input. The selected edge is drawn heavier in the accent colour, as
+ * the hovered one is. While its label is open, an input takes the label's
+ * place — the same point, size and type, growing
  * with the text — or, for an edge with no label, a small input sits at the
  * middle of its route.
  *
@@ -153,7 +153,6 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
         />
         {selected && (
           <>
-            <path d={path} className="delta-board-edge-halo" />
             <path d={path} className="delta-board-edge-selected" />
             <path d={arrow} className="delta-board-arrow-selected" />
           </>
@@ -201,7 +200,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
               data-hovered={highlighted || undefined}
               data-selected={selected || undefined}
               aria-hidden={data.removing || undefined}
-              className={`delta-board-edge-label nodrag nopan absolute whitespace-pre rounded-sm bg-surface text-fg-muted${look}${highlighted ? ' delta-board-hovered' : ''}${selected ? ' delta-board-selected' : ''}`}
+              className={`delta-board-edge-label nodrag nopan absolute whitespace-pre rounded-xs bg-surface text-fg-muted${look}${highlighted ? ' delta-board-hovered' : ''}${selected ? ' delta-board-selected' : ''}`}
               style={{
                 ...lineStyle(NOTE_FONT),
                 padding: `0 ${EDGE_LABEL_PADDING_X}px`,

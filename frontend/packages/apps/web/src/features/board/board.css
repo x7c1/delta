@@ -68,7 +68,7 @@
 .delta-board .delta-board-connect-target {
   position: absolute;
   box-sizing: border-box;
-  border-radius: 6px;
+  border-radius: 4px;
   outline: 2px solid rgb(var(--delta-color-accent));
   outline-offset: 2px;
   background: rgb(var(--delta-color-accent) / 0.08);
@@ -189,32 +189,18 @@
 }
 
 /* The node the person selected: its own border, in the accent colour and
- * doubled inwards (an inset shadow, so the box keeps its size), so it does not
- * read as the change mark (a glow around the border). A node both selected
- * and changed shows both. */
+ * doubled inwards, so it does not read as the change mark (a glow around the
+ * border). Drawn as an outline over the border (a negative offset, so the box
+ * keeps its size) rather than in the border's colour and shadow, which the
+ * change mark fades: selecting and deselecting take effect at once. A node
+ * both selected and changed shows both. */
 .delta-board .delta-board-node.delta-board-selected {
-  border-color: rgb(var(--delta-color-accent));
-  box-shadow: inset 0 0 0 1px rgb(var(--delta-color-accent));
+  outline: 2px solid rgb(var(--delta-color-accent));
+  outline-offset: -2px;
 }
 
-.delta-board .delta-board-node.delta-board-selected.delta-board-changed {
-  box-shadow:
-    inset 0 0 0 1px rgb(var(--delta-color-accent)),
-    0 0 0 3px rgb(var(--delta-color-accent) / 0.35);
-}
-
-/* The edge the person selected: drawn heavier in the accent colour over a
- * faint halo, so it does not read as the hover highlight or the change mark.
- * Its label gets an outline set off from it. */
-.delta-board .delta-board-edge-halo {
-  fill: none;
-  stroke: rgb(var(--delta-color-accent) / 0.2);
-  stroke-width: 9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-
+/* The edge the person selected: the line itself drawn heavier in the accent
+ * colour, and its label edged in the accent colour on its own edge. */
 .delta-board .delta-board-edge-selected {
   fill: none;
   stroke: rgb(var(--delta-color-accent));
@@ -232,7 +218,7 @@
 
 .delta-board .delta-board-edge-label.delta-board-selected {
   outline: 2px solid rgb(var(--delta-color-accent));
-  outline-offset: 1px;
+  outline-offset: 0;
 }
 
 .delta-board .delta-board-edge-label.delta-board-selected .delta-board-edge-label-text {

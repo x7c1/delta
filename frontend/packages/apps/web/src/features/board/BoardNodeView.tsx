@@ -73,7 +73,7 @@ export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
       data-changed={data.changed || undefined}
       data-selected={data.selected || undefined}
       data-draft={data.draft || undefined}
-      className={`delta-board-node box-border flex h-full w-full flex-col justify-center rounded-md ${look}`}
+      className={`delta-board-node box-border flex h-full w-full flex-col justify-center rounded-sm ${look}`}
       style={{
         borderWidth: NODE_BORDER,
         borderStyle: data.removing || data.draft ? 'dashed' : 'solid',
