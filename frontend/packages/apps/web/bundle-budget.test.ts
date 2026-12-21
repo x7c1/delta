@@ -66,14 +66,14 @@ describe('bundleBudget', () => {
 
   it('holds a chunk named in the per-chunk limits to its own budget', () => {
     const bundle = {
-      'assets/elk.js': chunk('assets/elk.js', 150_000, 'elk.bundled'),
+      'assets/elk.js': chunk('assets/elk.js', 150_000, 'elkWorker'),
       'assets/index.js': chunk('assets/index.js', 90_000),
     };
-    expect(runGenerateBundle(100, bundle, { 'elk.bundled': 160 }).run).not.toThrow();
-    expect(runGenerateBundle(100, bundle, { 'elk.bundled': 140 }).run).toThrow(
+    expect(runGenerateBundle(100, bundle, { elkWorker: 160 }).run).not.toThrow();
+    expect(runGenerateBundle(100, bundle, { elkWorker: 140 }).run).toThrow(
       'assets/elk.js (150.00 kB > 140 kB limit)',
     );
-    expect(runGenerateBundle(80, bundle, { 'elk.bundled': 160 }).run).toThrow(
+    expect(runGenerateBundle(80, bundle, { elkWorker: 160 }).run).toThrow(
       'assets/index.js (90.00 kB > 80 kB limit)',
     );
   });

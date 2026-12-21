@@ -3,8 +3,7 @@ import type { Point, Rect } from './geometry';
 /**
  * Straightening the small jogs ELK leaves at the ends of edge routes.
  *
- * Laid out from a previous layout, ELK keeps every node where it was, but it
- * still spreads the points where edges meet a node along the node's side. An
+ * ELK spreads the points where edges meet a node along the node's side. An
  * edge's start on one node and its end on the next layer can then sit a few
  * pixels apart across the layers, and the orthogonal router fills the
  * difference with a small horizontal jog: a straight edge drawn with a kink.

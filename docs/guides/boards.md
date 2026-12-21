@@ -168,7 +168,7 @@ Arrows are edited on the drawing the same way, with the same keys.
 
 Ctrl+Z (Cmd+Z on a Mac) undoes your last edit of the board shown, and
 Ctrl+Shift+Z (Cmd+Shift+Z) or Ctrl+Y redoes it. A removed node comes back
-with its name, its note and every arrow it took with it, in the place it had;
+with its name, its note and every arrow it took with it;
 a renamed node, a changed note, a relabelled arrow or a retitled board gets
 its old text back;
 an added node or arrow is removed again. A node or arrow that comes back
@@ -239,12 +239,20 @@ comments are not announced.
 
 ## When the board changes
 
-When the board changes, the pane redraws it with the change, keeping
-the rest of the picture where it was. When nodes move or change size, they
-glide to their new places while the arrows are hidden, and the arrows reappear
-once the nodes arrive; a change that moves no node keeps the arrows in view.
-With your system's reduced-motion setting on, the nodes move without the
-animation.
+When the board changes, the pane lays it out afresh, so that the arrows are
+routed anew for the board as it now is rather than worked around the change,
+and lines the new picture up with the one before, so the drawing does not jump
+as a whole. A board that did not change is laid out exactly as before. When
+nodes move or change size, they glide to their new places while the arrows are
+hidden, and the arrows reappear once the nodes arrive; a change that moves no
+node keeps the arrows in view. With your system's reduced-motion setting on,
+the nodes move without the animation.
+
+The layout runs in the background, so the page stays responsive while a large
+board is laid out. If laying out a change takes longer than three seconds, the
+pane stops and keeps showing the picture before it, and tries again at the
+next change; the browser console says which board it gave up on. A board shown
+for the first time has no picture to keep, so the pane waits for its layout.
 
 Once they are in place, the nodes and arrows the change added or changed —
 a new or renamed node, a node with a new note, a new arrow, or an arrow with a
@@ -269,7 +277,7 @@ database, by the board's id, not in the board file: a renamed or moved board
 keeps its layout, and every session showing the same board shares it. The
 layout is this Delta's only — another machine, or a fresh installation, lays
 the board out afresh. When the board changed while the page was closed, the
-pane starts from the kept layout and places only what is new.
+pane lays it out with the change and lines it up with the kept layout.
 
 A change made outside Delta — your editor, `git checkout`, a pull — appears
 within a few seconds while the pane is open, and when you come back to the

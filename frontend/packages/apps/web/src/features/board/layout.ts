@@ -1,19 +1,19 @@
 import type { Board } from '@delta/wire-gen';
-import type {
-  ELK,
-  ElkExtendedEdge,
-  ElkNode,
-  LayoutOptions,
-} from 'elkjs/lib/elk-api';
+import Elk, {
+  type ElkExtendedEdge,
+  type ElkNode,
+  type LayoutOptions,
+} from 'elkjs/lib/elk-api.js';
 import type { Point, Rect, Size } from './geometry';
 import { straightenJogs } from './straighten';
 
 /**
  * The layout boundary of the board pane: the one place that turns a board —
  * nodes and edges, no coordinates — into positions, and the only module that
- * imports `elkjs` (a test checks it). The pane draws what `layout` returns as
- * it is, so swapping the algorithm means changing this file and
- * `straighten.ts`, which corrects the routes ELK returns.
+ * imports `elkjs` (a test checks it), besides `elkWorker.ts`, the Web Worker
+ * ELK runs in. The pane draws what `layout` returns as it is, so swapping the
+ * algorithm means changing this file and `straighten.ts`, which corrects the
+ * routes ELK returns.
  */
 
 export type { Point, Rect, Size } from './geometry';
@@ -33,12 +33,13 @@ export interface BoardLayout {
  * does with `previous`, or the shape {@link keptLayout} writes, changes: a
  * kept layout under another name is then ignored rather than misread.
  */
-export const LAYOUT_ENGINE = 'elk-layered/1';
+export const LAYOUT_ENGINE = 'elk-layered/2';
 
 /**
  * What is kept of a layout across reloads: only what the next run reads from
- * `previous` — each node's rectangle. Edge routes are recomputed every run,
- * so they are not kept.
+ * `previous` — each node's rectangle, which places the new picture where the
+ * reader last saw the board (see {@link layout}). Edge routes are recomputed
+ * every run, so they are not kept.
  */
 export interface KeptLayout {
   nodes: Record<string, Rect>;
@@ -53,7 +54,7 @@ export function keptLayout(placed: BoardLayout): KeptLayout {
  * A layout kept across reloads, as `previous` for {@link layout}: `null`
  * unless it was written under {@link LAYOUT_ENGINE} and has the shape
  * {@link KeptLayout} describes, every number finite. Anything else is
- * ignored, and the board is laid out from scratch.
+ * ignored, and the board is laid out without one.
  */
 export function previousFromKept(
   engine: string,
@@ -153,9 +154,6 @@ function isRect(value: unknown): value is Rect {
   );
 }
 
-/** Gap between a new node and the lowest node it is seeded under. */
-const SEED_GAP = 56;
-
 /** Every layout: top to bottom, orthogonal routes, room for edge labels. */
 const BASE_OPTIONS: LayoutOptions = {
   'elk.algorithm': 'layered',
@@ -171,54 +169,203 @@ const BASE_OPTIONS: LayoutOptions = {
 };
 
 /**
- * With a previous layout, every phase that would otherwise decide the picture
- * afresh reads the seeded positions instead, so what the reader already knows
- * stays where it was.
+ * How long a layout may take, when a picture of the board is already shown,
+ * before {@link layout} stops waiting for it (see {@link LayoutRunOptions}).
  */
-const INTERACTIVE_OPTIONS: LayoutOptions = {
-  'elk.layered.cycleBreaking.strategy': 'INTERACTIVE',
-  'elk.layered.layering.strategy': 'INTERACTIVE',
-  'elk.layered.crossingMinimization.strategy': 'INTERACTIVE',
-  'elk.layered.nodePlacement.strategy': 'INTERACTIVE',
-};
-
-let elk: Promise<ELK> | null = null;
+export const LAYOUT_TIMEOUT_MS = 3_000;
 
 /**
- * ELK, loaded on first use. The bundled build runs on the main thread (no
- * worker setup), which is fine for the board sizes expected; it is a large
- * module, so it is its own chunk and only a pane that lays a board out loads
- * it.
+ * What {@link layout} rejects with when it gave up on a layout after
+ * {@link LAYOUT_TIMEOUT_MS}. The engine was stopped with it, and the next
+ * layout starts a new one.
  */
-function loadElk(): Promise<ELK> {
-  elk ??= import('elkjs/lib/elk.bundled.js').then(
-    ({ default: Elk }) => new Elk(),
+export class LayoutTimeoutError extends Error {
+  constructor() {
+    super(`laying the board out took longer than ${LAYOUT_TIMEOUT_MS} ms`);
+    this.name = 'LayoutTimeoutError';
+  }
+}
+
+/** How {@link layout} runs. */
+export interface LayoutRunOptions {
+  /**
+   * Give up after {@link LAYOUT_TIMEOUT_MS}, rejecting with
+   * {@link LayoutTimeoutError}. For a board whose previous picture is on
+   * screen and can stay there; a board with nothing shown yet waits however
+   * long its first layout takes.
+   */
+  timeLimit?: boolean;
+}
+
+/**
+ * What lays a graph out: ELK, behind the one call {@link layout} makes, and a
+ * way to stop it. {@link setLayoutEngineFactory} replaces it, for tests.
+ */
+export interface LayoutEngine {
+  layout(graph: ElkNode): Promise<ElkNode>;
+  /**
+   * Stop the engine, so that it uses no more CPU. A layout still running on
+   * it never answers.
+   */
+  terminate(): void;
+}
+
+/** The engine in use, and how to fail each layout still waiting on it. */
+interface RunningEngine {
+  engine: LayoutEngine;
+  waiting: Set<() => void>;
+}
+
+/** Rejected with when another layout's time limit stopped the engine. */
+class EngineStopped extends Error {}
+
+let engineFactory: () => LayoutEngine = defaultEngine;
+let running: RunningEngine | null = null;
+
+/**
+ * Make every layout from now on run on an engine `factory` makes, or, given
+ * `null`, on the default one. A layout already running finishes, or not, on
+ * the engine it started on. For tests.
+ */
+export function setLayoutEngineFactory(
+  factory: (() => LayoutEngine) | null,
+): void {
+  engineFactory = factory ?? defaultEngine;
+  running = null;
+}
+
+/**
+ * ELK in a Web Worker, so a layout never blocks the page: `elkjs`'s API on
+ * this thread posts each layout to `elkWorker.ts`, which the build emits as a
+ * file of its own, served from the page's origin (the Content-Security-Policy
+ * allows workers from `script-src 'self'` alone). ELK is large, so neither the
+ * app's main chunk nor the board pane's carries it.
+ *
+ * Where there is no `Worker` (the unit tests, under jsdom) ELK runs in
+ * process instead, from its bundled build. A production build drops that
+ * branch, so it ships ELK once, in the worker.
+ */
+function defaultEngine(): LayoutEngine {
+  if (!import.meta.env.PROD && typeof Worker === 'undefined') {
+    return inProcessEngine();
+  }
+  const elk = new Elk({
+    workerFactory: () =>
+      new Worker(new URL('./elkWorker.ts', import.meta.url), { type: 'module' }),
+  });
+  return {
+    layout: (graph) => elk.layout(graph),
+    terminate: () => elk.terminateWorker(),
+  };
+}
+
+/** ELK on this thread, loaded on first use; it cannot be stopped. */
+function inProcessEngine(): LayoutEngine {
+  const elk = import('elkjs/lib/elk.bundled.js').then(
+    ({ default: Bundled }) => new Bundled(),
   );
-  return elk;
+  return {
+    layout: async (graph) => (await elk).layout(graph),
+    terminate: () => {},
+  };
+}
+
+/**
+ * Lay `graph` out on the engine in use, starting one when there is none. A
+ * layout whose engine another layout's time limit stopped runs again on the
+ * next engine.
+ */
+async function runElk(graph: ElkNode, timeLimit: boolean): Promise<ElkNode> {
+  for (;;) {
+    running ??= { engine: engineFactory(), waiting: new Set() };
+    try {
+      return await runOn(running, graph, timeLimit);
+    } catch (error) {
+      if (!(error instanceof EngineStopped)) {
+        throw error;
+      }
+    }
+  }
+}
+
+function runOn(
+  on: RunningEngine,
+  graph: ElkNode,
+  timeLimit: boolean,
+): Promise<ElkNode> {
+  return new Promise((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stopped = () => {
+      clearTimeout(timer);
+      reject(new EngineStopped());
+    };
+    const settle = () => {
+      clearTimeout(timer);
+      on.waiting.delete(stopped);
+    };
+    on.waiting.add(stopped);
+    if (timeLimit) {
+      timer = setTimeout(() => {
+        settle();
+        stopEngine(on);
+        reject(new LayoutTimeoutError());
+      }, LAYOUT_TIMEOUT_MS);
+    }
+    on.engine.layout(graph).then(
+      (result) => {
+        settle();
+        resolve(result);
+      },
+      (error: unknown) => {
+        settle();
+        reject(error);
+      },
+    );
+  });
+}
+
+/**
+ * Stop `engine`, so the next layout starts a new one, and run every layout
+ * still waiting on it again there.
+ */
+function stopEngine(engine: RunningEngine): void {
+  if (running === engine) {
+    running = null;
+  }
+  engine.engine.terminate();
+  const waiting = [...engine.waiting];
+  engine.waiting.clear();
+  for (const stopped of waiting) {
+    stopped();
+  }
 }
 
 /**
  * Lay `board` out. `sizes` gives each node's size as it renders; `previous`
- * is the last layout of the same board, or `null` to lay it out from scratch.
+ * is the last layout of the same board, or `null` for none.
  *
- * With `previous`, the layout keeps what the reader knows: ELK's layered
- * algorithm runs with its interactive strategies, seeded with the previous
- * positions, and a node the previous layout did not have is seeded just below
- * the known nodes it connects to (below the whole picture when it connects to
- * none). The result is then shifted so the nodes both layouts share move as
- * little as possible as a whole: ELK normalises its output to its own origin,
- * and a new node on the left would otherwise push everything right.
+ * Every run lays the board out from scratch, so that each edit gets routes
+ * chosen afresh rather than ones that degrade edit by edit, and a board that
+ * was not edited is laid out exactly as before. `previous` only keeps the
+ * picture from jumping as a whole: the result is shifted so the nodes both
+ * layouts share move as little as possible together (the median of their
+ * displacements on each axis). ELK normalises its output to its own origin,
+ * and a new node on the left would otherwise push everything right. The pane
+ * animates the nodes that still moved.
  *
  * Every route then has the small jogs at its ends straightened (see
- * {@link straightenJogs}): with seeds, ELK keeps the nodes put but can leave
- * an edge a pixel or two off straight. Node positions stay as ELK gave them.
+ * {@link straightenJogs}). Node positions stay as ELK gave them.
+ *
+ * With `options.timeLimit`, the run gives up after {@link LAYOUT_TIMEOUT_MS}
+ * (see {@link LayoutRunOptions}).
  */
 export async function layout(
   board: Board,
   sizes: ReadonlyMap<string, Size>,
   previous: BoardLayout | null,
+  options: LayoutRunOptions = {},
 ): Promise<BoardLayout> {
-  const placed = await elkLayout(board, sizes, previous);
+  const placed = await elkLayout(board, sizes, previous, options);
   return {
     nodes: placed.nodes,
     edges: straightenJogs(
@@ -239,16 +386,16 @@ export async function elkLayout(
   board: Board,
   sizes: ReadonlyMap<string, Size>,
   previous: BoardLayout | null,
+  options: LayoutRunOptions = {},
 ): Promise<BoardLayout> {
-  const seeds = previous === null ? null : seedPositions(board, sizes, previous);
+  // In the board's order: ELK's layered algorithm is deterministic for a
+  // given input, so an unedited board is laid out the same way every time.
   const graph: ElkNode = {
     id: 'root',
-    layoutOptions:
-      seeds === null ? BASE_OPTIONS : { ...BASE_OPTIONS, ...INTERACTIVE_OPTIONS },
+    layoutOptions: BASE_OPTIONS,
     children: board.nodes.map((node) => ({
       id: node.id,
       ...sizeOf(sizes, node.id),
-      ...seeds?.get(node.id),
     })),
     edges: board.edges.map(
       (edge): ElkExtendedEdge => ({
@@ -258,7 +405,7 @@ export async function elkLayout(
       }),
     ),
   };
-  const laidOut = await (await loadElk()).layout(graph);
+  const laidOut = await runElk(graph, options.timeLimit ?? false);
 
   const nodes = new Map<string, Rect>();
   for (const child of laidOut.children ?? []) {
@@ -290,50 +437,6 @@ function sizeOf(sizes: ReadonlyMap<string, Size>, id: string): Size {
     throw new Error(`no measured size for board node ${id}`);
   }
   return size;
-}
-
-/**
- * The position each node starts from in an interactive layout: where the
- * previous layout put it, or, for a new node, just below the known nodes it
- * connects to.
- */
-function seedPositions(
-  board: Board,
-  sizes: ReadonlyMap<string, Size>,
-  previous: BoardLayout,
-): Map<string, Point> {
-  const seeds = new Map<string, Point>();
-  for (const node of board.nodes) {
-    const known = previous.nodes.get(node.id);
-    if (known !== undefined) {
-      seeds.set(node.id, { x: known.x, y: known.y });
-    }
-  }
-  // The known nodes still on the board; a removed node anchors nothing.
-  const everything = board.nodes
-    .map((node) => previous.nodes.get(node.id))
-    .filter((rect): rect is Rect => rect !== undefined);
-  for (const node of board.nodes) {
-    if (seeds.has(node.id)) {
-      continue;
-    }
-    const neighbours = board.edges
-      .flatMap((edge) =>
-        edge.to === node.id ? [edge.from] : edge.from === node.id ? [edge.to] : [],
-      )
-      .map((id) => previous.nodes.get(id))
-      .filter((rect): rect is Rect => rect !== undefined);
-    const anchors = neighbours.length > 0 ? neighbours : everything;
-    const { width } = sizeOf(sizes, node.id);
-    const bottom = Math.max(0, ...anchors.map((rect) => rect.y + rect.height));
-    const centre =
-      anchors.length === 0
-        ? width / 2
-        : anchors.reduce((sum, rect) => sum + rect.x + rect.width / 2, 0) /
-          anchors.length;
-    seeds.set(node.id, { x: centre - width / 2, y: bottom + SEED_GAP });
-  }
-  return seeds;
 }
 
 /**
@@ -389,8 +492,8 @@ interface Piece {
  * enough for the label along it (its width on a horizontal piece, its height
  * on a vertical one), or of the longest one when none is. When the whole
  * route is shared, it goes at the middle of the last segment, the one
- * entering the target. Labels stay outside the layout: elkjs reads no seed
- * for a label, so placing them there would move them on every re-layout.
+ * entering the target. Labels stay outside ELK's layout, which only leaves
+ * room for them between layers (see `BASE_OPTIONS`).
  */
 export function placeLabels(
   edges: ReadonlyMap<string, readonly Point[]>,

@@ -173,7 +173,9 @@ describe('BoardPane editing', () => {
       // The selection goes back to the node the draft was added after.
       expect(node('Start')).toHaveAttribute('data-selected', 'true');
 
-      await user.click(screen.getByRole('button', { name: 'Add after' }));
+      // Laid out afresh without the draft, Start can move back, and the
+      // toolbar waits for it to settle.
+      await user.click(await screen.findByRole('button', { name: 'Add after' }));
       await screen.findByTestId('board-label-input');
       await user.keyboard('   {Enter}');
 

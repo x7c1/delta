@@ -8,15 +8,16 @@ import {
 
 /**
  * The layouts Delta keeps across reloads (`/api/boards/{board_id}/layout`),
- * by board id: read once when a board is first shown in a page, written after
- * a layout run that changed the picture. Neither ever shows an error: a board
- * with no usable kept layout is laid out from scratch, and a save that fails
- * leaves the pane working from the page's memory.
+ * by board id: read once when a board is first shown in a page, so its first
+ * layout is shifted to where the reader last saw the picture (see `layout`),
+ * and written after a layout run that changed the picture. Neither ever shows
+ * an error: a board with no usable kept layout is drawn where ELK puts it, and
+ * a save that fails leaves the pane working from the page's memory.
  */
 
 /**
- * How long a board waits for its kept layout before it is laid out from
- * scratch. A later answer is dropped.
+ * How long a board waits for its kept layout before it is laid out without
+ * one. A later answer is dropped.
  */
 export const KEPT_LAYOUT_WAIT_MS = 300;
 
