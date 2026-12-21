@@ -39,6 +39,19 @@ export function PlusIcon({ className }: { className?: string }) {
 }
 
 /**
+ * A rounded square with a small plus over it: add a node joined to nothing.
+ * Not a plain plus, which reads as zoom in beside the zoom controls.
+ */
+export function AddNodeIcon({ className }: { className?: string }) {
+  return (
+    <svg {...STROKE} className={className} data-icon="add-node">
+      <rect x="3" y="3" width="18" height="18" rx="4" />
+      <path d="M12 8v8M8 12h8" />
+    </svg>
+  );
+}
+
+/**
  * A cross: remove the selected node or edge. Not a trash can, since nothing
  * is kept to be taken out later.
  */

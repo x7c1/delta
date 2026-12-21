@@ -71,10 +71,10 @@ version of Delta — shows the reason and the file's path instead of a diagram.
 ## Reading the board
 
 Drag the background to pan, scroll or pinch to zoom, and use the buttons in
-the corner to zoom or fit the whole board in view. An arrow's label sits on a
-stretch of the arrow that no other arrow shares. Point at an arrow or its
-label to highlight that arrow in the accent colour, so you can tell which
-arrow a label belongs to.
+the bottom-left corner to zoom or fit the whole board in view. An arrow's
+label sits on a stretch of the arrow that no other arrow shares. Point at an
+arrow or its label to highlight that arrow in the accent colour, so you can
+tell which arrow a label belongs to.
 
 Delta places the nodes top to bottom along the arrows, routes the arrows
 around them, and sizes each node to its text. A board is fitted to the pane
@@ -91,8 +91,11 @@ You can change a board's nodes right on the drawing.
   selection. A node the pane cuts off is brought into view when you select
   or edit it.
 - **Add after** adds a node joined by a new arrow from the selected one and
-  opens a name input on it. **Add node** in the pane's header, or a
-  double-click on empty space, adds a node joined to nothing. The new node is
+  opens a name input on it. The add-node tool (a rounded square with a
+  small **+**) in the column of drawing tools at the drawing's top left, or
+  a double-click on empty space, adds a node joined to nothing. The column
+  is apart from the zoom controls at the bottom left, and is shown whenever
+  the board can be edited, even when it has no nodes. The new node is
   drawn dashed until you confirm its name with Enter or by leaving the input;
   Escape, or an empty name, drops it. Nothing is written until you confirm.
 - **Rename** a node by a double-click on it, or Enter on the selected node:

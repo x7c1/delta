@@ -167,6 +167,11 @@ describe('BoardPane', () => {
       'not valid JSON: expected value at line 1 column 1',
     );
     expect(screen.queryByTestId('board-view')).not.toBeInTheDocument();
+    // A board that failed to load cannot be edited: no drawing tools.
+    expect(screen.queryByTestId('board-tools')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Add a node (or double-click empty space)' }),
+    ).not.toBeInTheDocument();
   });
 
   it('refetches the shown board on board_changed and draws the changed label', async () => {
