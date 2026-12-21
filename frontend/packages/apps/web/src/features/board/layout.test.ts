@@ -1,18 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Board, BoardEdge } from '@delta/wire-gen';
 import {
   LAYOUT_ENGINE,
+  LAYOUT_TIMEOUT_MS,
+  LayoutTimeoutError,
   drawingBounds,
   elkLayout,
   keptLayout,
   layout,
   placeLabels,
   previousFromKept,
+  setLayoutEngineFactory,
   type BoardLayout,
+  type LayoutEngine,
   type Point,
   type Rect,
   type Size,
 } from './layout';
+import { stalledEngines } from './layout.testkit';
 
 /** A board from node ids and `from>to` edges, each node labelled by its id. */
 function board(ids: string[], edges: string[]): Board {
@@ -96,26 +101,108 @@ describe('layout', () => {
     }
   });
 
-  it('keeps the picture when one node is added to a board of ten', async () => {
-    const first = await layout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), null);
-    const grown = board(
-      CHAIN_AND_BRANCH.nodes.map((node) => node.id).concat('k'),
-      CHAIN_AND_BRANCH.edges.map((edge) => `${edge.from}>${edge.to}`).concat('f>k'),
-    );
-
-    const second = await layout(grown, sizes(grown), first);
-
-    expect(second.nodes.get('k')).toBeDefined();
-    expect(moved(first, second, 8).length).toBeLessThanOrEqual(3);
-  });
-
   it('lays the same board out the same way every time', async () => {
     const one = await layout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), null);
     const two = await layout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), null);
 
     expect([...two.nodes]).toEqual([...one.nodes]);
   });
+
+  it('moves nothing when an unedited board is laid out again from its layout', async () => {
+    const first = await layout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), null);
+
+    const again = await layout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), first);
+
+    expect([...again.nodes]).toEqual([...first.nodes]);
+    expect([...again.edges]).toEqual([...first.edges]);
+  });
+
+  /**
+   * A diamond with a shortcut, a > b > d, a > c > d and a > d, grown by a
+   * node below it. Laid out with every node held where the diamond's first
+   * layout put it, the grown board has four routes crossing.
+   */
+  const DIAMOND = board(['a', 'b', 'c', 'd'], ['a>b', 'a>c', 'a>d', 'b>d', 'c>d']);
+  const GROWN_DIAMOND = board(
+    ['a', 'b', 'c', 'd', 'e'],
+    ['a>b', 'a>c', 'a>d', 'b>d', 'c>d', 'd>e'],
+  );
+
+  it('routes an edited board afresh, with no two routes crossing', async () => {
+    const first = await layout(DIAMOND, sizes(DIAMOND), null);
+    expect(crossings(first.edges)).toEqual([]);
+
+    const second = await layout(GROWN_DIAMOND, sizes(GROWN_DIAMOND), first);
+
+    expect(crossings(second.edges)).toEqual([]);
+  });
+
+  it('shifts the new layout so the nodes both share move by a median of zero', async () => {
+    const first = await layout(DIAMOND, sizes(DIAMOND), null);
+    // Somewhere else than ELK's origin, so the shift has work to do.
+    const previous: BoardLayout = {
+      nodes: new Map(
+        [...first.nodes].map(([id, rect]) => [id, { ...rect, x: rect.x + 40, y: rect.y + 24 }]),
+      ),
+      edges: new Map(),
+    };
+
+    const second = await layout(GROWN_DIAMOND, sizes(GROWN_DIAMOND), previous);
+
+    const shared = [...previous.nodes].map(([id, before]) => {
+      const after = second.nodes.get(id) as Rect;
+      return { dx: after.x - before.x, dy: after.y - before.y };
+    });
+    expect(shared).toHaveLength(4);
+    expect(median(shared.map(({ dx }) => dx))).toBeCloseTo(0, 6);
+    expect(median(shared.map(({ dy }) => dy))).toBeCloseTo(0, 6);
+  });
 });
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? sorted[middle]
+    : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+/**
+ * Every place where a horizontal run of one route crosses a vertical run of
+ * another, strictly inside both: routes that meet at a shared node's side, or
+ * run along each other, do not cross.
+ */
+function crossings(edges: ReadonlyMap<string, readonly Point[]>): string[] {
+  const runs = [...edges].map(
+    ([id, route]) =>
+      [id, route.slice(1).map((to, index) => [route[index], to] as const)] as const,
+  );
+  const inside = (value: number, a: number, b: number) =>
+    value > Math.min(a, b) && value < Math.max(a, b);
+  const found: string[] = [];
+  for (const [one, oneRuns] of runs) {
+    for (const [other, otherRuns] of runs) {
+      if (one === other) {
+        continue;
+      }
+      for (const [h1, h2] of oneRuns) {
+        for (const [v1, v2] of otherRuns) {
+          const horizontal = h1.y === h2.y && h1.x !== h2.x;
+          const vertical = v1.x === v2.x && v1.y !== v2.y;
+          if (
+            horizontal &&
+            vertical &&
+            inside(v1.x, h1.x, h2.x) &&
+            inside(h1.y, v1.y, v2.y)
+          ) {
+            found.push(`${one} × ${other} at (${v1.x}, ${h1.y})`);
+          }
+        }
+      }
+    }
+  }
+  return found;
+}
 
 /** Every horizontal run of a route narrower than 8 px, as `edge id: width`. */
 function jogs(edges: ReadonlyMap<string, readonly Point[]>): string[] {
@@ -130,26 +217,16 @@ function jogs(edges: ReadonlyMap<string, readonly Point[]>): string[] {
 }
 
 describe('straightening edge jogs', () => {
-  /**
-   * A node with five children, one of which also leads to the last: laid out
-   * again from its own layout, ELK spreads the edges' ends along `a`'s bottom
-   * and leaves `a>f` with a jog of under 2 px.
-   */
-  const FAN = board(['a', 'b', 'c', 'd', 'e', 'f'], ['a>b', 'a>c', 'a>d', 'a>e', 'c>f', 'a>f']);
-  const FAN_SIZES = new Map<string, Size>([
-    ['a', { width: 130, height: 36 }],
-    ['b', { width: 120, height: 36 }],
-    ['c', { width: 60, height: 36 }],
-    ['d', { width: 70, height: 36 }],
-    ['e', { width: 90, height: 36 }],
-    ['f', { width: 120, height: 36 }],
-  ]);
+  it('leaves no jog narrower than 8 px, and moves no node', async () => {
+    // ELK leaves `n2>n4` (`e-1`) with a jog of 1 px here.
+    const subject = board(['n0', 'n1', 'n2', 'n3', 'n4'], ['n2>n3', 'n2>n4', 'n3>n4']);
+    const widths = [80, 120, 110, 70, 150];
+    const measured = new Map(
+      subject.nodes.map((node, index) => [node.id, { width: widths[index], height: 36 }]),
+    );
 
-  it('leaves no jog narrower than 8 px in a seeded layout, and moves no node', async () => {
-    const first = await layout(FAN, FAN_SIZES, null);
-
-    const raw = await elkLayout(FAN, FAN_SIZES, first);
-    const result = await layout(FAN, FAN_SIZES, first);
+    const raw = await elkLayout(subject, measured, null);
+    const result = await layout(subject, measured, null);
 
     // ELK's own result has the jog this guards against.
     expect(jogs(raw.edges)).not.toEqual([]);
@@ -157,7 +234,7 @@ describe('straightening edge jogs', () => {
     expect([...result.nodes]).toEqual([...raw.nodes]);
   });
 
-  it('changes nothing in a layout without seeds that has no jog', async () => {
+  it('changes nothing in a layout that has no jog', async () => {
     const raw = await elkLayout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), null);
     expect(jogs(raw.edges)).toEqual([]);
 
@@ -202,6 +279,10 @@ describe('kept layouts', () => {
 
   it('ignores a layout kept under another engine', () => {
     expect(previousFromKept('another/1', { nodes: {} })).toBeNull();
+    // An earlier version of this engine: its nodes are no anchor for this one.
+    expect(
+      previousFromKept('elk-layered/1', { nodes: { a: { x: 0, y: 0, width: 1, height: 1 } } }),
+    ).toBeNull();
   });
 
   it.each([
@@ -340,18 +421,83 @@ describe('drawingBounds', () => {
   });
 });
 
+describe('the layout time limit', () => {
+  const subject = board(['a', 'b'], ['a>b']);
+
+  afterEach(() => {
+    vi.useRealTimers();
+    setLayoutEngineFactory(null);
+  });
+
+  it('gives up, stops the engine, and the next layout starts a new one', async () => {
+    vi.useFakeTimers();
+    const engines = stalledEngines();
+
+    const run = layout(subject, sizes(subject), null, { timeLimit: true });
+    const outcome = expect(run).rejects.toBeInstanceOf(LayoutTimeoutError);
+    await vi.advanceTimersByTimeAsync(LAYOUT_TIMEOUT_MS - 1);
+    expect(engines.map((engine) => engine.terminated)).toEqual([false]);
+    await vi.advanceTimersByTimeAsync(1);
+    await outcome;
+    expect(engines.map((engine) => engine.terminated)).toEqual([true]);
+
+    void layout(subject, sizes(subject), null, { timeLimit: true }).catch(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(engines.map((engine) => engine.terminated)).toEqual([true, false]);
+  });
+
+  it('waits however long it takes without a time limit', async () => {
+    vi.useFakeTimers();
+    const engines = stalledEngines();
+    let settled = false;
+
+    void layout(subject, sizes(subject), null).finally(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(LAYOUT_TIMEOUT_MS * 10);
+
+    expect(settled).toBe(false);
+    expect(engines.map((engine) => engine.terminated)).toEqual([false]);
+  });
+
+  it('runs a layout waiting on an engine another layout stopped on the next one', async () => {
+    vi.useFakeTimers();
+    // The first engine never answers; the next answers with the graph as given.
+    const made: string[] = [];
+    setLayoutEngineFactory((): LayoutEngine => {
+      made.push(made.length === 0 ? 'stalled' : 'answering');
+      return {
+        layout: (graph) =>
+          made.length === 1 ? new Promise<never>(() => {}) : Promise.resolve(graph),
+        terminate: () => {},
+      };
+    });
+
+    const waiting = layout(subject, sizes(subject), null);
+    const limited = layout(subject, sizes(subject), null, { timeLimit: true });
+    const outcome = expect(limited).rejects.toBeInstanceOf(LayoutTimeoutError);
+    await vi.advanceTimersByTimeAsync(LAYOUT_TIMEOUT_MS);
+    await outcome;
+
+    await expect(waiting).resolves.toBeDefined();
+    expect(made).toEqual(['stalled', 'answering']);
+  });
+});
+
 describe('the layout boundary', () => {
-  it('is the only module of the app that imports elkjs', () => {
+  it('is the only module of the app that imports elkjs, besides ELK’s worker', () => {
     // Every source module of the app, as text (tests aside).
     const sources = import.meta.glob<string>(
       ['../../**/*.{ts,tsx}', '!../../**/*.test.{ts,tsx}'],
       { query: '?raw', import: 'default', eager: true },
     );
     const importers = Object.entries(sources)
-      .filter(([, text]) => /from\s+['"]elkjs|import\(\s*['"]elkjs/.test(text))
+      .filter(([, text]) =>
+        /from\s+['"]elkjs|import\s*\(?\s*['"]elkjs/.test(text),
+      )
       .map(([path]) => path);
 
     expect(Object.keys(sources).length).toBeGreaterThan(50);
-    expect(importers).toEqual(['./layout.ts']);
+    expect(importers.sort()).toEqual(['./elkWorker.ts', './layout.ts']);
   });
 });

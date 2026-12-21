@@ -4,7 +4,6 @@ import type { Board } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import type { BoardChanges } from './changes';
 import { withDraft, type BoardDraft } from './draft';
-import { forgetGoneNodes, noteGoneNodes, noteNodesGone, withGoneNodes } from './goneNodes';
 import {
   fetchKeptLayout,
   forgetPendingLayoutSaves,
@@ -13,6 +12,8 @@ import {
 import {
   drawingBounds,
   layout,
+  LAYOUT_TIMEOUT_MS,
+  LayoutTimeoutError,
   placeLabels,
   samePicture,
   withoutNodes,
@@ -63,10 +64,11 @@ function memoryKey(sessionId: SessionId, path: string): string {
 
 /**
  * The last layout of each board, by session and board path, for the page's
- * life: the next layout of the same board starts from it, so an update moves
- * little. It is the first source within a page; only a board it has nothing
- * for starts from the layout Delta kept of it (see `keptLayouts`), so a reload
- * draws the picture the reader last saw.
+ * life: the next layout of the same board is shifted to line up with it (see
+ * `layout`), so an update does not move the picture as a whole. It is the
+ * first source within a page; only a board it has nothing for lines up with
+ * the layout Delta kept of it (see `keptLayouts`), so a reload draws the
+ * picture where the reader last saw it.
  */
 const layoutMemory = new Map<string, BoardLayout>();
 
@@ -76,7 +78,6 @@ const layoutMemory = new Map<string, BoardLayout>();
  */
 export function forgetBoardLayouts(): void {
   layoutMemory.clear();
-  forgetGoneNodes();
   forgetPendingLayoutSaves();
 }
 
@@ -88,8 +89,8 @@ export type BoardLayoutState =
 
 /**
  * Measure and lay out `board` (the board at `path` in `sessionId`, at
- * `revision`) with `draft` drawn on it whenever either changes, starting from
- * the board's remembered layout — or, when the page remembers none, from the
+ * `revision`) with `draft` drawn on it whenever either changes, lined up with
+ * the board's remembered layout — or, when the page remembers none, with the
  * one Delta kept, waited for briefly. A run that changed the picture is saved
  * for the next reload. Measuring uses the pane's font, `fontFamily`.
  *
@@ -98,13 +99,15 @@ export type BoardLayoutState =
  * it. Neither the saved layout nor, once it has gone, the remembered one keeps
  * it. The first version shown removes nothing in place. A draft is never
  * removed in place: it is there while it is given, and the saved layout never
- * keeps it. Where a removed node was is remembered apart (see `goneNodes`), so
- * a node that comes back under its id is put back there.
+ * keeps it.
  *
  * Runs again only when `board` is a different object or a removal's time is
  * up: a revalidation that found the board unchanged keeps the same object
  * (see `useSessionBoardQuery`), so it lays nothing out. While a new layout is
- * computed, the last one for the same board stays on screen.
+ * computed, the last one for the same board stays on screen. While one is on
+ * screen, a layout that takes longer than `LAYOUT_TIMEOUT_MS` is given up:
+ * the last picture stays, and the next change lays the board out again. The
+ * first layout of a board has nothing to keep showing, so it waits.
  */
 export function useBoardLayout(
   sessionId: SessionId,
@@ -171,13 +174,13 @@ export function useBoardLayout(
         if (cancelled) {
           return;
         }
-        // A node that comes back under its old id starts where it was.
-        const result = await layout(merged, sizes, withGoneNodes(key, start, merged));
+        const result = await layout(merged, sizes, start, {
+          timeLimit: previous !== null,
+        });
         if (cancelled) {
           return;
         }
-        noteGoneNodes(key, start, result);
-        // Kept with what is being removed, so the next run keeps it in place
+        // Kept with what is being removed, so the next run lines up with it
         // while it is; the run after it has gone forgets it.
         layoutMemory.set(key, result);
         const labels = placeLabels(result.edges, labelSizes);
@@ -199,6 +202,15 @@ export function useBoardLayout(
       })
       .catch((error: unknown) => {
         if (cancelled) {
+          return;
+        }
+        if (error instanceof LayoutTimeoutError) {
+          // The previous picture stays on screen.
+          console.warn(
+            `gave up laying the board out after ${LAYOUT_TIMEOUT_MS} ms; keeping the previous picture`,
+            path,
+            { nodes: merged.nodes.length, edges: merged.edges.length },
+          );
           return;
         }
         console.error('could not lay the board out', path, error);
@@ -225,7 +237,6 @@ export function useBoardLayout(
       if (last !== null) {
         const remembered = layoutMemory.get(last.key);
         if (remembered !== undefined) {
-          noteNodesGone(last.key, remembered, last.placed.removing.nodes);
           layoutMemory.set(last.key, withoutNodes(remembered, last.placed.removing.nodes));
         }
       }

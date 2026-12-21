@@ -376,12 +376,8 @@ describe('BoardPane', () => {
 
       const last = layoutSpy.runs[layoutSpy.runs.length - 1];
       const placed = last.result;
-      // Laid out from the picture before, as an added edge is: every node
-      // stays in its row. (Middle, no longer led to, may slide along it.)
+      // Laid out again with the picture before as the one to line up with.
       expect(last.previous?.nodes).toEqual(placedBefore.nodes);
-      for (const [id, rect] of placedBefore.nodes) {
-        expect(placed.nodes.get(id)?.y, id).toBe(rect.y);
-      }
       const route = placed.edges.get('e0') ?? [];
       const start = placed.nodes.get('n0');
       const end = placed.nodes.get('n2');

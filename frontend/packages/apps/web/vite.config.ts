@@ -38,17 +38,19 @@ const contentSecurityPolicy =
 //
 // The board pane is the exception: React Flow, ELK and the layout serve only a
 // pane the user opens now and then, and ELK alone is larger than the rest of
-// the app, so the pane is loaded with `React.lazy` and ELK, imported
-// dynamically by the layout, is a chunk of its own.
+// the app, so the pane is loaded with `React.lazy`, and ELK runs in a Web
+// Worker (`src/features/board/elkWorker.ts`), a chunk of its own that only a
+// pane laying a board out loads.
 //
 // The budget still guards against regressions: the main chunk is ~1140 kB
 // today, a dependency bump will not cross 1200 kB, pulling in one more heavy
-// library will. ELK's chunk (`elk.bundled`, ~1466 kB: compiled from Java, and
-// shipped minified) has its own budget with the same headroom. The constants
-// feed both Vite's warning limit and `bundleBudget`, which fails the build
-// above them, so the two cannot drift apart.
+// library will. The worker's chunk (`elkWorker`, ~1460 kB: ELK compiled from
+// Java and shipped minified) has its own budget with the same headroom. A
+// worker is bundled by a build of its own, so `bundleBudget` is given to that
+// build too. The constants feed both Vite's warning limit and `bundleBudget`,
+// which fails the build above them, so the two cannot drift apart.
 const BUNDLE_BUDGET_KB = 1200;
-const CHUNK_BUDGETS_KB = { 'elk.bundled': 1550 };
+const CHUNK_BUDGETS_KB = { elkWorker: 1550 };
 
 export default defineConfig({
   plugins: [
@@ -56,6 +58,9 @@ export default defineConfig({
     tailwindcss(),
     bundleBudget(BUNDLE_BUDGET_KB, CHUNK_BUDGETS_KB),
   ],
+  worker: {
+    plugins: () => [bundleBudget(BUNDLE_BUDGET_KB, CHUNK_BUDGETS_KB)],
+  },
   build: {
     // The largest budget: `bundleBudget` holds each chunk to its own.
     chunkSizeWarningLimit: Math.max(
