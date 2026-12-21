@@ -3,11 +3,13 @@ import type { Board, BoardEdge } from '@delta/wire-gen';
 import {
   LAYOUT_ENGINE,
   drawingBounds,
+  elkLayout,
   keptLayout,
   layout,
   placeLabels,
   previousFromKept,
   type BoardLayout,
+  type Point,
   type Rect,
   type Size,
 } from './layout';
@@ -112,6 +114,56 @@ describe('layout', () => {
     const two = await layout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), null);
 
     expect([...two.nodes]).toEqual([...one.nodes]);
+  });
+});
+
+/** Every horizontal run of a route narrower than 8 px, as `edge id: width`. */
+function jogs(edges: ReadonlyMap<string, readonly Point[]>): string[] {
+  return [...edges].flatMap(([id, route]) =>
+    route.slice(1).flatMap((point, index) => {
+      const width = Math.abs(point.x - route[index].x);
+      return point.y === route[index].y && width > 0 && width < 8
+        ? [`${id}: ${width}`]
+        : [];
+    }),
+  );
+}
+
+describe('straightening edge jogs', () => {
+  /**
+   * A node with five children, one of which also leads to the last: laid out
+   * again from its own layout, ELK spreads the edges' ends along `a`'s bottom
+   * and leaves `a>f` with a jog of under 2 px.
+   */
+  const FAN = board(['a', 'b', 'c', 'd', 'e', 'f'], ['a>b', 'a>c', 'a>d', 'a>e', 'c>f', 'a>f']);
+  const FAN_SIZES = new Map<string, Size>([
+    ['a', { width: 130, height: 36 }],
+    ['b', { width: 120, height: 36 }],
+    ['c', { width: 60, height: 36 }],
+    ['d', { width: 70, height: 36 }],
+    ['e', { width: 90, height: 36 }],
+    ['f', { width: 120, height: 36 }],
+  ]);
+
+  it('leaves no jog narrower than 8 px in a seeded layout, and moves no node', async () => {
+    const first = await layout(FAN, FAN_SIZES, null);
+
+    const raw = await elkLayout(FAN, FAN_SIZES, first);
+    const result = await layout(FAN, FAN_SIZES, first);
+
+    // ELK's own result has the jog this guards against.
+    expect(jogs(raw.edges)).not.toEqual([]);
+    expect(jogs(result.edges)).toEqual([]);
+    expect([...result.nodes]).toEqual([...raw.nodes]);
+  });
+
+  it('changes nothing in a layout without seeds that has no jog', async () => {
+    const raw = await elkLayout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), null);
+    expect(jogs(raw.edges)).toEqual([]);
+
+    const result = await layout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), null);
+
+    expect(result).toEqual(raw);
   });
 });
 
