@@ -115,6 +115,13 @@ fn what_it_did(op: &WireBoardChangeOp) -> String {
             }
         }
         WireBoardChangeOp::EdgeRemoved { edge } => format!("removed edge {}", edge_text(edge)),
+        WireBoardChangeOp::BoardSet {
+            title,
+            renamed_from,
+        } => match renamed_from {
+            Some(old) => format!("retitled the board {old:?} -> {title:?}"),
+            None => format!("set the board's title {title:?} without changing it"),
+        },
     }
 }
 
@@ -289,6 +296,14 @@ mod tests {
             person(WireBoardChangeOp::EdgeRemoved {
                 edge: edge("e-7a8c", ("n-1a2b", "API"), ("n-9", "Queue"), Some("polls")),
             }),
+            person(WireBoardChangeOp::BoardSet {
+                title: "Checkout".into(),
+                renamed_from: Some("Sample".into()),
+            }),
+            person(WireBoardChangeOp::BoardSet {
+                title: "Checkout".into(),
+                renamed_from: None,
+            }),
         ];
         assert_eq!(
             text_of(changes),
@@ -307,7 +322,9 @@ mod tests {
              person  labeled edge e-7a8b \"API\" -> \"Queue\" \"puts\" (was \"enqueues\")\n\
              person  labeled edge e-7a8c \"API\" -> \"Queue\" \"polls\"\n\
              person  cleared the label of edge e-7a8b \"API\" -> \"Queue\" (was \"puts\")\n\
-             person  removed edge e-7a8c \"API\" -> \"Queue\" \"polls\"\n"
+             person  removed edge e-7a8c \"API\" -> \"Queue\" \"polls\"\n\
+             person  retitled the board \"Sample\" -> \"Checkout\"\n\
+             person  set the board's title \"Checkout\" without changing it\n"
         );
     }
 

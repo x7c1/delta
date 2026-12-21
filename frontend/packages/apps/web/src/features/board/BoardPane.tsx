@@ -94,12 +94,12 @@ function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
 
 /**
  * The board pane: the focused session's boards, which the person can edit
- * node by node (see `BoardView`), undoing and redoing their own edits with
- * the keys `historyKey` reads while the drawing has the focus (not the
- * comment drawer). The header lists the session's boards as tabs (see
- * `BoardTabs`), adds a node to the one shown, and closes the pane; the body
- * draws the board as Delta lays it out, or says why there is nothing to draw,
- * and says why a change was refused.
+ * node by node (see `BoardView`) and retitle from their tabs, undoing and
+ * redoing their own edits with the keys `historyKey` reads while the drawing
+ * has the focus (not the comment drawer). The header lists the session's
+ * boards as tabs (see `BoardTabs`), adds a node to the one shown, and closes
+ * the pane; the body draws the board as Delta lays it out, or says why there
+ * is nothing to draw, and says why a change was refused.
  *
  * Under the drawing, the comment drawer opens on the node or edge whose
  * thread button or badge was clicked (see `BoardCommentDrawer`), which
@@ -147,10 +147,26 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
     }
   };
 
+  // When a tab's title edit ends, the drawing takes the focus, so the keys
+  // that undo and redo work at once.
+  const retitle = (path: string, title: string | null) => {
+    if (title !== null) {
+      editor.retitle(path, title);
+    }
+    pane.current?.querySelector<HTMLElement>('[data-testid="board-view"]')?.focus({
+      preventScroll: true,
+    });
+  };
+
   const header = (
     <div className="flex min-w-0 items-center gap-2">
       {selectedPath !== null ? (
-        <BoardTabs boards={boards} selectedPath={selectedPath} onChoose={choose} />
+        <BoardTabs
+          boards={boards}
+          selectedPath={selectedPath}
+          onChoose={choose}
+          onRetitle={editable ? retitle : undefined}
+        />
       ) : (
         <h2
           data-testid="board-title"

@@ -104,6 +104,7 @@ delta-board comments <board>
 delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]
 delta-board thread <board> <thread-id>
 delta-board reply <board> <thread-id> --body <text>
+delta-board set-board <board> --title <text>
 delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
 delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
 delta-board rm-node <board> <node-id>
@@ -223,6 +224,8 @@ The lines are:
 | edge moved | `moved edge <id> "<from>" -> "<to>"`, with ` "<label>"` when it has one, then ` (was "<from>" -> "<to>")` with the edge as it was before, its label too when it had one |
 | edge set to what it was | `set edge <id> "<from>" -> "<to>" without changing it` |
 | edge removed | `removed edge <id> "<from>" -> "<to>"`, with ` "<label>"` when it had one |
+| board retitled | `retitled the board "<old>" -> "<new>"` |
+| board title set to what it was | `set the board's title "<title>" without changing it` |
 
 Text is quoted with `"` and `\` escapes, so a note's line break reads `\n`.
 The line starts with `person` for the user's change; with `--all`, the
@@ -275,6 +278,19 @@ started thread t-5a6b7c8d on edge e-7a8b "API" -> "Queue" "enqueues"
   the board does not have is refused by the server (`no node has id …`).
 - `reply` adds a comment to the end of a thread.
 - A `--body` is not blank, at most 4000 characters, and may span lines.
+
+### `set-board`
+
+Changes the board's title; its id and its file stay as they are. The title
+follows the same rules as the one `create` gives: not blank, and one line.
+
+```console
+$ delta-board set-board docs/orders.board.json --title "Orders and payments"
+changed the title of board b-3f9a1c2d
+```
+
+The same change in a batch for [`apply`](#apply) is
+`{"op": "set-board", "title": "Orders and payments"}`.
 
 ### `add-node`, `set-node`, `rm-node`
 
@@ -342,7 +358,8 @@ added edge e-7c21a0b4
 Every change prints one line per applied operation, in the order of the
 batch, naming the id it gave or changed: `added node <id>`, `changed node
 <id>`, `removed node <id>` (with ` and edges <ids>` when edges went with it),
-`added edge <id>`, `changed edge <id>` and `removed edge <id>`. This is how
+`added edge <id>`, `changed edge <id>`, `removed edge <id>` and
+`changed the title of board <id>` (with the board's own id). This is how
 the agent learns the ids delta minted.
 
 ## Exit codes and errors

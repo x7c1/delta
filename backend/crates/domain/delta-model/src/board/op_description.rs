@@ -42,4 +42,10 @@ pub enum OpDescription {
     },
     /// An edge was removed.
     EdgeRemoved { edge: EdgeMention },
+    /// The board's title was set to `title`; `renamed_from` carries the title
+    /// before it, when it changed.
+    BoardSet {
+        title: String,
+        renamed_from: Option<String>,
+    },
 }

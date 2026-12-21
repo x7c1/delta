@@ -3,8 +3,9 @@
 /**
  * What one operation of a batch did, internally tagged by `kind`, in the
  * order of the batch: the id a node or edge was added with (given or
- * minted), and the edges a node removal took with it.
+ * minted), the edges a node removal took with it, and the board whose title
+ * a `set-board` changed.
  *
  * Wire twin of the domain [`Applied`].
  */
-export type BoardApplied = { "kind": "node-added", id: string, } | { "kind": "node-set", id: string, } | { "kind": "node-removed", id: string, edges: Array<string>, } | { "kind": "edge-added", id: string, } | { "kind": "edge-set", id: string, } | { "kind": "edge-removed", id: string, };
+export type BoardApplied = { "kind": "node-added", id: string, } | { "kind": "node-set", id: string, } | { "kind": "node-removed", id: string, edges: Array<string>, } | { "kind": "edge-added", id: string, } | { "kind": "edge-set", id: string, } | { "kind": "edge-removed", id: string, } | { "kind": "board-set", id: string, };

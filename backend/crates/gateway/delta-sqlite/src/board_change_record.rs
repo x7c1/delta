@@ -39,6 +39,10 @@ enum OpRecord {
     EdgeRemoved {
         edge: EdgeRecord,
     },
+    BoardSet {
+        title: String,
+        renamed_from: Option<String>,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -156,6 +160,13 @@ impl From<&OpDescription> for OpRecord {
                 old_to: old_to.as_ref().map(NodeRecord::from),
             },
             OpDescription::EdgeRemoved { edge } => OpRecord::EdgeRemoved { edge: edge.into() },
+            OpDescription::BoardSet {
+                title,
+                renamed_from,
+            } => OpRecord::BoardSet {
+                title: title.clone(),
+                renamed_from: renamed_from.clone(),
+            },
         }
     }
 }
@@ -193,6 +204,13 @@ impl From<OpRecord> for OpDescription {
                 old_to: old_to.map(NodeMention::from),
             },
             OpRecord::EdgeRemoved { edge } => OpDescription::EdgeRemoved { edge: edge.into() },
+            OpRecord::BoardSet {
+                title,
+                renamed_from,
+            } => OpDescription::BoardSet {
+                title,
+                renamed_from,
+            },
         }
     }
 }
@@ -286,5 +304,16 @@ mod tests {
             old_to: Some(mention("b", "Queue")),
         };
         assert_eq!(decode_op(&encode_op(&op).unwrap()).unwrap(), op);
+    }
+
+    #[test]
+    fn a_title_change_round_trips() {
+        let op = OpDescription::BoardSet {
+            title: "Checkout".into(),
+            renamed_from: Some("Sample".into()),
+        };
+        let json = encode_op(&op).unwrap();
+        assert!(json.starts_with(r#"{"kind":"board_set","#), "{json}");
+        assert_eq!(decode_op(&json).unwrap(), op);
     }
 }

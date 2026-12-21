@@ -75,6 +75,11 @@ export interface BoardEditor {
   /** Remove the edge `id`. */
   removeEdge: (id: string) => void;
   /**
+   * Change the title of the board at `path`, one of the session's boards,
+   * as an edit to undo like any other.
+   */
+  retitle: (path: string, title: string) => void;
+  /**
    * Undo the person's last edit of the board, or redo the last one undone
    * (see `useBoardWriter`); nothing when there is none.
    */
@@ -299,6 +304,7 @@ export function useBoardEditor(
         forget({ kind: 'edge', id });
         post([{ op: 'remove-edge', id }]);
       },
+      retitle: (path: string, title: string) => writer.edit(path, [{ op: 'set-board', title }]),
       undo: onShown(writer.undo),
       redo: onShown(writer.redo),
       dismissError: () => update((current) => ({ ...current, error: null })),

@@ -255,3 +255,27 @@ fn apply_answers_what_apply_described_does() {
     assert_eq!(board, described_board);
     assert_eq!(applied, described_applied);
 }
+
+#[test]
+fn a_title_change_is_described_with_the_title_before_it() {
+    assert_eq!(
+        described(&[
+            BoardOp::SetBoard {
+                title: "Checkout".to_owned(),
+            },
+            BoardOp::SetBoard {
+                title: "Checkout".to_owned(),
+            },
+        ]),
+        vec![
+            OpDescription::BoardSet {
+                title: "Checkout".to_owned(),
+                renamed_from: Some("Sample".to_owned()),
+            },
+            OpDescription::BoardSet {
+                title: "Checkout".to_owned(),
+                renamed_from: None,
+            },
+        ]
+    );
+}

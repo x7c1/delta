@@ -20,6 +20,8 @@ use ts_rs::TS;
 ///   ends and/or changes its label, keeping its id. A missing field is left
 ///   as it is; `"label": null` clears the label.
 /// - `{"op": "remove-edge", "id"}` removes an edge.
+/// - `{"op": "set-board", "title"}` changes the board's title. The board's id
+///   and path stay as they are.
 ///
 /// A field an operation does not define is refused rather than ignored, so a
 /// misspelled field cannot be silently dropped.
@@ -89,6 +91,9 @@ pub enum WireBoardOp {
     RemoveEdge {
         id: String,
     },
+    SetBoard {
+        title: String,
+    },
 }
 
 /// A field that was given, as `Some`, so that `null` (`Some(None)`) stays
@@ -134,6 +139,7 @@ impl From<WireBoardOp> for BoardOp {
                 label,
             },
             WireBoardOp::RemoveEdge { id } => BoardOp::RemoveEdge { id: id.into() },
+            WireBoardOp::SetBoard { title } => BoardOp::SetBoard { title },
         }
     }
 }
@@ -189,6 +195,12 @@ mod tests {
         assert_eq!(
             op(r#"{"op":"remove-edge","id":"e-1"}"#),
             BoardOp::RemoveEdge { id: "e-1".into() },
+        );
+        assert_eq!(
+            op(r#"{"op":"set-board","title":"Checkout"}"#),
+            BoardOp::SetBoard {
+                title: "Checkout".to_owned(),
+            },
         );
     }
 
@@ -266,6 +278,7 @@ mod tests {
             serde_json::json!({ "op": "set-edge", "id": "e-1", "from": "a", "to": "b" }),
             serde_json::json!({ "op": "set-edge", "id": "e-1" }),
             serde_json::json!({ "op": "remove-edge", "id": "e-1" }),
+            serde_json::json!({ "op": "set-board", "title": "Checkout" }),
         ] {
             let op: WireBoardOp = serde_json::from_value(json.clone()).unwrap();
             assert_eq!(serde_json::to_value(&op).unwrap(), json);
@@ -287,5 +300,10 @@ mod tests {
         )
         .is_err());
         assert!(serde_json::from_str::<WireBoardOp>(r#"{"op":"rename-node","id":"a"}"#).is_err());
+        assert!(serde_json::from_str::<WireBoardOp>(r#"{"op":"set-board"}"#).is_err());
+        assert!(serde_json::from_str::<WireBoardOp>(
+            r#"{"op":"set-board","title":"T","id":"b-1"}"#
+        )
+        .is_err());
     }
 }

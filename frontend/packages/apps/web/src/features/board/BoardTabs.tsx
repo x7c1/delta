@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BoardEntry } from '@delta/wire-gen';
 import { cn } from '@delta/ui-kit';
+import { InlineText } from './InlineText';
 
 /**
  * The name a board goes by in the pane: its title, with its path beside it
@@ -32,17 +33,26 @@ function tooltip(entry: BoardEntry): string {
  * which would take height from the drawing: when the tabs do not fit, it
  * scrolls sideways, and the chosen tab is brought into view whenever it
  * changes. A long title is cut at a fixed width; the tooltip has it in full.
+ *
+ * Double-clicking a readable board's tab, when `onRetitle` is given, opens
+ * its title in an input in place of the tab, as a node is renamed: Enter or
+ * leaving the field confirms, Escape cancels. A confirmed title is trimmed,
+ * and `onRetitle` is called with the board's path and the new title — or
+ * with `null` when nothing is to change: cancelled, empty, or the same title.
  */
 export function BoardTabs({
   boards,
   selectedPath,
   onChoose,
+  onRetitle,
 }: {
   boards: BoardEntry[];
   selectedPath: string;
   onChoose: (path: string) => void;
+  onRetitle?: (path: string, title: string | null) => void;
 }) {
   const chosen = useRef<HTMLButtonElement>(null);
+  const [editingPath, setEditingPath] = useState<string | null>(null);
   useEffect(() => {
     // jsdom has no `scrollIntoView`.
     chosen.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
@@ -57,6 +67,24 @@ export function BoardTabs({
     >
       {boards.map((entry) => {
         const selected = entry.path === selectedPath;
+        if (entry.path === editingPath && entry.state === 'readable' && onRetitle) {
+          const current = entry.title;
+          return (
+            <InlineText
+              key={entry.path}
+              initial={current}
+              placeholder="Board title"
+              label="Board title"
+              testId="board-title-input"
+              className="w-40 shrink-0 rounded-sm bg-surface px-3 py-1 text-caption font-medium text-fg ring-1 ring-accent outline-none"
+              onDone={(value) => {
+                setEditingPath(null);
+                const title = value?.trim() ?? '';
+                onRetitle(entry.path, title === '' || title === current ? null : title);
+              }}
+            />
+          );
+        }
         return (
           <button
             key={entry.path}
@@ -66,6 +94,12 @@ export function BoardTabs({
             aria-selected={selected}
             title={tooltip(entry)}
             onClick={() => onChoose(entry.path)}
+            onDoubleClick={() => {
+              if (entry.state === 'readable' && onRetitle) {
+                onChoose(entry.path);
+                setEditingPath(entry.path);
+              }
+            }}
             data-testid={`board-tab-${entry.path}`}
             className={cn(
               'max-w-40 shrink-0 truncate rounded-sm px-3 py-1.5 text-caption font-medium transition',

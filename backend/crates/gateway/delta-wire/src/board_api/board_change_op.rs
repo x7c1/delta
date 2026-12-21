@@ -44,6 +44,12 @@ pub enum WireBoardChangeOp {
     },
     /// An edge was removed.
     EdgeRemoved { edge: WireEdgeMention },
+    /// The board's title was set to `title`; `renamed_from` has the title
+    /// before it when it changed.
+    BoardSet {
+        title: String,
+        renamed_from: Option<String>,
+    },
 }
 
 impl From<&OpDescription> for WireBoardChangeOp {
@@ -81,6 +87,13 @@ impl From<&OpDescription> for WireBoardChangeOp {
             OpDescription::EdgeRemoved { edge } => {
                 WireBoardChangeOp::EdgeRemoved { edge: edge.into() }
             }
+            OpDescription::BoardSet {
+                title,
+                renamed_from,
+            } => WireBoardChangeOp::BoardSet {
+                title: title.clone(),
+                renamed_from: renamed_from.clone(),
+            },
         }
     }
 }

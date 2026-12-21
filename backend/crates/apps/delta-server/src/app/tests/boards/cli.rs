@@ -313,3 +313,87 @@ async fn the_command_tells_what_the_user_changed_since_it_last_looked() {
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(all, "no changes since you last looked\n");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_and_the_browser_change_a_boards_title_and_both_are_recorded() {
+    let served = Served::start().await;
+    board_file_at(served.workdir(), "a.board.json", "b-a", "Plan");
+    let workdir = served.workdir().to_owned();
+    let title_on_disk = || board_file::read(workdir.join("a.board.json")).unwrap();
+
+    let (code, changed, stderr) = served
+        .run(
+            &workdir,
+            &["set-board", "a.board.json", "--title", "Checkout"],
+            "",
+        )
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(changed, "changed the title of board b-a\n");
+    let on_disk = title_on_disk();
+    assert_eq!(on_disk.title, "Checkout");
+    assert_eq!(on_disk.id.as_str(), "b-a");
+
+    // The same operation in a batch, beside a node.
+    let batch = serde_json::json!({
+        "ops": [
+            { "op": "add-node", "id": "api", "label": "API" },
+            { "op": "set-board", "title": "Checkout flow" },
+        ]
+    });
+    let (code, applied, stderr) = served
+        .run(&workdir, &["apply", "a.board.json"], &batch.to_string())
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(applied, "added node api\nchanged the title of board b-a\n");
+    assert_eq!(title_on_disk().title, "Checkout flow");
+
+    // An empty or multi-line title is refused and writes nothing.
+    for title in ["  ", "one\ntwo"] {
+        let (code, stdout, stderr) = served
+            .run(
+                &workdir,
+                &["set-board", "a.board.json", "--title", title],
+                "",
+            )
+            .await;
+        assert_eq!(code, 1, "{title:?}");
+        assert!(stdout.is_empty(), "{stdout}");
+        assert!(stderr.contains("the board title"), "{stderr}");
+    }
+    assert_eq!(title_on_disk().title, "Checkout flow");
+
+    // The person retitles it in the pane.
+    let (status, body) = send(
+        &served.state,
+        Some(&bearer()),
+        "POST",
+        "/api/sessions/sess-cli/board/ops?path=a.board.json",
+        Some(serde_json::json!({ "ops": [{ "op": "set-board", "title": "Orders" }] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["applied"],
+        serde_json::json!([{ "kind": "board-set", "id": "b-a" }])
+    );
+    assert_eq!(body["board"]["title"], "Orders");
+    assert_eq!(body["board"]["id"], "b-a");
+    let on_disk = title_on_disk();
+    assert_eq!(on_disk.title, "Orders");
+    assert_eq!(on_disk.id.as_str(), "b-a");
+    assert!(workdir.join("a.board.json").exists());
+
+    // Recorded with who made each change.
+    let (code, all, stderr) = served
+        .run(&workdir, &["changes", "a.board.json", "--all"], "")
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        all,
+        "agent   retitled the board \"Plan\" -> \"Checkout\"\n\
+         agent   added node api \"API\"\n\
+         agent   retitled the board \"Checkout\" -> \"Checkout flow\"\n\
+         person  retitled the board \"Checkout flow\" -> \"Orders\"\n"
+    );
+}

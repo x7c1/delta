@@ -113,7 +113,9 @@ export interface SessionBoardOps {
  * hook so it can run without React. On success the answered board and
  * revision become the cached board query's data, so a pane showing the board
  * draws the new version without waiting for the `board_changed` event — which
- * then finds the revision already held and refetches nothing.
+ * then finds the revision already held and refetches nothing. The cached list
+ * of the session's boards takes the answered title too, so a retitled board's
+ * tab shows its new title at once rather than at the list's next read.
  */
 export function applySessionBoardOpsOptions(
   client: ApiClient,
@@ -129,7 +131,30 @@ export function applySessionBoardOpsOptions(
       // it cannot put the older board back over the written one.
       await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData<BoardResponse>(queryKey, { board, revision });
+      queryClient.setQueryData<BoardListResponse>(
+        queryKeys.sessionBoards(sessionId),
+        (list) => list && retitled(list, path, board.title),
+      );
     },
+  };
+}
+
+/**
+ * `list` with the readable board at `path` titled `title`: the very same
+ * list when it already is, so nothing that depends on it re-runs.
+ */
+function retitled(list: BoardListResponse, path: string, title: string): BoardListResponse {
+  const stale = list.boards.some(
+    (entry) => entry.path === path && entry.state === 'readable' && entry.title !== title,
+  );
+  if (!stale) {
+    return list;
+  }
+  return {
+    ...list,
+    boards: list.boards.map((entry) =>
+      entry.path === path && entry.state === 'readable' ? { ...entry, title } : entry,
+    ),
   };
 }
 

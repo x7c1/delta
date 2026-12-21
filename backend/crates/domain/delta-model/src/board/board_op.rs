@@ -41,4 +41,7 @@ pub enum BoardOp {
     },
     /// Removes an edge.
     RemoveEdge { id: EdgeId },
+    /// Changes the board's title. The board's id, and the file it lives in,
+    /// stay as they are.
+    SetBoard { title: String },
 }

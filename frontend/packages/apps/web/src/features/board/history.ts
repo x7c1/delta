@@ -37,7 +37,8 @@ export const KEPT_EDITS = 100;
  *   go back to what `before` had;
  * - a removed edge comes back with its id, ends and label;
  * - a removed node comes back with its id, label and note, and every edge it
- *   took comes back with its id, ends and label.
+ *   took comes back with its id, ends and label;
+ * - a changed board title goes back to the title `before` had.
  */
 export function historyEntry(
   before: Board,
@@ -122,6 +123,10 @@ export function historyEntry(
         reverse.push([addEdge(edgeOf(op.id))]);
         break;
       }
+      case 'set-board':
+        forward.push(op);
+        reverse.push([{ op: 'set-board', title: before.title }]);
+        break;
     }
   });
   return { forward, reverse: reverse.reverse().flat() };

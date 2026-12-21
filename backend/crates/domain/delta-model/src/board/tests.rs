@@ -358,6 +358,47 @@ fn set_node_changes_label_and_note() {
 }
 
 #[test]
+fn set_board_changes_the_title_and_keeps_the_id_nodes_and_edges() {
+    let before = sample();
+    let (board, applied) = before
+        .apply(
+            &[BoardOp::SetBoard {
+                title: "Renamed".to_owned(),
+            }],
+            &mut ScriptedMint::new(&[]),
+        )
+        .unwrap();
+    assert_eq!(applied, vec![Applied::BoardSet { id: "b-1".into() }]);
+    assert_eq!(board.title, "Renamed");
+    assert_eq!(board.id, before.id);
+    assert_eq!(board.nodes, before.nodes);
+    assert_eq!(board.edges, before.edges);
+    board.validate().unwrap();
+}
+
+#[test]
+fn an_empty_or_multi_line_title_fails() {
+    for (title, line_break) in [("", false), ("   ", false), ("one\ntwo", true)] {
+        let (index, cause) = apply_failing(&[
+            add_node(Some("d"), "D"),
+            BoardOp::SetBoard {
+                title: title.to_owned(),
+            },
+        ]);
+        assert_eq!(index, 1, "{title:?}");
+        match cause {
+            BoardError::EmptyText {
+                field: TextField::Title,
+            } if !line_break => {}
+            BoardError::LineBreak {
+                field: TextField::Title,
+            } if line_break => {}
+            other => panic!("{title:?}: unexpected {other:?}"),
+        }
+    }
+}
+
+#[test]
 fn remove_node_removes_its_edges_and_reports_them() {
     let (board, applied) = sample()
         .apply(
