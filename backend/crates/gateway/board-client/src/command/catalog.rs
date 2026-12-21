@@ -175,6 +175,20 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
         },
     },
     CommandUsage {
+        name: "set-board",
+        args: "<board> --title <text>",
+        summary: "change a board's title",
+        values: &["--title"],
+        flags: &[],
+        build: |given, usage| {
+            let [board] = given.exactly(usage)?;
+            let op = WireBoardOp::SetBoard {
+                title: given.required(usage, "--title")?,
+            };
+            Ok(Command::Change { board, op })
+        },
+    },
+    CommandUsage {
         name: "add-node",
         args: "<board> --label <text> [--id <id>] [--note <text>]",
         summary: "add a node",

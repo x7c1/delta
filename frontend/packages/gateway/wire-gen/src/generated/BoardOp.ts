@@ -17,6 +17,8 @@
  *   ends and/or changes its label, keeping its id. A missing field is left
  *   as it is; `"label": null` clears the label.
  * - `{"op": "remove-edge", "id"}` removes an edge.
+ * - `{"op": "set-board", "title"}` changes the board's title. The board's id
+ *   and path stay as they are.
  *
  * A field an operation does not define is refused rather than ignored, so a
  * misspelled field cannot be silently dropped.
@@ -35,4 +37,4 @@ note?: string | null, } | { "op": "remove-node", id: string, } | { "op": "add-ed
 /**
  * Missing: leave the label. `null`: clear it. A string: replace it.
  */
-label?: string | null, } | { "op": "remove-edge", id: string, };
+label?: string | null, } | { "op": "remove-edge", id: string, } | { "op": "set-board", title: string, };

@@ -56,7 +56,11 @@ When the session has no board yet, the pane says so. Otherwise the header
 shows a tab for each board, even when there is only one, in the order of their
 paths. A tab names its board by title, with the file's path beside any title
 two boards share; a long title is cut short, and pointing at the tab shows it
-in full with the board's path. Click a tab to show that board. When the tabs
+in full with the board's path. Click a tab to show that board, and
+double-click it to change the board's title in place, the way a node is
+renamed: Enter, or leaving the input, saves the title; Escape cancels; an
+empty or unchanged title changes nothing. The board keeps its id and its
+file, and Ctrl+Z undoes the change like any other edit. When the tabs
 do not fit, the row scrolls sideways and keeps the chosen tab in view. The
 board you choose stays chosen for that session, across page reloads too, until
 it is no longer listed: then the pane shows the first board again.
@@ -144,7 +148,8 @@ Arrows are edited on the drawing the same way, with the same keys.
 Ctrl+Z (Cmd+Z on a Mac) undoes your last edit of the board shown, and
 Ctrl+Shift+Z (Cmd+Shift+Z) or Ctrl+Y redoes it. A removed node comes back
 with its name, its note and every arrow it took with it, in the place it had;
-a renamed node, a changed note or a relabelled arrow gets its old text back;
+a renamed node, a changed note, a relabelled arrow or a retitled board gets
+its old text back;
 an added node or arrow is removed again. A node or arrow that comes back
 keeps the id it had, so the agent can still name it by the id it read
 before. An undo or redo is written to the board file at once, like any other

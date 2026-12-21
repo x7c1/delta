@@ -17,6 +17,7 @@ pub(crate) fn applied_text(applied: &[WireBoardApplied]) -> String {
             WireBoardApplied::EdgeAdded { id } => format!("added edge {id}"),
             WireBoardApplied::EdgeSet { id } => format!("changed edge {id}"),
             WireBoardApplied::EdgeRemoved { id } => format!("removed edge {id}"),
+            WireBoardApplied::BoardSet { id } => format!("changed the title of board {id}"),
         };
         text.push_str(&line);
         text.push('\n');
@@ -44,6 +45,7 @@ mod tests {
             WireBoardApplied::EdgeAdded { id: "e-3".into() },
             WireBoardApplied::EdgeSet { id: "e-3".into() },
             WireBoardApplied::EdgeRemoved { id: "e-3".into() },
+            WireBoardApplied::BoardSet { id: "b-1".into() },
         ];
         assert_eq!(
             applied_text(&applied),
@@ -53,7 +55,8 @@ mod tests {
              removed node b\n\
              added edge e-3\n\
              changed edge e-3\n\
-             removed edge e-3\n"
+             removed edge e-3\n\
+             changed the title of board b-1\n"
         );
     }
 }

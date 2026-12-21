@@ -6,7 +6,8 @@ use ts_rs::TS;
 
 /// What one operation of a batch did, internally tagged by `kind`, in the
 /// order of the batch: the id a node or edge was added with (given or
-/// minted), and the edges a node removal took with it.
+/// minted), the edges a node removal took with it, and the board whose title
+/// a `set-board` changed.
 ///
 /// Wire twin of the domain [`Applied`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -19,6 +20,7 @@ pub enum WireBoardApplied {
     EdgeAdded { id: String },
     EdgeSet { id: String },
     EdgeRemoved { id: String },
+    BoardSet { id: String },
 }
 
 impl From<&Applied> for WireBoardApplied {
@@ -33,6 +35,7 @@ impl From<&Applied> for WireBoardApplied {
             Applied::EdgeAdded { id } => WireBoardApplied::EdgeAdded { id: id.0.clone() },
             Applied::EdgeSet { id } => WireBoardApplied::EdgeSet { id: id.0.clone() },
             Applied::EdgeRemoved { id } => WireBoardApplied::EdgeRemoved { id: id.0.clone() },
+            Applied::BoardSet { id } => WireBoardApplied::BoardSet { id: id.0.clone() },
         }
     }
 }
