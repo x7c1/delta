@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
-import { ThreadIcon } from './BoardIcons';
+import { CrossIcon, ThreadIcon } from './BoardIcons';
 import { CommentReply } from './CommentReply';
 import { CommentThreadView } from './CommentThreadView';
 import { isAbout, itemKey, itemName } from './comments';
@@ -60,7 +60,7 @@ export function BoardCommentDrawer({
     >
       <header className="flex shrink-0 items-center gap-2 px-3 pt-2">
         <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-secondary text-fg">
-          <ThreadIcon className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
+          <ThreadIcon className="delta-board-thread-icon delta-board-thread-open h-4 w-4 shrink-0" />
           <span className="min-w-0 truncate">
             <span className="sr-only">{item.kind === 'node' ? 'Node' : 'Arrow'}</span>{' '}
             <span data-testid="board-comment-target" className="font-medium">
@@ -73,9 +73,9 @@ export function BoardCommentDrawer({
           onClick={onClose}
           aria-label="Close comments"
           title="Close comments (Esc)"
-          className="shrink-0 rounded-sm px-1.5 py-0.5 text-secondary leading-none text-fg-muted transition-colors hover:bg-surface-elevated-hover hover:text-fg"
+          className="shrink-0 rounded-sm p-1 text-fg-muted transition-colors hover:bg-surface-elevated-hover hover:text-fg"
         >
-          ×
+          <CrossIcon className="h-4 w-4" />
         </button>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5 py-1">

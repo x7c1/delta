@@ -204,7 +204,9 @@ describe('BoardPane comments', () => {
     await user.click(nodeBadge('Start') as HTMLElement);
     expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Start');
     expect(nodeBadge('Start')).toHaveAttribute('data-open', 'true');
-    expect(node('Start')).toHaveAttribute('data-selected', 'true');
+    // A badge opens the drawer only: Start is not selected, so no toolbar.
+    expect(node('Start')).not.toHaveAttribute('data-selected');
+    expect(screen.queryByRole('button', { name: 'Threads' })).not.toBeInTheDocument();
 
     click(flowNode(node('Middle')));
 
@@ -286,13 +288,14 @@ describe('BoardPane comments', () => {
     expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
     expect(screen.getByTestId('board-view')).toHaveFocus();
 
-    // A badge opens the drawer on its edge, which it selects.
+    // A badge opens the drawer on its edge, leaving the selection as it was.
     await user.click(edgeBadge('e1') as HTMLElement);
     expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Middle → End');
     expect(await within(drawer()).findByText('Is this arrow right?')).toBeInTheDocument();
     expect(
       document.querySelector('[data-testid="board-edge-arrow"][data-edge="e1"]'),
-    ).toHaveAttribute('data-selected', 'true');
+    ).not.toHaveAttribute('data-selected');
+    expect(node('End')).toHaveAttribute('data-selected', 'true');
 
     // Esc on the drawing closes it too.
     click(flowNode(node('Start')));

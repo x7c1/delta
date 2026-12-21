@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { CommentBadgeButton } from './CommentBadge';
+import { BADGE_SIZE, CommentBadgeButton } from './CommentBadge';
 import type { CommentBadge } from './comments';
 import { lineStyle } from './drawing';
 import { EditActionsContext } from './editActions';
@@ -13,9 +13,6 @@ import {
   NOTE_FONT,
   NOTE_GAP,
 } from './measure';
-
-/** How far a node's comment badge sits past its top right corner, px. */
-const COMMENT_BADGE_OFFSET = 8;
 
 export type BoardNodeData = {
   label: string;
@@ -52,16 +49,18 @@ export type BoardFlowNode = Node<BoardNodeData, 'board'>;
  * two (see `BoardView`); a draft and a node being removed have none to drag.
  *
  * A node being removed is drawn dashed in the danger colour, a draft dashed in
- * the accent colour, and the selected node with an outline set off from it
+ * the accent colour, and the selected node with its own border in the accent
  * (see board.css). While its label is being edited, an input takes the
  * label's place inside the box, in the label's type, and the box keeps its
  * laid-out size: a longer name scrolls inside the input. Its note is edited in
  * a larger field that opens under the box.
  *
- * A node with comment threads shows their badge at its top right (see
- * `CommentBadgeButton`), which opens the comment drawer on it; while the
- * drawer is open on the node, the badge is drawn larger in a ring, and is
- * there even when the node has no thread yet.
+ * A node with comment threads shows their badge centred on its top right
+ * corner (see `CommentBadgeButton`), which opens the comment drawer on it;
+ * while the drawer is open on the node, the badge is drawn in the foreground
+ * colour, and is there even when the node has no thread yet.
+ *
+ * Its label and note are centred in the box by their glyphs (see board.css).
  */
 export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
   const { finishEdit, openComments } = useContext(EditActionsContext);
@@ -74,7 +73,7 @@ export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
       data-changed={data.changed || undefined}
       data-selected={data.selected || undefined}
       data-draft={data.draft || undefined}
-      className={`delta-board-node box-border h-full w-full rounded-md ${look}`}
+      className={`delta-board-node box-border flex h-full w-full flex-col justify-center rounded-sm ${look}`}
       style={{
         borderWidth: NODE_BORDER,
         borderStyle: data.removing || data.draft ? 'dashed' : 'solid',
@@ -87,34 +86,36 @@ export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
         isConnectable={false}
         className="delta-board-handle delta-board-handle-target"
       />
-      {data.editing === 'label' ? (
-        <InlineText
-          initial={data.draft ? '' : data.label}
-          placeholder="Name"
-          label="Node name"
-          className="delta-board-inline delta-board-inline-label"
-          style={{ ...lineStyle(LABEL_FONT), lineHeight: `${LABEL_FONT.lineHeight - 2}px` }}
-          onDone={finishEdit}
-        />
-      ) : (
-        data.labelLines.map((line, index) => (
-          <div key={index} className="whitespace-pre" style={lineStyle(LABEL_FONT)}>
-            {line}
-          </div>
-        ))
-      )}
-      {data.noteLines.length > 0 && (
-        <div
-          className={data.removing ? undefined : 'text-fg-muted'}
-          style={{ marginTop: NOTE_GAP }}
-        >
-          {data.noteLines.map((line, index) => (
-            <div key={index} className="whitespace-pre" style={lineStyle(NOTE_FONT)}>
+      <div className={data.editing === 'label' ? undefined : 'delta-board-node-text'}>
+        {data.editing === 'label' ? (
+          <InlineText
+            initial={data.draft ? '' : data.label}
+            placeholder="Name"
+            label="Node name"
+            className="delta-board-inline delta-board-inline-label"
+            style={{ ...lineStyle(LABEL_FONT), lineHeight: `${LABEL_FONT.lineHeight - 2}px` }}
+            onDone={finishEdit}
+          />
+        ) : (
+          data.labelLines.map((line, index) => (
+            <div key={index} className="whitespace-pre" style={lineStyle(LABEL_FONT)}>
               {line}
             </div>
-          ))}
-        </div>
-      )}
+          ))
+        )}
+        {data.noteLines.length > 0 && (
+          <div
+            className={data.removing ? undefined : 'text-fg-muted'}
+            style={{ marginTop: NOTE_GAP }}
+          >
+            {data.noteLines.map((line, index) => (
+              <div key={index} className="whitespace-pre" style={lineStyle(NOTE_FONT)}>
+                {line}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       {data.editing === 'note' && (
         <div className="delta-board-note-editor">
           <InlineText
@@ -133,7 +134,7 @@ export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
           badge={data.comments}
           open={data.commentsOpen}
           className="absolute"
-          style={{ top: -COMMENT_BADGE_OFFSET, right: -COMMENT_BADGE_OFFSET }}
+          style={{ top: -BADGE_SIZE / 2, right: -BADGE_SIZE / 2 }}
           onOpen={() => openComments({ kind: 'node', id })}
         />
       )}

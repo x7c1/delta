@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SessionId } from '@delta/model';
 import type { BoardEntry, BoardResponse } from '@delta/wire-gen';
 import { useDeleteSessionBoardMutation } from '@delta/api-client';
@@ -12,7 +12,7 @@ import { DeleteBoardDialog } from './DeleteBoardDialog';
 import { BoardView, isTextField, type DrawnComments } from './BoardView';
 import { isPersonRevision } from './personRevisions';
 import { useBoardComments } from './useBoardComments';
-import { useBoardEditor, type BoardEditor, type BoardItem } from './useBoardEditor';
+import { useBoardEditor, type BoardEditor } from './useBoardEditor';
 import { useBoardLayout } from './useBoardLayout';
 import { useSessionBoard } from './useSessionBoard';
 
@@ -140,9 +140,10 @@ function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
  * one when it was the last tab.
  *
  * Under the drawing, the comment drawer opens on the node or edge whose
- * thread button or badge was clicked (see `BoardCommentDrawer`), which
- * it selects; Escape, in the drawer or on the drawing, closes it and gives
- * the drawing back the focus.
+ * thread button or badge was clicked (see `BoardCommentDrawer`). A badge
+ * leaves the selection as it was, so reading a thread brings up no toolbar;
+ * Escape, in the drawer or on the drawing, closes it and gives the drawing
+ * back the focus.
  */
 export function BoardPane({ sessionId }: { sessionId: SessionId }) {
   const setBoardOpen = useNavStore((state) => state.setBoardOpen);
@@ -158,15 +159,7 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
   const editable = selectedPath !== null && !board.isError && board.data !== undefined;
   const comments = useBoardComments(sessionId, selectedPath, board.data?.board);
   const pane = useRef<HTMLDivElement>(null);
-  const { select } = editor;
-  const { open: openDrawer, close: closeDrawer, badges, shown } = comments;
-  const openComments = useCallback(
-    (item: BoardItem) => {
-      select(item);
-      openDrawer(item);
-    },
-    [select, openDrawer],
-  );
+  const { open: openComments, close: closeDrawer, badges, shown } = comments;
   const drawn = useMemo(
     () => ({ badges, shown, open: openComments }),
     [badges, shown, openComments],

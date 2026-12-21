@@ -184,10 +184,10 @@ const NO_EXTRA = { width: 0, height: 0 };
  * Nodes and edges with comment threads show a badge (`comments.badges`); the
  * node and edge toolbars' thread button, or a badge, opens the comment drawer
  * on it (`comments.open`). The node or edge the drawer is open on
- * (`comments.shown`) is marked by its badge, drawn larger in a ring and shown
- * even while it has no thread, to start one. The drawer's target is kept apart
- * from the selection, so the drawer can stay on one item while the toolbar
- * acts on another.
+ * (`comments.shown`) is marked by its badge, drawn in the foreground colour
+ * and shown even while it has no thread, to start one. The drawer's target is
+ * kept apart from the selection, so the drawer can stay on one item while the
+ * toolbar acts on another.
  *
  * React Flow sets itself up in effects after the drawing is first committed:
  * until then edge labels are not drawn and a handle starts no connection. The
