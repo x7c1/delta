@@ -97,9 +97,9 @@ function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
  * node by node (see `BoardView`), undoing and redoing their own edits with
  * the keys `historyKey` reads while the drawing has the focus (not the
  * comment drawer). The header lists the session's boards as tabs (see
- * `BoardTabs`), adds a node to the one shown, and closes the pane; the body
- * draws the board as Delta lays it out, or says why there is nothing to draw,
- * and says why a change was refused.
+ * `BoardTabs`) and closes the pane; the body draws the board as Delta lays it
+ * out, with its editing tools (see `DrawingTools`), or says why there is
+ * nothing to draw, and says why a change was refused.
  *
  * Under the drawing, the comment drawer opens on the node or edge whose
  * thread button or badge was clicked (see `BoardCommentDrawer`), which
@@ -158,17 +158,6 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
         >
           Board
         </h2>
-      )}
-      {editable && (
-        <button
-          type="button"
-          onClick={() => editor.addNode(null)}
-          title="Add a node (or double-click empty space)"
-          data-testid="board-add-node"
-          className="shrink-0 rounded-sm px-1.5 py-0.5 text-caption text-fg-muted transition-colors hover:bg-surface-elevated-hover hover:text-fg"
-        >
-          Add node
-        </button>
       )}
       <button
         type="button"

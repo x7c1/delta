@@ -70,6 +70,14 @@ beforeEach(() => {
   });
 });
 
+/** The add-node tool's name: its tooltip and accessible name. */
+const ADD_NODE = 'Add a node (or double-click empty space)';
+
+/** The add-node button of the drawing's tool column. */
+function addNodeTool(): HTMLElement {
+  return within(screen.getByTestId('board-tools')).getByRole('button', { name: ADD_NODE });
+}
+
 /** Show a board of `labels` (see `board`) and wait for it to be drawn. */
 async function showBoard(labels: string[]) {
   mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: board('b-1', 'Flow', labels) }]);
@@ -180,7 +188,7 @@ describe('BoardPane editing', () => {
     it('leaves the name to an IME composition’s Enter', async () => {
       await showBoard(['Start']);
       const user = userEvent.setup();
-      await user.click(screen.getByTestId('board-add-node'));
+      await user.click(addNodeTool());
       const input = await screen.findByTestId('board-label-input');
 
       fireEvent.change(input, { target: { value: 'キャッシュ' } });
@@ -191,11 +199,27 @@ describe('BoardPane editing', () => {
       expect(input).toBeInTheDocument();
     });
 
-    it('adds an unconnected node from the header button', async () => {
+    it('adds an unconnected node from the drawing’s tool column, not the header', async () => {
       await showBoard(['Start', 'End']);
       const user = userEvent.setup();
 
-      await user.click(screen.getByTestId('board-add-node'));
+      // The header holds the board tabs and the close button only.
+      const header = screen.getByRole('button', { name: 'Close board' }).parentElement as HTMLElement;
+      expect(header).toContainElement(screen.getByRole('tablist'));
+      expect(within(header).queryByRole('button', { name: /add/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add node' })).not.toBeInTheDocument();
+
+      const tools = screen.getByTestId('board-tools');
+      expect(tools).toHaveAttribute('role', 'toolbar');
+      expect(screen.getByTestId('board-view')).toContainElement(tools);
+      const add = within(tools).getByRole('button', { name: ADD_NODE });
+      expect(add).toHaveAttribute('title', ADD_NODE);
+      expect(add.querySelector('svg[data-icon="add-node"][aria-hidden="true"]')).not.toBeNull();
+      // The editing tool is kept apart from React Flow's view controls.
+      expect(add.closest('.react-flow__controls')).toBeNull();
+      expect(document.querySelector('.react-flow__controls')).not.toContainElement(add);
+
+      await user.click(add);
       await screen.findByTestId('board-label-input');
       await user.keyboard('Loose{Enter}');
 
@@ -204,6 +228,23 @@ describe('BoardPane editing', () => {
         { op: 'add-node', id: expect.stringMatching(/^n-/) as string, label: 'Loose' },
       ]);
       expect(await screen.findByText('Loose')).toBeInTheDocument();
+    });
+
+    it('shows the tool column on an editable board with no nodes, and adds its first', async () => {
+      mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: board('b-1', 'Flow', []) }]);
+      renderPane();
+      await drawingReady();
+      const user = userEvent.setup();
+      expect(screen.queryAllByTestId('board-node')).toHaveLength(0);
+
+      await user.click(addNodeTool());
+      await screen.findByTestId('board-label-input');
+      await user.keyboard('First{Enter}');
+
+      await waitFor(() => expect(posted).toHaveLength(1));
+      expect(posted[0]).toEqual([
+        { op: 'add-node', id: expect.stringMatching(/^n-/) as string, label: 'First' },
+      ]);
     });
 
     it('adds an unconnected node on a double-click on empty space', async () => {
