@@ -314,6 +314,17 @@
   z-index: 5;
 }
 
+/* The badge of the node or edge the comment drawer is open on: an outer ring
+ * in the foreground colour, set off from it by a gap of the surface, on top of
+ * the badge's larger size. Not a state colour (unread fills with the accent,
+ * awaiting borders with it), so a badge both open and awaiting shows both. */
+.delta-board .delta-board-comment-badge[data-open] {
+  box-shadow:
+    0 0 0 1.5px rgb(var(--delta-color-surface)),
+    0 0 0 3px rgb(var(--delta-color-fg));
+  z-index: 6;
+}
+
 /* The selected node's or edge's toolbar, over the drawing and its controls. */
 .delta-board .delta-board-toolbar {
   z-index: 10;

@@ -16,6 +16,7 @@ import {
   renderPane,
   settle,
   stubBoardBrowser,
+  toolbarButtonNames,
   warmUpLayout,
 } from './BoardPane.testkit';
 import { forgetPersonRevisions } from './personRevisions';
@@ -184,11 +185,13 @@ describe('BoardPane edge editing', () => {
 
       expect(arrow('e1')).toHaveAttribute('data-selected', 'true');
       const toolbar = screen.getByTestId('board-edge-toolbar');
-      expect(
-        within(toolbar)
-          .getAllByRole('button')
-          .map((button) => button.textContent),
-      ).toEqual(['Label', 'Comment', 'Remove']);
+      expect(toolbarButtonNames(toolbar)).toEqual(['Threads', 'Remove']);
+      expect(within(toolbar).queryByRole('button', { name: 'Label' })).not.toBeInTheDocument();
+      expect(within(toolbar).getByRole('button', { name: 'Threads' })).toHaveAttribute(
+        'title',
+        'Threads',
+      );
+      expect(within(toolbar).getByRole('button', { name: 'Remove' })).toHaveClass('text-danger');
       expect(screen.getByTestId('board-view')).toHaveFocus();
 
       click(flowNode(node('Start')));
@@ -261,12 +264,25 @@ describe('BoardPane edge editing', () => {
       await waitFor(() => expect(posted).toEqual([[{ op: 'set-edge', id: 'e1', label: 'then' }]]));
     });
 
-    it('opens the input from the toolbar, and clears the label when it is left empty', async () => {
+    it('labels an unlabelled edge by a double-click on its arrow', async () => {
+      await showBoard(['Start', 'Middle', 'End']);
+      const user = userEvent.setup();
+
+      doubleClick(arrow('e1'));
+      const input = await screen.findByTestId('board-edge-label-input');
+      expect(input).toHaveValue('');
+      expect(input).toHaveFocus();
+      await user.keyboard('then{Enter}');
+
+      await waitFor(() => expect(posted).toEqual([[{ op: 'set-edge', id: 'e1', label: 'then' }]]));
+    });
+
+    it('clears the label when it is left empty', async () => {
       await showBoard(['Start', 'End']);
       const user = userEvent.setup();
       click(edgeLabel('leads to'));
 
-      await user.click(screen.getByRole('button', { name: 'Label' }));
+      await user.keyboard('{Enter}');
       const input = await screen.findByTestId('board-edge-label-input');
       await user.clear(input);
       await user.keyboard('{Enter}');

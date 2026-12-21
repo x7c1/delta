@@ -27,6 +27,7 @@ import {
   renderPane,
   settle,
   stubBoardBrowser,
+  toolbarButtonNames,
   warmUpLayout,
 } from './BoardPane.testkit';
 import { forgetPersonRevisions } from './personRevisions';
@@ -87,11 +88,17 @@ describe('BoardPane editing', () => {
 
     expect(node('Start')).toHaveAttribute('data-selected', 'true');
     const toolbar = screen.getByTestId('board-node-toolbar');
-    expect(
-      within(toolbar)
-        .getAllByRole('button')
-        .map((button) => button.textContent),
-    ).toEqual(['Add after', 'Rename', 'Note', 'Comment', 'Remove']);
+    expect(toolbarButtonNames(toolbar)).toEqual(['Add after', 'Note', 'Threads', 'Remove']);
+    expect(within(toolbar).queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
+    // Every action but Note is an icon, named by its label and tooltip.
+    for (const name of ['Add after', 'Threads', 'Remove']) {
+      const button = within(toolbar).getByRole('button', { name });
+      expect(button).toHaveAttribute('title', name);
+      expect(button).toHaveTextContent(/^$/);
+      expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    }
+    expect(within(toolbar).getByRole('button', { name: 'Note' })).toHaveTextContent('Note');
+    expect(within(toolbar).getByRole('button', { name: 'Remove' })).toHaveClass('text-danger');
     // Clicking the drawing gave it the focus its keys need.
     expect(screen.getByTestId('board-view')).toHaveFocus();
 
