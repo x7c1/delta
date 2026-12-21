@@ -5,31 +5,18 @@ import type {
   ElkNode,
   LayoutOptions,
 } from 'elkjs/lib/elk-api';
+import type { Point, Rect, Size } from './geometry';
+import { straightenJogs } from './straighten';
 
 /**
  * The layout boundary of the board pane: the one place that turns a board —
  * nodes and edges, no coordinates — into positions, and the only module that
  * imports `elkjs` (a test checks it). The pane draws what `layout` returns as
- * it is, so swapping the algorithm means changing this file alone.
+ * it is, so swapping the algorithm means changing this file and
+ * `straighten.ts`, which corrects the routes ELK returns.
  */
 
-/** A width and a height, in pixels. */
-export interface Size {
-  width: number;
-  height: number;
-}
-
-/** An absolute rectangle: its top-left corner and its size, in pixels. */
-export interface Rect extends Size {
-  x: number;
-  y: number;
-}
-
-/** A point, in the same coordinates as {@link Rect}. */
-export interface Point {
-  x: number;
-  y: number;
-}
+export type { Point, Rect, Size } from './geometry';
 
 /**
  * Where everything on a board goes: a rectangle per node id, and per edge id
@@ -221,8 +208,34 @@ function loadElk(): Promise<ELK> {
  * none). The result is then shifted so the nodes both layouts share move as
  * little as possible as a whole: ELK normalises its output to its own origin,
  * and a new node on the left would otherwise push everything right.
+ *
+ * Every route then has the small jogs at its ends straightened (see
+ * {@link straightenJogs}): with seeds, ELK keeps the nodes put but can leave
+ * an edge a pixel or two off straight. Node positions stay as ELK gave them.
  */
 export async function layout(
+  board: Board,
+  sizes: ReadonlyMap<string, Size>,
+  previous: BoardLayout | null,
+): Promise<BoardLayout> {
+  const placed = await elkLayout(board, sizes, previous);
+  return {
+    nodes: placed.nodes,
+    edges: straightenJogs(
+      placed.nodes,
+      placed.edges,
+      new Map(
+        board.edges.map((edge) => [edge.id, { source: edge.from, target: edge.to }]),
+      ),
+    ),
+  };
+}
+
+/**
+ * {@link layout} as ELK gives it, before the routes are straightened.
+ * Exported for tests.
+ */
+export async function elkLayout(
   board: Board,
   sizes: ReadonlyMap<string, Size>,
   previous: BoardLayout | null,
