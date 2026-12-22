@@ -41,6 +41,7 @@ export function CommentReply({
   path,
   item,
   threadId,
+  focus,
   onNotified,
   onEscape,
 }: {
@@ -48,6 +49,8 @@ export function CommentReply({
   path: string;
   item: BoardItem;
   threadId: string | null;
+  /** Whether the input takes the focus when it appears. */
+  focus: boolean;
   onNotified: (threadId: string, index: number, notice: string) => void;
   onEscape: () => void;
 }) {
@@ -125,7 +128,7 @@ export function CommentReply({
         aria-label={target === null ? 'New comment' : 'Reply'}
         placeholder={target === null ? 'Start a thread…' : 'Reply…'}
         rows={2}
-        autoFocus
+        autoFocus={focus}
         value={text}
         readOnly={sending}
         onChange={(event) => setText(event.target.value)}

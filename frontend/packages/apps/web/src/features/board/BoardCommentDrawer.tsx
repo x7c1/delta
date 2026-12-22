@@ -32,6 +32,7 @@ export function BoardCommentDrawer({
   item,
   threads,
   reveal,
+  restored,
   onClose,
 }: {
   sessionId: SessionId;
@@ -42,6 +43,8 @@ export function BoardCommentDrawer({
   threads: readonly SessionCommentThreadEntry[];
   /** What the drawer was last opened on from outside the pane, or `null`. */
   reveal: CommentReveal | null;
+  /** Whether it is open as it was left, not because the person just opened it. */
+  restored: boolean;
   onClose: () => void;
 }) {
   const about = threads.filter((entry) => isAbout(entry, item));
@@ -129,6 +132,7 @@ export function BoardCommentDrawer({
         path={path}
         item={item}
         threadId={chosenId}
+        focus={!restored}
         onNotified={(threadId, index, notice) =>
           setNotified((map) => new Map(map).set(threadId, { index, notice }))
         }

@@ -24,6 +24,7 @@ import {
 import { openBoardComments, useCommentsRequestStore } from './openBoardComments';
 import { forgetPersonRevisions } from './personRevisions';
 import { MARK_MS } from './useChangeMarks';
+import { forgetKeptViews, reloadKeptViews } from './keptViews';
 import { forgetBoardLayouts } from './useBoardLayout';
 import { forgetBoardChoices } from './useSessionBoard';
 
@@ -76,6 +77,7 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   forgetBoardLayouts();
+  forgetKeptViews();
 });
 afterAll(() => server.close());
 
@@ -208,6 +210,24 @@ describe('BoardPane comments', () => {
     await waitFor(() => expect(marked()).toEqual([false, false]), { timeout: MARK_MS + 1_000 });
     ask();
     await waitFor(() => expect(marked()).toEqual([true, false]));
+  });
+
+  it('opens the drawer as it was left after a reload, without taking the focus', async () => {
+    await showBoard();
+    await userEvent.click(nodeBadge('Start') as HTMLElement);
+    expect(commentInput()).toHaveFocus();
+
+    cleanup();
+    reloadKeptViews();
+    await showBoard();
+    expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Start');
+    expect(commentInput()).not.toHaveFocus();
+
+    await userEvent.click(within(drawer()).getByRole('button', { name: 'Close comments' }));
+    cleanup();
+    reloadKeptViews();
+    await showBoard();
+    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
   });
 
   it('shows the board alone when what is asked for is no longer on it', async () => {

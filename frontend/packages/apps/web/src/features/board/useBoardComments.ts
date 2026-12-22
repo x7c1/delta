@@ -4,6 +4,7 @@ import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { commentBadges, itemName, type CommentBadge } from './comments';
+import { keepView, keptView } from './keptViews';
 import { useCommentsRequestStore, type CommentPlace } from './openBoardComments';
 import type { BoardItem } from './useBoardEditor';
 
@@ -24,6 +25,8 @@ export interface BoardComments {
   shown: BoardItem | null;
   /** What to bring into view: the node or edge last asked for from outside. */
   reveal: CommentReveal | null;
+  /** Whether the drawer is open as the reader left it on an earlier visit. */
+  restored: boolean;
   /** Open the drawer on a node or an edge. */
   open: (item: BoardItem) => void;
   /** Close the drawer. */
@@ -31,10 +34,11 @@ export interface BoardComments {
 }
 
 interface DrawerState {
-  /** The board the drawer belongs to; any other board starts with it closed. */
+  /** The board the drawer belongs to; another board starts with its own. */
   key: string;
   item: BoardItem | null;
   reveal: CommentReveal | null;
+  restored: boolean;
 }
 
 /**
@@ -44,7 +48,8 @@ interface DrawerState {
  * on the `board_comments_changed` event naming the board (see
  * `applySessionEvent`), so a comment written by the agent or in another pane
  * appears without a reload. The drawer closes by itself when its node or edge
- * leaves the board, and starts closed on every other board. A request made
+ * leaves the board. Each board starts with it as the reader left it there (see
+ * `keptViews`). A request made
  * outside the pane (`openBoardComments`) for this board opens it too.
  */
 export function useBoardComments(
@@ -55,22 +60,38 @@ export function useBoardComments(
   const client = useApiClient();
   const query = useSessionCommentThreadsQuery(client, sessionId, path);
   const key = `${sessionId}\u0000${path ?? ''}`;
-  const [drawer, setDrawer] = useState<DrawerState>({ key, item: null, reveal: null });
+  const left = (): DrawerState => {
+    const item = path === null ? null : keptView(sessionId, path).comments;
+    return { key, item, reveal: null, restored: item !== null };
+  };
+  const [drawer, setDrawer] = useState(left);
+  if (drawer.key !== key) {
+    setDrawer(left());
+  }
+  const change = useCallback(
+    (item: BoardItem | null, reveal: CommentReveal | null = null) => {
+      setDrawer({ key, item, reveal, restored: false });
+      if (path !== null) {
+        keepView(sessionId, path, { comments: item });
+      }
+    },
+    [key, sessionId, path],
+  );
   const threads = useMemo(() => query.data?.threads ?? [], [query.data]);
   const badges = useMemo(() => commentBadges(threads), [threads]);
-  const open = useCallback((item: BoardItem) => setDrawer({ key, item, reveal: null }), [key]);
-  const close = useCallback(() => setDrawer({ key, item: null, reveal: null }), [key]);
+  const open = useCallback((item: BoardItem) => change(item), [change]);
+  const close = useCallback(() => change(null), [change]);
   const request = useCommentsRequestStore((state) => state.request);
   useEffect(() => {
     if (request !== null && request.sessionId === sessionId && request.path === path) {
       const { item, comment } = request;
-      setDrawer({ key, item, reveal: { item, comment } });
+      change(item, { item, comment });
       useCommentsRequestStore.setState({ request: null });
     }
-  }, [request, sessionId, path, key]);
+  }, [request, sessionId, path, change]);
   const item = drawer.key === key ? drawer.item : null;
   const shown =
     item !== null && board !== undefined && itemName(board, item) !== null ? item : null;
   const reveal = shown === null ? null : drawer.reveal;
-  return { threads, badges, shown, reveal, open, close };
+  return { threads, badges, shown, reveal, restored: drawer.restored, open, close };
 }

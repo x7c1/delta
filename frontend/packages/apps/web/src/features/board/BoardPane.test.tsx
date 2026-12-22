@@ -36,6 +36,7 @@ import {
   warmUpLayout,
 } from './BoardPane.testkit';
 import { LAYOUT_ENGINE, keptLayout, type BoardLayout } from './layout';
+import { forgetKeptViews } from './keptViews';
 import { forgetBoardLayouts } from './useBoardLayout';
 import { REMOVAL_MS } from './removals';
 import { MARK_MS } from './useChangeMarks';
@@ -103,6 +104,7 @@ afterEach(() => {
   server.resetHandlers();
   // No save left waiting to fire after the test.
   forgetBoardLayouts();
+  forgetKeptViews();
 });
 afterAll(() => server.close());
 

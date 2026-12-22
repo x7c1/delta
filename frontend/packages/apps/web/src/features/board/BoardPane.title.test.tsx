@@ -14,6 +14,7 @@ import {
   warmUpLayout,
 } from './BoardPane.testkit';
 import { forgetPersonRevisions } from './personRevisions';
+import { forgetKeptViews } from './keptViews';
 import { forgetBoardLayouts } from './useBoardLayout';
 import { forgetBoardChoices } from './useSessionBoard';
 
@@ -39,6 +40,7 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   forgetBoardLayouts();
+  forgetKeptViews();
 });
 afterAll(() => server.close());
 
