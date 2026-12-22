@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
 import { SESSION_ID, createMockApi, type MockBoardFile } from '@delta/api-mocks';
@@ -121,7 +121,7 @@ describe('BoardPane tabs', () => {
     expect(await screen.findByText('Start')).toBeInTheDocument();
 
     const tab = screen.getByRole('tab', { name: title });
-    expect(tab).toHaveClass('max-w-40');
+    expect(tab).toHaveClass('max-w-48');
     expect(within(tab).getByText(title)).toHaveClass('truncate');
     expect(tab).toHaveAttribute('title', `${title}\ndocs/long.board.json`);
   });
@@ -135,6 +135,11 @@ describe('BoardPane tabs', () => {
     for (const tab of within(tablist).getAllByRole('tab')) {
       expect(tab).toHaveClass('shrink-0');
     }
+    // It has no scrollbar, so a plain wheel moves it; a sideways one already does.
+    fireEvent.wheel(tablist, { deltaY: 40 });
+    expect(tablist.scrollLeft).toBe(40);
+    fireEvent.wheel(tablist, { deltaX: 25, deltaY: 5 });
+    expect(tablist.scrollLeft).toBe(40);
 
     scrollIntoView.mockClear();
     await userEvent.click(screen.getByRole('tab', { name: 'Billing' }));

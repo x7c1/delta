@@ -32,8 +32,14 @@ function tooltip(entry: BoardEntry): string {
  * by path), the one at `selectedPath` chosen. Shown even for a single board,
  * so the header looks the same however many there are. The row never wraps,
  * which would take height from the drawing: when the tabs do not fit, it
- * scrolls sideways, and the chosen tab is brought into view whenever it
- * changes. A long title is cut at a fixed width; the tooltip has it in full.
+ * scrolls sideways, by the wheel too, and the chosen tab is brought into view
+ * whenever it changes. It shows no scrollbar, which would lift the tabs off
+ * the header's edge. A long title is cut at a fixed width; the tooltip has it
+ * in full.
+ *
+ * A tab is its name alone, the chosen one's underlined on the header's bottom
+ * edge. It has no padding at its sides, which with nothing drawn around it
+ * would read as an uneven gap: the names are spaced by the row instead.
  *
  * Double-clicking a readable board's tab, when `onRetitle` is given, opens
  * its title in an input in place of the tab, as a node is renamed: Enter or
@@ -44,8 +50,8 @@ function tooltip(entry: BoardEntry): string {
  * When `onDelete` is given, a tab shows a close-style `×` while it is
  * hovered or has the keyboard focus within it (the tab or the `×` itself),
  * as a browser's tab does. The tab keeps no room for it: it is laid over the
- * tab's end, and the name fades out under it; pressing it calls `onDelete` with the board,
- * which asks before anything is deleted.
+ * tab's end and the space after it, and the name fades out under it; pressing
+ * it calls `onDelete` with the board, which asks before anything is deleted.
  */
 export function BoardTabs({
   boards,
@@ -76,7 +82,16 @@ export function BoardTabs({
       role="tablist"
       aria-label="Boards"
       data-testid="board-tabs"
-      className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto overflow-y-hidden px-px py-0.5 [scrollbar-width:thin]"
+      // As tall as the panel's header (44px) within its border, so that the
+      // chosen tab's line rests on the border. The end's padding is room for
+      // the last tab's `×`.
+      className="flex h-[2.6875rem] min-w-0 flex-1 flex-nowrap items-stretch gap-4 overflow-x-auto overflow-y-hidden pl-px pr-2 scrollbar-none"
+      // Nothing scrolls up or down here, so a plain wheel moves the row.
+      onWheel={(event) => {
+        if (event.deltaX === 0 && !event.shiftKey) {
+          event.currentTarget.scrollLeft += event.deltaY;
+        }
+      }}
     >
       {boards.map((entry) => {
         const selected = entry.path === selectedPath;
@@ -89,7 +104,7 @@ export function BoardTabs({
               placeholder="Board title"
               label="Board title"
               testId="board-title-input"
-              className="w-40 shrink-0 rounded-sm bg-surface px-3 py-1 text-caption font-medium text-fg ring-1 ring-accent outline-none"
+              className="w-40 shrink-0 self-center rounded-sm bg-surface px-2 py-1 text-caption font-medium text-fg ring-1 ring-accent outline-none"
               onDone={(value) => {
                 setEditingPath(null);
                 const title = value?.trim() ?? '';
@@ -104,12 +119,18 @@ export function BoardTabs({
           <div
             key={entry.path}
             role="presentation"
-            className="relative flex shrink-0 items-center"
+            className="relative flex shrink-0 items-stretch"
             // `over` rather than `enter`: it fires again on the `×`, so moving
             // from the tab onto it keeps the tab hovered.
             onMouseOver={() => setHoveredPath(entry.path)}
             onMouseLeave={() => setHoveredPath((path) => (path === entry.path ? null : path))}
-            onFocus={() => setFocusedPath(entry.path)}
+            // Only the keyboard's focus: a click focuses the tab too, and its
+            // `×` would stay after the pointer has left.
+            onFocus={(event) => {
+              if (event.target.matches(':focus-visible')) {
+                setFocusedPath(entry.path);
+              }
+            }}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) {
                 setFocusedPath((path) => (path === entry.path ? null : path));
@@ -131,10 +152,11 @@ export function BoardTabs({
               }}
               data-testid={`board-tab-${entry.path}`}
               className={cn(
-                'max-w-40 shrink-0 rounded-sm px-3 py-1.5 text-caption font-medium transition',
+                // The top border balances the line, so the name stays centred.
+                'max-w-48 shrink-0 border-y-2 border-t-transparent text-caption font-medium transition-colors',
                 selected
-                  ? 'bg-accent/10 text-accent ring-1 ring-accent-disabled'
-                  : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
+                  ? 'border-b-accent text-fg'
+                  : 'border-b-transparent text-fg-muted hover:text-fg',
               )}
             >
               <span
@@ -144,7 +166,7 @@ export function BoardTabs({
                   // under it rather than running into it.
                   onDelete &&
                     revealed &&
-                    '[mask-image:linear-gradient(to_left,transparent_1.5rem,black_2.5rem)]',
+                    '[mask-image:linear-gradient(to_left,transparent_1rem,black_2rem)]',
                 )}
               >
                 {name}
@@ -161,9 +183,10 @@ export function BoardTabs({
                 style={revealed ? undefined : { visibility: 'hidden' }}
                 onClick={() => onDelete(entry)}
                 data-testid={`board-tab-delete-${entry.path}`}
-                className="absolute right-1 flex size-5 items-center justify-center rounded-sm text-fg hover:bg-surface-elevated-hover"
+                // On a disc of its own: bare, it reads as a letter of the name.
+                className="absolute -right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-fg/15 text-fg transition-colors hover:bg-danger/20 hover:text-danger"
               >
-                <CrossIcon className="size-3.5" />
+                <CrossIcon className="size-3" />
               </button>
             )}
           </div>

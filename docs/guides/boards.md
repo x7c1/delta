@@ -62,8 +62,8 @@ double-click it to change the board's title in place, the way a node is
 renamed: Enter, or leaving the input, saves the title; Escape cancels; an
 empty or unchanged title changes nothing. The board keeps its id and its
 file, and Ctrl+Z undoes the change like any other edit. When the tabs
-do not fit, the row scrolls sideways and keeps the chosen tab in view. The
-board you choose stays chosen for that session, across page reloads too, until
+do not fit, the row scrolls sideways, with the mouse wheel too, and keeps the
+chosen tab in view. The board you choose stays chosen for that session, across page reloads too, until
 it is no longer listed: then the pane shows the first board again.
 
 A board file Delta cannot read — invalid JSON, or a board written by a newer

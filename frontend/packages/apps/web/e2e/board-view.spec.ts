@@ -73,3 +73,26 @@ test('a board comes back as it was panned and zoomed', async ({ page }) => {
   await expect(page.getByTestId('board-node').first()).toBeVisible();
   expect(await settled(page)).toBe(zoomed);
 });
+
+test('a tab’s × goes with the pointer after a click, and shows on keyboard focus', async ({ page }) => {
+  await useManualEventControl(page);
+  await addSecondBoard(page);
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  const tab = page.getByTestId('board-tab-second.board.json');
+  const cross = page.getByTestId('board-tab-delete-second.board.json');
+  await tab.click();
+  await expect(cross).toBeVisible();
+  // The click left the focus on the tab, which alone does not keep the `×`.
+  await page.getByTestId('board-view').hover();
+  await expect(tab).toBeFocused();
+  await expect(cross).toBeHidden();
+
+  await page.keyboard.press('Shift+Tab');
+  await expect(cross).toBeHidden();
+  // By way of the first tab's own `×`.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(tab).toBeFocused();
+  await expect(cross).toBeVisible();
+});
