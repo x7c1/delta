@@ -340,6 +340,8 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
             reveal={reveal}
             restored={comments.restored}
             onClose={closeComments}
+            height={comments.height}
+            onResize={comments.resize}
           />
         )}
         {editor.error !== null && (

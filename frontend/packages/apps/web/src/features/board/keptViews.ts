@@ -2,8 +2,8 @@ import type { SessionId } from '@delta/model';
 import type { BoardItem } from './useBoardEditor';
 
 /**
- * How the reader left each board: where they had panned and zoomed to, and
- * the node or edge the comment drawer was open on. Kept per session and board
+ * How the reader left each board: where they had panned and zoomed to, the
+ * node or edge the comment drawer was open on, and its height. Kept per session and board
  * path, for coming back to a board from another tab, reopening the pane, or
  * reloading the page.
  *
@@ -14,6 +14,8 @@ import type { BoardItem } from './useBoardEditor';
 export interface KeptView {
   viewport: BoardViewport | null;
   comments: BoardItem | null;
+  /** The height the reader gave the comment drawer, px, or `null` for its own. */
+  commentsHeight: number | null;
 }
 
 /** The drawing's offset in the pane, in px, and its zoom. */
@@ -31,7 +33,7 @@ const WRITE_DEBOUNCE_MS = 300;
 /** How many boards are kept in storage; the ones left longest ago are dropped. */
 const STORED_VIEWS_LIMIT = 200;
 
-const NOTHING_KEPT: KeptView = { viewport: null, comments: null };
+const NOTHING_KEPT: KeptView = { viewport: null, comments: null, commentsHeight: null };
 
 let views: Map<string, KeptView> | null = null;
 let pendingWrite: ReturnType<typeof setTimeout> | undefined;
@@ -98,6 +100,7 @@ function read(): Map<string, KeptView> {
         kept.set(entry[0], {
           viewport: viewportFrom(entry[1].viewport),
           comments: itemFrom(entry[1].comments),
+          commentsHeight: heightFrom(entry[1].commentsHeight),
         });
       }
     }
@@ -119,6 +122,10 @@ function viewportFrom(value: unknown): BoardViewport | null {
   return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(zoom) && Number(zoom) > 0
     ? { x: Number(x), y: Number(y), zoom: Number(zoom) }
     : null;
+}
+
+function heightFrom(value: unknown): number | null {
+  return Number.isFinite(value) && Number(value) > 0 ? Number(value) : null;
 }
 
 function itemFrom(value: unknown): BoardItem | null {

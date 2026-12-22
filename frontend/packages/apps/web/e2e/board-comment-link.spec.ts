@@ -211,3 +211,64 @@ test('the empty comment input lines up with the empty composer', async ({ page }
   expect(input.y).toBeCloseTo(composer.y, 0);
   expect(input.y + input.height).toBeCloseTo(composer.y + composer.height, 0);
 });
+
+test('the drawer’s top edge is dragged to give the drawing more room', async ({ page }) => {
+  await useManualEventControl(page);
+  await addAgentReply(page, 'transcript');
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  const badge = page.getByTestId('board-comment-badge').first();
+  await badge.click();
+  const drawer = page.getByTestId('board-comment-drawer');
+  const last = page.getByTestId('board-comment').last();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  const heights = async () => ({
+    drawer: (await drawer.boundingBox())!.height,
+    drawing: (await page.getByTestId('board-view').boundingBox())!.height,
+  });
+  const before = await heights();
+  // Only the comments scroll: nothing in them makes the pane around scroll too.
+  const scrollingAround = () =>
+    drawer.evaluate((element) => {
+      const found: string[] = [];
+      for (let at = element.parentElement; at !== null; at = at.parentElement) {
+        const { overflowY } = getComputedStyle(at);
+        if (/auto|scroll/.test(overflowY) && at.scrollHeight > at.clientHeight) {
+          found.push(`${at.className}: ${at.scrollHeight} > ${at.clientHeight}`);
+        }
+      }
+      return found;
+    });
+  expect(await scrollingAround()).toEqual([]);
+
+  const edge = (await page.getByRole('separator', { name: 'Resize comments' }).boundingBox())!;
+  const at = { x: edge.x + edge.width / 2, y: edge.y + edge.height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x, at.y + 120, { steps: 6 });
+  await page.mouse.up();
+  const after = await heights();
+  expect(after.drawer).toBeCloseTo(before.drawer - 120, -1);
+  expect(after.drawing).toBeCloseTo(before.drawing + 120, -1);
+  // Still at the newest comment, with the input in view.
+  await expect(last).toBeInViewport();
+  await expect(page.getByTestId('board-comment-input')).toBeInViewport({ ratio: 1 });
+
+  // Below its least height it stops, and still shows a comment and the input.
+  const low = (await drawer.boundingBox())!;
+  await page.mouse.move(at.x, low.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x, low.y + 600, { steps: 6 });
+  await page.mouse.up();
+  await expect(last).toBeInViewport();
+  await expect(page.getByTestId('board-comment-input')).toBeInViewport({ ratio: 1 });
+  const least = await heights();
+  expect(await scrollingAround()).toEqual([]);
+
+  await page.reload();
+  await expect(drawer).toBeVisible();
+  expect((await heights()).drawer).toBe(least.drawer);
+  await page.getByRole('separator', { name: 'Resize comments' }).dblclick();
+  await expect(async () => expect((await heights()).drawer).toBe(before.drawer)).toPass({ timeout: 3_000 });
+});

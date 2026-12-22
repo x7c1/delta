@@ -100,7 +100,7 @@ tell which arrow a label belongs to.
 Delta places the nodes top to bottom along the arrows, routes the arrows
 around them, and sizes each node to its text. A board is fitted to the pane
 when it is first shown. After that the pane keeps your pan and zoom, and the
-comment drawer if it was open, for each board: they are as you left them when
+comment drawer if it was open, and its height, for each board: they are as you left them when
 you come back from another tab, reopen the pane or reload the page. If the
 view you left no longer shows any of the board, it is fitted again.
 
@@ -208,7 +208,10 @@ board column, under the drawing — which stays in view, with the node or
 arrow selected — rather than over it, since the drawing moves when the agent
 changes the board. If the drawer would leave the node or arrow out of view, the
 drawing moves just enough to show it, also as the drawer grows, until you move
-the drawing yourself. The badge of the node or arrow the drawer is open on is
+the drawing yourself. Drag the drawer's top edge to give it another height,
+to leave more room for the drawing on a small screen, say: the board keeps that
+height for all its nodes and arrows. Double-click the edge to have the drawer
+fit its comments again. The badge of the node or arrow the drawer is open on is
 drawn larger, in a ring; one with no thread yet shows that badge while the
 drawer is open on it, so you can see what you are writing about. Selecting
 another node or arrow leaves the drawer where it is: the selection outline
