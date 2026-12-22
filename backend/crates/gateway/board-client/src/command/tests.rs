@@ -438,6 +438,15 @@ fn comments_and_thread() {
         Command::Thread {
             board: "a.board.json".into(),
             thread: "t-1".into(),
+            all: false,
+        }
+    );
+    assert_eq!(
+        parse(&["thread", "a.board.json", "t-1", "--all"]).unwrap(),
+        Command::Thread {
+            board: "a.board.json".into(),
+            thread: "t-1".into(),
+            all: true,
         }
     );
     assert_usage_error(&["thread", "a.board.json"], Some("thread"));

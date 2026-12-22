@@ -52,8 +52,8 @@ or absolute, inside the session's working directory.
 - `delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]`
   — start a comment thread on a node or edge; `--node` or `--edge` tells
   them apart when both have the id.
-- `delta-board thread <board> <thread-id>` — print a thread with all its
-  comments, oldest first.
+- `delta-board thread <board> <thread-id> [--all]` — print a thread from your
+  last comment in it on, oldest first; `--all` prints it from the start.
 - `delta-board reply <board> <thread-id> --body <text>` — reply in a thread.
 - `delta-board set-board <board> --title <text>` — change a board's title;
   its id and its file stay as they are.
@@ -162,6 +162,11 @@ t-3e4f5a6b  edge e-7a8b "API" -> "Queue" "enqueues"  1 comment, last by you at 2
   comment you write there as a link to its thread, so do not repeat or
   summarize it. When a notice leaves you nothing else to say, end with a few
   words, such as "Replied on the board."
+- `thread` starts at the last comment you wrote in this session, so it prints
+  what you said and what the user answered. When it leaves out older comments
+  it says how many (`6 earlier comments not shown; ...`). Add `--all` when you
+  no longer remember them and the new comment needs them to make sense, for
+  example after this conversation was compacted.
 - When the user comments, delta sends you a one-line message in a
   `<delta-board-notice>` tag that starts
   `New comments on the board <board>.` It is delta's notice, not the user's

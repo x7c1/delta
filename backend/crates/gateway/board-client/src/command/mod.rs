@@ -47,10 +47,12 @@ pub(crate) enum Command {
         kind: Option<WireCommentTargetKind>,
         body: String,
     },
-    /// `thread`: one thread with all its comments.
+    /// `thread`: one thread from the agent's last comment on, or with all its
+    /// comments.
     Thread {
         board: String,
         thread: String,
+        all: bool,
     },
     /// `reply`: add a comment to the end of a thread.
     Reply {

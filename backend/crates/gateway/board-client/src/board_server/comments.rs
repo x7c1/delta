@@ -34,10 +34,20 @@ impl BoardServer {
         )
     }
 
-    /// `GET /board/board/threads/{thread_id}?path=`.
-    pub fn thread(&self, path: &str, thread: &str) -> Result<WireCommentThread, BoardCliError> {
+    /// `GET /board/board/threads/{thread_id}?path=`, with `&all=true` when
+    /// `all`.
+    pub fn thread(
+        &self,
+        path: &str,
+        thread: &str,
+        all: bool,
+    ) -> Result<WireCommentThread, BoardCliError> {
         let endpoint = thread_endpoint(GetCommentThread::PATH, thread);
-        self.call("GET", &with_path(&endpoint, path), None)
+        let mut target = with_path(&endpoint, path);
+        if all {
+            target.push_str("&all=true");
+        }
+        self.call("GET", &target, None)
     }
 
     /// `POST /board/board/threads/{thread_id}/comments?path=`.

@@ -3,11 +3,17 @@ use delta_wire::board_api::{WireCommentAuthor, WireCommentTarget, WireCommentThr
 use super::changes_text::{edge_text, node_text};
 use super::NOTE_INDENT;
 
-/// `thread <board> <thread-id>`: the thread's id and what it is about, then
-/// each comment, oldest first, with who wrote it and when above its text,
+/// `thread <board> <thread-id>`: the thread's id and what it is about, how
+/// many earlier comments the server left out, if any, then each comment, oldest first, with who wrote it and when above its text,
 /// then whether the thread awaits the agent's reply.
 pub(crate) fn comment_thread_text(thread: &WireCommentThread) -> String {
     let mut text = format!("thread {}  {}\n", thread.id, target_text(&thread.target));
+    if let Some(earlier) = thread.earlier_comments {
+        let noun = if earlier == 1 { "comment" } else { "comments" };
+        text.push_str(&format!(
+            "{earlier} earlier {noun} not shown; add --all to read from the start\n"
+        ));
+    }
     for comment in &thread.comments {
         text.push_str(&format!(
             "{}  {}\n",
@@ -123,6 +129,7 @@ mod tests {
             },
             started_at: "2026-12-20T01:00:00Z".into(),
             awaiting_reply,
+            earlier_comments: None,
             comments: vec![
                 comment(
                     WireCommentAuthor::Agent,
@@ -147,6 +154,17 @@ mod tests {
              awaiting your reply\n"
         );
         assert!(!comment_thread_text(&thread(false)).contains("awaiting"));
+    }
+
+    #[test]
+    fn a_thread_says_how_many_earlier_comments_it_leaves_out() {
+        let text = comment_thread_text(&thread(true).without_earlier(1));
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            lines[1],
+            "1 earlier comment not shown; add --all to read from the start"
+        );
+        assert_eq!(lines[2], "person  2026-12-20T02:00:00Z");
     }
 
     #[test]

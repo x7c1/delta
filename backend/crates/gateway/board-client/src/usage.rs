@@ -93,7 +93,7 @@ delta-board show <board> [<node-id>]                                            
 delta-board changes <board> [--all]                                                             print what the user changed on a board since you last looked (--all: yours too)
 delta-board comments <board>                                                                    list the comment threads on a board's nodes and edges, those awaiting your reply first
 delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]                   start a comment thread on a node or edge
-delta-board thread <board> <thread-id>                                                          print a comment thread with all its comments
+delta-board thread <board> <thread-id> [--all]                                                  print a comment thread from your last comment on (--all: from the start)
 delta-board reply <board> <thread-id> --body <text>                                             reply in a comment thread
 delta-board set-board <board> --title <text>                                                    change a board's title
 delta-board rm-board <board>                                                                    delete a board's file, only when the user asks for it
@@ -122,7 +122,7 @@ delta-board help                                                                
        delta-board changes <board> [--all]
        delta-board comments <board>
        delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]
-       delta-board thread <board> <thread-id>
+       delta-board thread <board> <thread-id> [--all]
        delta-board reply <board> <thread-id> --body <text>
        delta-board set-board <board> --title <text>
        delta-board rm-board <board>
@@ -155,7 +155,7 @@ delta-board help                                                                
                      reply first"
                 ),
                 ("comment", "start a comment thread on a node or edge"),
-                ("thread", "print a comment thread with all its comments"),
+                ("thread", "print a comment thread from your last comment on (--all: from the start)"),
                 ("reply", "reply in a comment thread"),
                 ("set-board", "change a board's title"),
                 (

@@ -422,7 +422,12 @@ the agent's first comment:
 
 ### `GET /board/board/threads/{thread_id}`
 
-The thread with all its comments, oldest first:
+The thread, its comments oldest first. It starts at the newest comment the
+agent of this session wrote in it: that agent had read what came before when
+it wrote it. `earlier_comments` says how many older ones were left out, and is
+absent when none were. With `&all=true`, or when this session's agent has
+written none, every comment is answered. Nothing is recorded, so reading again
+answers the same.
 
 ```json
 { "id": "t-3e4f5a6b",
@@ -444,9 +449,9 @@ The thread with all its comments, oldest first:
 
 Adds the agent's reply to the end of the thread: `{ "body": "…" }`.
 
-- **200** — the thread with the reply, as
+- **200** — the thread with the reply and every other comment, as
   [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
-  answers it.
+  answers it with `all=true`.
 - **404** — as reading the thread.
 - **422** — `comment_refused` with `kind` `empty_body` or `body_too_long`, or
   `board_unreadable` as reading the thread.
@@ -567,9 +572,10 @@ whose node or edge is not on the board is `404` (`thread_not_found`).
   [`POST /board/board/threads`](#post-boardboardthreads) does, and tells the
   agent of it. **200** answers the thread with `agent_notice` added (see
   [Telling the agent](#telling-the-agent)).
-- `GET /api/sessions/{id}/board/threads/{thread_id}` — the thread, as
+- `GET /api/sessions/{id}/board/threads/{thread_id}` — the thread with every
+  comment, as
   [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
-  answers it.
+  answers it with `all=true`.
 - `POST /api/sessions/{id}/board/threads/{thread_id}/comments` — adds the
   person's reply, as
   [`POST /board/board/threads/{thread_id}/comments`](#post-boardboardthreadsthread_idcomments)

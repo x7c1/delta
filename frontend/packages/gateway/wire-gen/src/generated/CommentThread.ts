@@ -8,9 +8,12 @@ import type { CommentTarget } from "./CommentTarget";
  * same routes under `/api/sessions/{id}/board/threads`: the thread with all
  * its comments, oldest first. `awaiting_reply` is `true` when its newest
  * comment is a person's.
+ *
+ * `earlier_comments` is answered to the agent's `GET` only: how many older
+ * comments `comments` leaves out, absent when it holds them all.
  */
 export type CommentThread = { id: string, target: CommentTarget, 
 /**
  * When it was started, ISO-8601 UTC.
  */
-started_at: string, awaiting_reply: boolean, comments: Array<Comment>, };
+started_at: string, awaiting_reply: boolean, earlier_comments?: number, comments: Array<Comment>, };

@@ -102,7 +102,7 @@ delta-board show <board> [<node-id>]
 delta-board changes <board> [--all]
 delta-board comments <board>
 delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]
-delta-board thread <board> <thread-id>
+delta-board thread <board> <thread-id> [--all]
 delta-board reply <board> <thread-id> --body <text>
 delta-board set-board <board> --title <text>
 delta-board rm-board <board>
@@ -276,7 +276,13 @@ comment 1: Sync or async?
   prints `no comment threads on this board`.
 - `thread` prints the thread's id and target, then each comment, oldest
   first: who wrote it and when, then its text indented, line by line; then
-  `awaiting your reply` when the user wrote last.
+  `awaiting your reply` when the user wrote last. It starts at the last
+  comment the agent wrote in this session, which it had read the older ones
+  to write, so a long thread is not read again for each reply. A line such as
+  `6 earlier comments not shown; add --all to read from the start` follows the
+  target when there are older ones; `--all` prints every comment. A thread the
+  agent has not written in, in this session, is printed whole. No reading
+  position is kept: the same command prints the same until someone writes.
 - `comment` starts a thread on a node or edge with the first comment. The
   command reads the board to tell whether the id is a node's or an edge's;
   `--node` or `--edge` says which, and is needed when both have the id. An id

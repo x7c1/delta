@@ -123,21 +123,24 @@ async fn the_agent_starts_reads_and_replies_to_a_thread() {
     assert_eq!(status, StatusCode::OK, "{replied}");
     assert_eq!(replied["comments"].as_array().unwrap().len(), 2);
 
-    let (status, read) = board
-        .request(
-            "GET",
-            &format!("/board/board/threads/{id}?path=a.board.json"),
-            None,
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{read}");
-    let bodies: Vec<&str> = read["comments"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|comment| comment["body"].as_str().unwrap())
-        .collect();
-    assert_eq!(bodies, vec!["Is this\nthe only entry?", "Yes, for now."]);
+    // From the agent's last comment on, or all of it when asked.
+    let whole = vec!["Is this\nthe only entry?", "Yes, for now."];
+    for (query, bodies, earlier) in [
+        ("", whole[1..].to_vec(), serde_json::json!(1)),
+        ("&all=true", whole.clone(), serde_json::Value::Null),
+    ] {
+        let uri = format!("/board/board/threads/{id}?path=a.board.json{query}");
+        let (status, read) = board.request("GET", &uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        let read_bodies: Vec<&str> = read["comments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|comment| comment["body"].as_str().unwrap())
+            .collect();
+        assert_eq!(read_bodies, bodies);
+        assert_eq!(read["earlier_comments"], earlier);
+    }
 
     let (status, on_edge) = board.start("edge", "e-1", "Sync or async?").await;
     assert_eq!(status, StatusCode::OK, "{on_edge}");

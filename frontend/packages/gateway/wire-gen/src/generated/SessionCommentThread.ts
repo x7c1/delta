@@ -11,4 +11,4 @@ export type SessionCommentThread = { agent_notice: AgentNotice, id: string, targ
 /**
  * When it was started, ISO-8601 UTC.
  */
-started_at: string, awaiting_reply: boolean, comments: Array<Comment>, };
+started_at: string, awaiting_reply: boolean, earlier_comments?: number, comments: Array<Comment>, };
