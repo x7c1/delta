@@ -295,6 +295,15 @@
   padding: 0 4px;
 }
 
+/* Inside a node the box already frames the text, so its inputs only hint at
+ * their extent: a faint border, on the box's own background. */
+.delta-board .delta-board-inline-label,
+.delta-board .delta-board-inline-note {
+  background: transparent;
+  border-color: rgb(var(--delta-color-accent) / 0.4);
+  outline: none;
+}
+
 /* A node's name takes the label's place inside the box, in the label's type
  * (set inline), one line high: the box keeps its laid-out size, and a longer
  * name scrolls inside the input. */
@@ -335,8 +344,9 @@
 
 /* An edge's label is edited in an input exactly where the label is, at its
  * size and in its type (set inline), centred on the same point and growing
- * with the text. It has no border, so its box is the label's; the ring is
- * drawn outside it. */
+ * with the text. It has no border, so its box is the label's; a faint ring is
+ * drawn outside it. Like the label, it breaks the line under it with the
+ * drawing's own background. */
 .delta-board .delta-board-edge-input {
   z-index: 10;
   pointer-events: auto;
@@ -348,8 +358,8 @@
   field-sizing: content;
   border: 0;
   border-radius: 2px;
-  outline: 1px solid rgb(var(--delta-color-accent));
-  box-shadow: 0 0 0 3px rgb(var(--delta-color-accent) / 0.25);
+  outline: 1px solid rgb(var(--delta-color-accent) / 0.4);
+  background: var(--xy-background-color);
 }
 
 /* A node's or edge's comment badge (see CommentBadge): it takes clicks, which
