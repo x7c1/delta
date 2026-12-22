@@ -14,6 +14,7 @@ import { useApiClient } from '../../data/apiContext';
 import { confirmLaunchTrust } from '../launch-trust/confirmLaunchTrust';
 import { useOptionalComposerDraftTarget } from './composerDraftTarget';
 import { newSessionSendBody } from './newSessionRequest';
+import { SendButton } from './SendButton';
 import { useSubmitSend } from './useSubmitSend';
 
 /**
@@ -70,29 +71,6 @@ export interface ComposerProps {
  */
 export function composerDraftKey(mode: ComposerMode): ThreadId {
   return mode.kind === 'thread' ? mode.activeThread.id : NEW_SESSION_DRAFT_KEY;
-}
-
-/**
- * Paper-plane glyph for the round submit button overlaid on the textarea.
- * Decorative — always `aria-hidden`, so the button's accessible name stays its
- * "Send" label. This file is the only user.
- */
-function SendIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <line x1="22" y1="2" x2="11" y2="13" />
-      <polygon points="22 2 15 22 11 13 2 9 22 2" />
-    </svg>
-  );
 }
 
 /**
@@ -417,7 +395,11 @@ export function Composer({ mode }: ComposerProps) {
           // `px-3`: together they give the text a 14px left inset that matches
           // its 14px top inset (card `py-2` + the textarea's `py-1.5`), rather
           // than the lopsided 20px the card-default `pl-2` would stack up to.
-          className="min-h-10 w-full resize-none bg-transparent py-1.5 pl-0.5 pr-10 text-body focus:outline-hidden"
+          // `block` keeps the bottom inset the same: an inline textarea leaves
+          // room for a line's descenders under it. The board's comment input
+          // has this box's height and insets, so that the two line up side by
+          // side (see `CommentReply`).
+          className="block min-h-10 w-full resize-none bg-transparent py-1.5 pl-0.5 pr-10 text-body focus:outline-hidden"
           onKeyDown={(event) => {
             if (
               event.key === 'Enter' &&
@@ -428,7 +410,7 @@ export function Composer({ mode }: ComposerProps) {
             }
           }}
         />
-        <button
+        <SendButton
           type="submit"
           aria-label="Send"
           disabled={submitDisabled}
@@ -437,19 +419,7 @@ export function Composer({ mode }: ComposerProps) {
               ? 'Delta lost contact with this session — see the notice above'
               : undefined
           }
-          // Anchored to the card's bottom-right corner with an equal visual gap
-          // to the card's right and bottom borders. The enclosing composer card
-          // pads `px-3` (12px) but only `py-2` (8px), so the button sits `right-0`
-          // (12px right gap = the card's horizontal padding) and `bottom-1` (4px
-          // above the textarea + the card's 8px bottom padding = a matching 12px
-          // bottom gap). Staying pinned to the bottom keeps it in the corner as
-          // the textarea auto-grows.
-          className="absolute bottom-1 right-0 inline-flex h-8 w-8 items-center justify-center rounded-full border border-border-strong bg-transparent text-accent shadow-md transition-all hover:bg-surface-sunken hover:text-accent-hover hover:shadow-lg disabled:cursor-not-allowed disabled:text-fg-subtle disabled:shadow-md"
-        >
-          {/* The paper-plane's visual weight sits top-right, so nudge the glyph a
-              hair toward the bottom-left to center it within the round button. */}
-          <SendIcon className="h-4 w-4 -translate-x-px translate-y-px" />
-        </button>
+        />
       </div>
     </form>
   );

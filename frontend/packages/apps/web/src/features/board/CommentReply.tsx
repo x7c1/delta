@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import {
   useReplyToSessionCommentThreadMutation,
   useStartSessionCommentThreadMutation,
@@ -6,6 +6,8 @@ import {
 import type { SessionId } from '@delta/model';
 import type { AgentNotice } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
+import { SendButton } from '../composer/SendButton';
+import { FLOATING_CARD_CLASS } from '../transcript/floatingCard';
 import { noticeText } from './comments';
 import type { BoardItem } from './useBoardEditor';
 
@@ -25,9 +27,8 @@ const OUTCOME_LOOK: Record<Outcome['kind'], string> = {
 /**
  * The comment drawer's input: replies in the thread `threadId`, or, with
  * `null`, starts a thread on `item` (and replies in that one after).
- * Ctrl+Enter (Cmd+Enter on a Mac) sends and Enter adds a line, as in the
- * composer and the node's Note field; no key sends while an input method is
- * composing. Escape closes the drawer (`onEscape`). No key typed here reaches
+ * The button or Ctrl+Enter (Cmd+Enter on a Mac) sends and Enter adds a line,
+ * as in the composer; no key sends while an input method is composing. Escape closes the drawer (`onEscape`). No key typed here reaches
  * the board, so Ctrl+Z undoes the typing, not an edit of the board, and
  * Delete deletes a character, not the selection.
  *
@@ -57,6 +58,7 @@ export function CommentReply({
   const client = useApiClient();
   const start = useStartSessionCommentThreadMutation(client, sessionId);
   const reply = useReplyToSessionCommentThreadMutation(client, sessionId);
+  const input = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   // The thread this input started, until the list read again names it.
@@ -112,7 +114,7 @@ export function CommentReply({
   };
 
   return (
-    <div className="flex shrink-0 flex-col gap-1 border-t border-border-default px-3 py-2">
+    <div className="flex shrink-0 flex-col gap-1 px-3 pt-1 pb-overlay-inset">
       {outcome !== null && (
         <p
           role={outcome.kind === 'refused' ? 'alert' : 'status'}
@@ -123,18 +125,37 @@ export function CommentReply({
           {outcome.text}
         </p>
       )}
-      <textarea
-        data-testid="board-comment-input"
-        aria-label={target === null ? 'New comment' : 'Reply'}
-        placeholder={target === null ? 'Start a thread…' : 'Reply…'}
-        rows={2}
-        autoFocus={focus}
-        value={text}
-        readOnly={sending}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={onKeyDown}
-        className="w-full resize-none rounded-sm border border-border-default bg-surface px-2 py-1 text-secondary text-fg focus:outline-hidden"
-      />
+      {/* The composer's card again, with its paddings, line height and inset
+          from the pane's bottom edge: while both are empty, the two line up
+          side by side, top and bottom. */}
+      <div data-testid="board-comment-card" className={`${FLOATING_CARD_CLASS} px-3 py-2`}>
+        <div className="relative">
+          <textarea
+            ref={input}
+            data-testid="board-comment-input"
+            aria-label={target === null ? 'New comment' : 'Reply'}
+            placeholder={target === null ? 'Start a thread…' : 'Reply…'}
+            rows={2}
+            autoFocus={focus}
+            value={text}
+            readOnly={sending}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={onKeyDown}
+            className="block w-full resize-none bg-transparent py-1.5 pl-0.5 pr-10 text-body text-fg focus:outline-hidden"
+          />
+          <SendButton
+            type="button"
+            aria-label={target === null ? 'Post comment' : 'Post reply'}
+            disabled={text.trim() === '' || sending}
+            onClick={() => {
+              send();
+              // The button is disabled once the text is sent, which would
+              // drop the focus out of the drawer.
+              input.current?.focus();
+            }}
+          />
+        </div>
+      </div>
     </div>
   );
 }

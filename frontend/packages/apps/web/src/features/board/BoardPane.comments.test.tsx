@@ -253,7 +253,8 @@ describe('BoardPane comments', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Other' }));
     await screen.findByText('Elsewhere');
     await userEvent.click(screen.getByRole('tab', { name: 'Flow' }));
-    await screen.findByText('Start');
+    // By the node: the drawer, back too, also says "Start".
+    await waitFor(() => node('Start'));
     for (const comment of await within(drawer()).findAllByTestId('board-comment')) {
       expect(comment).not.toHaveAttribute('data-revealed');
     }
@@ -471,6 +472,24 @@ describe('BoardPane comments', () => {
           .map((comment) => comment.querySelector('[data-mark]')?.getAttribute('data-mark') ?? null),
       ).toEqual([null, 'notified']),
     );
+  });
+
+  it('sends with the button too, which needs a text, and keeps the focus in the input', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+    click(flowNode(node('End')));
+    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    expect(within(drawer()).getByRole('button', { name: 'Post comment' })).toBeDisabled();
+    await user.keyboard(' ');
+    expect(within(drawer()).getByRole('button', { name: 'Post comment' })).toBeDisabled();
+
+    await user.keyboard('Is this the end?');
+    await user.click(within(drawer()).getByRole('button', { name: 'Post comment' }));
+    await waitFor(() => expect(shownComments()).toEqual(['person: Is this the end?']));
+    expect(threadRequests).toHaveLength(1);
+    expect(commentInput()).toHaveValue('');
+    expect(commentInput()).toHaveFocus();
+    expect(within(drawer()).getByRole('button', { name: 'Post reply' })).toBeDisabled();
   });
 
   it('replies in the open thread, and says when the agent was not notified and why', async () => {
