@@ -159,13 +159,30 @@ test('the drawer opened by a badge leaves its node in view as it grows', async (
   const before = (await node.boundingBox())!;
   const zoomBefore = await zoom();
 
+  // The least and the greatest zoom of every frame from here on.
+  await page.evaluate(() => {
+    const seen = { min: Infinity, max: 0 };
+    Object.assign(window, { seenZoom: seen });
+    const view = document.querySelector('.react-flow__viewport')!;
+    const look = () => {
+      const zoom = new DOMMatrix(getComputedStyle(view).transform).a;
+      seen.min = Math.min(seen.min, zoom);
+      seen.max = Math.max(seen.max, zoom);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
   await node.getByTestId('board-comment-badge').click();
   await expect(page.getByTestId('board-comment').last()).toBeInViewport();
   const drawer = (await page.getByTestId('board-comment-drawer').boundingBox())!;
   // The drawer covers the place the node was at.
   expect(before.y + before.height).toBeGreaterThan(drawer.y);
   await expectInDrawing(page, 'Transcript');
-  expect(await zoom()).toBeCloseTo(zoomBefore);
+  const seen = await page.evaluate(
+    () => (window as unknown as { seenZoom: { min: number; max: number } }).seenZoom,
+  );
+  expect(seen.min).toBeCloseTo(zoomBefore, 3);
+  expect(seen.max).toBeCloseTo(zoomBefore, 3);
 
   // Once the reader has moved the drawing, a resize leaves it where it is.
   const drawing = (await page.getByTestId('board-view').boundingBox())!;

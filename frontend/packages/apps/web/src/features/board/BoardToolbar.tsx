@@ -267,7 +267,8 @@ export function RevealNode({
       return;
     }
     left.current = { view, until: performance.now() + duration };
-    void flow.setViewport(view, { duration });
+    // Straight there: the default zooms out and in again on the way.
+    void flow.setViewport(view, { duration, interpolate: 'linear' });
   }, []);
 
   useEffect(() => {
