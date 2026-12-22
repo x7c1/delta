@@ -387,7 +387,7 @@ export function BoardView({
     return placed.labels.get(id) ?? { ...labelCentre(points, undefined), width: 0, height: 0 };
   };
   const edgeAnchor = selectedEdge === null ? undefined : liveEdgeAnchor(selectedEdge);
-  // What the drawer was opened on from outside the pane, to bring into view.
+  // What the drawer was last opened on, to bring into view beside it.
   const revealed = comments.reveal?.item;
   const revealedRect =
     revealed === undefined
@@ -595,7 +595,8 @@ export function BoardView({
               target={comments.reveal}
               rect={revealedRect}
               extra={NO_EXTRA}
-              afterResize
+              beside
+              keepZoom={comments.reveal.keepZoom}
             />
           )}
         </ReactFlow>

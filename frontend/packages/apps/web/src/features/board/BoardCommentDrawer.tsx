@@ -41,7 +41,7 @@ export function BoardCommentDrawer({
   item: BoardItem;
   /** Every thread of the board, in the server's order. */
   threads: readonly SessionCommentThreadEntry[];
-  /** What the drawer was last opened on from outside the pane, or `null`. */
+  /** What the drawer was last opened on, with the comment asked for, if any. */
   reveal: CommentReveal | null;
   /** Whether it is open as it was left, not because the person just opened it. */
   restored: boolean;
