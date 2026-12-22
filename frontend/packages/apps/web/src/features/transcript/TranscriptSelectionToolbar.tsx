@@ -12,7 +12,9 @@ import { useComposerStore } from '../../store/composerStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useOptionalComposerDraftTarget } from '../composer/composerDraftTarget';
 import { insertQuote } from '../composer/insertQuote';
+import { FLOATING_MENU_CLASS, FLOATING_MENU_ITEM_CLASS } from './floatingCard';
 import { isEditableEventTarget } from './isEditableEventTarget';
+import { QuoteIcon, StartThreadIcon } from './TextActionIcons';
 
 /**
  * The attribute `MessageItem` puts on a message's body (its rendered blocks,
@@ -326,10 +328,11 @@ export function TranscriptSelectionToolbar({
       ref={toolbarRef}
       role="toolbar"
       aria-label="Selected text"
+      aria-orientation="vertical"
       data-testid="selection-toolbar"
       // Above the pinned top region (`z-20`, in the body), since a selection
       // near the top of the pane puts the toolbar over it.
-      className="pointer-events-auto absolute z-30 flex gap-0.5 rounded-md border border-border-default bg-surface p-0.5 shadow-(--delta-card-shadow)"
+      className={`${FLOATING_MENU_CLASS} pointer-events-auto absolute z-30`}
       // Keep the selection (and focus) where they are when a button is pressed
       // with the mouse, so the action reads the text the user selected.
       onMouseDown={(event) => event.preventDefault()}
@@ -338,18 +341,22 @@ export function TranscriptSelectionToolbar({
         <Button
           size="sm"
           variant="ghost"
+          className={FLOATING_MENU_ITEM_CLASS}
           aria-keyshortcuts={shortcutsEnabled ? 'Q' : undefined}
           onClick={() => quote(selection.text)}
         >
+          <QuoteIcon className="size-4 text-fg-muted" />
           Quote
         </Button>
       )}
       <Button
         size="sm"
         variant="ghost"
+        className={FLOATING_MENU_ITEM_CLASS}
         aria-keyshortcuts={shortcutsEnabled ? 'B' : undefined}
         onClick={() => thread(selection)}
       >
+        <StartThreadIcon className="size-4 text-fg-muted" />
         Thread
       </Button>
     </div>

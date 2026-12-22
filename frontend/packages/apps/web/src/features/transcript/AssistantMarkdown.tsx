@@ -5,6 +5,7 @@ import {
   markAutolinkBoundaries,
   remarkStripAutolinkBoundaries,
 } from './autolinkBoundary';
+import { CodeCopyArea } from './CodeCopyArea';
 
 /**
  * Everything react-markdown computed for the anchor is passed through — `href`
@@ -50,16 +51,20 @@ const components: Components = {
  * a `#fragment` link is written by the renderer rather than by the agent:
  * those anchors follow the same rule, so a footnote marker opens a tab instead
  * of jumping within the message.
+ *
+ * Its code, inline and in blocks, has a copy button (see `CodeCopyArea`).
  */
 export function AssistantMarkdown({ text }: { text: string }) {
   return (
-    <div className="markdown-body text-fg">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkStripAutolinkBoundaries]}
-        components={components}
-      >
-        {markAutolinkBoundaries(text)}
-      </ReactMarkdown>
-    </div>
+    <CodeCopyArea>
+      <div className="markdown-body text-fg">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, remarkStripAutolinkBoundaries]}
+          components={components}
+        >
+          {markAutolinkBoundaries(text)}
+        </ReactMarkdown>
+      </div>
+    </CodeCopyArea>
   );
 }

@@ -13,3 +13,18 @@
  */
 export const FLOATING_CARD_CLASS =
   'rounded-md border border-border-default bg-surface shadow-(--delta-card-shadow)';
+
+/**
+ * A small menu floating over a reply's text: the selection's, and the one that
+ * copies code. It lies over text of its own size and colour, so its edge is
+ * the strong border, and its items are {@link FLOATING_MENU_ITEM_CLASS}.
+ */
+export const FLOATING_MENU_CLASS =
+  'flex flex-col gap-0.5 rounded-md border border-border-strong bg-surface p-0.5 shadow-(--delta-card-shadow)';
+
+/**
+ * An item of that menu, on a `sm` ghost `Button`: an icon, muted, and a name in
+ * the full text colour, with room around them. One item is 32px tall, and the
+ * menu around it 38px.
+ */
+export const FLOATING_MENU_ITEM_CLASS = 'gap-2 px-2.5 py-1.5 text-fg';
