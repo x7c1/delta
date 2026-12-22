@@ -329,6 +329,7 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
             board={board.data.board}
             item={shown}
             threads={comments.threads}
+            reveal={reveal}
             onClose={closeComments}
           />
         )}

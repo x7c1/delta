@@ -239,7 +239,8 @@ comments are not announced.
 Each comment the agent writes on a board appears in the conversation as a link
 with the thread icon and the start of the comment, under the command that
 wrote it. Click it to open the board on that node or arrow, brought into view
-with its threads in the drawer. If the node or arrow is no longer on the
+with its threads in the drawer, scrolled to that comment, which is marked in
+the accent colour for about three seconds. If the node or arrow is no longer on the
 board, only the board opens.
 
 ## When the board changes

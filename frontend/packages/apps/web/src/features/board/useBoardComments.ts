@@ -4,12 +4,14 @@ import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { commentBadges, itemName, type CommentBadge } from './comments';
-import { useCommentsRequestStore } from './openBoardComments';
+import { useCommentsRequestStore, type CommentPlace } from './openBoardComments';
 import type { BoardItem } from './useBoardEditor';
 
 /** A node or edge to bring into view; each new object brings it again. */
 export interface CommentReveal {
   item: BoardItem;
+  /** The comment on it to scroll the drawer to, if one was asked for. */
+  comment: CommentPlace | null;
 }
 
 /** The comments of the board the pane shows, and the drawer open on them. */
@@ -61,7 +63,8 @@ export function useBoardComments(
   const request = useCommentsRequestStore((state) => state.request);
   useEffect(() => {
     if (request !== null && request.sessionId === sessionId && request.path === path) {
-      setDrawer({ key, item: request.item, reveal: { item: request.item } });
+      const { item, comment } = request;
+      setDrawer({ key, item, reveal: { item, comment } });
       useCommentsRequestStore.setState({ request: null });
     }
   }, [request, sessionId, path, key]);

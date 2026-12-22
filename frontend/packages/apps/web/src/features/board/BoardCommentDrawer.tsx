@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { CrossIcon, ThreadIcon } from './BoardIcons';
 import { CommentReply } from './CommentReply';
 import { CommentThreadView, type Notified } from './CommentThreadView';
 import { isAbout, itemKey, itemName } from './comments';
+import type { CommentReveal } from './useBoardComments';
 import type { BoardItem } from './useBoardEditor';
 
 /**
@@ -19,6 +20,9 @@ import type { BoardItem } from './useBoardEditor';
  * `CommentReply`). With several threads, the input writes in the first until
  * another is chosen.
  *
+ * A comment asked for from outside (`reveal`) is scrolled to and marked for a
+ * moment once it is read in, and the input then writes in its thread.
+ *
  * Escape anywhere in it, or its close button, closes it (`onClose`).
  */
 export function BoardCommentDrawer({
@@ -27,6 +31,7 @@ export function BoardCommentDrawer({
   board,
   item,
   threads,
+  reveal,
   onClose,
 }: {
   sessionId: SessionId;
@@ -35,6 +40,8 @@ export function BoardCommentDrawer({
   item: BoardItem;
   /** Every thread of the board, in the server's order. */
   threads: readonly SessionCommentThreadEntry[];
+  /** What the drawer was last opened on from outside the pane, or `null`. */
+  reveal: CommentReveal | null;
   onClose: () => void;
 }) {
   const about = threads.filter((entry) => isAbout(entry, item));
@@ -47,7 +54,17 @@ export function BoardCommentDrawer({
       ? chosen.id
       : (about[0]?.id ?? null);
   const name = itemName(board, item) ?? item.id;
-  const { scroller, content, onScroll } = useStickToBottom();
+  const { scroller, content, onScroll, scrollTo } = useStickToBottom();
+  const revealed = reveal?.comment?.threadId;
+  const onReveal = useCallback(
+    (comment: HTMLElement) => {
+      scrollTo(comment);
+      if (revealed !== undefined) {
+        setChosen({ key, id: revealed });
+      }
+    },
+    [scrollTo, key, revealed],
+  );
 
   return (
     <section
@@ -97,6 +114,8 @@ export function BoardCommentDrawer({
                 path={path}
                 entry={entry}
                 chosen={entry.id === chosenId}
+                reveal={reveal?.comment?.threadId === entry.id ? reveal : null}
+                onReveal={onReveal}
                 notified={notified.get(entry.id) ?? null}
                 onChoose={about.length > 1 ? () => setChosen({ key, id: entry.id }) : null}
               />
@@ -127,6 +146,9 @@ const STICK_DISTANCE = 24;
  * arrives, a comment sent, a thread read in — while the reader is at the
  * bottom, as a chat does; scrolled up to read, they stay where they are. They
  * open at the bottom, the newest comment in view.
+ *
+ * `scrollTo` brings one comment to the middle, or to the top when it is taller
+ * than the drawer, which counts as the reader scrolling there.
  */
 function useStickToBottom() {
   const scroller = useRef<HTMLDivElement>(null);
@@ -147,11 +169,25 @@ function useStickToBottom() {
     observer.observe(inner);
     return () => observer.disconnect();
   }, []);
-  const onScroll = () => {
+  const onScroll = useCallback(() => {
     const box = scroller.current;
     if (box !== null) {
       stuck.current = box.scrollHeight - box.scrollTop - box.clientHeight <= STICK_DISTANCE;
     }
-  };
-  return { scroller, content, onScroll };
+  }, []);
+  const scrollTo = useCallback(
+    (comment: HTMLElement) => {
+      const box = scroller.current;
+      if (box === null) {
+        return;
+      }
+      const { top, height } = comment.getBoundingClientRect();
+      const above = Math.max(0, (box.clientHeight - height) / 2);
+      box.scrollTop += top - box.getBoundingClientRect().top - above;
+      // At once, not on the scroll event, which the observer may come before.
+      onScroll();
+    },
+    [onScroll],
+  );
+  return { scroller, content, onScroll, scrollTo };
 }

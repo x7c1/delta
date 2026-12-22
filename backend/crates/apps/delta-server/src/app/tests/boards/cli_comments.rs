@@ -52,7 +52,7 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
         format!(
             "started thread {thread} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n\
              board: a.board.json\n\
-             comment: Sync or async?\n"
+             comment 1: Sync or async?\n"
         )
     );
 
@@ -114,7 +114,7 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
         format!(
             "replied in thread {thread} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n\
              board: a.board.json\n\
-             comment: Then a queue it is.\n"
+             comment 3: Then a queue it is.\n"
         )
     );
 

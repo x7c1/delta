@@ -23,6 +23,7 @@ import {
 } from './BoardPane.testkit';
 import { openBoardComments, useCommentsRequestStore } from './openBoardComments';
 import { forgetPersonRevisions } from './personRevisions';
+import { MARK_MS } from './useChangeMarks';
 import { forgetBoardLayouts } from './useBoardLayout';
 import { forgetBoardChoices } from './useSessionBoard';
 
@@ -185,6 +186,28 @@ describe('BoardPane comments', () => {
 
     act(() => openBoardComments(SESSION_ID, PATH, { kind: 'edge', id: 'e1' }));
     await waitFor(() => expect(shownComments()).toEqual(['person: Is this arrow right?']));
+  });
+
+  it('marks the comment asked for, and again when it is asked for again', async () => {
+    await showBoard();
+    const ask = () =>
+      act(() =>
+        openBoardComments(
+          SESSION_ID,
+          PATH,
+          { kind: 'node', id: 'n0' },
+          { threadId: 't-start', index: 0 },
+        ),
+      );
+    const marked = () =>
+      within(drawer())
+        .getAllByTestId('board-comment')
+        .map((comment) => comment.hasAttribute('data-revealed'));
+    ask();
+    await waitFor(() => expect(marked()).toEqual([true, false]));
+    await waitFor(() => expect(marked()).toEqual([false, false]), { timeout: MARK_MS + 1_000 });
+    ask();
+    await waitFor(() => expect(marked()).toEqual([true, false]));
   });
 
   it('shows the board alone when what is asked for is no longer on it', async () => {

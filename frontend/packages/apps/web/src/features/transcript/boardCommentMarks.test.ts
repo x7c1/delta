@@ -13,12 +13,12 @@ function result(content: ToolResultBlock['content']): ToolResultBlock {
 const REPLIED = [
   'replied in thread t-1 on node api "API"',
   'board: docs/a.board.json',
-  'comment: Then a queue it is.',
+  'comment 3: Then a queue it is.',
 ].join('\n');
 const STARTED = [
   'started thread t-2 on edge e-1 "API" -> "Queue" "enqueues"',
   'board: docs/b.board.json',
-  'comment: Sync or async?',
+  'comment 1: Sync or async?',
 ].join('\n');
 
 describe('boardCommentMarks', () => {
@@ -32,12 +32,14 @@ describe('boardCommentMarks', () => {
         threadId: 't-1',
         path: 'docs/a.board.json',
         item: { kind: 'node', id: 'api' },
+        index: 2,
         excerpt: 'Then a queue it is.',
       },
       {
         threadId: 't-2',
         path: 'docs/b.board.json',
         item: { kind: 'edge', id: 'e-1' },
+        index: 0,
         excerpt: 'Sync or async?',
       },
     ]);
@@ -47,6 +49,14 @@ describe('boardCommentMarks', () => {
     expect(
       boardCommentMarks(use('delta-board reply …'), result([{ type: 'text', text: REPLIED }])),
     ).toHaveLength(1);
+  });
+
+  it('reads a comment whose place in the thread the output does not say', () => {
+    const [mark] = boardCommentMarks(
+      use('delta-board reply …'),
+      result(REPLIED.replace('comment 3:', 'comment:')),
+    );
+    expect(mark).toMatchObject({ index: null, excerpt: 'Then a queue it is.' });
   });
 
   it('finds none in another command, or before the result', () => {

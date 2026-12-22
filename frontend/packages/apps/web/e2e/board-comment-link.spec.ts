@@ -4,20 +4,46 @@ import { useManualEventControl } from './support/app';
 /**
  * A comment the agent wrote on a board links the conversation to the board:
  * clicking it opens the pane on that node with the comment drawer open and the
- * node in view, clear of the drawer. Where the drawing ends up needs a real
- * layout, which the unit tests do not have.
+ * node in view, clear of the drawer, and the thread scrolled to that comment.
+ * Where the drawing and the thread end up needs a real layout, which the unit
+ * tests do not have.
  */
 
 const PATH = 'docs/request-flow.board.json';
 
-/** Add a reply on the node `id` of the board, with its notice, to the conversation. */
+/**
+ * Add a reply on the node `id` of the board, with its notice, to the
+ * conversation: the second of the thread's thirty comments.
+ */
 async function addAgentReply(page: Page, id: string): Promise<void> {
   await page.addInitScript(
     ({ path, node }) => {
       const real = window.fetch.bind(window);
       window.fetch = async (input, init) => {
-        const response = await real(input, init);
         const url = input instanceof Request ? input.url : String(input);
+        const target = { kind: 'node', node: { id: node, label: 'Transcript' } };
+        const at = '2026-12-20T02:00:00Z';
+        if (/\/board\/threads\/t-1(\?|$)/.test(url)) {
+          const comments = Array.from({ length: 30 }, (_, index) => ({
+            author: index % 2 === 0 ? 'person' : 'agent',
+            written_at: at,
+            body: `Comment ${index + 1}`,
+          }));
+          return Response.json({ id: 't-1', target, started_at: at, awaiting_reply: false, comments });
+        }
+        if (/\/board\/threads(\?|$)/.test(url)) {
+          const entry = {
+            id: 't-1',
+            target,
+            comments: 30,
+            unread: false,
+            awaiting_reply: false,
+            last_author: 'agent',
+            last_written_at: at,
+          };
+          return Response.json({ threads: [entry] });
+        }
+        const response = await real(input, init);
         if (!/\/messages(\?|$)/.test(url) || !response.ok) {
           return response;
         }
@@ -50,7 +76,7 @@ async function addAgentReply(page: Page, id: string): Promise<void> {
             type: 'tool_result',
             tool_use_id: 'bc-use',
             is_error: false,
-            content: `replied in thread t-1 on node ${node} "Transcript"\nboard: ${path}\ncomment: It holds the lines the agent wrote.`,
+            content: `replied in thread t-1 on node ${node} "Transcript"\nboard: ${path}\ncomment 2: It holds the lines the agent wrote.`,
           },
         ]);
         return new Response(JSON.stringify(body), {
@@ -61,6 +87,14 @@ async function addAgentReply(page: Page, id: string): Promise<void> {
     },
     { path: PATH, node: id },
   );
+}
+
+/** That the drawer shows the comment linked to, marked. */
+async function expectAtComment(page: Page): Promise<void> {
+  const comment = page.getByTestId('board-comment').nth(1);
+  await expect(comment).toHaveAttribute('data-revealed', 'true');
+  await expect(comment).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('board-comment').last()).not.toBeInViewport();
 }
 
 /** Whether the node labelled `label` is wholly inside the drawing. */
@@ -90,12 +124,20 @@ test('a board comment in the conversation opens the board on its node', async ({
   // With the pane closed: it opens on the node.
   await link.click();
   await expect(page.getByTestId('board-comment-drawer')).toContainText('Transcript');
+  await expectAtComment(page);
   await expectInDrawing(page, 'Transcript');
 
+  // With the drawer already there and scrolled away, the click scrolls back.
+  await page.getByTestId('board-comment').last().scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('board-comment').nth(1)).not.toBeInViewport();
+  await link.click();
+  await expectAtComment(page);
+
   // With the pane open and the drawer closed, the click opens it again.
-  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Close comments' }).click();
   await expect(page.getByTestId('board-comment-drawer')).toHaveCount(0);
   await link.click();
   await expect(page.getByTestId('board-comment-drawer')).toContainText('Transcript');
+  await expectAtComment(page);
   await expectInDrawing(page, 'Transcript');
 });

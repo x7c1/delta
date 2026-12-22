@@ -8,6 +8,11 @@ export interface BoardCommentMark {
   path: string;
   /** The node or edge the comment is about. */
   item: BoardItem;
+  /**
+   * The comment's place in the thread, from 0; `null` when the output does not
+   * say, as before the command printed it.
+   */
+  index: number | null;
   /** The start of the comment, on one line. */
   excerpt: string;
 }
@@ -17,7 +22,7 @@ export interface BoardCommentMark {
  * backend's `replied_text` and `started_text` (`comment_thread_text.rs`).
  */
 const WRITTEN =
-  /^(?:replied in|started) thread (\S+) on (node|edge) (\S+) .*\nboard: (.+)\ncomment: (.+)$/gm;
+  /^(?:replied in|started) thread (\S+) on (node|edge) (\S+) .*\nboard: (.+)\ncomment(?: (\d+))?: (.+)$/gm;
 
 /** The text of a tool result, whose content is a string or a list of blocks. */
 function resultText(content: unknown): string {
@@ -61,10 +66,11 @@ export function boardCommentMarks(
     return [];
   }
   return [...resultText(result.content).matchAll(WRITTEN)].map(
-    ([, threadId = '', kind, id = '', path = '', excerpt = '']) => ({
+    ([, threadId = '', kind, id = '', path = '', place, excerpt = '']) => ({
       threadId,
       path,
       item: { kind: kind === 'edge' ? 'edge' : 'node', id },
+      index: place === undefined ? null : Number(place) - 1,
       excerpt,
     }),
   );
