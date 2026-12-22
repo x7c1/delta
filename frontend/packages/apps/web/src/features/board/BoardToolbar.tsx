@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useReactFlow, useViewportStore } from '@xyflow/react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useReactFlow, useViewportStore, type Viewport } from '@xyflow/react';
 import { CrossIcon, PencilIcon, PlusIcon, ThreadIcon } from './BoardIcons';
 import type { Rect } from './layout';
 
@@ -198,68 +198,117 @@ export function nudge(start: number, end: number, size: number): number {
   return end > size - VIEW_MARGIN ? size - VIEW_MARGIN - end : 0;
 }
 
+/** How long a reveal's movement takes: within the zoom the view has, or to another, ms. */
+const NUDGE_MS = 200;
+const CENTRE_MS = 300;
+
 /**
  * Bring `rect` into view whenever `target` changes to a node it is the
  * rectangle of. At a readable zoom, a node cut off by the pane's edge is moved
  * just within it, no further, so the drawing does not jump; one already
- * within the pane stays put. Below a readable zoom, it is centred at one. `extra` widens and lengthens what must be in view (an input
- * opened under the node). Rendered inside React Flow. Waits while the pane has
- * no size yet; with `afterResize`, also until a pane that something opened with
- * it is taking room from (the comment drawer) has its new size.
+ * within the pane stays put. Below a readable zoom, it is centred at one,
+ * unless `keepZoom`. `extra` widens and lengthens what must be in view (an
+ * input opened under the node). Rendered inside React Flow. Waits while the
+ * pane has no size yet.
+ *
+ * With `beside`, something that takes room from the pane opened with it (the
+ * comment drawer): it also waits for the pane's new size, and brings the node
+ * in again whenever the pane is resized later — the drawer grows as its
+ * comments are read in — until the reader moves the drawing.
  */
 export function RevealNode({
   target,
   rect,
   extra,
-  afterResize = false,
+  beside = false,
+  keepZoom = false,
 }: {
   /** What is being revealed: a new value reveals again. */
   target: string | object;
   rect: Rect;
   extra: { width: number; height: number };
-  afterResize?: boolean;
+  beside?: boolean;
+  keepZoom?: boolean;
 }) {
   const flow = useReactFlow();
   const paneWidth = useViewportStore((state) => state.width);
   const paneHeight = useViewportStore((state) => state.height);
-  const latest = useRef({ flow, rect, extra, paneWidth, paneHeight });
+  const latest = useRef({ flow, rect, extra, keepZoom, paneWidth, paneHeight });
   useLayoutEffect(() => {
-    latest.current = { flow, rect, extra, paneWidth, paneHeight };
+    latest.current = { flow, rect, extra, keepZoom, paneWidth, paneHeight };
   });
+  // Where the last reveal left the view, and when its movement ends.
+  const left = useRef<{ view: Viewport; until: number } | null>(null);
   const sized = paneWidth > 0 && paneHeight > 0;
+
+  const reveal = useCallback((from: Viewport, mayZoom: boolean) => {
+    const { flow, rect, extra, paneWidth, paneHeight } = latest.current;
+    const { x, y, zoom } = from;
+    const width = Math.max(rect.width, extra.width);
+    const height = rect.height + extra.height;
+    let view = from;
+    let duration = NUDGE_MS;
+    if (zoom >= READABLE_ZOOM || !mayZoom) {
+      const dx = nudge(rect.x * zoom + x, (rect.x + width) * zoom + x, paneWidth);
+      const dy = nudge(rect.y * zoom + y, (rect.y + height) * zoom + y, paneHeight);
+      if (dx !== 0 || dy !== 0) {
+        view = { x: x + dx, y: y + dy, zoom };
+      }
+    } else {
+      view = {
+        x: paneWidth / 2 - (rect.x + width / 2),
+        y: paneHeight / 2 - (rect.y + height / 2),
+        zoom: 1,
+      };
+      duration = CENTRE_MS;
+    }
+    if (view === from) {
+      left.current ??= { view, until: 0 };
+      return;
+    }
+    left.current = { view, until: performance.now() + duration };
+    void flow.setViewport(view, { duration });
+  }, []);
+
   useEffect(() => {
+    left.current = null;
     if (!sized) {
       return undefined;
     }
-    if (!afterResize) {
-      reveal();
+    const first = () => {
+      const { flow, keepZoom } = latest.current;
+      reveal(flow.getViewport(), !keepZoom);
+    };
+    if (!beside) {
+      first();
       return undefined;
     }
     // React Flow learns a new size from a resize observer, which reports
     // after the next frame's layout: the frame after that one has it.
     let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(reveal);
+      frame = requestAnimationFrame(first);
     });
     return () => cancelAnimationFrame(frame);
+  }, [target, sized, beside, reveal]);
 
-    function reveal() {
-      const { flow, rect, extra, paneWidth, paneHeight } = latest.current;
-      const { x, y, zoom } = flow.getViewport();
-      const width = Math.max(rect.width, extra.width);
-      const height = rect.height + extra.height;
-      if (zoom >= READABLE_ZOOM) {
-        const dx = nudge(rect.x * zoom + x, (rect.x + width) * zoom + x, paneWidth);
-        const dy = nudge(rect.y * zoom + y, (rect.y + height) * zoom + y, paneHeight);
-        if (dx !== 0 || dy !== 0) {
-          void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: 200 });
-        }
-        return;
-      }
-      void flow.setCenter(rect.x + width / 2, rect.y + height / 2, {
-        zoom: Math.max(zoom, 1),
-        duration: 300,
-      });
+  useEffect(() => {
+    const last = left.current;
+    if (!beside || !sized || last === null) {
+      return;
     }
-  }, [target, sized, afterResize]);
+    const now = latest.current.flow.getViewport();
+    if (performance.now() < last.until || sameView(now, last.view)) {
+      reveal(last.view, false);
+    } else {
+      // The reader has moved the drawing since; it is theirs from here on.
+      left.current = null;
+    }
+  }, [beside, sized, paneWidth, paneHeight, reveal]);
   return null;
+}
+
+function sameView(a: Viewport, b: Viewport): boolean {
+  return (
+    Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.zoom - b.zoom) < 0.001
+  );
 }

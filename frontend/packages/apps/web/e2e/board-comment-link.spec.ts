@@ -24,6 +24,8 @@ async function addAgentReply(page: Page, id: string): Promise<void> {
         const target = { kind: 'node', node: { id: node, label: 'Transcript' } };
         const at = '2026-12-20T02:00:00Z';
         if (/\/board\/threads\/t-1(\?|$)/.test(url)) {
+          // Late enough that the drawer is open before it grows to them.
+          await new Promise((resolve) => setTimeout(resolve, 500));
           const comments = Array.from({ length: 30 }, (_, index) => ({
             author: index % 2 === 0 ? 'person' : 'agent',
             written_at: at,
@@ -140,4 +142,40 @@ test('a board comment in the conversation opens the board on its node', async ({
   await expect(page.getByTestId('board-comment-drawer')).toContainText('Transcript');
   await expectAtComment(page);
   await expectInDrawing(page, 'Transcript');
+});
+
+test('the drawer opened by a badge leaves its node in view as it grows', async ({ page }) => {
+  await useManualEventControl(page);
+  await addAgentReply(page, 'transcript');
+  await page.setViewportSize({ width: 1400, height: 600 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  const node = page.getByTestId('board-node').filter({ hasText: 'Transcript' });
+  await expect(node).toBeVisible();
+  const zoom = () =>
+    page
+      .locator('.react-flow__viewport')
+      .evaluate((view) => new DOMMatrix(getComputedStyle(view).transform).a);
+  const before = (await node.boundingBox())!;
+  const zoomBefore = await zoom();
+
+  await node.getByTestId('board-comment-badge').click();
+  await expect(page.getByTestId('board-comment').last()).toBeInViewport();
+  const drawer = (await page.getByTestId('board-comment-drawer').boundingBox())!;
+  // The drawer covers the place the node was at.
+  expect(before.y + before.height).toBeGreaterThan(drawer.y);
+  await expectInDrawing(page, 'Transcript');
+  expect(await zoom()).toBeCloseTo(zoomBefore);
+
+  // Once the reader has moved the drawing, a resize leaves it where it is.
+  const drawing = (await page.getByTestId('board-view').boundingBox())!;
+  await page.mouse.move(drawing.x + drawing.width - 15, drawing.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(drawing.x + drawing.width - 15, drawing.y + 215, { steps: 5 });
+  await page.mouse.up();
+  const moved = (await node.boundingBox())!;
+  expect(moved.y).toBeGreaterThan(drawer.y);
+  await page.setViewportSize({ width: 1400, height: 560 });
+  await page.waitForTimeout(500);
+  expect((await node.boundingBox())!.y).toBeCloseTo(moved.y, 0);
 });

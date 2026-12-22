@@ -13,6 +13,8 @@ export interface CommentReveal {
   item: BoardItem;
   /** The comment on it to scroll the drawer to, if one was asked for. */
   comment: CommentPlace | null;
+  /** Whether it is only moved into view, at the zoom the reader has. */
+  keepZoom: boolean;
 }
 
 /** The comments of the board the pane shows, and the drawer open on them. */
@@ -23,7 +25,7 @@ export interface BoardComments {
   badges: ReadonlyMap<string, CommentBadge>;
   /** The node or edge the drawer is open on, while the board has it; or `null`. */
   shown: BoardItem | null;
-  /** What to bring into view: the node or edge last asked for from outside. */
+  /** What to bring into view: the node or edge the drawer was last opened on. */
   reveal: CommentReveal | null;
   /** Whether the drawer is open as the reader left it on an earlier visit. */
   restored: boolean;
@@ -69,7 +71,7 @@ export function useBoardComments(
     setDrawer(left());
   }
   const change = useCallback(
-    (item: BoardItem | null, reveal: CommentReveal | null = null) => {
+    (item: BoardItem | null, reveal: CommentReveal | null) => {
       setDrawer({ key, item, reveal, restored: false });
       if (path !== null) {
         keepView(sessionId, path, { comments: item });
@@ -79,13 +81,16 @@ export function useBoardComments(
   );
   const threads = useMemo(() => query.data?.threads ?? [], [query.data]);
   const badges = useMemo(() => commentBadges(threads), [threads]);
-  const open = useCallback((item: BoardItem) => change(item), [change]);
-  const close = useCallback(() => change(null), [change]);
+  const open = useCallback(
+    (item: BoardItem) => change(item, { item, comment: null, keepZoom: true }),
+    [change],
+  );
+  const close = useCallback(() => change(null, null), [change]);
   const request = useCommentsRequestStore((state) => state.request);
   useEffect(() => {
     if (request !== null && request.sessionId === sessionId && request.path === path) {
       const { item, comment } = request;
-      change(item, { item, comment });
+      change(item, { item, comment, keepZoom: false });
       useCommentsRequestStore.setState({ request: null });
     }
   }, [request, sessionId, path, change]);

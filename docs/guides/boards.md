@@ -206,7 +206,9 @@ To read or write comments, select the node or arrow and press the thread
 icon in its toolbar, or click its badge. A drawer opens at the bottom of the
 board column, under the drawing — which stays in view, with the node or
 arrow selected — rather than over it, since the drawing moves when the agent
-changes the board. The badge of the node or arrow the drawer is open on is
+changes the board. If the drawer would leave the node or arrow out of view, the
+drawing moves just enough to show it, also as the drawer grows, until you move
+the drawing yourself. The badge of the node or arrow the drawer is open on is
 drawn larger, in a ring; one with no thread yet shows that badge while the
 drawer is open on it, so you can see what you are writing about. Selecting
 another node or arrow leaves the drawer where it is: the selection outline
