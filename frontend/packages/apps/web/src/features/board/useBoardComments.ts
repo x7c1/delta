@@ -1,10 +1,16 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSessionCommentThreadsQuery } from '@delta/api-client';
 import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { commentBadges, itemName, type CommentBadge } from './comments';
+import { useCommentsRequestStore } from './openBoardComments';
 import type { BoardItem } from './useBoardEditor';
+
+/** A node or edge to bring into view; each new object brings it again. */
+export interface CommentReveal {
+  item: BoardItem;
+}
 
 /** The comments of the board the pane shows, and the drawer open on them. */
 export interface BoardComments {
@@ -14,6 +20,8 @@ export interface BoardComments {
   badges: ReadonlyMap<string, CommentBadge>;
   /** The node or edge the drawer is open on, while the board has it; or `null`. */
   shown: BoardItem | null;
+  /** What to bring into view: the node or edge last asked for from outside. */
+  reveal: CommentReveal | null;
   /** Open the drawer on a node or an edge. */
   open: (item: BoardItem) => void;
   /** Close the drawer. */
@@ -24,6 +32,7 @@ interface DrawerState {
   /** The board the drawer belongs to; any other board starts with it closed. */
   key: string;
   item: BoardItem | null;
+  reveal: CommentReveal | null;
 }
 
 /**
@@ -33,7 +42,8 @@ interface DrawerState {
  * on the `board_comments_changed` event naming the board (see
  * `applySessionEvent`), so a comment written by the agent or in another pane
  * appears without a reload. The drawer closes by itself when its node or edge
- * leaves the board, and starts closed on every other board.
+ * leaves the board, and starts closed on every other board. A request made
+ * outside the pane (`openBoardComments`) for this board opens it too.
  */
 export function useBoardComments(
   sessionId: SessionId,
@@ -43,13 +53,21 @@ export function useBoardComments(
   const client = useApiClient();
   const query = useSessionCommentThreadsQuery(client, sessionId, path);
   const key = `${sessionId}\u0000${path ?? ''}`;
-  const [drawer, setDrawer] = useState<DrawerState>({ key, item: null });
+  const [drawer, setDrawer] = useState<DrawerState>({ key, item: null, reveal: null });
   const threads = useMemo(() => query.data?.threads ?? [], [query.data]);
   const badges = useMemo(() => commentBadges(threads), [threads]);
-  const open = useCallback((item: BoardItem) => setDrawer({ key, item }), [key]);
-  const close = useCallback(() => setDrawer({ key, item: null }), [key]);
+  const open = useCallback((item: BoardItem) => setDrawer({ key, item, reveal: null }), [key]);
+  const close = useCallback(() => setDrawer({ key, item: null, reveal: null }), [key]);
+  const request = useCommentsRequestStore((state) => state.request);
+  useEffect(() => {
+    if (request !== null && request.sessionId === sessionId && request.path === path) {
+      setDrawer({ key, item: request.item, reveal: { item: request.item } });
+      useCommentsRequestStore.setState({ request: null });
+    }
+  }, [request, sessionId, path, key]);
   const item = drawer.key === key ? drawer.item : null;
   const shown =
     item !== null && board !== undefined && itemName(board, item) !== null ? item : null;
-  return { threads, badges, shown, open, close };
+  const reveal = shown === null ? null : drawer.reveal;
+  return { threads, badges, shown, reveal, open, close };
 }

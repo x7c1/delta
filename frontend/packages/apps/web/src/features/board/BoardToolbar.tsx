@@ -203,18 +203,21 @@ export function nudge(start: number, end: number, size: number): number {
  * rectangle of. At a readable zoom, a node cut off by the pane's edge is moved
  * just within it, no further, so the drawing does not jump; one already
  * within the pane stays put. Below a readable zoom, it is centred at one. `extra` widens and lengthens what must be in view (an input
- * opened under the node). Rendered inside React Flow. Does nothing while the
- * pane has no size yet.
+ * opened under the node). Rendered inside React Flow. Waits while the pane has
+ * no size yet; with `afterResize`, also until a pane that something opened with
+ * it is taking room from (the comment drawer) has its new size.
  */
 export function RevealNode({
   target,
   rect,
   extra,
+  afterResize = false,
 }: {
   /** What is being revealed: a new value reveals again. */
-  target: string;
+  target: string | object;
   rect: Rect;
   extra: { width: number; height: number };
+  afterResize?: boolean;
 }) {
   const flow = useReactFlow();
   const paneWidth = useViewportStore((state) => state.width);
@@ -223,26 +226,40 @@ export function RevealNode({
   useLayoutEffect(() => {
     latest.current = { flow, rect, extra, paneWidth, paneHeight };
   });
+  const sized = paneWidth > 0 && paneHeight > 0;
   useEffect(() => {
-    const { flow, rect, extra, paneWidth, paneHeight } = latest.current;
-    if (paneWidth === 0 || paneHeight === 0) {
-      return;
+    if (!sized) {
+      return undefined;
     }
-    const { x, y, zoom } = flow.getViewport();
-    const width = Math.max(rect.width, extra.width);
-    const height = rect.height + extra.height;
-    if (zoom >= READABLE_ZOOM) {
-      const dx = nudge(rect.x * zoom + x, (rect.x + width) * zoom + x, paneWidth);
-      const dy = nudge(rect.y * zoom + y, (rect.y + height) * zoom + y, paneHeight);
-      if (dx !== 0 || dy !== 0) {
-        void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: 200 });
-      }
-      return;
+    if (!afterResize) {
+      reveal();
+      return undefined;
     }
-    void flow.setCenter(rect.x + width / 2, rect.y + height / 2, {
-      zoom: Math.max(zoom, 1),
-      duration: 300,
+    // React Flow learns a new size from a resize observer, which reports
+    // after the next frame's layout: the frame after that one has it.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(reveal);
     });
-  }, [target]);
+    return () => cancelAnimationFrame(frame);
+
+    function reveal() {
+      const { flow, rect, extra, paneWidth, paneHeight } = latest.current;
+      const { x, y, zoom } = flow.getViewport();
+      const width = Math.max(rect.width, extra.width);
+      const height = rect.height + extra.height;
+      if (zoom >= READABLE_ZOOM) {
+        const dx = nudge(rect.x * zoom + x, (rect.x + width) * zoom + x, paneWidth);
+        const dy = nudge(rect.y * zoom + y, (rect.y + height) * zoom + y, paneHeight);
+        if (dx !== 0 || dy !== 0) {
+          void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: 200 });
+        }
+        return;
+      }
+      void flow.setCenter(rect.x + width / 2, rect.y + height / 2, {
+        zoom: Math.max(zoom, 1),
+        duration: 300,
+      });
+    }
+  }, [target, sized, afterResize]);
   return null;
 }

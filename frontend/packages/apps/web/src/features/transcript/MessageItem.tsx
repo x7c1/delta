@@ -3,6 +3,9 @@ import type { Message } from '@delta/wire-gen';
 import { Badge, Card, Collapsible } from '@delta/ui-kit';
 import { formatLocalDateTime } from '../../utils/formatLocalDateTime';
 import { AssistantMarkdown } from './AssistantMarkdown';
+import { BoardCommentChip } from './BoardCommentChip';
+import { boardCommentMarks } from './boardCommentMarks';
+import { boardNoticeOf } from './boardNotice';
 import { blockSummary, stringifyContent } from './blockSummary';
 import {
   isTaskNotificationMessage,
@@ -160,6 +163,39 @@ export const MessageItem = memo(function MessageItem({
     );
   }
 
+  // What Delta itself told the agent about a board, sent as the person's
+  // messages are: an aside of one line, with the whole text folded.
+  const notice = boardNoticeOf(message);
+  if (notice !== null) {
+    return (
+      <article
+        className="px-3 text-secondary"
+        data-role={message.role}
+        data-message-uuid={message.uuid}
+        data-board-notice="true"
+        data-testid="message-item"
+      >
+        <Collapsible
+          defaultOpen={false}
+          summary={
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Badge tone="neutral" className="shrink-0">board</Badge>
+              <span className="truncate text-fg-subtle">{notice.summary}</span>
+            </span>
+          }
+        >
+          <pre className="whitespace-pre-wrap text-fg-muted">{notice.text}</pre>
+        </Collapsible>
+        {timestamp && (
+          <MessageTimestamp
+            timestamp={timestamp}
+            className="mt-1 block text-right"
+          />
+        )}
+      </article>
+    );
+  }
+
   // The unknown-command notice Claude Code writes when the user types a slash
   // command it does not recognize (e.g. `/review-pr`). The backend surfaces it
   // as a `role: "system"` line carrying `Unknown command: <command>`; it is the
@@ -233,7 +269,8 @@ export const MessageItem = memo(function MessageItem({
         // the pairing): the header names the tool and shows its outcome,
         // and the body stacks the call input above the returned result.
         const result = pairing?.resultByUseId.get(block.id);
-        return (
+        const marks = boardCommentMarks(block, result);
+        const card = (
           <Collapsible
             key={index}
             summary={
@@ -276,6 +313,20 @@ export const MessageItem = memo(function MessageItem({
               )}
             </div>
           </Collapsible>
+        );
+        if (marks.length === 0) {
+          return card;
+        }
+        // The comments the call wrote on a board, each opening its thread.
+        return (
+          <div key={index} className="space-y-1.5">
+            {card}
+            {marks.map((mark, at) => (
+              <div key={at} className="flex min-w-0">
+                <BoardCommentChip sessionId={message.session_id} mark={mark} />
+              </div>
+            ))}
+          </div>
         );
       }
       case 'tool_result':

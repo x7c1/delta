@@ -195,8 +195,7 @@ conversation, so the question stays attached to what it is about.
 A node with comment threads shows a small badge with a thread icon at its
 top right; an arrow shows it beside its label, or at its middle when it has
 none. The badge's tooltip says how many comments there are. The badge is filled in the accent colour when a
-thread holds a reply from the agent you have not read — the agent's replies
-appear nowhere else — and outlined in the accent colour when a thread awaits
+thread holds a reply from the agent you have not read, and outlined in the accent colour when a thread awaits
 the agent's reply. New comments, the agent's or those written in another
 window, appear while you watch, without a reload.
 
@@ -223,9 +222,9 @@ Delete never removes the selected node or arrow.
 
 When you start a thread or reply in one, Delta tells the agent at once, so
 you do not have to send a message as well. It sends the session a one-line
-message naming the board, such as ``New comments on the board
-docs/orders.board.json. Read them with `delta-board comments
-docs/orders.board.json` and reply in their threads.``, through the same queue
+notice naming the board ([its text](api/boards.md#telling-the-agent)), which
+the conversation shows as a folded **board** line rather than as a message of
+yours, through the same queue
 a message from the composer takes: it waits while the agent is in a turn,
 and a closed session is resumed to receive it. Comments you write while that
 message is still waiting are announced by it, not by another one. The
@@ -236,6 +235,12 @@ If the message cannot be sent — the session cannot be resumed, say — your
 comment is still kept, and Delta answers that the agent was not told, and
 why ([Telling the agent](api/boards.md#telling-the-agent)). The agent's own
 comments are not announced.
+
+Each comment the agent writes on a board appears in the conversation as a
+**Board comment** link with the start of the comment, under the command that
+wrote it. Click it to open the board on that node or arrow, brought into view
+with its threads in the drawer. If the node or arrow is no longer on the
+board, only the board opens.
 
 ## When the board changes
 

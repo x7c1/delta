@@ -159,7 +159,7 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
   const editable = selectedPath !== null && !board.isError && board.data !== undefined;
   const comments = useBoardComments(sessionId, selectedPath, board.data?.board);
   const pane = useRef<HTMLDivElement>(null);
-  const { open: openComments, close: closeDrawer, badges, shown } = comments;
+  const { open: openComments, close: closeDrawer, badges, shown, reveal } = comments;
   // Closing the drawer takes the focus with it when it was in it: the drawing
   // takes it back, so its keys work at once.
   const closeComments = useCallback(() => {
@@ -174,8 +174,8 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
     }
   }, [closeDrawer]);
   const drawn = useMemo(
-    () => ({ badges, shown, open: openComments, close: closeComments }),
-    [badges, shown, openComments, closeComments],
+    () => ({ badges, shown, reveal, open: openComments, close: closeComments }),
+    [badges, shown, reveal, openComments, closeComments],
   );
 
   const client = useApiClient();

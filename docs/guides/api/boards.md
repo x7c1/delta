@@ -587,9 +587,11 @@ through the same send queue the composer's sends take
 ([`POST /api/sends`](sends.md#post-apisends)):
 
 ```text
-New comments on the board docs/orders.board.json. Read them with `delta-board comments docs/orders.board.json` and reply in their threads.
+<delta-board-notice>New comments on the board docs/orders.board.json. Read them with `delta-board comments docs/orders.board.json` and reply in their threads, not in this conversation.</delta-board-notice>
 ```
 
+- The `<delta-board-notice>` tag marks it as Delta's: the browser shows such a
+  message as a notice, not as something the person wrote.
 - It names the board by the path the request gave, and does not carry the
   comment: the agent reads the threads, so the transcript does not pile up
   comment bodies.

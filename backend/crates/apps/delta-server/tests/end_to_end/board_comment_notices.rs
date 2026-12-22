@@ -113,8 +113,9 @@ async fn a_persons_comment_tells_the_agent_once_per_waiting_notice() {
     assert_eq!(
         text,
         format!(
-            "New comments on the board {BOARD}. Read them with \
-             `delta-board comments {BOARD}` and reply in their threads."
+            "<delta-board-notice>New comments on the board {BOARD}. Read them with \
+             `delta-board comments {BOARD}` and reply in their threads, not in this \
+             conversation.</delta-board-notice>"
         )
     );
     let (_, sessions) = get(&app, "/api/sessions").await;

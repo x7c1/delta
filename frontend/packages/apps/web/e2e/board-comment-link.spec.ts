@@ -1,0 +1,101 @@
+import { test, expect, type Page } from '@playwright/test';
+import { useManualEventControl } from './support/app';
+
+/**
+ * A comment the agent wrote on a board links the conversation to the board:
+ * clicking it opens the pane on that node with the comment drawer open and the
+ * node in view, clear of the drawer. Where the drawing ends up needs a real
+ * layout, which the unit tests do not have.
+ */
+
+const PATH = 'docs/request-flow.board.json';
+
+/** Add a reply on the node `id` of the board, with its notice, to the conversation. */
+async function addAgentReply(page: Page, id: string): Promise<void> {
+  await page.addInitScript(
+    ({ path, node }) => {
+      const real = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const response = await real(input, init);
+        const url = input instanceof Request ? input.url : String(input);
+        if (!/\/messages(\?|$)/.test(url) || !response.ok) {
+          return response;
+        }
+        const body = (await response.json()) as { messages: Record<string, unknown>[] };
+        const last = body.messages.at(-1)!;
+        const add = (uuid: string, role: string, content: unknown[]) =>
+          body.messages.push({
+            ...last,
+            uuid,
+            role,
+            content,
+            seq: Number(last.seq) + body.messages.length,
+          });
+        add('bc-1', 'user', [
+          {
+            type: 'text',
+            text: `<delta-board-notice>New comments on the board ${path}. Read them with \`delta-board comments ${path}\` and reply in their threads, not in this conversation.</delta-board-notice>`,
+          },
+        ]);
+        add('bc-2', 'assistant', [
+          {
+            type: 'tool_use',
+            id: 'bc-use',
+            name: 'Bash',
+            input: { command: `delta-board reply ${path} t-1 --body "It holds the lines the agent wrote."` },
+          },
+        ]);
+        add('bc-3', 'user', [
+          {
+            type: 'tool_result',
+            tool_use_id: 'bc-use',
+            is_error: false,
+            content: `replied in thread t-1 on node ${node} "Transcript"\nboard: ${path}\ncomment: It holds the lines the agent wrote.`,
+          },
+        ]);
+        return new Response(JSON.stringify(body), {
+          status: response.status,
+          headers: response.headers,
+        });
+      };
+    },
+    { path: PATH, node: id },
+  );
+}
+
+/** Whether the node labelled `label` is wholly inside the drawing. */
+async function expectInDrawing(page: Page, label: string): Promise<void> {
+  const node = page.getByTestId('board-node').filter({ hasText: label });
+  await expect(async () => {
+    const box = (await node.boundingBox())!;
+    const drawing = (await page.getByTestId('board-view').boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(drawing.x);
+    expect(box.y).toBeGreaterThanOrEqual(drawing.y);
+    expect(box.x + box.width).toBeLessThanOrEqual(drawing.x + drawing.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(drawing.y + drawing.height);
+  }).toPass({ timeout: 5_000 });
+}
+
+test('a board comment in the conversation opens the board on its node', async ({ page }) => {
+  await useManualEventControl(page);
+  await addAgentReply(page, 'transcript');
+  await page.setViewportSize({ width: 1400, height: 600 });
+  await page.goto('/');
+
+  await expect(page.getByText(`New comments on the board ${PATH}`, { exact: true })).toBeVisible();
+  const link = page.getByRole('button', { name: /^Show on the board: It holds/ });
+  await expect(link).toBeVisible();
+  await expect(page.getByTestId('board-pane')).toHaveCount(0);
+
+  // With the pane closed: it opens on the node.
+  await link.click();
+  await expect(page.getByTestId('board-comment-drawer')).toContainText('Transcript');
+  await expectInDrawing(page, 'Transcript');
+
+  // With the pane open and the drawer closed, the click opens it again.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('board-comment-drawer')).toHaveCount(0);
+  await link.click();
+  await expect(page.getByTestId('board-comment-drawer')).toContainText('Transcript');
+  await expectInDrawing(page, 'Transcript');
+});

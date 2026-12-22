@@ -144,6 +144,17 @@ describe('classifyMessageSize', () => {
     });
     expect(classifyMessageSize(m)).toBe('small');
   });
+
+  it("classifies Delta's own notice about a board as an auxiliary line", () => {
+    const m = message(1, 0, 'bn', {
+      role: 'user',
+      content: [
+        { type: 'text', text: '<delta-board-notice>New comments.</delta-board-notice>' },
+      ],
+    });
+    expect(classifyMessageSize(m)).toBe('small');
+    expect(classifyMessage(m)).toBe('other');
+  });
 });
 
 describe('buildLargeSortedMessages', () => {

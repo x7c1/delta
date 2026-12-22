@@ -8,8 +8,8 @@ import type { BoardItem } from './useBoardEditor';
 
 /**
  * How a node's or edge's comment badge looks, strongest first: it holds a
- * comment by the agent the person has not read (an agent's reply shows
- * nowhere else); it awaits the agent's reply; or neither.
+ * comment by the agent the person has not read; it awaits the agent's reply;
+ * or neither.
  */
 export type CommentBadgeState = 'unread' | 'awaiting' | 'read';
 

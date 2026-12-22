@@ -4,6 +4,7 @@ import {
   type ThreadId,
 } from '@delta/model';
 import type { Message, Thread } from '@delta/wire-gen';
+import { boardNoticeOf } from './boardNotice';
 import { isTaskNotificationMessage } from './claudeFormat';
 
 /**
@@ -166,6 +167,15 @@ export interface TimelineTimeRange {
 }
 
 /**
+ * Whether a `role: "user"` message was sent by a machine rather than written
+ * by the person: the harness's task notification, or Delta's own notice about
+ * a board.
+ */
+function isInjectedNotice(message: Message): boolean {
+  return isTaskNotificationMessage(message) || boardNoticeOf(message) !== null;
+}
+
+/**
  * Classify a message's author for the timeline mark's color.
  *
  * Mirrors `MessageItem`'s `isUserTurn` rule so the timeline mark agrees with
@@ -174,7 +184,7 @@ export interface TimelineTimeRange {
  * carrier, not a human turn — it counts as `other` here, the same side the
  * transcript renders it on.
  *
- * Task-notification user turns are harness injections, not human prose — the
+ * Task-notification user turns (and Delta's board notices) are harness injections, not human prose — the
  * transcript folds them into a nested card next to tool calls and meta lines.
  * They are classified as `other` here so the timeline reads the same way: a
  * secondary utterance, never a headline user turn.
@@ -185,7 +195,7 @@ export interface TimelineTimeRange {
 export function classifyMessage(message: Message): TimelineDotKind {
   if (
     message.role === 'user' &&
-    !isTaskNotificationMessage(message) &&
+    !isInjectedNotice(message) &&
     message.content.some((block) => block.type === 'text')
   ) {
     return 'user';
@@ -215,7 +225,7 @@ export function classifyMessageSize(message: Message): TimelineDotSize {
   // the transcript folds them next to tool calls. They never count as a
   // headline turn here, so the timeline marks them as `small` regardless of
   // whether the harness wrapped the prompt in a `text` block.
-  if (isTaskNotificationMessage(message)) {
+  if (isInjectedNotice(message)) {
     return 'small';
   }
   const hasText = message.content.some((block) => block.type === 'text');

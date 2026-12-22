@@ -167,7 +167,8 @@ fn execute(
                 target: WireCommentTargetRef { kind, id: target },
                 body,
             };
-            Ok(output::started_text(&server.start_thread(&path, &request)?))
+            let started = server.start_thread(&path, &request)?;
+            Ok(output::started_text(&started, &path, &request.body))
         }
         Command::Thread { board, thread } => {
             let path = workspace.board_path(&board)?;
@@ -179,8 +180,9 @@ fn execute(
             body,
         } => {
             let path = workspace.board_path(&board)?;
-            let replied = server.reply(&path, &thread, &WireCommentRequest { body })?;
-            Ok(output::replied_text(&replied))
+            let request = WireCommentRequest { body };
+            let replied = server.reply(&path, &thread, &request)?;
+            Ok(output::replied_text(&replied, &path, &request.body))
         }
         Command::Changes { board, all } => {
             let changes = server.changes(&workspace.board_path(&board)?, all)?;
