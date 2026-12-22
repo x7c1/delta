@@ -280,7 +280,11 @@ describe('BoardPane comments', () => {
 
     expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('End');
     expect(commentInput()).toHaveFocus();
-    expect(node('End')).toHaveAttribute('data-selected', 'true');
+    // Threads puts the toolbar away, as the toolbar's other buttons do, and
+    // the node is marked as the drawer's instead.
+    expect(node('End')).not.toHaveAttribute('data-selected');
+    expect(node('End')).toHaveAttribute('data-threads-open', 'true');
+    expect(screen.queryByTestId('board-node-toolbar')).not.toBeInTheDocument();
     // The drawing stays in view above the drawer.
     expect(screen.getByTestId('board-view')).toBeInTheDocument();
 
@@ -289,6 +293,7 @@ describe('BoardPane comments', () => {
     expect(screen.getByTestId('board-view')).toHaveFocus();
 
     // A badge opens the drawer on its edge, leaving the selection as it was.
+    click(flowNode(node('End')));
     await user.click(edgeBadge('e1') as HTMLElement);
     expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Middle → End');
     expect(await within(drawer()).findByText('Is this arrow right?')).toBeInTheDocument();
@@ -302,6 +307,22 @@ describe('BoardPane comments', () => {
     expect(drawer()).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+  });
+
+  it('closes the drawer by the badge of what it is open on, and moves it by another', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+
+    await user.click(edgeBadge('e1') as HTMLElement);
+    expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Middle → End');
+    await user.click(nodeBadge('Start') as HTMLElement);
+    expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Start');
+
+    await user.click(nodeBadge('Start') as HTMLElement);
+
+    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+    // The focus stays in the drawing, on the badge pressed, so its keys work.
+    expect(screen.getByTestId('board-view')).toContainElement(document.activeElement as HTMLElement);
   });
 
   it('starts a thread on a target with none, then replies in it; Ctrl+Enter sends, Enter adds a line', async () => {
@@ -420,8 +441,10 @@ describe('BoardPane comments', () => {
     await screen.findByText('Finish');
 
     click(flowNode(node('Middle')));
-    // The toolbar shows once the renamed node has glided to its new size.
-    await user.click(await screen.findByRole('button', { name: 'Threads' }));
+    // Opened by its badge, the drawer leaves the node selected, for Delete to
+    // act on were it to reach the board.
+    await user.click(nodeBadge('Middle') as HTMLElement);
+    expect(commentInput()).toHaveFocus();
     await user.keyboard('ab{Control>}z{/Control}{Delete}{Backspace}');
     await settle();
 

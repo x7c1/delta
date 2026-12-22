@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 
 /**
  * An input in place of the text it edits, focused and selected when it
@@ -9,6 +9,9 @@ import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
  * Its keys never reach the pane, so Delete or Escape typed here does not act
  * on the board; and the Enter that ends an IME composition is the IME's.
  * React Flow neither pans nor zooms from it (`nodrag nopan nowheel`).
+ *
+ * A multi-line one is as tall as its text, from one line up, so it grows as
+ * lines are added rather than scrolling.
  */
 export function InlineText({
   initial,
@@ -33,6 +36,15 @@ export function InlineText({
 }) {
   const [value, setValue] = useState(initial);
   const done = useRef(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const field = area.current;
+    if (field === null) {
+      return;
+    }
+    field.style.height = 'auto';
+    field.style.height = `${field.scrollHeight}px`;
+  }, [value]);
   const finish = (confirmed: boolean) => {
     if (done.current) {
       return;
@@ -71,8 +83,9 @@ export function InlineText({
   return multiline ? (
     <textarea
       {...common}
+      ref={area}
       data-testid={testId ?? 'board-note-input'}
-      rows={3}
+      rows={1}
       onChange={(event) => setValue(event.target.value)}
     />
   ) : (

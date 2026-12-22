@@ -117,6 +117,8 @@ export interface DrawnComments {
   shown: BoardItem | null;
   /** Open the comment drawer on a node or an edge. */
   open: (item: BoardItem) => void;
+  /** Close the comment drawer. */
+  close: () => void;
 }
 
 /**
@@ -171,8 +173,8 @@ const NO_EXTRA = { width: 0, height: 0 };
  * along their new routes; with `prefers-reduced-motion` everything jumps there
  * at once. A layout that moves no node keeps the edges in view. Once the
  * nodes are in place, the nodes and edges a new version added or changed are
- * marked in the accent colour for a few seconds, then the mark fades (it just
- * goes, with reduced motion) — unless a person wrote that version
+ * marked in the accent colour for a few seconds, then the mark goes at once —
+ * unless a person wrote that version
  * (`writtenByPerson`): only the agent's changes, and those made outside
  * Delta, are marked. What a version removed stays where it was, drawn dashed
  * in the danger colour, then fades (or just goes), and only then does the
@@ -183,11 +185,18 @@ const NO_EXTRA = { width: 0, height: 0 };
  *
  * Nodes and edges with comment threads show a badge (`comments.badges`); the
  * node and edge toolbars' thread button, or a badge, opens the comment drawer
- * on it (`comments.open`). The node or edge the drawer is open on
+ * on it (`comments.open`); its badge, clicked again, closes it
+ * (`comments.close`). The node or edge the drawer is open on
  * (`comments.shown`) is marked by its badge, drawn in the foreground colour
  * and shown even while it has no thread, to start one. The drawer's target is
  * kept apart from the selection, so the drawer can stay on one item while the
- * toolbar acts on another.
+ * toolbar acts on another. The toolbars' thread button, like their other
+ * buttons, puts the toolbar away: it clears the selection as it opens the
+ * drawer.
+ *
+ * The node under the pointer is marked lightly, as the selected one is, and
+ * the edges joined to it are drawn in the accent colour, those leaving it
+ * solid and those coming into it dashed (see board.css).
  *
  * React Flow sets itself up in effects after the drawing is first committed:
  * until then edge labels are not drawn and a handle starts no connection. The
@@ -210,6 +219,8 @@ export function BoardView({
   const [moving, setMoving] = useState(false);
   const [pendingMark, setPendingMark] = useState<PendingMark | null>(null);
   const [ready, setReady] = useState(false);
+  // The node under the pointer: it and the edges joined to it are marked.
+  const [hoveredNode, setHoveredNode] = useState<string | null>(null);
   if (shown !== placed) {
     const moves = !reduceMotion && anyNodeMoved(shown.layout, placed.layout);
     // Set in the same render as the new positions, so the transition is
@@ -281,7 +292,7 @@ export function BoardView({
             // so without this every fit, the fit control's too, waits forever.
             measured: { width: rect.width, height: rect.height },
             // The node being edited or selected is drawn over its neighbours,
-            // so the note field that opens under it is not covered.
+            // so its note, growing down while it is edited, is not covered.
             zIndex: isEditing || isSelected ? 1 : 0,
             // The role React Flow gives a focusable node; nodes here do not
             // take focus (the drawing does), but are still each a group.
@@ -294,6 +305,7 @@ export function BoardView({
               changed: !removing && marked.nodes.has(node.id),
               removing,
               selected: isSelected,
+              hovered: !removing && node.id === hoveredNode,
               draft: node.id === placed.draft,
               editing: isEditing ? editingNode.kind : null,
               comments: badgeOf(comments, { kind: 'node', id: node.id }),
@@ -305,7 +317,7 @@ export function BoardView({
       }),
       ...(placed.bounds === null ? [] : [boundsNode(placed.bounds)]),
     ],
-    [placed, marked, selected, editingNode, comments.shown, comments.badges],
+    [placed, marked, selected, hoveredNode, editingNode, comments.shown, comments.badges],
   );
   const edges = useMemo(
     () =>
@@ -326,11 +338,19 @@ export function BoardView({
             editing: !removing && editing?.kind === 'edge-label' && editing.id === edge.id,
             comments: badgeOf(comments, { kind: 'edge', id: edge.id }),
             commentsOpen: !removing && isEdge(comments.shown, edge.id),
+            joined:
+              removing || hoveredNode === null
+                ? null
+                : edge.from === hoveredNode
+                  ? 'out'
+                  : edge.to === hoveredNode
+                    ? 'in'
+                    : null,
           },
           ...(removing ? REMOVING_EDGE : {}),
         };
       }),
-    [placed, marked, selected, editing, comments.shown, comments.badges],
+    [placed, marked, selected, hoveredNode, editing, comments.shown, comments.badges],
   );
 
   // The node the selection or the open input is on, while it is on the board
@@ -394,8 +414,9 @@ export function BoardView({
       select: editor.select,
       startEdit: editor.startEdit,
       openComments: comments.open,
+      closeComments: comments.close,
     }),
-    [editor.finishEdit, editor.select, editor.startEdit, comments.open],
+    [editor.finishEdit, editor.select, editor.startEdit, comments.open, comments.close],
   );
   // The toolbars go with the selection; the keys stay with the drawing.
   const keepFocus = () => drawing.current?.focus({ preventScroll: true });
@@ -467,9 +488,20 @@ export function BoardView({
               editor.select({ kind: 'node', id: node.id });
             }
           }}
-          onNodeDoubleClick={(_, node) => {
+          onNodeMouseEnter={(_, node) => {
+            if (node.type === 'board') {
+              setHoveredNode(node.id);
+            }
+          }}
+          onNodeMouseLeave={(_, node) => {
+            setHoveredNode((id) => (id === node.id ? null : id));
+          }}
+          onNodeDoubleClick={(event, node) => {
             if (node.type === 'board' && !placed.removing.nodes.has(node.id) && !posting) {
-              editor.startEdit({ kind: 'label', id: node.id });
+              const onNote =
+                event.target instanceof Element &&
+                event.target.closest('[data-board-note]') !== null;
+              editor.startEdit({ kind: onNote ? 'note' : 'label', id: node.id });
             }
           }}
           onEdgeClick={(_, edge) => {
@@ -504,7 +536,10 @@ export function BoardView({
               rect={selectedRect}
               onAddAfter={() => editor.addNode(selectedNode)}
               onNote={() => editor.startEdit({ kind: 'note', id: selectedNode })}
-              onThreads={() => comments.open({ kind: 'node', id: selectedNode })}
+              onThreads={() => {
+                comments.open({ kind: 'node', id: selectedNode });
+                editor.select(null);
+              }}
               onRemove={() => {
                 keepFocus();
                 editor.removeNode(selectedNode);
@@ -514,7 +549,10 @@ export function BoardView({
           {selectedEdge !== null && edgeAnchor !== undefined && toolbarShown && (
             <EdgeToolbar
               at={edgeAnchor}
-              onThreads={() => comments.open({ kind: 'edge', id: selectedEdge })}
+              onThreads={() => {
+                comments.open({ kind: 'edge', id: selectedEdge });
+                editor.select(null);
+              }}
               onRemove={() => {
                 keepFocus();
                 editor.removeEdge(selectedEdge);

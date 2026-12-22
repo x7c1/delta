@@ -98,14 +98,13 @@ describe('BoardPane editing', () => {
     const toolbar = screen.getByTestId('board-node-toolbar');
     expect(toolbarButtonNames(toolbar)).toEqual(['Add after', 'Note', 'Threads', 'Remove']);
     expect(within(toolbar).queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
-    // Every action but Note is an icon, named by its label and tooltip.
-    for (const name of ['Add after', 'Threads', 'Remove']) {
+    // Every action is an icon, named by its label and tooltip.
+    for (const name of ['Add after', 'Note', 'Threads', 'Remove']) {
       const button = within(toolbar).getByRole('button', { name });
       expect(button).toHaveAttribute('title', name);
       expect(button).toHaveTextContent(/^$/);
       expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     }
-    expect(within(toolbar).getByRole('button', { name: 'Note' })).toHaveTextContent('Note');
     expect(within(toolbar).getByRole('button', { name: 'Remove' })).toHaveClass('text-danger');
     // Clicking the drawing gave it the focus its keys need.
     expect(screen.getByTestId('board-view')).toHaveFocus();
@@ -316,6 +315,24 @@ describe('BoardPane editing', () => {
     });
   });
 
+  it('marks the node under the pointer and the edges joined to it, by direction', async () => {
+    await showBoard(['Start', 'Middle', 'End']);
+    const arrow = (id: string) =>
+      document.querySelector(`[data-testid="board-edge-arrow"][data-edge="${id}"]`);
+
+    fireEvent.mouseEnter(flowNode(node('Middle')));
+
+    expect(node('Middle')).toHaveClass('delta-board-node-hovered');
+    expect(arrow('e0')).toHaveAttribute('data-joined', 'in');
+    expect(arrow('e1')).toHaveAttribute('data-joined', 'out');
+
+    fireEvent.mouseLeave(flowNode(node('Middle')));
+
+    expect(node('Middle')).not.toHaveClass('delta-board-node-hovered');
+    expect(arrow('e0')).not.toHaveAttribute('data-joined');
+    expect(arrow('e1')).not.toHaveAttribute('data-joined');
+  });
+
   describe('notes', () => {
     async function openNote(label: string) {
       const user = userEvent.setup();
@@ -345,6 +362,24 @@ describe('BoardPane editing', () => {
       await user.keyboard('{Control>}{Enter}{/Control}');
 
       await waitFor(() => expect(posted).toEqual([[{ op: 'set-node', id: 'n0', note: null }]]));
+    });
+
+    it('opens in the node by a double-click on the note, and the name by one elsewhere', async () => {
+      await showBoard(['Start', 'End']);
+      const user = userEvent.setup();
+
+      doubleClick(screen.getByText('about Start'));
+
+      const input = await screen.findByTestId('board-note-input');
+      expect(node('Start')).toContainElement(input);
+      expect(input).toHaveValue('about Start');
+      expect(screen.queryByTestId('board-label-input')).not.toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      doubleClick(flowNode(node('Start')));
+
+      expect(await screen.findByTestId('board-label-input')).toHaveValue('Start');
+      expect(screen.queryByTestId('board-note-input')).not.toBeInTheDocument();
     });
 
     it('cancels with Escape', async () => {

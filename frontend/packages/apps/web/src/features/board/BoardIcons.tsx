@@ -57,6 +57,19 @@ export function AddNodeIcon({ className }: { className?: string }) {
 }
 
 /**
+ * A pencil: write the selected node's note. Not a sheet or a sticky note,
+ * which read as pasting something over the node rather than writing in it.
+ */
+export function PencilIcon({ className }: { className?: string }) {
+  return (
+    <svg {...STROKE} className={className} data-icon="pencil">
+      <path d="M4 20l1-4L16 5l3 3L8 19l-4 1z" />
+      <path d="M14 7l3 3" />
+    </svg>
+  );
+}
+
+/**
  * A cross: remove the selected node or edge. Not a trash can, since nothing
  * is kept to be taken out later.
  */

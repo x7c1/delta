@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BoardEntry } from '@delta/wire-gen';
 import { cn } from '@delta/ui-kit';
+import { CrossIcon } from './BoardIcons';
 import { InlineText } from './InlineText';
 
 /**
@@ -42,7 +43,8 @@ function tooltip(entry: BoardEntry): string {
  *
  * When `onDelete` is given, a tab shows a close-style `×` while it is
  * hovered or has the keyboard focus within it (the tab or the `×` itself),
- * as a browser's tab does; pressing it calls `onDelete` with the board,
+ * as a browser's tab does. The tab keeps no room for it: it is laid over the
+ * tab's end, and the name fades out under it; pressing it calls `onDelete` with the board,
  * which asks before anything is deleted.
  */
 export function BoardTabs({
@@ -129,14 +131,24 @@ export function BoardTabs({
               }}
               data-testid={`board-tab-${entry.path}`}
               className={cn(
-                'max-w-40 shrink-0 truncate rounded-sm py-1.5 pl-3 text-caption font-medium transition',
-                onDelete ? 'pr-6' : 'pr-3',
+                'max-w-40 shrink-0 rounded-sm px-3 py-1.5 text-caption font-medium transition',
                 selected
                   ? 'bg-accent/10 text-accent ring-1 ring-accent-disabled'
                   : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
               )}
             >
-              {name}
+              <span
+                className={cn(
+                  'block truncate',
+                  // The `×` is laid over the tab's end, so the name fades out
+                  // under it rather than running into it.
+                  onDelete &&
+                    revealed &&
+                    '[mask-image:linear-gradient(to_left,transparent_1.5rem,black_2.5rem)]',
+                )}
+              >
+                {name}
+              </span>
             </button>
             {onDelete && (
               // Kept in the page while hidden, so the pointer moving from the
@@ -149,9 +161,9 @@ export function BoardTabs({
                 style={revealed ? undefined : { visibility: 'hidden' }}
                 onClick={() => onDelete(entry)}
                 data-testid={`board-tab-delete-${entry.path}`}
-                className="absolute right-1 flex size-4 items-center justify-center rounded-sm text-caption leading-none text-fg-muted hover:bg-surface-elevated-hover hover:text-fg"
+                className="absolute right-1 flex size-5 items-center justify-center rounded-sm text-fg hover:bg-surface-elevated-hover"
               >
-                ×
+                <CrossIcon className="size-3.5" />
               </button>
             )}
           </div>

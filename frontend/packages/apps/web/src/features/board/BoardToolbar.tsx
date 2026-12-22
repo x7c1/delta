@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useReactFlow, useViewportStore } from '@xyflow/react';
-import { CrossIcon, PlusIcon, ThreadIcon } from './BoardIcons';
+import { CrossIcon, PencilIcon, PlusIcon, ThreadIcon } from './BoardIcons';
 import type { Rect } from './layout';
 
 /** The toolbar's distance from what it acts on, and the least from the pane's edge, px. */
 const TOOLBAR_GAP = 8;
 const PANE_MARGIN = 6;
 
-const BUTTON = 'rounded-sm px-1.5 py-0.5 hover:bg-surface-elevated-hover';
+const BUTTON = 'rounded-sm p-1 hover:bg-surface-elevated-hover';
 const DANGER_BUTTON = `${BUTTON} text-danger hover:bg-danger/10`;
 
 /**
@@ -64,7 +64,7 @@ function FloatingToolbar({
       aria-label={label}
       data-testid={testId}
       data-placement={above ? 'above' : 'below'}
-      className="delta-board-toolbar absolute flex gap-0.5 whitespace-nowrap rounded-md border border-border-strong bg-surface p-0.5 text-caption text-fg shadow-md"
+      className="delta-board-toolbar absolute flex gap-0.5 whitespace-nowrap rounded-md border border-border-strong bg-surface p-0.5 text-body text-fg shadow-md"
       style={{ left, top: placedTop }}
     >
       {children}
@@ -98,7 +98,8 @@ function ToolbarButton({
   );
 }
 
-const ICON = 'h-3.5 w-3.5';
+/** An icon of a toolbar, 20px: a little smaller than a comment badge. */
+const ICON = 'h-5 w-5';
 
 /** The thread button: opens the comment drawer on the node or edge. */
 function ThreadsButton({ onClick }: { onClick: () => void }) {
@@ -120,7 +121,7 @@ function RemoveButton({ onClick }: { onClick: () => void }) {
 
 /**
  * The actions on the selected node, in a toolbar just above it: add a node
- * after it, its note, its threads (the badge's icon), and remove it. Renaming
+ * after it, its note (a pencil), its threads (the badge's icon), and remove it. Renaming
  * is by double-click or Enter, so it has no button.
  */
 export function NodeToolbar({
@@ -142,7 +143,9 @@ export function NodeToolbar({
       <ToolbarButton label="Add after" onClick={onAddAfter}>
         <PlusIcon className={ICON} />
       </ToolbarButton>
-      <ToolbarButton label="Note" onClick={onNote} />
+      <ToolbarButton label="Note" onClick={onNote}>
+        <PencilIcon className={ICON} />
+      </ToolbarButton>
       <ThreadsButton onClick={onThreads} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
