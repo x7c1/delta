@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
+import { ResizeHandle } from '../workspace/ResizeHandle';
 import { CrossIcon, ThreadIcon } from './BoardIcons';
 import { CommentReply } from './CommentReply';
 import { CommentThreadView, type Notified } from './CommentThreadView';
 import { isAbout, itemKey, itemName } from './comments';
 import type { CommentReveal } from './useBoardComments';
 import type { BoardItem } from './useBoardEditor';
+
+/**
+ * The least height the reader can give the drawer, px: its heading, its input
+ * and a line or so of comments.
+ */
+export const MIN_DRAWER_HEIGHT = 168;
+/** What a drawer made taller leaves of the drawing, px. */
+export const MIN_DRAWING_HEIGHT = 96;
 
 /**
  * The comment drawer at the bottom of the board column, open on one node or
@@ -23,6 +32,10 @@ import type { BoardItem } from './useBoardEditor';
  * A comment asked for from outside (`reveal`) is scrolled to and marked for a
  * moment once it is read in, and the input then writes in its thread.
  *
+ * It is as tall as its comments, up to half the column, until its top edge is
+ * dragged: it then has that height (`height`) whatever it shows. A double-click
+ * on the edge gives it its own height again.
+ *
  * Escape anywhere in it, or its close button, closes it (`onClose`).
  */
 export function BoardCommentDrawer({
@@ -34,6 +47,8 @@ export function BoardCommentDrawer({
   reveal,
   restored,
   onClose,
+  height,
+  onResize,
 }: {
   sessionId: SessionId;
   path: string;
@@ -46,6 +61,9 @@ export function BoardCommentDrawer({
   /** Whether it is open as it was left, not because the person just opened it. */
   restored: boolean;
   onClose: () => void;
+  /** The height the reader gave it, px, or `null` for its own. */
+  height: number | null;
+  onResize: (height: number | null) => void;
 }) {
   const about = threads.filter((entry) => isAbout(entry, item));
   const [chosen, setChosen] = useState<{ key: string; id: string } | null>(null);
@@ -69,11 +87,29 @@ export function BoardCommentDrawer({
     [scrollTo, key, revealed],
   );
 
+  const drawer = useRef<HTMLElement>(null);
+  const resizeTo = useCallback(
+    (asked: number) => {
+      const column = drawer.current?.parentElement?.clientHeight ?? 0;
+      onResize(
+        Math.round(Math.max(MIN_DRAWER_HEIGHT, Math.min(asked, column - MIN_DRAWING_HEIGHT))),
+      );
+    },
+    [onResize],
+  );
+
   return (
     <section
+      ref={drawer}
       data-testid="board-comment-drawer"
       aria-label={`Comments on ${name}`}
-      className="flex max-h-[50%] min-h-0 shrink-0 flex-col border-t border-border-strong bg-surface"
+      className="relative flex min-h-0 shrink-0 flex-col border-t border-border-strong bg-surface"
+      // A height given in a taller window still leaves some of the drawing.
+      style={
+        height === null
+          ? { maxHeight: '50%' }
+          : { height, maxHeight: `max(50%, calc(100% - ${MIN_DRAWING_HEIGHT}px))` }
+      }
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
           event.stopPropagation();
@@ -81,6 +117,12 @@ export function BoardCommentDrawer({
         }
       }}
     >
+      <ResizeHandle
+        label="Resize comments"
+        edge="top"
+        onResize={resizeTo}
+        onReset={() => onResize(null)}
+      />
       <header className="flex shrink-0 items-center gap-2 px-3 pt-2">
         <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-secondary text-fg">
           {/* Raised a little: the bubble's tail weighs it down beside the name. */}
@@ -105,7 +147,9 @@ export function BoardCommentDrawer({
       <div
         ref={scroller}
         onScroll={onScroll}
-        className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1"
+        // Positioned, so that what the comments place absolutely (their
+        // `sr-only` text) is clipped here and does not stretch the pane.
+        className="relative min-h-0 flex-1 overflow-y-auto px-1.5 py-1"
       >
         <div ref={content} className="flex flex-col gap-2">
           {about.length === 0 ? (
@@ -148,7 +192,7 @@ const STICK_DISTANCE = 24;
 
 /**
  * Keeps the threads scrolled to their bottom as they grow — a reply that
- * arrives, a comment sent, a thread read in — while the reader is at the
+ * arrives, a comment sent, a thread read in — and as the drawer is resized, while the reader is at the
  * bottom, as a chat does; scrolled up to read, they stay where they are. They
  * open at the bottom, the newest comment in view.
  *
@@ -172,6 +216,7 @@ function useStickToBottom() {
       }
     });
     observer.observe(inner);
+    observer.observe(box);
     return () => observer.disconnect();
   }, []);
   const onScroll = useCallback(() => {

@@ -10,6 +10,7 @@ import {
 
 const A = 'session-a' as SessionId;
 const B = 'session-b' as SessionId;
+const NOTHING = { viewport: null, comments: null, commentsHeight: null };
 const VIEWPORT = { x: 10, y: -20, zoom: 0.5 };
 
 beforeEach(forgetKeptViews);
@@ -18,18 +19,20 @@ describe('keptViews', () => {
   it('keeps each board’s view and open comments apart, across a reload', () => {
     keepView(A, 'a.board.json', { viewport: VIEWPORT });
     keepView(A, 'a.board.json', { comments: { kind: 'edge', id: 'e1' } });
+    keepView(A, 'a.board.json', { commentsHeight: 240 });
     keepView(B, 'a.board.json', { comments: { kind: 'node', id: 'n1' } });
     reloadKeptViews();
 
     expect(keptView(A, 'a.board.json')).toEqual({
       viewport: VIEWPORT,
       comments: { kind: 'edge', id: 'e1' },
+      commentsHeight: 240,
     });
     expect(keptView(B, 'a.board.json')).toEqual({
-      viewport: null,
+      ...NOTHING,
       comments: { kind: 'node', id: 'n1' },
     });
-    expect(keptView(A, 'b.board.json')).toEqual({ viewport: null, comments: null });
+    expect(keptView(A, 'b.board.json')).toEqual(NOTHING);
   });
 
   it('writes the last change when the page goes away before the write', () => {
@@ -44,11 +47,11 @@ describe('keptViews', () => {
     for (const stored of [
       '{',
       '{}',
-      JSON.stringify([[key, { viewport: { x: 0, y: 0, zoom: 0 }, comments: { kind: 'x', id: 'n' } }]]),
+      JSON.stringify([[key, { viewport: { x: 0, y: 0, zoom: 0 }, comments: { kind: 'x', id: 'n' }, commentsHeight: '9' }]]),
     ]) {
       forgetKeptViews();
       window.localStorage.setItem(BOARD_VIEWS_STORAGE_KEY, stored);
-      expect(keptView(A, 'a.board.json')).toEqual({ viewport: null, comments: null });
+      expect(keptView(A, 'a.board.json')).toEqual(NOTHING);
     }
   });
 });

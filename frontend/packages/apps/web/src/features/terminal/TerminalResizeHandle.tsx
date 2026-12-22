@@ -1,5 +1,5 @@
 import { useNavStore } from '../../store/navStore';
-import { ColumnResizeHandle } from '../workspace/ColumnResizeHandle';
+import { ResizeHandle } from '../workspace/ResizeHandle';
 
 /**
  * The drag handle on the left edge of the terminal column (large screens
@@ -15,5 +15,5 @@ import { ColumnResizeHandle } from '../workspace/ColumnResizeHandle';
  */
 export function TerminalResizeHandle() {
   const setTerminalWidth = useNavStore((state) => state.setTerminalWidth);
-  return <ColumnResizeHandle label="Resize terminal" onResize={setTerminalWidth} />;
+  return <ResizeHandle label="Resize terminal" edge="left" onResize={setTerminalWidth} />;
 }

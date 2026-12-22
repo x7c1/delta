@@ -1,5 +1,5 @@
 import { useNavStore } from '../../store/navStore';
-import { ColumnResizeHandle } from '../workspace/ColumnResizeHandle';
+import { ResizeHandle } from '../workspace/ResizeHandle';
 
 /**
  * The drag handle on the left edge of the board column (large screens only).
@@ -12,5 +12,5 @@ import { ColumnResizeHandle } from '../workspace/ColumnResizeHandle';
  */
 export function BoardResizeHandle() {
   const setBoardWidth = useNavStore((state) => state.setBoardWidth);
-  return <ColumnResizeHandle label="Resize board" onResize={setBoardWidth} />;
+  return <ResizeHandle label="Resize board" edge="left" onResize={setBoardWidth} />;
 }

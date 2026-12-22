@@ -33,6 +33,12 @@ export interface BoardComments {
   open: (item: BoardItem) => void;
   /** Close the drawer. */
   close: () => void;
+  /**
+   * The height the reader gave the drawer on this board, px, whatever it is
+   * open on; `null` until they give it one, and it then has its own.
+   */
+  height: number | null;
+  resize: (height: number | null) => void;
 }
 
 interface DrawerState {
@@ -41,6 +47,7 @@ interface DrawerState {
   item: BoardItem | null;
   reveal: CommentReveal | null;
   restored: boolean;
+  height: number | null;
 }
 
 /**
@@ -63,8 +70,10 @@ export function useBoardComments(
   const query = useSessionCommentThreadsQuery(client, sessionId, path);
   const key = `${sessionId}\u0000${path ?? ''}`;
   const left = (): DrawerState => {
-    const item = path === null ? null : keptView(sessionId, path).comments;
-    return { key, item, reveal: null, restored: item !== null };
+    const kept = path === null ? null : keptView(sessionId, path);
+    const item = kept?.comments ?? null;
+    const height = kept?.commentsHeight ?? null;
+    return { key, item, reveal: null, restored: item !== null, height };
   };
   const [drawer, setDrawer] = useState(left);
   if (drawer.key !== key) {
@@ -72,7 +81,7 @@ export function useBoardComments(
   }
   const change = useCallback(
     (item: BoardItem | null, reveal: CommentReveal | null) => {
-      setDrawer({ key, item, reveal, restored: false });
+      setDrawer((drawer) => ({ ...drawer, key, item, reveal, restored: false }));
       if (path !== null) {
         keepView(sessionId, path, { comments: item });
       }
@@ -86,6 +95,15 @@ export function useBoardComments(
     [change],
   );
   const close = useCallback(() => change(null, null), [change]);
+  const resize = useCallback(
+    (height: number | null) => {
+      setDrawer((drawer) => ({ ...drawer, height }));
+      if (path !== null) {
+        keepView(sessionId, path, { commentsHeight: height });
+      }
+    },
+    [sessionId, path],
+  );
   const request = useCommentsRequestStore((state) => state.request);
   useEffect(() => {
     if (request !== null && request.sessionId === sessionId && request.path === path) {
@@ -98,5 +116,6 @@ export function useBoardComments(
   const shown =
     item !== null && board !== undefined && itemName(board, item) !== null ? item : null;
   const reveal = shown === null ? null : drawer.reveal;
-  return { threads, badges, shown, reveal, restored: drawer.restored, open, close };
+  const { restored, height } = drawer;
+  return { threads, badges, shown, reveal, restored, open, close, height, resize };
 }

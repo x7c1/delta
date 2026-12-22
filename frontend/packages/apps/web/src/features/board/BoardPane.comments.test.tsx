@@ -21,6 +21,7 @@ import {
   stubBoardBrowser,
   warmUpLayout,
 } from './BoardPane.testkit';
+import { MIN_DRAWER_HEIGHT, MIN_DRAWING_HEIGHT } from './BoardCommentDrawer';
 import { openBoardComments, useCommentsRequestStore } from './openBoardComments';
 import { forgetPersonRevisions } from './personRevisions';
 import { MARK_MS } from './useChangeMarks';
@@ -228,6 +229,42 @@ describe('BoardPane comments', () => {
     reloadKeptViews();
     await showBoard();
     expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+  });
+
+  it('keeps the height its edge is dragged to for the whole board, until a double-click', async () => {
+    await showBoard();
+    await userEvent.click(nodeBadge('Start') as HTMLElement);
+    const edge = () => within(drawer()).getByRole('separator', { name: 'Resize comments' });
+    expect(drawer().style.height).toBe('');
+
+    // jsdom lays nothing out: the drawer's bottom is at 0, its column 600 tall.
+    Object.defineProperty(drawer().parentElement!, 'clientHeight', { value: 600 });
+    edge().setPointerCapture = () => {};
+    edge().releasePointerCapture = () => {};
+    const dragTo = (height: number) => {
+      fireEvent.pointerDown(edge(), { button: 0 });
+      fireEvent.pointerMove(edge(), { clientY: -height });
+      fireEvent.pointerUp(edge());
+    };
+    dragTo(250);
+    expect(drawer().style.height).toBe('250px');
+    dragTo(1_000);
+    expect(drawer().style.height).toBe(`${600 - MIN_DRAWING_HEIGHT}px`);
+    dragTo(10);
+    expect(drawer().style.height).toBe(`${MIN_DRAWER_HEIGHT}px`);
+
+    // On another node, and after closing it and reloading.
+    await userEvent.click(nodeBadge('Middle') as HTMLElement);
+    expect(drawer().style.height).toBe(`${MIN_DRAWER_HEIGHT}px`);
+    await userEvent.click(within(drawer()).getByRole('button', { name: 'Close comments' }));
+    cleanup();
+    reloadKeptViews();
+    await showBoard();
+    await userEvent.click(nodeBadge('Start') as HTMLElement);
+    expect(drawer().style.height).toBe(`${MIN_DRAWER_HEIGHT}px`);
+
+    fireEvent.doubleClick(edge());
+    expect(drawer().style.height).toBe('');
   });
 
   it('does not mark the comment asked for again on coming back from another board', async () => {
