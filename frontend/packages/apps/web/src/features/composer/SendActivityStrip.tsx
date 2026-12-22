@@ -12,6 +12,7 @@ import {
 import { useApiClient } from '../../data/apiContext';
 import { useLiveStore } from '../../store/liveStore';
 import { useNotificationStore } from '../../store/notificationStore';
+import { boardNotice } from '../transcript/boardNotice';
 import { useNewSessionSend } from './useNewSessionSend';
 import type { SendActivityEntry } from './useSendActivity';
 
@@ -265,7 +266,8 @@ export function SendActivityStrip({
       data-testid="pending-item"
     >
       <span className={textClass} data-testid="pending-text">
-        {text}
+        {/* Delta's own notice about a board reads as in the conversation. */}
+        {boardNotice(text)?.summary ?? text}
       </span>
       {status}
     </li>

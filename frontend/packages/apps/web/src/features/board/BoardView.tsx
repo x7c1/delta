@@ -10,6 +10,7 @@ import { DrawingTools, type DrawingTool } from './DrawingTools';
 import { EdgeToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
 import { boardChanges, type BoardChanges } from './changes';
 import { itemKey, NO_THREADS_BADGE, type CommentBadge } from './comments';
+import type { CommentReveal } from './useBoardComments';
 import { connectTargetAt } from './connect';
 import { ConnectionTarget } from './ConnectionTarget';
 import { EditActionsContext } from './editActions';
@@ -115,6 +116,8 @@ export interface DrawnComments {
   badges: ReadonlyMap<string, CommentBadge>;
   /** The node or edge the comment drawer is open on, or `null`. */
   shown: BoardItem | null;
+  /** The node or edge to bring into view with the drawer, or `null`. */
+  reveal: CommentReveal | null;
   /** Open the comment drawer on a node or an edge. */
   open: (item: BoardItem) => void;
   /** Close the comment drawer. */
@@ -366,19 +369,22 @@ export function BoardView({
   // middle of its route when it has none; while it is on the board and not
   // being removed.
   const selectedEdge = selected?.kind === 'edge' ? selected.id : null;
-  const edgeAnchor = ((): Rect | undefined => {
-    const points = selectedEdge === null ? undefined : placed.layout.edges.get(selectedEdge);
-    if (
-      selectedEdge === null ||
-      placed.removing.edges.has(selectedEdge) ||
-      points === undefined ||
-      points.length < 2
-    ) {
+  const liveEdgeAnchor = (id: string): Rect | undefined => {
+    const points = placed.layout.edges.get(id);
+    if (placed.removing.edges.has(id) || points === undefined || points.length < 2) {
       return undefined;
     }
-    const box = placed.labels.get(selectedEdge);
-    return box ?? { ...labelCentre(points, undefined), width: 0, height: 0 };
-  })();
+    return placed.labels.get(id) ?? { ...labelCentre(points, undefined), width: 0, height: 0 };
+  };
+  const edgeAnchor = selectedEdge === null ? undefined : liveEdgeAnchor(selectedEdge);
+  // What the drawer was opened on from outside the pane, to bring into view.
+  const revealed = comments.reveal?.item;
+  const revealedRect =
+    revealed === undefined
+      ? undefined
+      : revealed.kind === 'node'
+        ? liveNode(revealed.id)
+        : liveEdgeAnchor(revealed.id);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (isTextField(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
@@ -564,6 +570,14 @@ export function BoardView({
               target={`${editingNode?.kind ?? 'selected'}\u0000${focus}`}
               rect={focusRect}
               extra={editingNode?.kind === 'note' ? NOTE_EDITOR_EXTRA : NO_EXTRA}
+            />
+          )}
+          {ready && comments.reveal !== null && revealedRect !== undefined && (
+            <RevealNode
+              target={comments.reveal}
+              rect={revealedRect}
+              extra={NO_EXTRA}
+              afterResize
             />
           )}
         </ReactFlow>

@@ -259,8 +259,12 @@ person  2026-12-20T03:00:00Z
 awaiting your reply
 $ delta-board reply docs/orders.board.json t-9c0d1e2f --body "Then I will route the queue through it."
 replied in thread t-9c0d1e2f on node n-1a2b "API"
+board: docs/orders.board.json
+comment 3: Then I will route the queue through it.
 $ delta-board comment docs/orders.board.json e-7a8b --body "Sync or async?"
 started thread t-5a6b7c8d on edge e-7a8b "API" -> "Queue" "enqueues"
+board: docs/orders.board.json
+comment 1: Sync or async?
 ```
 
 - `comments` lists one thread per line: its id, its target as the board has
@@ -278,6 +282,11 @@ started thread t-5a6b7c8d on edge e-7a8b "API" -> "Queue" "enqueues"
   `--node` or `--edge` says which, and is needed when both have the id. An id
   the board does not have is refused by the server (`no node has id …`).
 - `reply` adds a comment to the end of a thread.
+- Both `comment` and `reply` print the thread, then the board's path from the
+  session's working directory, and the comment's place in the thread, counted
+  from 1, with its start on one line. The
+  browser reads these lines to show the comment in the conversation
+  ([Commenting on the board](boards.md#commenting-on-the-board)).
 - A `--body` is not blank, at most 4000 characters, and may span lines.
 
 ### `set-board`

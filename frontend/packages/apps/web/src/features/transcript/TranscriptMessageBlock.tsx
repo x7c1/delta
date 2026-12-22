@@ -5,6 +5,7 @@ import {
   isTaskNotificationMessage,
   isUnknownCommandNoticeMessage,
 } from './claudeFormat';
+import { boardNoticeOf } from './boardNotice';
 import { MessageItem } from './MessageItem';
 import { messageRendersProse, type ToolPairing } from './toolPairs';
 
@@ -55,13 +56,15 @@ export function TranscriptMessageBlock({
   // tool_result is treated as a card rather than a user turn.
   //
   // Its *category*: the harness-injected task-notification card (a
-  // collapsed `<task-notification>` user turn), meta lines, and the
+  // collapsed `<task-notification>` user turn), Delta's own notice about a
+  // board, meta lines, and the
   // unknown-command system notice all carry prose yet are still asides —
   // the notice is a system aside, not the agent's reply. These are semantic
   // categories rather than rendering shapes, so they stay explicit terms.
   const isNestedCard =
     !messageRendersProse(message, pairing) ||
     isTaskNotificationMessage(message) ||
+    boardNoticeOf(message) !== null ||
     message.role === 'meta' ||
     isUnknownCommandNoticeMessage(message);
   const topGap = isNestedCard

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   useMarkSessionCommentThreadReadMutation,
   useSessionCommentThreadQuery,
@@ -9,6 +9,8 @@ import { useApiClient } from '../../data/apiContext';
 import { formatLocalDateTime } from '../../utils/formatLocalDateTime';
 import { MessageTimestamp } from '../transcript/MessageTimestamp';
 import { CheckIcon, ClockIcon } from './BoardIcons';
+import type { CommentReveal } from './useBoardComments';
+import { MARK_MS } from './useChangeMarks';
 
 /**
  * The comment of a thread the agent was told of from the drawer: its place in
@@ -36,32 +38,67 @@ const AWAITING = "Awaiting the agent's reply";
  * the conversation pane sets the person's apart on the right. Who wrote it is told by the
  * bubble, and named only to assistive technology. The time matches the
  * conversation pane's message timestamps, to the second, because the reader
- * compares the two panes' times side by side.
+ * compares the two panes' times side by side. The space around a
+ * comment keeps its time nearer its own bubble than the next one, as the
+ * conversation pane's does (see `TranscriptMessageBlock`), a little tighter for
+ * the narrower drawer.
  *
  * A comment awaiting the agent's reply has a mark left of its time (`mark`):
  * a check once the agent was told of it from here, a clock otherwise. Each
  * names itself in its tooltip.
+ *
+ * Asked for from outside the pane (`reveal`, each new object asking again), it
+ * is handed to `onReveal` to be scrolled to, and ringed in the accent colour for
+ * as long as a change on the board is marked.
  */
-export function CommentView({ comment, mark = null }: { comment: Comment; mark?: CommentMark | null }) {
+export function CommentView({
+  comment,
+  mark = null,
+  reveal = null,
+  onReveal,
+}: {
+  comment: Comment;
+  mark?: CommentMark | null;
+  reveal?: CommentReveal | null;
+  onReveal?: (comment: HTMLElement) => void;
+}) {
+  const element = useRef<HTMLLIElement>(null);
+  const [ringed, setRinged] = useState(false);
+  useEffect(() => {
+    if (reveal === null || element.current === null) {
+      return undefined;
+    }
+    onReveal?.(element.current);
+    setRinged(true);
+    const timer = setTimeout(() => setRinged(false), MARK_MS);
+    return () => {
+      clearTimeout(timer);
+      setRinged(false);
+    };
+  }, [reveal, onReveal]);
   const agent = comment.author === 'agent';
   const time = formatLocalDateTime(comment.written_at, true);
   return (
     <li
+      ref={element}
       data-testid="board-comment"
       data-author={comment.author}
-      className={agent ? undefined : 'ml-8'}
+      data-revealed={ringed || undefined}
+      className={agent ? 'pt-1 pb-1.5' : 'ml-8 pt-1.5 pb-1'}
     >
-      <div className={`rounded-lg px-3 py-2 ${agent ? 'bg-surface-elevated' : 'bg-info/10'}`}>
+      <div
+        className={`rounded-lg px-3 py-2 ${agent ? 'bg-surface-elevated' : 'bg-info/10'} ${ringed ? 'ring-2 ring-accent' : ''}`}
+      >
         <span className="sr-only">{agent ? 'Agent' : 'You'}</span>
         <p data-comment-body className="whitespace-pre-wrap break-words text-secondary text-fg">
           {comment.body}
         </p>
       </div>
       {(time !== null || mark !== null) && (
-        <div className="mt-1 flex items-center justify-end gap-1 text-fg-subtle">
+        <div className="mt-0.5 flex items-center justify-end gap-1 text-fg-subtle">
           {mark !== null && <MarkIcon mark={mark} />}
           {time !== null && (
-            <time dateTime={comment.written_at}>
+            <time className="flex" dateTime={comment.written_at}>
               <MessageTimestamp timestamp={time} />
             </time>
           )}
@@ -103,6 +140,8 @@ export function CommentThreadView({
   entry,
   chosen,
   notified = null,
+  reveal = null,
+  onReveal,
   onChoose,
 }: {
   sessionId: SessionId;
@@ -111,6 +150,10 @@ export function CommentThreadView({
   chosen: boolean;
   /** The comment the agent was last told of from the drawer, if any. */
   notified?: Notified | null;
+  /** What asked for one of its comments from outside the pane, or `null`. */
+  reveal?: CommentReveal | null;
+  /** Scrolls to the comment asked for. */
+  onReveal?: (comment: HTMLElement) => void;
   onChoose: (() => void) | null;
 }) {
   const client = useApiClient();
@@ -147,11 +190,13 @@ export function CommentThreadView({
       ) : thread.data === undefined ? (
         <p className="text-caption text-fg-subtle">Loading the comments…</p>
       ) : (
-        <ol className="flex flex-col gap-1">
+        <ol className="flex flex-col">
           {thread.data.comments.map((comment, index, all) => (
             <CommentView
               key={index}
               comment={comment}
+              reveal={reveal?.comment?.index === index ? reveal : null}
+              onReveal={onReveal}
               mark={
                 entry.awaiting_reply && index === all.length - 1 && comment.author === 'person'
                   ? notified?.index === index

@@ -26,22 +26,54 @@ pub(crate) fn comment_thread_text(thread: &WireCommentThread) -> String {
     text
 }
 
-/// `comment <board> …`: the thread started.
-pub(crate) fn started_text(thread: &WireCommentThread) -> String {
+/// How much of a comment [`written_text`] repeats, in characters.
+const EXCERPT_MAX_CHARS: usize = 80;
+
+/// `comment <board> …`: the thread started, and the comment written.
+pub(crate) fn started_text(thread: &WireCommentThread, board_path: &str, body: &str) -> String {
     format!(
-        "started thread {} on {}\n",
+        "started thread {} on {}\n{}",
         thread.id,
-        target_text(&thread.target)
+        target_text(&thread.target),
+        written_text(thread, board_path, body)
     )
 }
 
-/// `reply <board> …`: the thread replied in.
-pub(crate) fn replied_text(thread: &WireCommentThread) -> String {
+/// `reply <board> …`: the thread replied in, and the comment written.
+pub(crate) fn replied_text(thread: &WireCommentThread, board_path: &str, body: &str) -> String {
     format!(
-        "replied in thread {} on {}\n",
+        "replied in thread {} on {}\n{}",
         thread.id,
-        target_text(&thread.target)
+        target_text(&thread.target),
+        written_text(thread, board_path, body)
     )
+}
+
+/// The lines that follow the thread a comment was written in: the board, by
+/// its path from the session's working directory wherever the command ran,
+/// and the comment's place in the thread, counted from 1, with its start on one
+/// line.
+///
+/// The browser reads these lines, with the one naming the thread, out of the
+/// recorded command's output to link the conversation to the thread (see
+/// `boardCommentMarks.ts` in the web app); change them together.
+fn written_text(thread: &WireCommentThread, board_path: &str, body: &str) -> String {
+    // The agent's newest: a person's may already have followed it.
+    let place = thread
+        .comments
+        .iter()
+        .rposition(|comment| comment.author == WireCommentAuthor::Agent)
+        .map_or(thread.comments.len(), |index| index + 1);
+    format!("board: {board_path}\ncomment {place}: {}\n", excerpt(body))
+}
+
+/// The start of `body` on one line, its runs of whitespace made single spaces.
+fn excerpt(body: &str) -> String {
+    let line = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    match line.char_indices().nth(EXCERPT_MAX_CHARS) {
+        Some((end, _)) => format!("{}…", line[..end].trim_end()),
+        None => line,
+    }
 }
 
 /// `node <id> "<label>"` or `edge <id> "<from>" -> "<to>" ["<label>"]`.
@@ -124,12 +156,23 @@ mod tests {
             node: node("api", "API"),
         };
         assert_eq!(
-            started_text(&on_node),
-            "started thread t-1 on node api \"API\"\n"
+            started_text(&on_node, "docs/a.board.json", "Sync or\n\n  async?"),
+            "started thread t-1 on node api \"API\"\n\
+             board: docs/a.board.json\n\
+             comment 1: Sync or async?\n"
         );
         assert_eq!(
-            replied_text(&thread(false)),
-            "replied in thread t-1 on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n"
+            replied_text(&thread(false), "a.board.json", "Async."),
+            "replied in thread t-1 on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n\
+             board: a.board.json\n\
+             comment 1: Async.\n"
         );
+    }
+
+    #[test]
+    fn a_long_comment_is_cut_at_a_character() {
+        let whole = "あ".repeat(EXCERPT_MAX_CHARS);
+        assert_eq!(excerpt(&whole), whole);
+        assert_eq!(excerpt(&format!("{whole}い")), format!("{whole}…"));
     }
 }

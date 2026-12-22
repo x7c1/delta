@@ -47,10 +47,15 @@ pub(super) async fn tell_the_agent(
 }
 
 /// The prompt announcing new comments on the board at `path`.
+///
+/// The tag around it says that Delta wrote it, not the person: the browser
+/// shows a message that starts with the tag as Delta's notice (see
+/// `boardNotice.ts` in the web app).
 fn notice_text(path: &str) -> String {
     format!(
-        "New comments on the board {path}. Read them with `delta-board comments {path}` \
-         and reply in their threads."
+        "<delta-board-notice>New comments on the board {path}. Read them with \
+         `delta-board comments {path}` and reply in their threads, not in this \
+         conversation.</delta-board-notice>"
     )
 }
 
@@ -75,8 +80,9 @@ mod tests {
     fn the_notice_names_the_board_and_how_to_read_its_comments() {
         assert_eq!(
             notice_text("docs/orders.board.json"),
-            "New comments on the board docs/orders.board.json. Read them with \
-             `delta-board comments docs/orders.board.json` and reply in their threads."
+            "<delta-board-notice>New comments on the board docs/orders.board.json. Read them \
+             with `delta-board comments docs/orders.board.json` and reply in their threads, \
+             not in this conversation.</delta-board-notice>"
         );
     }
 }

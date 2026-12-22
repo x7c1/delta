@@ -49,7 +49,11 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
         .to_owned();
     assert_eq!(
         started,
-        format!("started thread {thread} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n")
+        format!(
+            "started thread {thread} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n\
+             board: a.board.json\n\
+             comment 1: Sync or async?\n"
+        )
     );
 
     // A person answers, written straight to the store as the browser's
@@ -107,7 +111,11 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(
         replied,
-        format!("replied in thread {thread} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n")
+        format!(
+            "replied in thread {thread} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n\
+             board: a.board.json\n\
+             comment 3: Then a queue it is.\n"
+        )
     );
 
     let (code, read, stderr) = served
@@ -135,7 +143,7 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
         )
         .await;
     assert_eq!(code, 0, "{stderr}");
-    assert!(started.ends_with(" on node api \"API\"\n"), "{started}");
+    assert!(started.contains(" on node api \"API\"\n"), "{started}");
 
     let (code, stdout, stderr) = served
         .run(

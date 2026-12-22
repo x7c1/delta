@@ -21,7 +21,9 @@ import {
   stubBoardBrowser,
   warmUpLayout,
 } from './BoardPane.testkit';
+import { openBoardComments, useCommentsRequestStore } from './openBoardComments';
 import { forgetPersonRevisions } from './personRevisions';
+import { MARK_MS } from './useChangeMarks';
 import { forgetBoardLayouts } from './useBoardLayout';
 import { forgetBoardChoices } from './useSessionBoard';
 
@@ -83,6 +85,7 @@ beforeEach(() => {
   forgetBoardLayouts();
   forgetBoardChoices();
   forgetPersonRevisions();
+  useCommentsRequestStore.setState({ request: null });
   useNavStore.setState({
     focusedSessionId: SESSION_ID,
     boardOpenBySession: { [SESSION_ID]: true },
@@ -172,6 +175,48 @@ function shownComments(): string[] {
 }
 
 describe('BoardPane comments', () => {
+  it('opens the drawer on what is asked for from outside, before or after the pane shows', async () => {
+    // Asked for while the pane is closed: it opens, and takes the request.
+    useNavStore.setState({ boardOpenBySession: {} });
+    openBoardComments(SESSION_ID, PATH, { kind: 'node', id: 'n1' });
+    expect(useNavStore.getState().boardOpenBySession[SESSION_ID]).toBe(true);
+    await showBoard();
+    await waitFor(() => expect(shownComments()).toEqual(['person: Rename this?', 'agent: Done.']));
+    expect(useCommentsRequestStore.getState().request).toBeNull();
+
+    act(() => openBoardComments(SESSION_ID, PATH, { kind: 'edge', id: 'e1' }));
+    await waitFor(() => expect(shownComments()).toEqual(['person: Is this arrow right?']));
+  });
+
+  it('marks the comment asked for, and again when it is asked for again', async () => {
+    await showBoard();
+    const ask = () =>
+      act(() =>
+        openBoardComments(
+          SESSION_ID,
+          PATH,
+          { kind: 'node', id: 'n0' },
+          { threadId: 't-start', index: 0 },
+        ),
+      );
+    const marked = () =>
+      within(drawer())
+        .getAllByTestId('board-comment')
+        .map((comment) => comment.hasAttribute('data-revealed'));
+    ask();
+    await waitFor(() => expect(marked()).toEqual([true, false]));
+    await waitFor(() => expect(marked()).toEqual([false, false]), { timeout: MARK_MS + 1_000 });
+    ask();
+    await waitFor(() => expect(marked()).toEqual([true, false]));
+  });
+
+  it('shows the board alone when what is asked for is no longer on it', async () => {
+    openBoardComments(SESSION_ID, PATH, { kind: 'node', id: 'gone' });
+    await showBoard();
+    await waitFor(() => expect(useCommentsRequestStore.getState().request).toBeNull());
+    expect(screen.queryByTestId('board-comment-drawer')).toBeNull();
+  });
+
   it('badges nodes and edges with a thread icon in the state of their threads, the count in its name', async () => {
     await showBoard();
 

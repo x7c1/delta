@@ -401,6 +401,24 @@ describe('MessageItem', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('shows a notice Delta sent about a board as a folded line, not as a user turn', () => {
+    const told =
+      'New comments on the board docs/a.board.json. Read them with `delta-board comments docs/a.board.json` and reply in their threads, not in this conversation.';
+    render(
+      <MessageItem
+        message={makeMessage('user', `<delta-board-notice>${told}</delta-board-notice>`)}
+      />,
+    );
+    const item = screen.getByTestId('message-item');
+    expect(item).toHaveAttribute('data-board-notice', 'true');
+    expect(item).not.toHaveClass('items-end');
+    expect(screen.getByText('New comments on the board docs/a.board.json')).toBeInTheDocument();
+    expect(screen.queryByText(told)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button'));
+    expect(screen.getByText(told)).toBeInTheDocument();
+  });
+
   it('renders an unknown-command system notice as a warning-toned line', () => {
     // Claude Code rejects an unrecognized slash command with a `role: "system"`
     // line carrying `Unknown command: <command>`. It must be shown (it is the

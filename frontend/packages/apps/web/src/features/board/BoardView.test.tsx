@@ -91,7 +91,13 @@ const IDLE_EDITOR: BoardEditor = {
 };
 
 /** No comments, and a drawer that never opens. */
-const NO_COMMENTS = { badges: new Map(), shown: null, open: () => {}, close: () => {} };
+const NO_COMMENTS = {
+  badges: new Map(),
+  shown: null,
+  reveal: null,
+  open: () => {},
+  close: () => {},
+};
 
 function View({ placed }: { placed: PlacedBoard }) {
   return (

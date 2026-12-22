@@ -97,6 +97,11 @@ const useBoardChoiceStore = create<{
     }),
 }));
 
+/** Show the board at `path` in `sessionId`'s pane, from outside the pane. */
+export function chooseBoard(sessionId: SessionId, path: string): void {
+  useBoardChoiceStore.getState().choose(sessionId, path);
+}
+
 /** Forget every session's choice, stored ones too. For tests, which share one module. */
 export function forgetBoardChoices(): void {
   useBoardChoiceStore.setState({ chosenBySession: {} });
