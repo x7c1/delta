@@ -33,8 +33,12 @@ other file. Its format and the rules it follows are in the
 Ask the agent in the conversation — for example, "draw the request flow as a
 board". A Claude session that Delta launches has the `delta-board` command
 and a skill that tells the agent how to use it, so the agent creates the
-board file and adds its nodes and edges. Ask again to change it. Codex
-sessions do not have the command.
+board file and adds its nodes and edges. Before creating a new board, the
+agent proposes where to save it — a `.board.json` path in the working
+directory — and its title, and waits for your answer; it does not ask when
+your request already names the path or its directory ("draw the request flow
+as a board in `docs/`"). Ask again to change it. Codex sessions do not have
+the command.
 
 ## Opening the board
 

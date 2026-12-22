@@ -9,6 +9,11 @@ A board is a diagram of nodes (boxes) and edges (arrows between nodes), saved
 as a `.board.json` file in this session's working directory. delta shows it to
 the user. Read and change boards only with the `delta-board` command.
 
+- Before creating a board, ask the user where to save it: propose a path
+  relative to the working directory, ending in `.board.json`, and the title,
+  and wait for the answer before running `delta-board create`. The board is a
+  file the user commits and reviews, so where it lives is their choice. When
+  the request already names the path, or its directory, do not ask: use it.
 - Never edit a `.board.json` file directly, not even to fix it: run
   `delta-board`, which checks every change and keeps the file valid.
 - Ids are minted by delta and stable: a node or edge keeps its id until it is
@@ -42,7 +47,8 @@ or absolute, inside the session's working directory.
 - `delta-board list` — list the boards under the working directory, with
   their ids and titles.
 - `delta-board create <board> --title <text>` — create an empty board; its
-  directory must exist.
+  directory must exist. Ask the user for the path first, unless the request
+  names it (see above).
 - `delta-board show <board> [<node-id>]` — print a board's nodes and edges
   with their ids, or one node and the edges touching it.
 - `delta-board changes <board> [--all]` — print what the user changed on the
