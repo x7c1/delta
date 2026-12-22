@@ -56,6 +56,25 @@ export function AddNodeIcon({ className }: { className?: string }) {
   );
 }
 
+/** A check: the agent was told of a comment (see `CommentView`). */
+export function CheckIcon({ className }: { className?: string }) {
+  return (
+    <svg {...STROKE} className={className} data-icon="check">
+      <path d="M5 12l5 5L19 7" />
+    </svg>
+  );
+}
+
+/** A clock: a comment awaits the agent's reply (see `CommentView`). */
+export function ClockIcon({ className }: { className?: string }) {
+  return (
+    <svg {...STROKE} className={className} data-icon="clock">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  );
+}
+
 /**
  * A pencil: write the selected node's note. Not a sheet or a sticky note,
  * which read as pasting something over the node rather than writing in it.

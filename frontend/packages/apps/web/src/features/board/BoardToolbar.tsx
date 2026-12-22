@@ -186,9 +186,23 @@ const READABLE_ZOOM = 0.75;
 const VIEW_MARGIN = 12;
 
 /**
+ * How far the view must move along one axis to bring the span from `start`
+ * to `end` (screen px) within the pane's `size`, {@link VIEW_MARGIN} from its
+ * edges: no more than that, and nothing when it is already within. A span
+ * longer than the pane is brought to its start.
+ */
+export function nudge(start: number, end: number, size: number): number {
+  if (start < VIEW_MARGIN || end - start > size - 2 * VIEW_MARGIN) {
+    return VIEW_MARGIN - start;
+  }
+  return end > size - VIEW_MARGIN ? size - VIEW_MARGIN - end : 0;
+}
+
+/**
  * Bring `rect` into view whenever `target` changes to a node it is the
- * rectangle of: centre it, at a readable zoom, unless it is already within the
- * pane at one. `extra` widens and lengthens what must be in view (an input
+ * rectangle of. At a readable zoom, a node cut off by the pane's edge is moved
+ * just within it, no further, so the drawing does not jump; one already
+ * within the pane stays put. Below a readable zoom, it is centred at one. `extra` widens and lengthens what must be in view (an input
  * opened under the node). Rendered inside React Flow. Does nothing while the
  * pane has no size yet.
  */
@@ -217,12 +231,12 @@ export function RevealNode({
     const { x, y, zoom } = flow.getViewport();
     const width = Math.max(rect.width, extra.width);
     const height = rect.height + extra.height;
-    const inView =
-      rect.x * zoom + x >= VIEW_MARGIN &&
-      rect.y * zoom + y >= VIEW_MARGIN &&
-      (rect.x + width) * zoom + x <= paneWidth - VIEW_MARGIN &&
-      (rect.y + height) * zoom + y <= paneHeight - VIEW_MARGIN;
-    if (inView && zoom >= READABLE_ZOOM) {
+    if (zoom >= READABLE_ZOOM) {
+      const dx = nudge(rect.x * zoom + x, (rect.x + width) * zoom + x, paneWidth);
+      const dy = nudge(rect.y * zoom + y, (rect.y + height) * zoom + y, paneHeight);
+      if (dx !== 0 || dy !== 0) {
+        void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: 200 });
+      }
       return;
     }
     void flow.setCenter(rect.x + width / 2, rect.y + height / 2, {

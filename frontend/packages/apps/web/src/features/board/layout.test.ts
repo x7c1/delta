@@ -336,6 +336,43 @@ describe('placeLabels', () => {
     expect(overlaps(boxes.get('left') as Rect, boxes.get('right') as Rect)).toBe(false);
   });
 
+  it('slides a label along its piece off one placed before it', () => {
+    // Two horizontal runs 6 apart: both labels' places, at the runs' middles,
+    // would overlap.
+    const edges = new Map([
+      ['upper', [{ x: 0, y: 80 }, { x: 200, y: 80 }]],
+      ['lower', [{ x: 0, y: 86 }, { x: 200, y: 86 }]],
+    ]);
+
+    const boxes = placeLabels(edges, new Map([['upper', size], ['lower', size]]));
+
+    expect(centre(boxes.get('upper'))).toEqual({ x: 100, y: 80 });
+    const lower = boxes.get('lower') as Rect;
+    expect(overlaps(lower, boxes.get('upper') as Rect)).toBe(false);
+    // Still on its own run, as near the middle as it can be.
+    expect(lower.y + lower.height / 2).toBe(86);
+    expect(Math.abs(lower.x + lower.width / 2 - 100)).toBeLessThanOrEqual(44);
+  });
+
+  it('tries the other free pieces when its own is taken, and overlaps only when all are', () => {
+    // `b`'s longest run lies just under `a`'s, whose label takes every place
+    // along it; its shorter vertical run is free.
+    const edges = new Map([
+      ['a', [{ x: 0, y: 0 }, { x: 60, y: 0 }]],
+      ['b', [{ x: 0, y: 4 }, { x: 60, y: 4 }, { x: 60, y: 44 }]],
+      ['c', [{ x: 200, y: 0 }, { x: 240, y: 0 }]],
+      ['d', [{ x: 200, y: 2 }, { x: 240, y: 2 }]],
+    ]);
+    const sizes = new Map([['a', size], ['b', size], ['c', size], ['d', size]]);
+
+    const boxes = placeLabels(edges, sizes);
+
+    expect(overlaps(boxes.get('a') as Rect, boxes.get('b') as Rect)).toBe(false);
+    expect(centre(boxes.get('b'))).toEqual({ x: 60, y: 24 });
+    // `d` has nowhere else to go, so it takes its own place over `c`'s label.
+    expect(centre(boxes.get('d'))).toEqual({ x: 220, y: 2 });
+  });
+
   it('prefers a free piece the label fits along over a longer one it does not', () => {
     // A horizontal run 30 long (too short for a label 40 wide) and a vertical
     // run 20 long (long enough for one 16 high).

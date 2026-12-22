@@ -10,13 +10,14 @@ import { noticeText } from './comments';
 import type { BoardItem } from './useBoardEditor';
 
 /**
- * What the input says under itself after a send: that the agent was notified,
- * that it was not, or why the comment was refused.
+ * What the input says over itself after a send that went wrong: that the
+ * agent was not notified, or why the comment was refused. A send that told
+ * the agent says nothing here; the comment is marked instead (see
+ * `onNotified`).
  */
-type Outcome = { kind: 'notified' | 'not-notified' | 'refused'; text: string };
+type Outcome = { kind: 'not-notified' | 'refused'; text: string };
 
 const OUTCOME_LOOK: Record<Outcome['kind'], string> = {
-  notified: 'text-fg-muted',
   'not-notified': 'text-warning',
   refused: 'text-danger',
 };
@@ -30,20 +31,24 @@ const OUTCOME_LOOK: Record<Outcome['kind'], string> = {
  * the board, so Ctrl+Z undoes the typing, not an edit of the board, and
  * Delete deletes a character, not the selection.
  *
- * After a send it says whether the agent was notified, from the answer's
- * `agent_notice`; a refused comment says why and keeps the text.
+ * After a send that told the agent, by the answer's `agent_notice`, it calls
+ * `onNotified` with the thread, the comment's place in it, and what the
+ * notice says; one that did not says so over the input, as a refused comment
+ * says why (and keeps the text).
  */
 export function CommentReply({
   sessionId,
   path,
   item,
   threadId,
+  onNotified,
   onEscape,
 }: {
   sessionId: SessionId;
   path: string;
   item: BoardItem;
   threadId: string | null;
+  onNotified: (threadId: string, index: number, notice: string) => void;
   onEscape: () => void;
 }) {
   const client = useApiClient();
@@ -63,13 +68,22 @@ export function CommentReply({
     }
     setOutcome(null);
     const handlers = {
-      onSuccess: ({ id, agent_notice }: { id: string; agent_notice: AgentNotice }) => {
+      onSuccess: ({
+        id,
+        agent_notice,
+        comments,
+      }: {
+        id: string;
+        agent_notice: AgentNotice;
+        comments: readonly unknown[];
+      }) => {
         setText('');
         setStarted(id);
-        setOutcome({
-          kind: agent_notice.status === 'not_sent' ? 'not-notified' : 'notified',
-          text: noticeText(agent_notice),
-        });
+        if (agent_notice.status === 'not_sent') {
+          setOutcome({ kind: 'not-notified', text: noticeText(agent_notice) });
+        } else {
+          onNotified(id, comments.length - 1, noticeText(agent_notice));
+        }
       },
       onError: (error: Error) => setOutcome({ kind: 'refused', text: error.message }),
     };
@@ -96,22 +110,6 @@ export function CommentReply({
 
   return (
     <div className="flex shrink-0 flex-col gap-1 border-t border-border-default px-3 py-2">
-      <textarea
-        data-testid="board-comment-input"
-        aria-label={target === null ? 'New comment' : 'Reply'}
-        placeholder={
-          target === null
-            ? 'Start a thread… (Ctrl+Enter to send)'
-            : 'Reply… (Ctrl+Enter to send)'
-        }
-        rows={2}
-        autoFocus
-        value={text}
-        readOnly={sending}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={onKeyDown}
-        className="w-full resize-none rounded-sm border border-border-default bg-surface px-2 py-1 text-secondary text-fg focus:border-accent-hover focus:outline-hidden"
-      />
       {outcome !== null && (
         <p
           role={outcome.kind === 'refused' ? 'alert' : 'status'}
@@ -122,6 +120,18 @@ export function CommentReply({
           {outcome.text}
         </p>
       )}
+      <textarea
+        data-testid="board-comment-input"
+        aria-label={target === null ? 'New comment' : 'Reply'}
+        placeholder={target === null ? 'Start a thread…' : 'Reply…'}
+        rows={2}
+        autoFocus
+        value={text}
+        readOnly={sending}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={onKeyDown}
+        className="w-full resize-none rounded-sm border border-border-default bg-surface px-2 py-1 text-secondary text-fg focus:outline-hidden"
+      />
     </div>
   );
 }

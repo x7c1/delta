@@ -3,6 +3,9 @@ import { useViewportStore } from '@xyflow/react';
 import { ThreadIcon } from './BoardIcons';
 import { badgeLabel, type CommentBadge } from './comments';
 
+/** Where on the badge each `origin` lies, as a CSS `transform-origin`. */
+const ORIGINS = { center: 'center', left: 'left center', bottom: 'center bottom' } as const;
+
 /** The badge's side, in screen px: it keeps this size at every zoom. */
 export const BADGE_SIZE = 24;
 
@@ -42,7 +45,7 @@ export function CommentBadgeButton({
   /** Where it is placed on the drawing; its `transform`, if any, is kept. */
   style?: CSSProperties;
   /** The point of it that `style` places, which stays put as it is scaled. */
-  origin?: 'center' | 'left';
+  origin?: 'center' | 'left' | 'bottom';
   onOpen: () => void;
   onClose: () => void;
 }) {
@@ -64,7 +67,7 @@ export function CommentBadgeButton({
         height: BADGE_SIZE,
         ...style,
         transform: style?.transform === undefined ? scale : `${style.transform} ${scale}`,
-        transformOrigin: origin === 'left' ? 'left center' : 'center',
+        transformOrigin: ORIGINS[origin],
       }}
       onClick={(event) => {
         event.stopPropagation();

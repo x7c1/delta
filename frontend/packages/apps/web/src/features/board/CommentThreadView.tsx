@@ -8,33 +8,79 @@ import type { Comment, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { formatLocalDateTime } from '../../utils/formatLocalDateTime';
 import { MessageTimestamp } from '../transcript/MessageTimestamp';
+import { CheckIcon, ClockIcon } from './BoardIcons';
 
 /**
- * One comment: who wrote it — the person or the agent — when, and its text.
- * The time matches the conversation pane's message timestamps, to the second,
- * because the reader compares the two panes' times side by side.
+ * The comment of a thread the agent was told of from the drawer: its place in
+ * the thread, and what the notice said.
  */
-export function CommentView({ comment }: { comment: Comment }) {
+export interface Notified {
+  index: number;
+  notice: string;
+}
+
+/**
+ * What a comment of the person's that awaits the agent's reply is marked
+ * with: that the agent was told of it from here (with what the notice said),
+ * or only that it awaits the reply.
+ */
+export type CommentMark = { kind: 'notified'; notice: string } | { kind: 'awaiting' };
+
+const AWAITING = "Awaiting the agent's reply";
+
+/**
+ * One comment: its text in a rounded bubble, in the conversation pane's
+ * colours — the person's tinted, the agent's in the elevated surface — with
+ * the time it was written under the bubble, at its right. Both sides keep to
+ * the left, unlike the conversation pane, and the person's is indented, as
+ * the conversation pane sets the person's apart on the right. Who wrote it is told by the
+ * bubble, and named only to assistive technology. The time matches the
+ * conversation pane's message timestamps, to the second, because the reader
+ * compares the two panes' times side by side.
+ *
+ * A comment awaiting the agent's reply has a mark left of its time (`mark`):
+ * a check once the agent was told of it from here, a clock otherwise. Each
+ * names itself in its tooltip.
+ */
+export function CommentView({ comment, mark = null }: { comment: Comment; mark?: CommentMark | null }) {
   const agent = comment.author === 'agent';
   const time = formatLocalDateTime(comment.written_at, true);
   return (
     <li
       data-testid="board-comment"
       data-author={comment.author}
-      className={`rounded-sm border-l-2 px-2 py-1 ${agent ? 'border-accent bg-accent/5' : 'border-border-strong'}`}
+      className={agent ? undefined : 'ml-8'}
     >
-      <p className="flex items-baseline gap-2 text-caption">
-        <span className={`font-medium ${agent ? 'text-accent' : 'text-fg'}`}>
-          {agent ? 'Agent' : 'You'}
-        </span>
-        {time !== null && (
-          <time dateTime={comment.written_at} className="ml-auto">
-            <MessageTimestamp timestamp={time} />
-          </time>
-        )}
-      </p>
-      <p className="whitespace-pre-wrap break-words text-secondary text-fg">{comment.body}</p>
+      <div className={`rounded-lg px-3 py-2 ${agent ? 'bg-surface-elevated' : 'bg-info/10'}`}>
+        <span className="sr-only">{agent ? 'Agent' : 'You'}</span>
+        <p data-comment-body className="whitespace-pre-wrap break-words text-secondary text-fg">
+          {comment.body}
+        </p>
+      </div>
+      {(time !== null || mark !== null) && (
+        <div className="mt-1 flex items-center justify-end gap-1 text-fg-subtle">
+          {mark !== null && <MarkIcon mark={mark} />}
+          {time !== null && (
+            <time dateTime={comment.written_at}>
+              <MessageTimestamp timestamp={time} />
+            </time>
+          )}
+        </div>
+      )}
     </li>
+  );
+}
+
+function MarkIcon({ mark }: { mark: CommentMark }) {
+  const label = mark.kind === 'notified' ? mark.notice : AWAITING;
+  return (
+    <span role="img" aria-label={label} title={label} data-mark={mark.kind} className="inline-flex">
+      {mark.kind === 'notified' ? (
+        <CheckIcon className="h-3.5 w-3.5" />
+      ) : (
+        <ClockIcon className="h-3.5 w-3.5" />
+      )}
+    </span>
   );
 }
 
@@ -43,6 +89,9 @@ export function CommentView({ comment }: { comment: Comment }) {
  * TanStack Query (and so refetched on `board_comments_changed`). Shown, it
  * marks itself read whenever it holds an agent's comment the person has not
  * read, so a reply that arrives while it is open counts as read too.
+ *
+ * While it awaits the agent's reply, its last comment is marked (see
+ * `CommentView`): as told to the agent when `notified` names that comment.
  *
  * With `onChoose`, the thread is one of several on its node or edge, and the
  * reply input writes in the `chosen` one: it says which, and choosing another
@@ -53,12 +102,15 @@ export function CommentThreadView({
   path,
   entry,
   chosen,
+  notified = null,
   onChoose,
 }: {
   sessionId: SessionId;
   path: string;
   entry: SessionCommentThreadEntry;
   chosen: boolean;
+  /** The comment the agent was last told of from the drawer, if any. */
+  notified?: Notified | null;
   onChoose: (() => void) | null;
 }) {
   const client = useApiClient();
@@ -96,8 +148,18 @@ export function CommentThreadView({
         <p className="text-caption text-fg-subtle">Loading the comments…</p>
       ) : (
         <ol className="flex flex-col gap-1">
-          {thread.data.comments.map((comment, index) => (
-            <CommentView key={index} comment={comment} />
+          {thread.data.comments.map((comment, index, all) => (
+            <CommentView
+              key={index}
+              comment={comment}
+              mark={
+                entry.awaiting_reply && index === all.length - 1 && comment.author === 'person'
+                  ? notified?.index === index
+                    ? { kind: 'notified', notice: notified.notice }
+                    : { kind: 'awaiting' }
+                  : null
+              }
+            />
           ))}
         </ol>
       )}
