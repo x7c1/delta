@@ -236,8 +236,8 @@ comment is still kept, and Delta answers that the agent was not told, and
 why ([Telling the agent](api/boards.md#telling-the-agent)). The agent's own
 comments are not announced.
 
-Each comment the agent writes on a board appears in the conversation as a
-**Board comment** link with the start of the comment, under the command that
+Each comment the agent writes on a board appears in the conversation as a link
+with the thread icon and the start of the comment, under the command that
 wrote it. Click it to open the board on that node or arrow, brought into view
 with its threads in the drawer. If the node or arrow is no longer on the
 board, only the board opens.

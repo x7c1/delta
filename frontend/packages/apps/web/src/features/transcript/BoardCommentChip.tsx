@@ -23,7 +23,7 @@ export function BoardCommentChip({
       onClick={() => openBoardComments(sessionId, mark.path, mark.item)}
     >
       <ThreadIcon className="h-3.5 w-3.5 shrink-0" />
-      <span className="min-w-0 truncate">Board comment: {mark.excerpt}</span>
+      <span className="min-w-0 truncate">{mark.excerpt}</span>
     </Chip>
   );
 }
