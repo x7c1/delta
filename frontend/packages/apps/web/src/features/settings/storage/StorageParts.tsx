@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
 import { Button } from '@delta/ui-kit';
+import { copyOutcome, useCopy } from '../../../hooks/useCopy';
 import { exactBytes, formatBytes } from './formatBytes';
 
 /**
@@ -36,42 +36,17 @@ export function Size({ bytes }: { bytes: number }) {
   );
 }
 
-/** How long the copy control says "Copied" (or "Copy failed") after a click. */
-const COPY_FEEDBACK_MS = 1500;
-
-type CopyState = 'idle' | 'copied' | 'failed';
-
 export function CopyButton({ value, label }: { value: string; label: string }) {
-  const [state, setState] = useState<CopyState>('idle');
-
-  useEffect(() => {
-    if (state === 'idle') {
-      return;
-    }
-    const timer = window.setTimeout(() => setState('idle'), COPY_FEEDBACK_MS);
-    return () => window.clearTimeout(timer);
-  }, [state]);
-
-  // Started inside a promise so a webview without `navigator.clipboard`, where
-  // the call throws synchronously, also ends in "Copy failed" rather than no change.
-  const copy = () => {
-    Promise.resolve()
-      .then(() => navigator.clipboard.writeText(value))
-      .then(
-        () => setState('copied'),
-        () => setState('failed'),
-      );
-  };
-
+  const { state, copy } = useCopy();
   return (
     <Button
       size="sm"
       variant="ghost"
       className="shrink-0"
-      onClick={copy}
+      onClick={() => copy(value)}
       aria-label={`Copy ${label}`}
     >
-      {state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed' : 'Copy'}
+      {copyOutcome(state) ?? 'Copy'}
     </Button>
   );
 }
