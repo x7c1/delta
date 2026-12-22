@@ -230,6 +230,35 @@ describe('BoardPane comments', () => {
     expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
   });
 
+  it('does not mark the comment asked for again on coming back from another board', async () => {
+    mockApi.setBoardFiles(SESSION_ID, [
+      { path: PATH, board: board(BOARD_ID, 'Flow', ['Start', 'Middle', 'End']) },
+      { path: 'other.board.json', board: board('b-other', 'Other', ['Elsewhere']) },
+    ]);
+    mockApi.setBoardComments(BOARD_ID, threads());
+    renderPane();
+    await screen.findByText('Start');
+    act(() =>
+      openBoardComments(
+        SESSION_ID,
+        PATH,
+        { kind: 'node', id: 'n0' },
+        { threadId: 't-start', index: 1 },
+      ),
+    );
+    await waitFor(() =>
+      expect(within(drawer()).getAllByTestId('board-comment')[1]).toHaveAttribute('data-revealed'),
+    );
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Other' }));
+    await screen.findByText('Elsewhere');
+    await userEvent.click(screen.getByRole('tab', { name: 'Flow' }));
+    await screen.findByText('Start');
+    for (const comment of await within(drawer()).findAllByTestId('board-comment')) {
+      expect(comment).not.toHaveAttribute('data-revealed');
+    }
+  });
+
   it('shows the board alone when what is asked for is no longer on it', async () => {
     openBoardComments(SESSION_ID, PATH, { kind: 'node', id: 'gone' });
     await showBoard();
