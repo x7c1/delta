@@ -74,7 +74,8 @@ export function createTextMeasurer(fontFamily: string): TextMeasurer {
 
 /**
  * Break `text` into lines no wider than {@link MAX_TEXT_WIDTH}: at spaces
- * where it can, and inside a word only when the word alone is wider.
+ * where it can, and inside a word only when the word alone is wider. A line
+ * break in `text` counts as a space (see {@link wrapNote}).
  */
 export function wrapText(
   text: string,
@@ -109,6 +110,17 @@ export function wrapText(
 }
 
 /**
+ * Break a note into lines as {@link wrapText} does, starting a new one at each
+ * line break in it too; a blank line between two others stays, as `''`.
+ */
+export function wrapNote(note: string, measure: TextMeasurer): string[] {
+  return note
+    .trim()
+    .split(/\r\n|\r|\n/)
+    .flatMap((line) => wrapText(line, NOTE_FONT, measure));
+}
+
+/**
  * The box an edge label renders in: one line of {@link NOTE_FONT}, unwrapped,
  * with {@link EDGE_LABEL_PADDING_X} on each side.
  */
@@ -126,7 +138,7 @@ export function measureNode(
 ): MeasuredNode {
   const labelLines = wrapText(node.label, LABEL_FONT, measure);
   const noteLines =
-    node.note === null ? [] : wrapText(node.note, NOTE_FONT, measure);
+    node.note === null ? [] : wrapNote(node.note, measure);
   const textWidth = Math.max(
     ...labelLines.map((line) => measure(line, LABEL_FONT)),
     ...noteLines.map((line) => measure(line, NOTE_FONT)),

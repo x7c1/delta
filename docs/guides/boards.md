@@ -22,7 +22,7 @@ beside the conversation.
 ## What a board is
 
 A board has a title, nodes and edges. A node has a label and, optionally, a
-note, shown under the label in smaller, muted type. An edge is an arrow from
+note, shown under the label in smaller, muted type with its line breaks. An edge is an arrow from
 one node to another, optionally labelled. The file is plain JSON in the
 session's working directory, so it is committed, diffed and reviewed like any
 other file. Its format and the rules it follows are in the
