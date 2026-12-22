@@ -25,6 +25,8 @@ export type BoardNodeData = {
   removing: boolean;
   /** Whether the person has selected the node. */
   selected: boolean;
+  /** Whether the pointer is on the node. */
+  hovered: boolean;
   /** Whether the node is a draft, not written yet (see `withDraft`). */
   draft: boolean;
   /** Which of its texts is open in an input, if any. */
@@ -49,31 +51,41 @@ export type BoardFlowNode = Node<BoardNodeData, 'board'>;
  * two (see `BoardView`); a draft and a node being removed have none to drag.
  *
  * A node being removed is drawn dashed in the danger colour, a draft dashed in
- * the accent colour, and the selected node with its own border in the accent
- * (see board.css). While its label is being edited, an input takes the
- * label's place inside the box, in the label's type, and the box keeps its
- * laid-out size: a longer name scrolls inside the input. Its note is edited in
- * a larger field that opens under the box.
+ * the accent colour, and the node the comment drawer is open on with its own
+ * border in the accent, so it is plain whose threads the drawer shows (see
+ * board.css). The selected node and the node under the pointer are marked
+ * lightly, by a thin border in the faded accent.
+ *
+ * While its label is being edited, an input takes the label's place inside
+ * the box, in the label's type, and the box keeps its laid-out size: a longer name scrolls inside the input. Its note is edited
+ * the same way, in place of the note's lines (under the label, for a node
+ * with no note yet), but the field grows with the text and the box grows
+ * down with it, over what lies below, until the note is saved and the board
+ * laid out again. Double-clicking the note opens it; double-clicking
+ * anywhere else on the node, its name (see `BoardView`).
  *
  * A node with comment threads shows their badge centred on its top right
- * corner (see `CommentBadgeButton`), which opens the comment drawer on it;
+ * corner (see `CommentBadgeButton`), which opens the comment drawer on it, or
+ * closes it when it is open there;
  * while the drawer is open on the node, the badge is drawn in the foreground
  * colour, and is there even when the node has no thread yet.
  *
  * Its label and note are centred in the box by their glyphs (see board.css).
  */
 export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
-  const { finishEdit, openComments } = useContext(EditActionsContext);
+  const { finishEdit, openComments, closeComments } = useContext(EditActionsContext);
   const look = data.removing
     ? 'delta-board-node-removing'
-    : `border-border-strong bg-surface-elevated text-fg shadow-sm${data.changed ? ' delta-board-changed' : ''}${data.selected ? ' delta-board-selected' : ''}${data.draft ? ' delta-board-draft' : ''}`;
+    : `border-border-strong bg-surface-elevated text-fg shadow-sm${data.changed ? ' delta-board-changed' : ''}${data.selected ? ' delta-board-selected' : ''}${data.hovered ? ' delta-board-node-hovered' : ''}${data.commentsOpen ? ' delta-board-threads-open' : ''}${data.draft ? ' delta-board-draft' : ''}`;
   return (
     <div
       data-testid={data.removing ? 'board-node-removing' : 'board-node'}
       data-changed={data.changed || undefined}
       data-selected={data.selected || undefined}
+      data-threads-open={(data.commentsOpen && !data.removing) || undefined}
       data-draft={data.draft || undefined}
-      className={`delta-board-node box-border flex h-full w-full flex-col justify-center rounded-sm ${look}`}
+      data-editing={data.editing ?? undefined}
+      className={`delta-board-node relative box-border flex w-full flex-col justify-center rounded-sm ${data.editing === 'note' ? 'min-h-full' : 'h-full'} ${look}`}
       style={{
         borderWidth: NODE_BORDER,
         borderStyle: data.removing || data.draft ? 'dashed' : 'solid',
@@ -86,7 +98,7 @@ export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
         isConnectable={false}
         className="delta-board-handle delta-board-handle-target"
       />
-      <div className={data.editing === 'label' ? undefined : 'delta-board-node-text'}>
+      <div className={data.editing === null ? 'delta-board-node-text' : undefined}>
         {data.editing === 'label' ? (
           <InlineText
             initial={data.draft ? '' : data.label}
@@ -103,8 +115,19 @@ export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
             </div>
           ))
         )}
-        {data.noteLines.length > 0 && (
+        {data.editing === 'note' ? (
+          <InlineText
+            initial={data.note ?? ''}
+            multiline
+            placeholder="Note (empty to clear)"
+            label="Node note"
+            className="delta-board-inline delta-board-inline-note"
+            style={{ ...lineStyle(NOTE_FONT), marginTop: NOTE_GAP }}
+            onDone={finishEdit}
+          />
+        ) : data.noteLines.length > 0 && (
           <div
+            data-board-note
             className={data.removing ? undefined : 'text-fg-muted'}
             style={{ marginTop: NOTE_GAP }}
           >
@@ -117,17 +140,7 @@ export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
         )}
       </div>
       {data.editing === 'note' && (
-        <div className="delta-board-note-editor">
-          <InlineText
-            initial={data.note ?? ''}
-            multiline
-            placeholder="Note (empty to clear)"
-            label="Node note"
-            className="delta-board-inline delta-board-inline-note"
-            onDone={finishEdit}
-          />
-          <div className="delta-board-note-hint">Ctrl+Enter to save, Esc to cancel</div>
-        </div>
+        <div className="delta-board-note-hint">Ctrl+Enter to save, Esc to cancel</div>
       )}
       {data.comments !== null && !data.removing && (
         <CommentBadgeButton
@@ -136,6 +149,7 @@ export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
           className="absolute"
           style={{ top: -BADGE_SIZE / 2, right: -BADGE_SIZE / 2 }}
           onOpen={() => openComments({ kind: 'node', id })}
+          onClose={closeComments}
         />
       )}
       <Handle

@@ -1,5 +1,11 @@
 import { useContext, useState, type MouseEvent } from 'react';
-import { BaseEdge, EdgeLabelRenderer, type Edge, type EdgeProps } from '@xyflow/react';
+import {
+  BaseEdge,
+  EdgeLabelRenderer,
+  useViewportStore,
+  type Edge,
+  type EdgeProps,
+} from '@xyflow/react';
 import { CommentBadgeButton } from './CommentBadge';
 import type { CommentBadge } from './comments';
 import { lineStyle, midpoint, routeShape } from './drawing';
@@ -15,8 +21,16 @@ import { EDGE_LABEL_PADDING_X, NOTE_FONT } from './measure';
 const EDGE_HIT_WIDTH = 18;
 /** The width of the input that opens on an edge with no label, px. */
 const EMPTY_LABEL_INPUT_WIDTH = 48;
-/** The gap between an edge's label and its comment badge, px. */
-const COMMENT_BADGE_GAP = 4;
+/**
+ * How far an edge's comment badge reaches over its label's box, in screen px
+ * like the badge itself: just enough to read as the label's.
+ */
+const COMMENT_BADGE_OVERLAP = 7;
+/**
+ * How far above the top of an edge's label the middle of its comment badge
+ * sits, in screen px like the badge itself.
+ */
+const COMMENT_BADGE_RISE = 4;
 
 export type RouteEdgeData = {
   points: readonly Point[];
@@ -38,6 +52,11 @@ export type RouteEdgeData = {
   comments: CommentBadge | null;
   /** Whether the comment drawer is open on it. */
   commentsOpen: boolean;
+  /**
+   * Whether it leaves (`out`) or comes into (`in`) the node under the pointer;
+   * `null` when it does neither.
+   */
+  joined: 'out' | 'in' | null;
 };
 export type RouteFlowEdge = Edge<RouteEdgeData, 'route'>;
 
@@ -57,16 +76,20 @@ function centredOn(point: Point) {
 }
 
 /**
- * The style that puts an edge's comment badge just right of its label's box,
- * centred on it vertically; or, with no label, on the middle of its route,
- * where the label would be.
+ * The style that puts an edge's comment badge at its label's top right, as a
+ * node's is at the node's top right corner, but mostly beside the label rather
+ * than over it, since the label has no margin to spare: its left reaches
+ * {@link COMMENT_BADGE_OVERLAP} screen px over the label's box at `zoom`, and
+ * its middle is {@link COMMENT_BADGE_RISE} screen px above the box's top. With
+ * no label, the badge is centred on the middle of the route, where the label
+ * would be.
  */
-function besideLabel(points: readonly Point[], box: Rect | undefined) {
+function besideLabelTop(points: readonly Point[], box: Rect | undefined, zoom: number) {
   if (box === undefined) {
     return centredOn(midpoint(points));
   }
-  const x = box.x + box.width + COMMENT_BADGE_GAP;
-  const y = box.y + box.height / 2;
+  const x = box.x + box.width - COMMENT_BADGE_OVERLAP / zoom;
+  const y = box.y - COMMENT_BADGE_RISE / zoom;
   return { transform: `translate(0, -50%) translate(${x}px, ${y}px)` };
 }
 
@@ -77,22 +100,24 @@ function besideLabel(points: readonly Point[], box: Rect | undefined) {
  * the handles are ignored.
  *
  * While the pointer is over the route (a band {@link EDGE_HIT_WIDTH} wide) or
- * over the label, the edge, its arrowhead and its label are drawn in the
- * accent colour, so it is plain which route a label belongs to. The highlight
- * is drawn over the edge rather than by restyling it, so it comes and goes at
- * once while the change mark keeps its fade (see board.css).
+ * over the label, the edge, its arrowhead and its label's text are drawn in
+ * the accent colour, so it is plain which route a label belongs to. The
+ * highlight is drawn over the edge rather than by restyling it (see
+ * board.css). No mark boxes the label in.
  *
  * Clicking the band selects the edge through React Flow (see `BoardView`);
  * clicking its label selects it here, and double-clicking the label opens it
- * in an input. The selected edge is drawn heavier in the accent colour, as
- * the hovered one is. While its label is open, an input takes the label's
+ * in an input. The selected edge is marked lightly, in the faded accent
+ * colour, beside its toolbar (see board.css). The edge the comment
+ * drawer is open on is drawn heavier in the accent colour, as the hovered one
+ * is, so it is plain whose threads the drawer shows. While its label is open, an input takes the label's
  * place — the same point, size and type, growing
  * with the text — or, for an edge with no label, a small input sits at the
  * middle of its route.
  *
- * An edge with comment threads shows their badge beside its label, or where
+ * An edge with comment threads shows their badge just right of its label's top, or where
  * its label would be when it has none (see `CommentBadgeButton`), which opens
- * the comment drawer on it; while the drawer is open on the edge, the badge is
+ * the comment drawer on it, or closes it when it is open there; while the drawer is open on the edge, the badge is
  * drawn in the foreground colour, and is there even when the edge has no
  * thread yet.
  *
@@ -100,15 +125,20 @@ function besideLabel(points: readonly Point[], box: Rect | undefined) {
  * pointer.
  */
 export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
-  const { finishEdit, select, startEdit, openComments } = useContext(EditActionsContext);
+  const { finishEdit, select, startEdit, openComments, closeComments } =
+    useContext(EditActionsContext);
   const [hovered, setHovered] = useState(false);
+  const zoom = useViewportStore((state) => state.transform[2]);
   if (data === undefined || data.points.length < 2) {
     return null;
   }
   const { path, arrow } = routeShape(data.points);
   const box = data.labelBox;
   const selected = data.selected && !data.removing;
-  const highlighted = hovered && !data.removing && !selected;
+  const threadsOpen = data.commentsOpen && !data.removing;
+  const highlighted = hovered && !data.removing && !threadsOpen;
+  const joined = threadsOpen || highlighted ? null : data.joined;
+  const lightlyMarked = selected && !threadsOpen && !highlighted && joined === null;
   const look = data.removing
     ? ' delta-board-removing'
     : data.changed
@@ -150,11 +180,26 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
           data-changed={data.changed || undefined}
           data-hovered={highlighted || undefined}
           data-selected={selected || undefined}
+          data-threads-open={threadsOpen || undefined}
+          data-joined={joined ?? undefined}
         />
-        {selected && (
+        {lightlyMarked && (
           <>
             <path d={path} className="delta-board-edge-selected" />
             <path d={arrow} className="delta-board-arrow-selected" />
+          </>
+        )}
+        {joined !== null && (
+          <>
+            {joined === 'in' && <path d={path} className="delta-board-edge-erased" />}
+            <path d={path} className={`delta-board-edge-joined delta-board-joined-${joined}`} />
+            <path d={arrow} className={`delta-board-arrow-joined delta-board-joined-${joined}`} />
+          </>
+        )}
+        {threadsOpen && (
+          <>
+            <path d={path} className="delta-board-edge-threads-open" />
+            <path d={arrow} className="delta-board-arrow-threads-open" />
           </>
         )}
         {highlighted && (
@@ -199,8 +244,9 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
               data-changed={data.changed || undefined}
               data-hovered={highlighted || undefined}
               data-selected={selected || undefined}
+              data-threads-open={threadsOpen || undefined}
               aria-hidden={data.removing || undefined}
-              className={`delta-board-edge-label nodrag nopan absolute whitespace-pre rounded-xs bg-surface text-fg-muted${look}${highlighted ? ' delta-board-hovered' : ''}${selected ? ' delta-board-selected' : ''}`}
+              className={`delta-board-edge-label nodrag nopan absolute whitespace-pre rounded-xs text-fg-muted${look}${highlighted ? ' delta-board-hovered' : ''}${lightlyMarked ? ' delta-board-selected' : ''}${joined === null ? '' : ` delta-board-joined-${joined}`}${threadsOpen ? ' delta-board-threads-open' : ''}`}
               style={{
                 ...lineStyle(NOTE_FONT),
                 padding: `0 ${EDGE_LABEL_PADDING_X}px`,
@@ -219,8 +265,10 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
             open={data.commentsOpen}
             edge={id}
             className="absolute"
-            style={besideLabel(data.points, box)}
+            style={besideLabelTop(data.points, box, zoom)}
+            origin={box === undefined ? 'center' : 'left'}
             onOpen={() => openComments({ kind: 'edge', id })}
+            onClose={closeComments}
           />
         </EdgeLabelRenderer>
       )}

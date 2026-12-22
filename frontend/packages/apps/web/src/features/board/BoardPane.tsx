@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SessionId } from '@delta/model';
 import type { BoardEntry, BoardResponse } from '@delta/wire-gen';
 import { useDeleteSessionBoardMutation } from '@delta/api-client';
@@ -160,13 +160,9 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
   const comments = useBoardComments(sessionId, selectedPath, board.data?.board);
   const pane = useRef<HTMLDivElement>(null);
   const { open: openComments, close: closeDrawer, badges, shown } = comments;
-  const drawn = useMemo(
-    () => ({ badges, shown, open: openComments }),
-    [badges, shown, openComments],
-  );
   // Closing the drawer takes the focus with it when it was in it: the drawing
   // takes it back, so its keys work at once.
-  const closeComments = () => {
+  const closeComments = useCallback(() => {
     const container = pane.current;
     const drawer = container?.querySelector('[data-testid="board-comment-drawer"]');
     const active = document.activeElement;
@@ -176,7 +172,11 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
         preventScroll: true,
       });
     }
-  };
+  }, [closeDrawer]);
+  const drawn = useMemo(
+    () => ({ badges, shown, open: openComments, close: closeComments }),
+    [badges, shown, openComments, closeComments],
+  );
 
   const client = useApiClient();
   const deleteBoard = useDeleteSessionBoardMutation(client, sessionId);

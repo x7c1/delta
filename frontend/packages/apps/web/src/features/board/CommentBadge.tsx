@@ -1,16 +1,23 @@
 import type { CSSProperties } from 'react';
+import { useViewportStore } from '@xyflow/react';
 import { ThreadIcon } from './BoardIcons';
 import { badgeLabel, type CommentBadge } from './comments';
 
-/** The badge's side, px. */
-export const BADGE_SIZE = 18;
+/** The badge's side, in screen px: it keeps this size at every zoom. */
+export const BADGE_SIZE = 24;
 
 /**
  * The small thread icon of a node's or edge's comments, drawn on the drawing
  * with no frame around it: the icon's bubble is the badge. Clicking it opens
- * the comment drawer on what it belongs to. Its colours say the strongest
+ * the comment drawer on what it belongs to, or closes it when it is open
+ * there. Its colours say the strongest
  * state of its threads (see `CommentBadgeState` and board.css); its name and
  * tooltip say how many comments there are, which it does not show.
+ *
+ * It is drawn at {@link BADGE_SIZE} screen pixels whatever the zoom, like the
+ * selected item's toolbar, so it stays easy to see on a zoomed-out board: it
+ * is scaled by the inverse of the zoom about `origin`, the point of it the
+ * caller places (by `style`) on the drawing.
  *
  * While the comment drawer is open on what it belongs to (`open`), it is drawn
  * in the foreground colour (see board.css). Neither a click nor a double-click
@@ -22,7 +29,9 @@ export function CommentBadgeButton({
   edge,
   className,
   style,
+  origin = 'center',
   onOpen,
+  onClose,
 }: {
   badge: CommentBadge;
   /** Whether the comment drawer is open on what it belongs to. */
@@ -30,10 +39,16 @@ export function CommentBadgeButton({
   /** The id of the edge it belongs to, when it is an edge's. */
   edge?: string;
   className?: string;
+  /** Where it is placed on the drawing; its `transform`, if any, is kept. */
   style?: CSSProperties;
+  /** The point of it that `style` places, which stays put as it is scaled. */
+  origin?: 'center' | 'left';
   onOpen: () => void;
+  onClose: () => void;
 }) {
+  const zoom = useViewportStore((state) => state.transform[2]);
   const label = badgeLabel(badge);
+  const scale = `scale(${1 / zoom})`;
   return (
     <button
       type="button"
@@ -44,10 +59,20 @@ export function CommentBadgeButton({
       aria-label={label}
       title={label}
       className={`delta-board-comment-badge nodrag nopan inline-flex items-center justify-center p-0${className === undefined ? '' : ` ${className}`}`}
-      style={{ width: BADGE_SIZE, height: BADGE_SIZE, ...style }}
+      style={{
+        width: BADGE_SIZE,
+        height: BADGE_SIZE,
+        ...style,
+        transform: style?.transform === undefined ? scale : `${style.transform} ${scale}`,
+        transformOrigin: origin === 'left' ? 'left center' : 'center',
+      }}
       onClick={(event) => {
         event.stopPropagation();
-        onOpen();
+        if (open) {
+          onClose();
+        } else {
+          onOpen();
+        }
       }}
       onDoubleClick={(event) => event.stopPropagation()}
     >
