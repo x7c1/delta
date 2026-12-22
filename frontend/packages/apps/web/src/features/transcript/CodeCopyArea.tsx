@@ -12,6 +12,7 @@ import { copyOutcome, useCopy } from '../../hooks/useCopy';
 import { CheckIcon, CrossIcon } from '../board/BoardIcons';
 import { FLOATING_MENU_CLASS, FLOATING_MENU_ITEM_CLASS } from './floatingCard';
 import { CopyIcon } from './TextActionIcons';
+import { moveToWholePixels, wholeWidth } from './wholePixels';
 
 /**
  * How long the pointer rests on a piece of code before its copy button shows,
@@ -145,15 +146,18 @@ function CodeCopyButton({ target, onReach }: { target: Target; onReach: () => vo
   // Measured, since the button is as wide as what it says: "Copied" is wider
   // than "Copy", and at the right edge it grows to the left.
   useLayoutEffect(() => {
-    if (frame.current !== null) {
-      const furthest = target.maxRight - frame.current.offsetWidth;
-      frame.current.style.left = `${Math.min(target.left ?? furthest, furthest)}px`;
+    const area = frame.current?.offsetParent;
+    if (frame.current !== null && area != null) {
+      const furthest = target.maxRight - wholeWidth(frame.current);
+      moveToWholePixels(frame.current, area.getBoundingClientRect(), {
+        top: target.top,
+        left: Math.min(target.left ?? furthest, furthest),
+      });
     }
   }, [target, state]);
   return (
     <div
       ref={frame}
-      style={{ top: target.top }}
       className={`${FLOATING_MENU_CLASS} absolute z-10`}
       // Kept from the area: over the button is neither off the code nor on
       // another one, and a press here is not the start of a selection — nor
