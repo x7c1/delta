@@ -99,7 +99,10 @@ tell which arrow a label belongs to.
 
 Delta places the nodes top to bottom along the arrows, routes the arrows
 around them, and sizes each node to its text. A board is fitted to the pane
-when it is first shown; after that the pane keeps your pan and zoom.
+when it is first shown. After that the pane keeps your pan and zoom, and the
+comment drawer if it was open, for each board: they are as you left them when
+you come back from another tab, reopen the pane or reload the page. If the
+view you left no longer shows any of the board, it is fitted again.
 
 ## Editing nodes
 

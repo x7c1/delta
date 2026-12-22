@@ -9,6 +9,8 @@ import { AddNodeIcon } from './BoardIcons';
 import { DrawingTools, type DrawingTool } from './DrawingTools';
 import { EdgeToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
 import { boardChanges, type BoardChanges } from './changes';
+import { KeepViewport } from './KeepViewport';
+import type { BoardViewport } from './keptViews';
 import { itemKey, NO_THREADS_BADGE, type CommentBadge } from './comments';
 import type { CommentReveal } from './useBoardComments';
 import { connectTargetAt } from './connect';
@@ -210,18 +212,26 @@ export function BoardView({
   editor,
   writtenByPerson,
   comments,
+  initialViewport = null,
+  onViewport,
 }: {
   placed: PlacedBoard;
   editor: BoardEditor;
   /** Whether a person wrote the board's `revision`. */
   writtenByPerson: (revision: string) => boolean;
   comments: DrawnComments;
+  /** Where the reader had panned and zoomed to, or `null` to fit the board. */
+  initialViewport?: BoardViewport | null;
+  /** Told where the reader pans and zooms to. */
+  onViewport?: (viewport: BoardViewport) => void;
 }) {
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [shown, setShown] = useState(placed);
   const [moving, setMoving] = useState(false);
   const [pendingMark, setPendingMark] = useState<PendingMark | null>(null);
   const [ready, setReady] = useState(false);
+  // Read once: later moves are React Flow's own.
+  const [startAt] = useState(initialViewport);
   // The node under the pointer: it and the edges joined to it are marked.
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
   if (shown !== placed) {
@@ -471,7 +481,8 @@ export function BoardView({
           edges={edges}
           nodeTypes={NODE_TYPES}
           edgeTypes={EDGE_TYPES}
-          fitView
+          fitView={startAt === null}
+          defaultViewport={startAt ?? undefined}
           fitViewOptions={{ padding: 0.1 }}
           minZoom={0.1}
           maxZoom={2}
@@ -534,6 +545,13 @@ export function BoardView({
           onInit={() => setReady(true)}
           proOptions={{ hideAttribution: true }}
         >
+          {ready && onViewport !== undefined && placed.bounds !== null && (
+            <KeepViewport
+              restored={startAt !== null}
+              bounds={placed.bounds}
+              onChange={onViewport}
+            />
+          )}
           <Controls showInteractive={false} />
           <DrawingTools tools={tools} />
           <ConnectionTarget placed={placed} />

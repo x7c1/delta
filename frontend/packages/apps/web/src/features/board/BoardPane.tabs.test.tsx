@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node';
 import { SESSION_ID, createMockApi, type MockBoardFile } from '@delta/api-mocks';
 import { useNavStore } from '../../store/navStore';
 import { board, renderPane, stubBoardBrowser, warmUpLayout } from './BoardPane.testkit';
+import { forgetKeptViews } from './keptViews';
 import { forgetBoardLayouts } from './useBoardLayout';
 import {
   BOARD_CHOICE_STORAGE_KEY,
@@ -33,6 +34,7 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   forgetBoardLayouts();
+  forgetKeptViews();
 });
 afterAll(() => {
   server.close();

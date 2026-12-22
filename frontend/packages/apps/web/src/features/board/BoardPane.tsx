@@ -11,6 +11,7 @@ import { BoardTabs } from './BoardTabs';
 import { DeleteBoardDialog } from './DeleteBoardDialog';
 import { BoardView, isTextField, type DrawnComments } from './BoardView';
 import { isPersonRevision } from './personRevisions';
+import { keepView, keptView, type BoardViewport } from './keptViews';
 import { useBoardComments } from './useBoardComments';
 import { useBoardEditor, type BoardEditor } from './useBoardEditor';
 import { useBoardLayout } from './useBoardLayout';
@@ -62,7 +63,7 @@ function ErrorBar({
  * The board at `path`, laid out with the draft `editor` holds and drawn.
  * Keyed by the pane per session and path, so each board gets a view of its
  * own: fitted when first shown, and keeping the reader's pan and zoom across
- * its later layouts.
+ * its later layouts, and when they come back to it (see `keptViews`).
  */
 function LaidOutBoard({
   sessionId,
@@ -87,6 +88,11 @@ function LaidOutBoard({
     editor.draft,
     fontFamily,
   );
+  const [viewport] = useState(() => keptView(sessionId, path).viewport);
+  const onViewport = useCallback(
+    (moved: BoardViewport) => keepView(sessionId, path, { viewport: moved }),
+    [sessionId, path],
+  );
   if (state.status === 'failed') {
     return (
       <Note testId="board-error">
@@ -104,6 +110,8 @@ function LaidOutBoard({
       editor={editor}
       writtenByPerson={(revision) => isPersonRevision(sessionId, path, revision)}
       comments={comments}
+      initialViewport={viewport}
+      onViewport={onViewport}
     />
   );
 }
@@ -330,6 +338,7 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
             item={shown}
             threads={comments.threads}
             reveal={reveal}
+            restored={comments.restored}
             onClose={closeComments}
           />
         )}
