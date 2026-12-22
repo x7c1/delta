@@ -196,3 +196,18 @@ test('the drawer opened by a badge leaves its node in view as it grows', async (
   await page.waitForTimeout(500);
   expect((await node.boundingBox())!.y).toBeCloseTo(moved.y, 0);
 });
+
+test('the empty comment input lines up with the empty composer', async ({ page }) => {
+  await useManualEventControl(page);
+  await addAgentReply(page, 'transcript');
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  const node = page.getByTestId('board-node').filter({ hasText: 'Transcript' });
+  await node.getByTestId('board-comment-badge').click();
+
+  const input = (await page.getByTestId('board-comment-card').boundingBox())!;
+  const composer = (await page.getByTestId('composer-card').boundingBox())!;
+  expect(input.y).toBeCloseTo(composer.y, 0);
+  expect(input.y + input.height).toBeCloseTo(composer.y + composer.height, 0);
+});

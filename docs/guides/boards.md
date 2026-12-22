@@ -215,8 +215,9 @@ another node or arrow leaves the drawer where it is: the selection outline
 shows what the toolbar acts on, the ringed badge what the drawer is about.
 The drawer names the node or arrow beside the thread icon and shows its threads,
 each comment oldest first and marked as yours or the agent's. Opening a
-thread marks it read. Write in the input at the bottom: Ctrl+Enter
-(Cmd+Enter on a Mac) sends and Enter starts a new line, as in the composer.
+thread marks it read. Write in the input at the bottom: its send
+button or Ctrl+Enter (Cmd+Enter on a Mac) sends and Enter starts a new line,
+as in the composer.
 On a node or arrow with no thread yet, it starts one; otherwise it replies
 in the thread, and when there are several, **Reply here** chooses which.
 After sending, the drawer says whether the agent was notified, or that it

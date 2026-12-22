@@ -473,6 +473,24 @@ describe('BoardPane comments', () => {
     );
   });
 
+  it('sends with the button too, which needs a text, and keeps the focus in the input', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+    click(flowNode(node('End')));
+    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    expect(within(drawer()).getByRole('button', { name: 'Post comment' })).toBeDisabled();
+    await user.keyboard(' ');
+    expect(within(drawer()).getByRole('button', { name: 'Post comment' })).toBeDisabled();
+
+    await user.keyboard('Is this the end?');
+    await user.click(within(drawer()).getByRole('button', { name: 'Post comment' }));
+    await waitFor(() => expect(shownComments()).toEqual(['person: Is this the end?']));
+    expect(threadRequests).toHaveLength(1);
+    expect(commentInput()).toHaveValue('');
+    expect(commentInput()).toHaveFocus();
+    expect(within(drawer()).getByRole('button', { name: 'Post reply' })).toBeDisabled();
+  });
+
   it('replies in the open thread, and says when the agent was not notified and why', async () => {
     await showBoard();
     const user = userEvent.setup();
