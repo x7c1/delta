@@ -15,6 +15,7 @@ import { insertQuote } from '../composer/insertQuote';
 import { FLOATING_MENU_CLASS, FLOATING_MENU_ITEM_CLASS } from './floatingCard';
 import { isEditableEventTarget } from './isEditableEventTarget';
 import { QuoteIcon, StartThreadIcon } from './TextActionIcons';
+import { moveToWholePixels, wholeWidth } from './wholePixels';
 
 /**
  * The attribute `MessageItem` puts on a message's body (its rendered blocks,
@@ -220,14 +221,16 @@ export function TranscriptSelectionToolbar({
       return;
     }
     const bodyBox = body.getBoundingClientRect();
-    const width = toolbar.offsetWidth;
+    const width = wholeWidth(toolbar);
     const height = toolbar.offsetHeight;
     const above = selection.rect.top - bodyBox.top - height - TOOLBAR_GAP_PX;
     const below = selection.rect.bottom - bodyBox.top + TOOLBAR_GAP_PX;
     const top = above >= 0 ? above : below;
     const left = selection.rect.left - bodyBox.left;
-    toolbar.style.top = `${Math.max(0, Math.min(top, bodyBox.height - height))}px`;
-    toolbar.style.left = `${Math.max(0, Math.min(left, bodyBox.width - width))}px`;
+    moveToWholePixels(toolbar, bodyBox, {
+      top: Math.max(0, Math.min(top, bodyBox.height - height)),
+      left: Math.max(0, Math.min(left, bodyBox.width - width)),
+    });
   }, [selection, bodyRef]);
 
   const hide = useCallback(() => {
