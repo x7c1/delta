@@ -58,7 +58,7 @@ export function CommentView({ comment, mark = null }: { comment: Comment; mark?:
         </p>
       </div>
       {(time !== null || mark !== null) && (
-        <div className="mt-1 flex items-center justify-end gap-1 text-fg-subtle">
+        <div className="mt-0.5 flex items-center justify-end gap-1 leading-none text-fg-subtle">
           {mark !== null && <MarkIcon mark={mark} />}
           {time !== null && (
             <time dateTime={comment.written_at}>
@@ -147,7 +147,9 @@ export function CommentThreadView({
       ) : thread.data === undefined ? (
         <p className="text-caption text-fg-subtle">Loading the comments…</p>
       ) : (
-        <ol className="flex flex-col gap-1">
+        // Far wider than the gap between a bubble and its own time, so each time
+        // reads as the comment's above it.
+        <ol className="flex flex-col gap-4">
           {thread.data.comments.map((comment, index, all) => (
             <CommentView
               key={index}
