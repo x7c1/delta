@@ -124,7 +124,13 @@ export function BoardTabs({
             // from the tab onto it keeps the tab hovered.
             onMouseOver={() => setHoveredPath(entry.path)}
             onMouseLeave={() => setHoveredPath((path) => (path === entry.path ? null : path))}
-            onFocus={() => setFocusedPath(entry.path)}
+            // Only the keyboard's focus: a click focuses the tab too, and its
+            // `×` would stay after the pointer has left.
+            onFocus={(event) => {
+              if (event.target.matches(':focus-visible')) {
+                setFocusedPath(entry.path);
+              }
+            }}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) {
                 setFocusedPath((path) => (path === entry.path ? null : path));
@@ -147,7 +153,7 @@ export function BoardTabs({
               data-testid={`board-tab-${entry.path}`}
               className={cn(
                 // The top border balances the line, so the name stays centred.
-                'max-w-36 shrink-0 border-y-2 border-t-transparent text-caption font-medium transition-colors',
+                'max-w-48 shrink-0 border-y-2 border-t-transparent text-caption font-medium transition-colors',
                 selected
                   ? 'border-b-accent text-fg'
                   : 'border-b-transparent text-fg-muted hover:text-fg',
@@ -160,7 +166,7 @@ export function BoardTabs({
                   // under it rather than running into it.
                   onDelete &&
                     revealed &&
-                    '[mask-image:linear-gradient(to_left,transparent_0.75rem,black_1.75rem)]',
+                    '[mask-image:linear-gradient(to_left,transparent_1rem,black_2rem)]',
                 )}
               >
                 {name}
@@ -177,9 +183,10 @@ export function BoardTabs({
                 style={revealed ? undefined : { visibility: 'hidden' }}
                 onClick={() => onDelete(entry)}
                 data-testid={`board-tab-delete-${entry.path}`}
-                className="absolute -right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-fg hover:bg-surface-elevated-hover"
+                // On a disc of its own: bare, it reads as a letter of the name.
+                className="absolute -right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-fg/15 text-fg transition-colors hover:bg-danger/20 hover:text-danger"
               >
-                <CrossIcon className="size-3.5" />
+                <CrossIcon className="size-3" />
               </button>
             )}
           </div>

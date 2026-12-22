@@ -121,7 +121,7 @@ describe('BoardPane tabs', () => {
     expect(await screen.findByText('Start')).toBeInTheDocument();
 
     const tab = screen.getByRole('tab', { name: title });
-    expect(tab).toHaveClass('max-w-36');
+    expect(tab).toHaveClass('max-w-48');
     expect(within(tab).getByText(title)).toHaveClass('truncate');
     expect(tab).toHaveAttribute('title', `${title}\ndocs/long.board.json`);
   });
