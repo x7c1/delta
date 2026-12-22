@@ -16,7 +16,8 @@ use delta_model::{
     CommentThreadId,
 };
 use delta_usecase::{
-    CommentThreadStore, CommentThreadSummary, NewComment, SessionEvent, SessionId,
+    CommentThreadRead, CommentThreadStore, CommentThreadSummary, NewComment, SessionEvent,
+    SessionId,
 };
 use delta_wire::board_api::{WireCommentRequest, WireCommentThread, WireStartCommentThreadRequest};
 
@@ -96,6 +97,20 @@ impl CommentThreads {
     ) -> Result<WireCommentThread, BoardApiError> {
         let read = self.read_board(raw_path).await?;
         read_thread(state, &read.board, thread_id.into()).await
+    }
+
+    /// [`read`](Self::read) from the newest comment the agent of this
+    /// caller's session wrote in the thread on.
+    pub(super) async fn read_from_own_last(
+        &self,
+        state: &AppState,
+        raw_path: &str,
+        thread_id: String,
+    ) -> Result<WireCommentThread, BoardApiError> {
+        let read = self.read_board(raw_path).await?;
+        let (thread, target) = find_thread(state, &read.board, thread_id.into()).await?;
+        let earlier = thread.comments_before_last_of_agent(&self.session);
+        Ok(WireCommentThread::of(&thread, &target).without_earlier(earlier))
     }
 
     /// Start a thread on `request`'s node or edge of the board at `raw_path`
@@ -259,6 +274,17 @@ async fn read_thread(
     board: &Board,
     thread_id: CommentThreadId,
 ) -> Result<WireCommentThread, BoardApiError> {
+    let (thread, target) = find_thread(state, board, thread_id).await?;
+    Ok(WireCommentThread::of(&thread, &target))
+}
+
+/// The thread `thread_id` of `board` and its target as the board names it,
+/// refused as [`read_thread`] says.
+async fn find_thread(
+    state: &AppState,
+    board: &Board,
+    thread_id: CommentThreadId,
+) -> Result<(CommentThreadRead, CommentTargetMention), BoardApiError> {
     let thread = state
         .interactor()
         .store()
@@ -273,7 +299,7 @@ async fn read_thread(
             thread: thread_id,
             detail: "its node or edge is not on the board",
         })?;
-    Ok(WireCommentThread::of(&thread, &target))
+    Ok((thread, target))
 }
 
 /// `text` as a comment's body, or the `422` it is refused with.

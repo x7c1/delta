@@ -149,13 +149,17 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     },
     CommandUsage {
         name: "thread",
-        args: "<board> <thread-id>",
-        summary: "print a comment thread with all its comments",
+        args: "<board> <thread-id> [--all]",
+        summary: "print a comment thread from your last comment on (--all: from the start)",
         values: &[],
-        flags: &[],
+        flags: &["--all"],
         build: |given, usage| {
             let [board, thread] = given.exactly(usage)?;
-            Ok(Command::Thread { board, thread })
+            Ok(Command::Thread {
+                board,
+                thread,
+                all: given.flags.contains("--all"),
+            })
         },
     },
     CommandUsage {

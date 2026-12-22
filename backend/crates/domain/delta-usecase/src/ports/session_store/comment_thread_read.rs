@@ -1,6 +1,6 @@
 //! A comment thread read with all its comments.
 
-use delta_model::{CommentAuthor, CommentTarget, CommentThreadId};
+use delta_model::{CommentAuthor, CommentTarget, CommentThreadId, SessionId};
 
 use super::StoredComment;
 
@@ -22,5 +22,19 @@ impl CommentThreadRead {
         self.comments
             .last()
             .is_some_and(|comment| comment.author == CommentAuthor::Person)
+    }
+
+    /// How many comments come before the newest one the agent of `session`
+    /// wrote. That agent answered them having read them, so what it has yet
+    /// to read follows its own comment, which tells it what is being answered.
+    /// `0` when it has written none here: a thread another session's agent
+    /// wrote in is new to it.
+    pub fn comments_before_last_of_agent(&self, session: &SessionId) -> usize {
+        self.comments
+            .iter()
+            .rposition(|comment| {
+                comment.author == CommentAuthor::Agent && comment.session_id == *session
+            })
+            .unwrap_or(0)
     }
 }

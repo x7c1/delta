@@ -170,9 +170,10 @@ fn execute(
             let started = server.start_thread(&path, &request)?;
             Ok(output::started_text(&started, &path, &request.body))
         }
-        Command::Thread { board, thread } => {
+        Command::Thread { board, thread, all } => {
             let path = workspace.board_path(&board)?;
-            Ok(output::comment_thread_text(&server.thread(&path, &thread)?))
+            let thread = server.thread(&path, &thread, all)?;
+            Ok(output::comment_thread_text(&thread))
         }
         Command::Reply {
             board,

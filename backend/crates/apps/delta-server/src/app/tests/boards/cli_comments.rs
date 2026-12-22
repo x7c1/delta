@@ -1,7 +1,7 @@
 //! The agent's board command lists, starts, reads and replies to the comment
 //! threads of a board, and `show` counts those awaiting its reply.
 
-use delta_model::{CommentAuthor, CommentBody, CommentThreadId};
+use delta_model::{CommentAuthor, CommentBody, CommentTarget, CommentThreadId};
 use delta_usecase::{CommentThreadStore, NewComment};
 
 use super::cli::Served;
@@ -118,8 +118,23 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
         )
     );
 
+    // From its own last comment on, and the same however often it is read.
+    for _ in 0..2 {
+        let (code, read, stderr) = served
+            .run(&workdir, &["thread", "a.board.json", &thread], "")
+            .await;
+        assert_eq!(code, 0, "{stderr}");
+        let lines: Vec<&str> = read.lines().collect();
+        assert_eq!(
+            lines[1],
+            "2 earlier comments not shown; add --all to read from the start"
+        );
+        assert!(lines[2].starts_with("you  "), "{read}");
+        assert_eq!(lines[3..], ["    Then a queue it is."]);
+    }
+
     let (code, read, stderr) = served
-        .run(&workdir, &["thread", "a.board.json", &thread], "")
+        .run(&workdir, &["thread", "a.board.json", &thread, "--all"], "")
         .await;
     assert_eq!(code, 0, "{stderr}");
     let lines: Vec<&str> = read.lines().collect();
@@ -165,4 +180,58 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
         .await;
     assert_eq!(code, 1);
     assert!(stderr.contains("the comment is empty"), "{stderr}");
+}
+
+/// A thread is new to a session whose agent has not written in it, whatever
+/// another session's agent has.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_only_another_sessions_agent_wrote_in_is_read_whole() {
+    let served = Served::start().await;
+    board_file_at(served.workdir(), "a.board.json", "b-a", "Plan");
+    let workdir = served.workdir().to_owned();
+    let (code, _, stderr) = served
+        .run(
+            &workdir,
+            &["add-node", "a.board.json", "--id", "api", "--label", "API"],
+            "",
+        )
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    let store = served.state.interactor().store();
+    let thread = CommentThreadId::from("t-other");
+    let other = "sess-other".into();
+    let started = store
+        .start_comment_thread(
+            &"b-a".into(),
+            &thread,
+            &CommentTarget::Node("api".into()),
+            NewComment {
+                author: CommentAuthor::Person,
+                session_id: &other,
+                body: &CommentBody::parse("Why?".to_owned()).unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(started);
+    let answered = store
+        .add_comment(
+            &"b-a".into(),
+            &thread,
+            NewComment {
+                author: CommentAuthor::Agent,
+                session_id: &other,
+                body: &CommentBody::parse("It is the entry.".to_owned()).unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(answered);
+
+    let (code, read, stderr) = served
+        .run(&workdir, &["thread", "a.board.json", "t-other"], "")
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(read.contains("    Why?\n"), "{read}");
+    assert!(!read.contains("not shown"), "{read}");
 }
