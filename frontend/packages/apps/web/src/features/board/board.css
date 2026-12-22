@@ -295,6 +295,15 @@
   padding: 0 4px;
 }
 
+/* Inside a node the box already frames the text, so its inputs only hint at
+ * their extent: a faint border, on the box's own background. */
+.delta-board .delta-board-inline-label,
+.delta-board .delta-board-inline-note {
+  background: transparent;
+  border-color: rgb(var(--delta-color-accent) / 0.4);
+  outline: none;
+}
+
 /* A node's name takes the label's place inside the box, in the label's type
  * (set inline), one line high: the box keeps its laid-out size, and a longer
  * name scrolls inside the input. */
