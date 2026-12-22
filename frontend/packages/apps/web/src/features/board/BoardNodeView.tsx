@@ -132,11 +132,16 @@ export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
             style={{ marginTop: NOTE_GAP }}
           >
             {data.noteLines.map((line, index) => (
-              // A blank line has no text to give it its height.
+              // A blank line has no text to give it its height. Only it is given
+              // one: on the last line, it would undo the trim that centres the
+              // text (see board.css).
               <div
                 key={index}
                 className="whitespace-pre"
-                style={{ ...lineStyle(NOTE_FONT), minHeight: NOTE_FONT.lineHeight }}
+                style={{
+                  ...lineStyle(NOTE_FONT),
+                  minHeight: line === '' ? NOTE_FONT.lineHeight : undefined,
+                }}
               >
                 {line}
               </div>
