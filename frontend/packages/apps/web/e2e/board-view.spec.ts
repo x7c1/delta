@@ -96,3 +96,21 @@ test('a tab’s × goes with the pointer after a click, and shows on keyboard fo
   await expect(tab).toBeFocused();
   await expect(cross).toBeVisible();
 });
+
+test('a node with a note keeps its text centred by its glyphs', async ({ page }) => {
+  await useManualEventControl(page);
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  const node = page.getByTestId('board-node').filter({ hasText: 'the web UI' });
+  await expect(node).toBeVisible();
+  // The space under the last line's glyphs is trimmed as the space over the
+  // first's is (`text-box`), so both lines are shorter than their line height.
+  const [label, note] = await node.locator('.whitespace-pre').evaluateAll((lines) =>
+    lines.map((line) => ({
+      height: (line as HTMLElement).offsetHeight,
+      lineHeight: parseFloat(getComputedStyle(line).lineHeight),
+    })),
+  );
+  expect(label.height).toBeLessThan(label.lineHeight);
+  expect(note.height).toBeLessThan(note.lineHeight);
+});
