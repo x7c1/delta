@@ -89,6 +89,16 @@ DELTA_TMUX_SOCKET="${DELTA_TMUX_SOCKET:-$DELTA_IDENTIFIER}"
 DELTA_PORT="7878"
 FRONTEND_PORT="5173"
 
+# Run from inside a Delta session, this script inherits a PATH with that
+# session's board command (`<data dir>/settings/<port>-board-plugin/bin`) on it.
+# The dev sessions would find that `delta-board`, the other Delta's, before
+# their own, so drop every such entry.
+without_board_commands() {
+  printf '%s' "$1" | tr ':' '\n' | grep -v '/settings/[0-9]*-board-plugin/bin/\{0,1\}$' | paste -s -d ':' -
+}
+PATH="$(without_board_commands "$PATH")"
+export PATH
+
 # Where sessions that ask for a git worktree get one. The installed app keeps
 # the server's default ($HOME/.delta/worktrees); the dev environment uses a
 # sibling root of its own, so neither environment's cleanup can reach the
