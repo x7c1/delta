@@ -36,7 +36,9 @@ const AWAITING = "Awaiting the agent's reply";
  * the conversation pane sets the person's apart on the right. Who wrote it is told by the
  * bubble, and named only to assistive technology. The time matches the
  * conversation pane's message timestamps, to the second, because the reader
- * compares the two panes' times side by side.
+ * compares the two panes' times side by side. So does the space around a
+ * comment, which keeps a time nearer its own bubble than the next one (see
+ * `TranscriptMessageBlock`).
  *
  * A comment awaiting the agent's reply has a mark left of its time (`mark`):
  * a check once the agent was told of it from here, a clock otherwise. Each
@@ -49,7 +51,7 @@ export function CommentView({ comment, mark = null }: { comment: Comment; mark?:
     <li
       data-testid="board-comment"
       data-author={comment.author}
-      className={agent ? undefined : 'ml-8'}
+      className={agent ? 'pt-1.5 pb-2' : 'ml-8 pt-2 pb-1'}
     >
       <div className={`rounded-lg px-3 py-2 ${agent ? 'bg-surface-elevated' : 'bg-info/10'}`}>
         <span className="sr-only">{agent ? 'Agent' : 'You'}</span>
@@ -58,10 +60,10 @@ export function CommentView({ comment, mark = null }: { comment: Comment; mark?:
         </p>
       </div>
       {(time !== null || mark !== null) && (
-        <div className="mt-0.5 flex items-center justify-end gap-1 leading-none text-fg-subtle">
+        <div className="mt-1 flex items-center justify-end gap-1 text-fg-subtle">
           {mark !== null && <MarkIcon mark={mark} />}
           {time !== null && (
-            <time dateTime={comment.written_at}>
+            <time className="flex" dateTime={comment.written_at}>
               <MessageTimestamp timestamp={time} />
             </time>
           )}
@@ -147,9 +149,7 @@ export function CommentThreadView({
       ) : thread.data === undefined ? (
         <p className="text-caption text-fg-subtle">Loading the comments…</p>
       ) : (
-        // Far wider than the gap between a bubble and its own time, so each time
-        // reads as the comment's above it.
-        <ol className="flex flex-col gap-4">
+        <ol className="flex flex-col">
           {thread.data.comments.map((comment, index, all) => (
             <CommentView
               key={index}
