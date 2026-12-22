@@ -37,6 +37,14 @@ export function routeShape(points: readonly Point[]): { path: string; arrow: str
 
 /** The point halfway along a route, by its length. */
 export function midpoint(points: readonly Point[]): Point {
+  return halfway(points).point;
+}
+
+/**
+ * The point halfway along a route, by its length, and whether the segment it
+ * lies on runs more across than down (`horizontal`).
+ */
+export function halfway(points: readonly Point[]): { point: Point; horizontal: boolean } {
   const lengths = points
     .slice(1)
     .map((to, index) => Math.hypot(to.x - points[index].x, to.y - points[index].y));
@@ -45,9 +53,12 @@ export function midpoint(points: readonly Point[]): Point {
     if (left <= length && length > 0) {
       const [from, to] = [points[index], points[index + 1]];
       const t = left / length;
-      return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+      return {
+        point: { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t },
+        horizontal: Math.abs(to.x - from.x) >= Math.abs(to.y - from.y),
+      };
     }
     left -= length;
   }
-  return points[0];
+  return { point: points[0], horizontal: true };
 }

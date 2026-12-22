@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { CrossIcon, ThreadIcon } from './BoardIcons';
 import { CommentReply } from './CommentReply';
-import { CommentThreadView } from './CommentThreadView';
+import { CommentThreadView, type Notified } from './CommentThreadView';
 import { isAbout, itemKey, itemName } from './comments';
 import type { BoardItem } from './useBoardEditor';
 
@@ -39,12 +39,15 @@ export function BoardCommentDrawer({
 }) {
   const about = threads.filter((entry) => isAbout(entry, item));
   const [chosen, setChosen] = useState<{ key: string; id: string } | null>(null);
+  // The comment each thread last told the agent of from here, by thread id.
+  const [notified, setNotified] = useState<ReadonlyMap<string, Notified>>(new Map());
   const key = itemKey(item);
   const chosenId =
     chosen !== null && chosen.key === key && about.some((entry) => entry.id === chosen.id)
       ? chosen.id
       : (about[0]?.id ?? null);
   const name = itemName(board, item) ?? item.id;
+  const { scroller, content, onScroll } = useStickToBottom();
 
   return (
     <section
@@ -78,23 +81,28 @@ export function BoardCommentDrawer({
           <CrossIcon className="h-4 w-4" />
         </button>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5 py-1">
-        {about.length === 0 ? (
-          <p className="px-1.5 text-caption text-fg-subtle">
-            No comments yet.
-          </p>
-        ) : (
-          about.map((entry) => (
-            <CommentThreadView
-              key={entry.id}
-              sessionId={sessionId}
-              path={path}
-              entry={entry}
-              chosen={entry.id === chosenId}
-              onChoose={about.length > 1 ? () => setChosen({ key, id: entry.id }) : null}
-            />
-          ))
-        )}
+      <div
+        ref={scroller}
+        onScroll={onScroll}
+        className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1"
+      >
+        <div ref={content} className="flex flex-col gap-2">
+          {about.length === 0 ? (
+            <p className="px-1.5 text-caption text-fg-subtle">No comments yet.</p>
+          ) : (
+            about.map((entry) => (
+              <CommentThreadView
+                key={entry.id}
+                sessionId={sessionId}
+                path={path}
+                entry={entry}
+                chosen={entry.id === chosenId}
+                notified={notified.get(entry.id) ?? null}
+                onChoose={about.length > 1 ? () => setChosen({ key, id: entry.id }) : null}
+              />
+            ))
+          )}
+        </div>
       </div>
       <CommentReply
         key={key}
@@ -102,8 +110,48 @@ export function BoardCommentDrawer({
         path={path}
         item={item}
         threadId={chosenId}
+        onNotified={(threadId, index, notice) =>
+          setNotified((map) => new Map(map).set(threadId, { index, notice }))
+        }
         onEscape={onClose}
       />
     </section>
   );
+}
+
+/** How near the bottom the threads may be scrolled and still follow it, px. */
+const STICK_DISTANCE = 24;
+
+/**
+ * Keeps the threads scrolled to their bottom as they grow — a reply that
+ * arrives, a comment sent, a thread read in — while the reader is at the
+ * bottom, as a chat does; scrolled up to read, they stay where they are. They
+ * open at the bottom, the newest comment in view.
+ */
+function useStickToBottom() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const stuck = useRef(true);
+  useEffect(() => {
+    const box = scroller.current;
+    const inner = content.current;
+    // jsdom has no ResizeObserver.
+    if (box === null || inner === null || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      if (stuck.current) {
+        box.scrollTop = box.scrollHeight;
+      }
+    });
+    observer.observe(inner);
+    return () => observer.disconnect();
+  }, []);
+  const onScroll = () => {
+    const box = scroller.current;
+    if (box !== null) {
+      stuck.current = box.scrollHeight - box.scrollTop - box.clientHeight <= STICK_DISTANCE;
+    }
+  };
+  return { scroller, content, onScroll };
 }

@@ -167,7 +167,7 @@ function shownComments(): string[] {
     .queryAllByTestId('board-comment')
     .map(
       (element) =>
-        `${element.getAttribute('data-author')}: ${element.querySelector('p:last-child')?.textContent}`,
+        `${element.getAttribute('data-author')}: ${element.querySelector('[data-comment-body]')?.textContent}`,
     );
 }
 
@@ -346,10 +346,13 @@ describe('BoardPane comments', () => {
       route: 'threads',
       body: { target: { kind: 'node', id: 'n2' }, body: 'Is this the end?\nOr a pause?' },
     });
-    expect(await screen.findByTestId('board-comment-outcome')).toHaveTextContent(
-      'The agent was notified.',
-    );
     await waitFor(() => expect(shownComments()).toEqual(['person: Is this the end?\nOr a pause?']));
+    // A send that told the agent says nothing over the input, and marks the
+    // comment instead, left of its time.
+    expect(screen.queryByTestId('board-comment-outcome')).not.toBeInTheDocument();
+    expect(
+      await within(drawer()).findByRole('img', { name: 'The agent was notified.' }),
+    ).toHaveAttribute('data-mark', 'notified');
     expect(commentInput()).toHaveValue('');
     await waitFor(() =>
       expect(nodeBadge('End')).toHaveAccessibleName("1 comment, awaiting the agent's reply"),
@@ -365,6 +368,14 @@ describe('BoardPane comments', () => {
         'person: Is this the end?\nOr a pause?',
         'person: Never mind.',
       ]),
+    );
+    // Only the newest comment, the one awaiting the reply, is marked.
+    await waitFor(() =>
+      expect(
+        within(drawer())
+          .getAllByTestId('board-comment')
+          .map((comment) => comment.querySelector('[data-mark]')?.getAttribute('data-mark') ?? null),
+      ).toEqual([null, 'notified']),
     );
   });
 

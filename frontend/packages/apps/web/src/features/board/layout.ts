@@ -474,6 +474,11 @@ function median(values: number[]): number {
 /** How far apart two parallel segments may lie and still count as one line, px. */
 const SHARED_TOLERANCE = 1;
 
+/** The least space between two edge labels' boxes, px. */
+const LABEL_GAP = 2;
+/** How far apart the places tried for a label along a piece lie, px. */
+const LABEL_STEP = 4;
+
 /** A straight run of a route: its two ends. */
 interface Piece {
   from: Point;
@@ -494,6 +499,12 @@ interface Piece {
  * route is shared, it goes at the middle of the last segment, the one
  * entering the target. Labels stay outside ELK's layout, which only leaves
  * room for them between layers (see `BASE_OPTIONS`).
+ *
+ * Labels are placed one by one, and none goes where it would overlap one
+ * placed before it (within {@link LABEL_GAP}): when its place above is taken,
+ * it slides along that piece, nearest the middle first, then tries the other
+ * pieces, those it fits along first and the longer before the shorter. Only
+ * when every place is taken does it go where it would have gone, over another.
  */
 export function placeLabels(
   edges: ReadonlyMap<string, readonly Point[]>,
@@ -503,6 +514,7 @@ export function placeLabels(
     [...edges].map(([id, points]) => [id, segmentsOf(points)] as const),
   );
   const boxes = new Map<string, Rect>();
+  const taken: Rect[] = [];
   for (const [id, size] of labelSizes) {
     const own = segments.get(id) ?? [];
     if (own.length === 0) {
@@ -515,17 +527,72 @@ export function placeLabels(
     const fits = free.filter((piece) => pieceLength(piece) >= along(piece, size));
     const chosen =
       longest(fits) ?? longest(free) ?? own[own.length - 1];
-    const centre = {
-      x: (chosen.from.x + chosen.to.x) / 2,
-      y: (chosen.from.y + chosen.to.y) / 2,
-    };
-    boxes.set(id, {
+    const rest = [
+      ...byLength(fits),
+      ...byLength(free.filter((piece) => !fits.includes(piece))),
+    ].filter((piece) => piece !== chosen);
+    const boxAt = (centre: Point): Rect => ({
       x: centre.x - size.width / 2,
       y: centre.y - size.height / 2,
       ...size,
     });
+    const box =
+      [chosen, ...rest]
+        .flatMap((piece) => centresAlong(piece, size))
+        .map(boxAt)
+        .find((candidate) => !taken.some((other) => near(candidate, other))) ??
+      boxAt(midpointOf(chosen));
+    boxes.set(id, box);
+    taken.push(box);
   }
   return boxes;
+}
+
+function midpointOf({ from, to }: Piece): Point {
+  return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+}
+
+/** `pieces`, longest first; pieces of one length keep their order. */
+function byLength(pieces: readonly Piece[]): Piece[] {
+  return [...pieces].sort((a, b) => pieceLength(b) - pieceLength(a));
+}
+
+/**
+ * The centres a label of `size` can take on `piece`, nearest its middle first,
+ * {@link LABEL_STEP} apart either way, as far as the label stays within the
+ * piece along it; just the middle when it does not fit along it.
+ */
+function centresAlong(piece: Piece, size: Size): Point[] {
+  const length = pieceLength(piece);
+  const middle = midpointOf(piece);
+  const reach = (length - along(piece, size)) / 2;
+  if (reach <= 0) {
+    return [middle];
+  }
+  const unit = {
+    x: (piece.to.x - piece.from.x) / length,
+    y: (piece.to.y - piece.from.y) / length,
+  };
+  const centres = [middle];
+  for (let offset = LABEL_STEP; offset <= reach; offset += LABEL_STEP) {
+    for (const sign of [1, -1]) {
+      centres.push({
+        x: middle.x + unit.x * offset * sign,
+        y: middle.y + unit.y * offset * sign,
+      });
+    }
+  }
+  return centres;
+}
+
+/** Whether two boxes overlap, or lie within {@link LABEL_GAP} of each other. */
+function near(a: Rect, b: Rect): boolean {
+  return (
+    a.x < b.x + b.width + LABEL_GAP &&
+    b.x < a.x + a.width + LABEL_GAP &&
+    a.y < b.y + b.height + LABEL_GAP &&
+    b.y < a.y + a.height + LABEL_GAP
+  );
 }
 
 /** The non-empty segments of a polyline, in route order. */

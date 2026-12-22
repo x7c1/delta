@@ -8,7 +8,7 @@ import {
 } from '@xyflow/react';
 import { CommentBadgeButton } from './CommentBadge';
 import type { CommentBadge } from './comments';
-import { lineStyle, midpoint, routeShape } from './drawing';
+import { halfway, lineStyle, midpoint, routeShape } from './drawing';
 import { EditActionsContext } from './editActions';
 import { InlineText } from './InlineText';
 import type { Point, Rect } from './layout';
@@ -31,6 +31,11 @@ const COMMENT_BADGE_OVERLAP = 7;
  * sits, in screen px like the badge itself.
  */
 const COMMENT_BADGE_RISE = 4;
+/**
+ * How far an edge's comment badge stands off its line when the edge has no
+ * label, in screen px like the badge itself.
+ */
+const COMMENT_BADGE_STANDOFF = 4;
 
 export type RouteEdgeData = {
   points: readonly Point[];
@@ -76,21 +81,42 @@ function centredOn(point: Point) {
 }
 
 /**
- * The style that puts an edge's comment badge at its label's top right, as a
- * node's is at the node's top right corner, but mostly beside the label rather
- * than over it, since the label has no margin to spare: its left reaches
- * {@link COMMENT_BADGE_OVERLAP} screen px over the label's box at `zoom`, and
- * its middle is {@link COMMENT_BADGE_RISE} screen px above the box's top. With
- * no label, the badge is centred on the middle of the route, where the label
- * would be.
+ * Where an edge's comment badge goes: the style that puts it at its label's
+ * top right, as a node's is at the node's top right corner, but mostly beside
+ * the label rather than over it, since the label has no margin to spare: its
+ * left reaches {@link COMMENT_BADGE_OVERLAP} screen px over the label's box at
+ * `zoom`, and its middle is {@link COMMENT_BADGE_RISE} screen px above the
+ * box's top. With
+ * no label, it stands {@link COMMENT_BADGE_STANDOFF} screen px off the line at
+ * the middle of the route, where the label would be, rather than over it: to
+ * the right of a vertical segment, centred on that point down it, or above a
+ * horizontal one, centred on it across. `origin` is the point of the badge
+ * the style places.
  */
-function besideLabelTop(points: readonly Point[], box: Rect | undefined, zoom: number) {
+function badgePlace(
+  points: readonly Point[],
+  box: Rect | undefined,
+  zoom: number,
+): { style: { transform: string }; origin: 'left' | 'bottom' } {
   if (box === undefined) {
-    return centredOn(midpoint(points));
+    const { point, horizontal } = halfway(points);
+    const off = COMMENT_BADGE_STANDOFF / zoom;
+    return horizontal
+      ? {
+          style: { transform: `translate(-50%, -100%) translate(${point.x}px, ${point.y - off}px)` },
+          origin: 'bottom',
+        }
+      : {
+          style: { transform: `translate(0, -50%) translate(${point.x + off}px, ${point.y}px)` },
+          origin: 'left',
+        };
   }
   const x = box.x + box.width - COMMENT_BADGE_OVERLAP / zoom;
   const y = box.y - COMMENT_BADGE_RISE / zoom;
-  return { transform: `translate(0, -50%) translate(${x}px, ${y}px)` };
+  return {
+    style: { transform: `translate(0, -50%) translate(${x}px, ${y}px)` },
+    origin: 'left',
+  };
 }
 
 /**
@@ -138,6 +164,10 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
   const threadsOpen = data.commentsOpen && !data.removing;
   const highlighted = hovered && !data.removing && !threadsOpen;
   const joined = threadsOpen || highlighted ? null : data.joined;
+  const badge =
+    data.comments === null || data.removing || data.editing
+      ? null
+      : { of: data.comments, place: badgePlace(data.points, box, zoom) };
   const lightlyMarked = selected && !threadsOpen && !highlighted && joined === null;
   const look = data.removing
     ? ' delta-board-removing'
@@ -258,15 +288,15 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
           </EdgeLabelRenderer>
         )
       )}
-      {data.comments !== null && !data.removing && !data.editing && (
+      {badge !== null && (
         <EdgeLabelRenderer>
           <CommentBadgeButton
-            badge={data.comments}
+            badge={badge.of}
             open={data.commentsOpen}
             edge={id}
             className="absolute"
-            style={besideLabelTop(data.points, box, zoom)}
-            origin={box === undefined ? 'center' : 'left'}
+            style={badge.place.style}
+            origin={badge.place.origin}
             onOpen={() => openComments({ kind: 'edge', id })}
             onClose={closeComments}
           />
