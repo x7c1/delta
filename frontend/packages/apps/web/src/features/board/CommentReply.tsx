@@ -141,7 +141,7 @@ export function CommentReply({
             readOnly={sending}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={onKeyDown}
-            className="block w-full resize-none bg-transparent py-1.5 pl-0.5 pr-10 text-secondary leading-6 text-fg focus:outline-hidden"
+            className="block w-full resize-none bg-transparent py-1.5 pl-0.5 pr-10 text-body text-fg focus:outline-hidden"
           />
           <SendButton
             type="button"

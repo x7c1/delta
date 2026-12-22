@@ -253,7 +253,8 @@ describe('BoardPane comments', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Other' }));
     await screen.findByText('Elsewhere');
     await userEvent.click(screen.getByRole('tab', { name: 'Flow' }));
-    await screen.findByText('Start');
+    // By the node: the drawer, back too, also says "Start".
+    await waitFor(() => node('Start'));
     for (const comment of await within(drawer()).findAllByTestId('board-comment')) {
       expect(comment).not.toHaveAttribute('data-revealed');
     }

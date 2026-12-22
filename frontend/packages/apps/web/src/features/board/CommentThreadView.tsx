@@ -90,7 +90,7 @@ export function CommentView({
         className={`rounded-lg px-3 py-2 ${agent ? 'bg-surface-elevated' : 'bg-info/10'} ${ringed ? 'ring-2 ring-accent' : ''}`}
       >
         <span className="sr-only">{agent ? 'Agent' : 'You'}</span>
-        <p data-comment-body className="whitespace-pre-wrap break-words text-secondary text-fg">
+        <p data-comment-body className="whitespace-pre-wrap break-words text-body text-fg">
           {comment.body}
         </p>
       </div>
