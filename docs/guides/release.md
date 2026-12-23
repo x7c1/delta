@@ -353,6 +353,11 @@ Release events, so nothing has to be triggered by what they create. Only
 
 A new CI job goes into the `needs` of `all-green` and carries the draft
 release PR condition (see [CI on the draft](#ci-on-the-draft)); the required
-checks stay as they are. The one exception is `release-feed (macOS)`, which
-runs on a push to `main` only, for the same reason the pull request bundle
-build skips macOS; skipped on a pull request, it passes `all-green` there.
+checks stay as they are.
+
+The release feed's tests on macOS are not among the CI jobs. They run in a
+workflow of their own, `release-feed-macos.yml`, on each push to `main` and by
+hand, because a macOS runner is often not assigned before the job is cancelled,
+and a cancelled job in `ci.yml` would keep the `Release` workflow from starting.
+Nothing waits for them, so before marking the release PR ready, check in the
+Actions tab that the latest `Release feed (macOS)` run that got a runner passed.
