@@ -28,6 +28,7 @@ import { useLiveStore } from '../../store/liveStore';
 import { NEW_SESSION_FOCUS, useNavStore } from '../../store/navStore';
 import { useComposerStore } from '../../store/composerStore';
 import { SessionNode } from './SessionNode';
+import { NavigatorToggle } from './NavigatorToggle';
 import { useUpdateControl } from './UpdateControl';
 import { launchesFirst } from './launchesFirst';
 import { heldOrder } from './heldOrder';
@@ -495,6 +496,7 @@ export function NavigatorPane({
   const settingsOpen = useNavStore((state) => state.settingsOpen);
   const openSettings = useNavStore((state) => state.openSettings);
   const startNewSession = useNavStore((state) => state.startNewSession);
+  const collapsed = useNavStore((state) => state.navigatorCollapsed);
   const setNewSessionWorkdir = useComposerStore(
     (state) => state.setNewSessionWorkdir,
   );
@@ -512,8 +514,8 @@ export function NavigatorPane({
       // scrollbar (Panel's default).
       bodyClassName="scrollbar-none"
       header={
-        // The header holds the primary action: a full-width "New session" CTA,
-        // styled as an outlined button (transparent with a thin border, a faint
+        // The header holds the toggle that collapses this list and the primary
+        // action: a "New session" CTA, styled as an outlined button (transparent with a thin border, a faint
         // fill on hover) so it reads clearly as a button while staying lighter
         // than a solid fill. It always (re)starts the new-session flow even when
         // already in that state — changing focus is not enough, the new-session
@@ -521,21 +523,26 @@ export function NavigatorPane({
         // Directory) so no modal is opened from here. Reset any prior selection
         // for a clean start — clearing the workdir also drops its provenance
         // (any PR pick), and the launch options reseed. The header padding
-        // is set to `px-2` (via `headerClassName`) so the full-width button
-        // lines up with the body's 8px content column.
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full justify-start border border-border-strong text-fg"
-          onClick={() => {
-            startNewSession();
-            setNewSessionWorkdir(null);
-            resetNewSessionLaunchOptions();
-          }}
-        >
-          <PlusIcon className="h-3.5 w-3.5" />
-          New session
-        </Button>
+        // is set to `px-2` (via `headerClassName`) so the row lines up
+        // with the body's 8px content column.
+        <div className="flex w-full items-center gap-2">
+          {/* Collapsed, the list floats beside the rail, which has the toggle
+              in this very place. */}
+          {!collapsed && <NavigatorToggle />}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="min-w-0 flex-1 justify-start border border-border-strong text-fg"
+            onClick={() => {
+              startNewSession();
+              setNewSessionWorkdir(null);
+              resetNewSessionLaunchOptions();
+            }}
+          >
+            <PlusIcon className="h-3.5 w-3.5" />
+            New session
+          </Button>
+        </div>
       }
       footer={
         // A quiet utility bar, distinct from the primary action up top. The
