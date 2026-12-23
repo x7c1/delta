@@ -1,6 +1,6 @@
 # Delta
 
-A local browser tool for driving AI coding agent sessions.
+A local app for driving AI coding agent sessions.
 
 - **Branch anywhere** — fork a side thread from any past message, dig in,
   and return to the main line without losing your place.
@@ -10,6 +10,10 @@ A local browser tool for driving AI coding agent sessions.
   conversation at a glance.
 - **Multiple agents, one UI** — run Claude Code and Codex sessions from the
   same workspace.
+- **Boards** — draw diagrams together with the agent, and discuss them in
+  comments on each box and arrow. For now only Claude sessions can draw boards:
+  Codex sessions do not have the `delta-board` command
+  ([docs/guides/boards.md](docs/guides/boards.md)).
 
 The name comes from a river delta: the way a conversation forks from its main
 channel into side branches.
@@ -51,3 +55,9 @@ make dev
   [docs/guides/api](docs/guides/api/README.md)
 - Boards, the diagrams an agent draws beside the conversation:
   [docs/guides/boards.md](docs/guides/boards.md)
+
+## License
+
+Delta is licensed under GPL-3.0-only — see [LICENSE](LICENSE). The licences
+of the third-party software bundled in the app are shown in the app under
+Settings → About.
