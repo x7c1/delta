@@ -8,6 +8,7 @@ import type { Comment, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { formatLocalDateTime } from '../../utils/formatLocalDateTime';
 import { MessageTimestamp } from '../transcript/MessageTimestamp';
+import { MESSAGE_BLOCK_PADDING } from '../transcript/messageSpacing';
 import { CheckIcon, ClockIcon } from './BoardIcons';
 import type { CommentReveal } from './useBoardComments';
 import { MARK_MS } from './useChangeMarks';
@@ -38,10 +39,9 @@ const AWAITING = "Awaiting the agent's reply";
  * the conversation pane sets the person's apart on the right. Who wrote it is told by the
  * bubble, and named only to assistive technology. The time matches the
  * conversation pane's message timestamps, to the second, because the reader
- * compares the two panes' times side by side. The space around a
- * comment keeps its time nearer its own bubble than the next one, as the
- * conversation pane's does (see `TranscriptMessageBlock`), a little tighter for
- * the narrower drawer.
+ * compares the two panes' times side by side. Comments are spaced
+ * as the conversation pane's messages are, each time nearer its own bubble than
+ * the next one (see `TranscriptMessageBlock`).
  *
  * A comment awaiting the agent's reply has a mark left of its time (`mark`):
  * a check once the agent was told of it from here, a clock otherwise. Each
@@ -84,7 +84,7 @@ export function CommentView({
       data-testid="board-comment"
       data-author={comment.author}
       data-revealed={ringed || undefined}
-      className={agent ? 'pt-1 pb-1.5' : 'ml-8 pt-1.5 pb-1'}
+      className={`${MESSAGE_BLOCK_PADDING} ${agent ? '' : 'ml-8'}`}
     >
       <div
         className={`rounded-lg px-3 py-2 ${agent ? 'bg-surface-elevated' : 'bg-info/10'} ${ringed ? 'ring-2 ring-accent' : ''}`}

@@ -493,7 +493,7 @@ describe('TranscriptPane', () => {
         );
       });
 
-      it('drives --delta-top-region-reserve from the max of the breadcrumb and the right cluster heights (collapsed only)', async () => {
+      it('drives --delta-top-region-reserve from how far down the breadcrumb and the right cluster reach (collapsed only)', async () => {
         renderPane(mockThreads, BRANCH_THREAD_ID);
         const breadcrumb = await screen.findByTestId(
           'transcript-breadcrumb-overlay',
@@ -506,8 +506,11 @@ describe('TranscriptPane', () => {
           expect(lookupObserver(rightCluster)).not.toBeNull(),
         );
 
-        // Both cards report their own measured height; the body's
-        // reserve is the taller of the two (the visual row height).
+        // Both cards float 12px below the top of the pane. The body's reserve
+        // is that inset, the taller card's height, and the 8px gap below it.
+        for (const card of [breadcrumb, rightCluster]) {
+          Object.defineProperty(card, 'offsetTop', { value: 12 });
+        }
         breadcrumb.getBoundingClientRect = () => ({ height: 40 }) as DOMRect;
         rightCluster.getBoundingClientRect = () => ({ height: 72 }) as DOMRect;
         act(() => {
@@ -518,7 +521,7 @@ describe('TranscriptPane', () => {
         await waitFor(() =>
           expect(
             bodyEl().style.getPropertyValue('--delta-top-region-reserve'),
-          ).toBe('72px'),
+          ).toBe('92px'),
         );
 
         // The right cluster shrinks below the breadcrumb: the reserve
@@ -531,7 +534,7 @@ describe('TranscriptPane', () => {
         await waitFor(() =>
           expect(
             bodyEl().style.getPropertyValue('--delta-top-region-reserve'),
-          ).toBe('40px'),
+          ).toBe('60px'),
         );
       });
 
@@ -568,7 +571,7 @@ describe('TranscriptPane', () => {
         await waitFor(() =>
           expect(
             bodyEl().style.getPropertyValue('--delta-top-region-reserve'),
-          ).toBe('96px'),
+          ).toBe('104px'),
         );
 
         // The scroll position the user was reading at stays put.
