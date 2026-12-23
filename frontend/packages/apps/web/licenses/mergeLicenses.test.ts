@@ -39,11 +39,18 @@ function report(
   };
 }
 
+const STD = { version: '1.100.1', text: 'Copyright notices for The Rust Standard Library' };
+
+/**
+ * Lenient unless a test asks otherwise: `strict` only decides whether a
+ * missing Rust list or standard library notice is a problem.
+ */
 function merge(overrides: Partial<MergeInput> = {}) {
   return mergeLicenses({
-    strict: true,
+    strict: false,
     npm: [],
     rust: [],
+    rustStandardLibrary: null,
     delta: { license: 'GPL-3.0-only', text: GPL },
     allowedNpmLicenses: ['MIT', 'ISC', 'GPL-3.0-or-later'],
     supplement: {
@@ -75,6 +82,8 @@ const react = { name: 'react', version: '19.0.0', identifier: 'MIT', text: MIT }
 describe('mergeLicenses', () => {
   it('merges npm and Rust packages and stores identical texts once', () => {
     const { list } = merge({
+      strict: true,
+      rustStandardLibrary: STD,
       npm: [react],
       rust: [report({ crate: crate('serde'), text: `${MIT.replaceAll('\n', '\r\n')}\r\n` })],
       npmRepository: (name) => `git+https://github.com/facebook/${name}.git`,
@@ -84,12 +93,20 @@ describe('mergeLicenses', () => {
       delta: { license: 'GPL-3.0-only', text: 0 },
       packages: [
         {
+          ecosystem: 'cargo',
+          name: 'Rust standard library',
+          version: '1.100.1',
+          license: 'MIT OR Apache-2.0',
+          url: 'https://github.com/rust-lang/rust/tree/1.100.1/library',
+          texts: [1],
+        },
+        {
           ecosystem: 'npm',
           name: 'react',
           version: '19.0.0',
           license: 'MIT',
           url: 'https://github.com/facebook/react',
-          texts: [1],
+          texts: [2],
         },
         {
           ecosystem: 'cargo',
@@ -97,10 +114,10 @@ describe('mergeLicenses', () => {
           version: '1.0.0',
           license: 'MIT',
           url: 'https://github.com/example/serde',
-          texts: [1],
+          texts: [2],
         },
       ],
-      texts: [GPL, MIT],
+      texts: [GPL, STD.text, MIT],
     });
   });
 
@@ -180,14 +197,31 @@ describe('mergeLicenses', () => {
 
   describe('without the Rust list', () => {
     it('marks the list of a local build incomplete', () => {
-      const { list } = merge({ strict: false, npm: [react], rust: null });
+      const { list } = merge({ npm: [react], rust: null, rustStandardLibrary: STD });
       expect(list.complete).toBe(false);
-      expect(list.packages).toHaveLength(1);
+      expect(list.packages.map(({ name }) => name)).toEqual([
+        'Rust standard library',
+        'react',
+      ]);
     });
 
     it('fails a release build', () => {
-      expect(problemsOf({ npm: [react], rust: null })).toEqual([
-        expect.stringContaining('the Rust packages are missing'),
+      expect(
+        problemsOf({ strict: true, npm: [react], rust: null, rustStandardLibrary: STD }),
+      ).toEqual([expect.stringContaining('the Rust packages are missing')]);
+    });
+  });
+
+  describe('without the standard library’s notice', () => {
+    it('leaves the entry out of a local build and marks the list incomplete', () => {
+      const { list } = merge({ npm: [react], rust: [report({ crate: crate('serde'), text: MIT })] });
+      expect(list.complete).toBe(false);
+      expect(list.packages.map(({ name }) => name)).toEqual(['react', 'serde']);
+    });
+
+    it('fails a release build, naming what is missing', () => {
+      expect(problemsOf({ strict: true, npm: [react] })).toEqual([
+        expect.stringContaining('the Rust standard library is missing'),
       ]);
     });
   });

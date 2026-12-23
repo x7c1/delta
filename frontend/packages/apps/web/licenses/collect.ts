@@ -1,12 +1,14 @@
 /**
  * Writes the licence list the app shows into `dist/`, from the npm list the
- * web build left there and from cargo-about. `make web-dist` runs it after the
+ * web build left there, from cargo-about and from the Rust toolchain's notice
+ * for the standard library. `make web-dist` runs it after the
  * build; docs/guides/development/README.md ("Third-party licences") describes
  * the whole collection. Node runs this file as is, so it and what it imports
  * hold only types Node can strip.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { LICENSE_LIST_FILE } from '../src/features/settings/about/licenseList.ts';
 import { ALLOWED_NPM_LICENSES } from './allowedLicenses.ts';
@@ -19,6 +21,10 @@ import {
   type NpmPackage,
 } from './mergeLicenses.ts';
 import { NPM_LICENSES_FILE } from './npmLicensesFile.ts';
+import {
+  findRustStandardLibrary,
+  type RustStandardLibrary,
+} from './rustStandardLibrary.ts';
 import { SUPPLEMENT } from './supplement.ts';
 import { readNpmPackage } from './workerPackages.ts';
 
@@ -67,11 +73,13 @@ function collect(): void {
       `licences: cargo-about is not installed, so the list ${strict ? 'cannot be complete' : 'leaves out the Rust packages'}. Install it with:\n  ${CARGO_ABOUT_INSTALL}`,
     );
   }
+  const rustStandardLibrary = readRustStandardLibrary(strict);
   const repositories = npmRepositories();
   const { list, unusedNotices } = mergeLicenses({
     strict,
     npm,
     rust,
+    rustStandardLibrary,
     delta: {
       license: 'GPL-3.0-only',
       text: readFileSync(join(repositoryRoot, 'LICENSE'), 'utf8'),
@@ -152,6 +160,36 @@ function runCargoAbout(): CargoAboutReport[] | null {
     reports.push(JSON.parse(stdout));
   }
   return reports;
+}
+
+/**
+ * The notice of the toolchain `rust-toolchain.toml` selects; null, with a
+ * warning, when it cannot be found.
+ */
+function readRustStandardLibrary(strict: boolean): RustStandardLibrary | null {
+  const lookup = findRustStandardLibrary({
+    rustc: (args) => {
+      // From the repository, so that rustup applies rust-toolchain.toml.
+      const { error, status, stdout } = spawnSync('rustc', args, {
+        cwd: repositoryRoot,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'inherit'],
+      });
+      return error === undefined && status === 0 ? stdout : undefined;
+    },
+    readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
+    machinePaths: [repositoryRoot, homedir()],
+  });
+  if ('problem' in lookup) {
+    throw new CollectionFailure(lookup.problem);
+  }
+  if ('missing' in lookup) {
+    console.error(
+      `licences: the Rust standard library's notice was not found (${lookup.missing}), so the list ${strict ? 'cannot be complete' : 'leaves it out'}. It comes with the rustc component of the toolchain rust-toolchain.toml names.`,
+    );
+    return null;
+  }
+  return lookup.found;
 }
 
 function crateLicenseFiles(crate: Crate): LicenseFile[] {
