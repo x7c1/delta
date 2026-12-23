@@ -138,11 +138,62 @@ describe('the rail tiles', () => {
 
   beforeEach(() => useNavStore.setState({ navigatorCollapsed: true }));
 
-  it('focuses the session and its main thread', () => {
+  /** A sub-thread of alpha's, not shown on the rail. */
+  const ALPHA_SUB_THREAD = 901;
+
+  it("focuses a session with nothing remembered on its main thread", () => {
     renderColumn();
+    expect(useNavStore.getState().lastThreadBySession).toEqual({});
     fireEvent.click(tile('beta'));
     expect(useNavStore.getState().focusedSessionId).toBe('beta');
     expect(useNavStore.getState().activeThreadId).toBe(102);
+  });
+
+  it('reopens the sub-thread a session was left on, never passing through its main', () => {
+    useNavStore.setState({ focusedSessionId: 'alpha', activeThreadId: ALPHA_SUB_THREAD });
+    renderColumn();
+    fireEvent.click(tile('beta'));
+    expect(useNavStore.getState().activeThreadId).toBe(102);
+
+    const seen: (number | null)[] = [];
+    const stop = useNavStore.subscribe((state, prev) => {
+      if (state.activeThreadId !== prev.activeThreadId) {
+        seen.push(state.activeThreadId);
+      }
+    });
+    fireEvent.click(tile('alpha'));
+    stop();
+    expect(useNavStore.getState().focusedSessionId).toBe('alpha');
+    expect(useNavStore.getState().activeThreadId).toBe(ALPHA_SUB_THREAD);
+    expect(seen).toEqual([ALPHA_SUB_THREAD]);
+  });
+
+  it('leaves the thread being read active when the focused session is clicked', () => {
+    useNavStore.setState({ focusedSessionId: 'alpha', activeThreadId: ALPHA_SUB_THREAD });
+    renderColumn();
+    fireEvent.click(tile('alpha'));
+    expect(useNavStore.getState().focusedSessionId).toBe('alpha');
+    expect(useNavStore.getState().activeThreadId).toBe(ALPHA_SUB_THREAD);
+  });
+
+  it.each([
+    ['the expanded list', false],
+    ['the list floated from the rail', true],
+  ])('still opens main from a card in %s, despite a remembered sub-thread', (_, collapsed) => {
+    useNavStore.setState({
+      navigatorCollapsed: collapsed,
+      focusedSessionId: 'beta',
+      activeThreadId: 102,
+      lastThreadBySession: { alpha: ALPHA_SUB_THREAD },
+    });
+    renderColumn();
+    const alphaCard = within(list())
+      .getAllByTestId('session-card')
+      .find((card) => card.textContent?.includes('alpha'));
+    expect(alphaCard).toBeDefined();
+    fireEvent.click(within(alphaCard as HTMLElement).getByTestId('session-node'));
+    expect(useNavStore.getState().focusedSessionId).toBe('alpha');
+    expect(useNavStore.getState().activeThreadId).toBe(101);
   });
 
   it('marks a session that finished while away, until it is focused', () => {

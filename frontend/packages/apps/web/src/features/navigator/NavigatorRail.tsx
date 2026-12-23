@@ -20,6 +20,11 @@ export const RAIL_WIDTH = '3rem';
  * own spinners, a tile covers every thread of its session.
  *
  * Closed sessions are left out unless focused, unread or waiting for the reader.
+ *
+ * A tile click reopens the thread the session was left on (see
+ * `lastThreadBySession` in `navStore`), as the session switch shortcut does:
+ * the rail has no sub-thread rows to go back to, whereas a card in the
+ * expanded list has them right below it and opens main.
  */
 export function NavigatorRail({ sessions }: { sessions: readonly SessionListItem[] }) {
   return (
@@ -47,8 +52,7 @@ function RailTile({ item }: { item: SessionListItem }) {
   const client = useApiClient();
   const threads = useListedSessionThreads(client, id, item.threads);
   const focused = useNavStore((state) => state.focusedSessionId === id);
-  const setFocusedSession = useNavStore((state) => state.setFocusedSession);
-  const setActiveThread = useNavStore((state) => state.setActiveThread);
+  const switchSessionToLastThread = useNavStore((state) => state.switchSessionToLastThread);
   const permission = useLiveStore((state) => noticeOf(state.notices, id, 'permission') !== null);
   const question = useLiveStore((state) => noticeOf(state.notices, id, 'question') !== null);
   const running = useLiveStore((state) =>
@@ -85,10 +89,7 @@ function RailTile({ item }: { item: SessionListItem }) {
         aria-current={focused || undefined}
         aria-label={`${name}, ${repository}${state === null ? '' : `, ${state}`}`}
         title={`${name}\n${repository}${state === null ? '' : `\n${state}`}`}
-        onClick={() => {
-          setFocusedSession(id);
-          setActiveThread(item.main_thread_id);
-        }}
+        onClick={() => switchSessionToLastThread(id, item.main_thread_id)}
         className={cn(
           'relative flex h-8 w-8 items-center justify-center rounded-md border text-secondary font-medium uppercase transition-colors',
           focused
