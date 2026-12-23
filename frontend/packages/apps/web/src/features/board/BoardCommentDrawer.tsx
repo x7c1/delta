@@ -127,8 +127,9 @@ export function BoardCommentDrawer({
           scrolled under it are cut off a little short of the name. */}
       <header className="flex shrink-0 items-center gap-2 px-3 pt-2 pb-1">
         <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-secondary text-fg">
-          {/* Raised a little: the bubble's tail weighs it down beside the name. */}
-          <ThreadIcon className="delta-board-thread-icon delta-board-thread-open h-5 w-5 shrink-0 -translate-y-0.5" />
+          {/* Raised by a pixel, between what suits a name in kanji (two) and
+              one in lowercase Latin (none), whose glyphs sit lower. */}
+          <ThreadIcon className="delta-board-thread-icon delta-board-thread-open h-5 w-5 shrink-0 -translate-y-px" />
           <span className="min-w-0 truncate">
             <span className="sr-only">{item.kind === 'node' ? 'Node' : 'Arrow'}</span>{' '}
             <span data-testid="board-comment-target" className="font-medium">
