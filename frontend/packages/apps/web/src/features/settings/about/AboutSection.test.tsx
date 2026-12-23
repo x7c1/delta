@@ -1,4 +1,4 @@
-/** The About category: Delta's own licence and the third-party ones. */
+/** Settings' About: Delta's own licence and the third-party ones. */
 import {
   afterAll,
   afterEach,
@@ -59,7 +59,7 @@ function serveList(answer: () => Response | Promise<Response>) {
 }
 
 function openAbout() {
-  fireEvent.click(screen.getByTestId('settings-category-about'));
+  fireEvent.click(screen.getByTestId('settings-about'));
 }
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));

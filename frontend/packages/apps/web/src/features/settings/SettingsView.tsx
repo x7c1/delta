@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, cn, Dialog } from '@delta/ui-kit';
 import { useNavStore } from '../../store/navStore';
 import {
@@ -14,6 +14,9 @@ import { CloneRootsSection } from './CloneRootsSection';
 import { AppearanceSection } from './AppearanceSection';
 import { DefaultProviderSection } from './DefaultProviderSection';
 import { KeyboardShortcutsSection } from './KeyboardShortcutsSection';
+
+/** The look of the entry whose content the right pane shows. */
+const SELECTED = 'bg-accent/10 text-accent ring-1 ring-accent/30';
 
 /**
  * The settings modal: hosts the registry of per-provider CLI launch options,
@@ -31,12 +34,25 @@ import { KeyboardShortcutsSection } from './KeyboardShortcutsSection';
  * and closed via the dialog's Close button, Esc, or a backdrop click
  * (`closeSettings`). The active category is persisted to localStorage so a
  * reload (or a dialog close/reopen) restores the last view.
+ *
+ * About is not a setting, so it is opened from the footer rather than the rail,
+ * and it is not remembered: the dialog reopens on the last category.
  */
 export function SettingsView() {
   const settingsOpen = useNavStore((state) => state.settingsOpen);
   const closeSettings = useNavStore((state) => state.closeSettings);
   const activeCategory = useSettingsStore((state) => state.activeCategory);
   const setActiveCategory = useSettingsStore((state) => state.setActiveCategory);
+  const [aboutShown, setAboutShown] = useState(false);
+  useEffect(() => {
+    if (!settingsOpen) {
+      setAboutShown(false);
+    }
+  }, [settingsOpen]);
+  const showCategory = (id: SettingsCategoryId) => {
+    setAboutShown(false);
+    setActiveCategory(id);
+  };
 
   // Single source of truth for category id + label + content. Adding a new
   // category is one entry here plus a new id in `settingsStore.ts`. A child
@@ -99,11 +115,6 @@ export function SettingsView() {
       parent: 'storage',
       render: (active) => <EraseBlock active={active} />,
     },
-    {
-      id: 'about',
-      label: 'About',
-      render: (active) => <AboutSection active={active} />,
-    },
   ];
 
   const activeIndex = categories.findIndex((c) => c.id === activeCategory);
@@ -133,7 +144,7 @@ export function SettingsView() {
     }
     event.preventDefault();
     const target = categories[next];
-    setActiveCategory(target.id);
+    showCategory(target.id);
     const button = railRef.current?.querySelector<HTMLButtonElement>(
       `[data-testid="settings-category-${target.id}"]`,
     );
@@ -141,6 +152,13 @@ export function SettingsView() {
   };
 
   const active = categories[activeIndex >= 0 ? activeIndex : 0];
+  const pane = aboutShown
+    ? { id: 'about', role: 'region', labelledBy: 'settings-about' }
+    : {
+        id: active.id,
+        role: 'tabpanel',
+        labelledBy: `settings-tab-${active.id}`,
+      };
 
   return (
     <Dialog
@@ -162,9 +180,21 @@ export function SettingsView() {
       // `max-h-full` behavior it would have had anyway.
       className="h-[min(42rem,100%)] max-w-4xl"
       footer={
-        <Button variant="ghost" onClick={closeSettings} data-testid="settings-close">
-          Close
-        </Button>
+        <>
+          <Button
+            id="settings-about"
+            variant="ghost"
+            aria-current={aboutShown || undefined}
+            onClick={() => setAboutShown(true)}
+            className={cn('mr-auto', aboutShown && SELECTED)}
+            data-testid="settings-about"
+          >
+            About
+          </Button>
+          <Button variant="ghost" onClick={closeSettings} data-testid="settings-close">
+            Close
+          </Button>
+        </>
       }
     >
       <div className="flex h-full w-full gap-4">
@@ -178,7 +208,8 @@ export function SettingsView() {
           onKeyDown={onRailKeyDown}
         >
           {categories.map((category) => {
-            const selected = category.id === active.id;
+            const current = category.id === active.id;
+            const selected = current && !aboutShown;
             return (
               <button
                 key={category.id}
@@ -190,15 +221,17 @@ export function SettingsView() {
                 // The active tab is in the focus order; the others are skipped
                 // by Tab and reached via the arrow-key handler above (standard
                 // ARIA "roving tabindex" pattern for a tablist).
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setActiveCategory(category.id)}
+                // While About is shown no tab is selected; the last one stays
+                // in the focus order, so the rail can still be reached.
+                tabIndex={current ? 0 : -1}
+                onClick={() => showCategory(category.id)}
                 data-parent={category.parent}
                 className={cn(
                   'rounded-sm py-1.5 pr-3 text-left text-caption font-medium transition',
                   // A child category's label sits one step in from its parent's.
                   category.parent === undefined ? 'pl-3' : 'pl-6',
                   selected
-                    ? 'bg-accent/10 text-accent ring-1 ring-accent/30'
+                    ? SELECTED
                     : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
                 )}
                 data-testid={`settings-category-${category.id}`}
@@ -209,21 +242,25 @@ export function SettingsView() {
           })}
         </div>
         <div
-          // A pane of its own per category, so each opens at its top rather
-          // than at the scroll position of the one shown before.
-          key={active.id}
-          role="tabpanel"
-          id={`settings-panel-${active.id}`}
-          aria-labelledby={`settings-tab-${active.id}`}
+          // A pane of its own per entry, so each opens at its top rather than
+          // at the scroll position of the one shown before.
+          key={pane.id}
+          role={pane.role}
+          id={`settings-panel-${pane.id}`}
+          aria-labelledby={pane.labelledBy}
           // The right pane scrolls independently of the rail so a long
           // launch-options list never pushes the rail out of view.
           // `scrollbar-hover` (not `scrollbar-none`): the fixed-frame dialog
           // clips overflowing categories with no other cue that more content
           // exists, so keep a hover-revealed thumb as a position indicator.
           className="min-w-0 flex-1 overflow-y-auto scrollbar-hover"
-          data-testid={`settings-panel-${active.id}`}
+          data-testid={`settings-panel-${pane.id}`}
         >
-          {active.render(settingsOpen)}
+          {aboutShown ? (
+            <AboutSection active={settingsOpen} />
+          ) : (
+            active.render(settingsOpen)
+          )}
         </div>
       </div>
     </Dialog>

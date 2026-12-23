@@ -1,6 +1,6 @@
 /**
  * The licence list the web build puts in `dist/`: the contract between the
- * script that writes it (`licenses/collect.ts`) and the About category that
+ * script that writes it (`licenses/collect.ts`) and the About pane that
  * shows it. Kept free of imports, because Node runs the script directly.
  */
 

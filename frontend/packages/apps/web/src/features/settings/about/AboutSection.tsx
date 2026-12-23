@@ -8,10 +8,10 @@ import { useLicenseList } from './useLicenseList';
 const REPOSITORY_URL = 'https://github.com/x7c1/delta';
 
 /**
- * About category content: this Delta's version, licence and source, and the
+ * The content of Settings' About: this Delta's version, licence and source, and the
  * third-party packages it ships with their licences. The packages come from
  * the list the web build writes (`licenses/collect.ts`), fetched only while
- * the category is shown (`active`).
+ * About is shown (`active`).
  */
 export function AboutSection({ active }: { active: boolean }) {
   const versionQuery = useVersionQuery(useApiClient());

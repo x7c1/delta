@@ -21,7 +21,7 @@ The desktop bundles ship compiled Rust crates and a JavaScript bundle, but
 carry neither the licence texts those packages ask to be distributed with nor
 the text of Delta's own licence (GPL-3.0-only, `LICENSE`). Collect the
 licences when the web app is built, put them in its `dist/`, and show them in
-a new Settings category, "About".
+"About", opened from the Settings dialog.
 
 `dist/` is compiled into the server (`embed-web`,
 `backend/crates/apps/delta-server/src/app/static_web/mod.rs`) and served as
@@ -81,14 +81,16 @@ update needs no regeneration.
 
 ### Showing
 
-Add the category "About" at the end of the list in
-`frontend/packages/apps/web/src/features/settings/SettingsView.tsx`:
+Add an "About" button at the left end of the Settings dialog's footer, in the
+row of Close (`frontend/packages/apps/web/src/features/settings/SettingsView.tsx`).
+It is not a setting, so it is not in the category list. It shows, in the right
+pane:
 
 - Delta's version, its licence with the full GPL text, and a link to the
   source of that version (`https://github.com/x7c1/delta/tree/v<version>`).
 - The third-party packages with name, version and licence. Opening a row shows
   its licence text and a link to its source.
-- Fetch the file only when the category is shown.
+- Fetch the file only when About is shown.
 - States: loading; failed, with a way to retry; incomplete (say that this
   build leaves out the Rust packages); and no file, as under `make dev` and in
   mock mode. A missing file may be answered with the SPA's HTML page rather
