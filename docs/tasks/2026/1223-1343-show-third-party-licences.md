@@ -137,7 +137,7 @@ refused in `docs/guides/development/README.md`, and the release requirement in
   shows the packages and opens the text of elkjs.
 - [x] The `.deb` from `make desktop-build` holds
   `/usr/share/doc/delta-desktop/copyright` (`dpkg-deb -c`).
-- [ ] The Bundle workflow passes on the pull request.
+- [x] The Bundle workflow passes on the pull request.
 
 ## Out of scope
 
