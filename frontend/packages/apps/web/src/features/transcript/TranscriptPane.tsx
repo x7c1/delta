@@ -45,6 +45,7 @@ import { useBottomOverlayReserve } from './useBottomOverlayReserve';
 import { useTopRegionReserve } from './useTopRegionReserve';
 import { TranscriptTopRegion } from './TranscriptTopRegion';
 import { TranscriptMessageBlock } from './TranscriptMessageBlock';
+import { MESSAGE_BLOCK_PADDING } from './messageSpacing';
 import { TranscriptSelectionToolbar } from './TranscriptSelectionToolbar';
 import { TranscriptTailCards } from './TranscriptTailCards';
 
@@ -870,7 +871,7 @@ export function TranscriptPane({
             corrupts Markdown parsing. It is dropped on turn end, when the
             persisted message takes over. */}
         {showStreaming && streaming && (
-          <div className="pt-1.5 pb-2">
+          <div className={MESSAGE_BLOCK_PADDING}>
             <article
               className="px-3 text-body"
               data-role="assistant"

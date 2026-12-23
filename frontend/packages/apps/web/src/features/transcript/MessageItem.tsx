@@ -115,7 +115,7 @@ export const MessageItem = memo(function MessageItem({
         {timestamp && (
           <MessageTimestamp
             timestamp={timestamp}
-            className="mt-1 block text-right"
+            className="mt-0.5 block text-right"
           />
         )}
       </article>
@@ -156,7 +156,7 @@ export const MessageItem = memo(function MessageItem({
         {timestamp && (
           <MessageTimestamp
             timestamp={timestamp}
-            className="mt-1 block text-right"
+            className="mt-0.5 block text-right"
           />
         )}
       </article>
@@ -189,7 +189,7 @@ export const MessageItem = memo(function MessageItem({
         {timestamp && (
           <MessageTimestamp
             timestamp={timestamp}
-            className="mt-1 block text-right"
+            className="mt-0.5 block text-right"
           />
         )}
       </article>
@@ -225,7 +225,7 @@ export const MessageItem = memo(function MessageItem({
         {timestamp && (
           <MessageTimestamp
             timestamp={timestamp}
-            className="mt-1 block text-right"
+            className="mt-0.5 block text-right"
           />
         )}
       </article>
@@ -392,7 +392,7 @@ export const MessageItem = memo(function MessageItem({
           {blocks}
         </div>
         {timestamp && (
-          <MessageTimestamp timestamp={timestamp} className="mt-1" />
+          <MessageTimestamp timestamp={timestamp} className="mt-0.5" />
         )}
       </article>
     );
