@@ -4,21 +4,29 @@ import { cn } from './cn';
 export interface BreadcrumbItem {
   key: string | number;
   label: string;
+  /** The hover text, for a label that may be cut short. */
+  title?: string;
   /** When omitted the item renders as the non-clickable current location. */
   onClick?: () => void;
 }
 
 export interface BreadcrumbProps {
   items: BreadcrumbItem[];
+  /** Cut long labels short to keep to one line, instead of wrapping. */
+  singleLine?: boolean;
   className?: string;
 }
 
 /** A `a › b › c` trail. The last item is styled as the current location. */
-export function Breadcrumb({ items, className }: BreadcrumbProps) {
+export function Breadcrumb({ items, singleLine = false, className }: BreadcrumbProps) {
   return (
     <nav
       aria-label="Breadcrumb"
-      className={cn('flex flex-wrap items-center gap-1 text-caption', className)}
+      className={cn(
+        'flex items-center gap-1 text-caption',
+        singleLine ? 'min-w-0' : 'flex-wrap',
+        className,
+      )}
     >
       {items.map((item, index) => {
         const isLast = index === items.length - 1;
@@ -32,6 +40,7 @@ export function Breadcrumb({ items, className }: BreadcrumbProps) {
             {item.onClick && !isLast ? (
               <button
                 type="button"
+                title={item.title}
                 onClick={item.onClick}
                 // The hover background uses a low-alpha wash of `accent`
                 // (previously the hardcoded indigo-50 soft tint), matching the
@@ -39,15 +48,20 @@ export function Breadcrumb({ items, className }: BreadcrumbProps) {
                 // lighter than the old indigo-600 (the accent token is
                 // indigo-500 in light), which is acceptable since navigation
                 // links read by hue rather than exact shade.
-                className="rounded-sm px-1 text-accent hover:bg-accent/10 hover:underline"
+                className={cn(
+                  'rounded-sm px-1 text-accent hover:bg-accent/10 hover:underline',
+                  singleLine && 'min-w-0 truncate',
+                )}
               >
                 {item.label}
               </button>
             ) : (
               <span
+                title={item.title}
                 aria-current={isLast ? 'page' : undefined}
                 className={cn(
                   'px-1',
+                  singleLine && 'min-w-0 truncate',
                   // The current-page label uses `text-fg` (slate-900 light,
                   // one step darker than the old slate-800). Non-current
                   // crumbs use `text-fg-muted` (slate-600 light), shifting

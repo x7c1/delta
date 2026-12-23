@@ -13,8 +13,10 @@ interface TranscriptTopRegionProps {
   threads: Thread[];
   /** The active thread, or null. */
   activeThread: Thread | null;
-  /** Whether the active thread is a sub-thread (the breadcrumb shows). */
-  isOnSubThread: boolean;
+  /** Whether the breadcrumb shows. */
+  showBreadcrumb: boolean;
+  /** The session's repository, put before the crumbs, or null to leave it out. */
+  repository: string | null;
   /** The right pane's reopen button, or null. */
   paneToggleButton: ReactNode;
   /** The breadcrumb's crumbs, main thread first. */
@@ -39,7 +41,8 @@ export function TranscriptTopRegion({
   newSession,
   threads,
   activeThread,
-  isOnSubThread,
+  showBreadcrumb,
+  repository,
   paneToggleButton,
   breadcrumbItems,
   bodyRef,
@@ -93,7 +96,16 @@ export function TranscriptTopRegion({
   // scrolls underneath. A high z-index (`z-20`) keeps them above any
   // other in-flow content (streaming bubble, chip rows).
   const showTimeline = !newSession && activeThread !== null;
-  const showBreadcrumb = isOnSubThread;
+  const breadcrumb = (
+    <div className="flex min-w-0 items-baseline gap-1">
+      {repository !== null && (
+        <span title={repository} className="max-w-24 shrink-0 truncate text-caption text-fg-subtle">
+          {repository}
+        </span>
+      )}
+      <Breadcrumb items={breadcrumbItems} singleLine={repository !== null} />
+    </div>
+  );
   // The single floating breadcrumb card (collapsed state only) — pinned
   // top-left via `top-overlay-inset` / `left-overlay-inset`, with the
   // same card chrome as the in-flow breadcrumb used in the expanded
@@ -102,9 +114,12 @@ export function TranscriptTopRegion({
     <div
       ref={breadcrumbOverlayRef}
       data-testid="transcript-breadcrumb-overlay"
-      className={`${FLOATING_CARD_CLASS} pointer-events-auto absolute left-overlay-inset top-overlay-inset z-20 self-start px-3 py-1.5`}
+      className={`${FLOATING_CARD_CLASS} pointer-events-auto absolute left-overlay-inset top-overlay-inset z-20 self-start px-3 py-1.5 ${
+        // Clear of the right cluster, which is at most three buttons wide.
+        repository === null ? '' : 'max-w-[max(10rem,calc(100%-22rem))]'
+      }`}
     >
-      <Breadcrumb items={breadcrumbItems} />
+      {breadcrumb}
     </div>
   );
   // The single floating right-side cluster (collapsed state only) —
@@ -180,8 +195,8 @@ export function TranscriptTopRegion({
             className="flex items-center gap-2 pb-2"
           >
             {showBreadcrumb ? (
-              <div className={`${FLOATING_CARD_CLASS} px-3 py-1.5`}>
-                <Breadcrumb items={breadcrumbItems} />
+              <div className={`${FLOATING_CARD_CLASS} min-w-0 px-3 py-1.5`}>
+                {breadcrumb}
               </div>
             ) : (
               <span />

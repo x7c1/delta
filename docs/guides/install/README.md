@@ -189,6 +189,10 @@ repository. A mark at the corner of a tile tells how the session is doing:
 Click a tile to go to its session, or rest the pointer on the rail to have the
 whole list float out beside it.
 
+While the list is collapsed, the top left of the conversation shows the
+repository and the branch of the session you are in, and the sub-thread if you
+are in one.
+
 ## Keyboard shortcuts
 
 - **Ctrl-Tab** focuses the next session in the session list, and
