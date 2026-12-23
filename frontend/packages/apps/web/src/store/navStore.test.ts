@@ -515,13 +515,13 @@ describe('navStore remembered threads', () => {
     useNavStore.getState().setActiveThread(threadId);
   }
 
-  it('restores the thread a session was left on when the shortcut returns to it', () => {
+  it('restores the thread a session was left on when the shortcut or a rail tile returns to it', () => {
     viewThread('a', 12);
-    useNavStore.getState().switchSessionByShortcut('b');
+    useNavStore.getState().switchSessionToLastThread('b');
     expect(useNavStore.getState().activeThreadId).toBeNull();
     useNavStore.getState().setActiveThread(20);
 
-    useNavStore.getState().switchSessionByShortcut('a');
+    useNavStore.getState().switchSessionToLastThread('a');
     expect(useNavStore.getState().focusedSessionId).toBe('a');
     expect(useNavStore.getState().activeThreadId).toBe(12);
   });
@@ -533,8 +533,8 @@ describe('navStore remembered threads', () => {
         useNavStore.getState().reconcileFocusedSession('b'),
       'starting a new session': () =>
         useNavStore.getState().startNewSession(),
-      'the shortcut': () =>
-        useNavStore.getState().switchSessionByShortcut('b'),
+      'the shortcut or a rail tile': () =>
+        useNavStore.getState().switchSessionToLastThread('b'),
     };
     for (const [way, leaveA] of Object.entries(leave)) {
       useNavStore.setState({ lastThreadBySession: {} });
@@ -543,7 +543,7 @@ describe('navStore remembered threads', () => {
       expect(useNavStore.getState().lastThreadBySession, way).toEqual({
         a: 12,
       });
-      useNavStore.getState().switchSessionByShortcut('a');
+      useNavStore.getState().switchSessionToLastThread('a');
       expect(useNavStore.getState().activeThreadId, way).toBe(12);
     }
   });
@@ -566,33 +566,43 @@ describe('navStore remembered threads', () => {
 
   it('leaves the active thread for the workspace to set to main when nothing is remembered', () => {
     viewThread('a', 12);
-    useNavStore.getState().switchSessionByShortcut('b');
+    useNavStore.getState().switchSessionToLastThread('b');
     expect(useNavStore.getState().focusedSessionId).toBe('b');
     expect(useNavStore.getState().activeThreadId).toBeNull();
   });
 
-  it('clears the pending jump intent and closes the settings overlay on the shortcut', () => {
+  it('opens the fallback thread, when given, where nothing is remembered', () => {
+    viewThread('a', 12);
+    useNavStore.getState().switchSessionToLastThread('b', 20);
+    expect(useNavStore.getState().focusedSessionId).toBe('b');
+    expect(useNavStore.getState().activeThreadId).toBe(20);
+
+    useNavStore.getState().switchSessionToLastThread('a', 10);
+    expect(useNavStore.getState().activeThreadId).toBe(12);
+  });
+
+  it('clears the pending jump intent and closes the settings overlay on the shortcut or a rail tile', () => {
     viewThread('a', 12);
     useNavStore.getState().setFocusedSession('b');
     useNavStore.getState().setActiveThreadWithJumpTarget(21, 'uuid-x');
     useNavStore.getState().openSettings();
 
-    useNavStore.getState().switchSessionByShortcut('a');
+    useNavStore.getState().switchSessionToLastThread('a');
     expect(useNavStore.getState().activeThreadJumpTarget).toBeNull();
     expect(useNavStore.getState().settingsOpen).toBe(false);
     expect(useNavStore.getState().activeThreadId).toBe(12);
   });
 
-  it('is a true no-op when the shortcut targets the focused session', () => {
+  it('is a true no-op when the shortcut or a rail tile targets the focused session', () => {
     viewThread('a', 12);
     const before = useNavStore.getState();
-    useNavStore.getState().switchSessionByShortcut('a');
+    useNavStore.getState().switchSessionToLastThread('a');
     expect(useNavStore.getState()).toBe(before);
   });
 
   it('never writes the remembered threads to localStorage', () => {
     viewThread('a', 12);
-    useNavStore.getState().switchSessionByShortcut('b');
+    useNavStore.getState().switchSessionToLastThread('b');
     expect(useNavStore.getState().lastThreadBySession).toEqual({ a: 12 });
 
     const raw = localStorage.getItem(NAV_STORAGE_KEY);

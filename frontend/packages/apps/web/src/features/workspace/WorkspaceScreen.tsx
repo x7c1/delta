@@ -488,8 +488,8 @@ export function WorkspaceScreen() {
 
   // Reconcile the active thread against the focused session's threads. Default
   // to the session's main when none is set; fall back to main when a persisted
-  // active thread, or one the session switch shortcut restored (see
-  // `lastThreadBySession` in `navStore`), does not belong to this session.
+  // active thread, or one the session switch shortcut or a rail tile restored
+  // (see `lastThreadBySession` in `navStore`), does not belong to this session.
   // Skip while the threads query is in flight so a freshly-branched child (not
   // yet refetched) is not reverted, and a restored thread is not replaced
   // while the session's threads are still loading. Only threads of the focused
