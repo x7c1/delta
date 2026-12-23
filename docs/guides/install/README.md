@@ -171,6 +171,24 @@ To stop everything instead, quit the app and then end its tmux server with
 `tmux -L io.github.x7c1.delta kill-server`. That ends every Claude Code
 session; their conversations stay in Delta and resume on the next send.
 
+## Collapsing the session list
+
+The button to the left of **New session** collapses the session list to a
+narrow rail, which leaves more room for the conversation and the panes beside
+it. The same button, now at the top of the rail, keeps the list open again.
+Delta remembers the choice.
+
+The rail has one tile per open session, with the first letter of its
+repository. A mark at the corner of a tile tells how the session is doing:
+
+- **!** — it is waiting for you, for a permission or for the answer to a
+  question
+- **a spinner** — it is starting or running
+- **a dot** — it finished something you have not read yet
+
+Click a tile to go to its session, or rest the pointer on the rail to have the
+whole list float out beside it.
+
 ## Keyboard shortcuts
 
 - **Ctrl-Tab** focuses the next session in the session list, and

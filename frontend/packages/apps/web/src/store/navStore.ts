@@ -128,6 +128,8 @@ export interface NavState {
    * Close button, Esc, or a backdrop click.
    */
   settingsOpen: boolean;
+  /** Whether the navigator is collapsed to its rail, whatever the session. */
+  navigatorCollapsed: boolean;
   /**
    * Whether the terminal pane is shown (persistent pane on large screens, or
    * the slide-in overlay on small screens), per session: `true` / `false` is a
@@ -262,6 +264,8 @@ export interface NavState {
    * earlier jump's settle callback.
    */
   clearActiveThreadJumpTarget: (expectedTargetUuid?: string) => void;
+  /** Collapse the navigator to its rail, or keep the session list open. */
+  setNavigatorCollapsed: (collapsed: boolean) => void;
   /** Open the settings overlay. */
   openSettings: () => void;
   /** Close the settings overlay, returning to the workspace beneath it. */
@@ -382,6 +386,7 @@ type PersistedNav = Pick<
   | 'focusedSessionId'
   | 'activeThreadId'
   | 'settingsOpen'
+  | 'navigatorCollapsed'
   | 'terminalOpenBySession'
   | 'terminalOpenWithoutSession'
   | 'commsOpen'
@@ -395,6 +400,7 @@ const RESTORED_AS_IS = [
   'focusedSessionId',
   'activeThreadId',
   'settingsOpen',
+  'navigatorCollapsed',
   'terminalOpenWithoutSession',
   'commsOpen',
   'terminalWidth',
@@ -470,6 +476,7 @@ export const useNavStore = create<NavState>()(
       activeThreadJumpTarget: null,
       lastThreadBySession: {},
       settingsOpen: false,
+      navigatorCollapsed: false,
       terminalOpenBySession: {},
       terminalOpenWithoutSession: false,
       commsOpen: false,
@@ -551,6 +558,7 @@ export const useNavStore = create<NavState>()(
           }
           return { activeThreadJumpTarget: null };
         }),
+      setNavigatorCollapsed: (collapsed) => set({ navigatorCollapsed: collapsed }),
       openSettings: () => set({ settingsOpen: true }),
       closeSettings: () => set({ settingsOpen: false }),
       setTerminalOpen: (open) =>
@@ -613,6 +621,7 @@ export const useNavStore = create<NavState>()(
         focusedSessionId: state.focusedSessionId,
         activeThreadId: state.activeThreadId,
         settingsOpen: state.settingsOpen,
+        navigatorCollapsed: state.navigatorCollapsed,
         terminalOpenBySession: state.terminalOpenBySession,
         terminalOpenWithoutSession: state.terminalOpenWithoutSession,
         commsOpen: state.commsOpen,

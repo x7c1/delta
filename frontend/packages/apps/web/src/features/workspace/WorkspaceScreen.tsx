@@ -28,7 +28,8 @@ import { useNotificationStore } from '../../store/notificationStore';
 import { useGarbageCollectSessionScopedStorage } from '../../store/sessionScopedStorage';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { CommsLogPane } from '../comms/CommsLogPane';
-import { NavigatorPane } from '../navigator/NavigatorPane';
+import { NavigatorColumn } from '../navigator/NavigatorColumn';
+import { RAIL_WIDTH } from '../navigator/NavigatorRail';
 import { FailedSessionPane } from '../session-failure/FailedSessionPane';
 import { SettingsView } from '../settings/SettingsView';
 import { TranscriptPane } from '../transcript/TranscriptPane';
@@ -127,8 +128,8 @@ const MIN_FITTED_BOARD_WIDTH = '15rem';
  * follows the window as it is resized without the store's `boardWidth` being
  * touched.
  */
-function fittedBoardMaxWidth(windowWidth: number): string {
-  return `max(${MIN_FITTED_BOARD_WIDTH}, calc(100% - ${NAVIGATOR_WIDTH} - ${windowWidth}px - ${MIN_CONVERSATION_WIDTH}))`;
+function fittedBoardMaxWidth(windowWidth: number, navigatorWidth: string): string {
+  return `max(${MIN_FITTED_BOARD_WIDTH}, calc(100% - ${navigatorWidth} - ${windowWidth}px - ${MIN_CONVERSATION_WIDTH}))`;
 }
 
 /** The right overlay a pane is shown in on small screens. */
@@ -314,6 +315,7 @@ export function WorkspaceScreen() {
   );
 
   const isLargeScreen = useMediaQuery('(min-width: 1024px)');
+  const navigatorCollapsed = useNavStore((state) => state.navigatorCollapsed);
   // The focused session's terminal choice, or the layout's default for one
   // nobody has chosen for yet (see `isTerminalOpen`).
   const terminalOpen = useNavStore((state) =>
@@ -810,15 +812,14 @@ export function WorkspaceScreen() {
     // half off-screen with no scrollbar to bring it back. clip removes the
     // scroll box outright: the shell cannot be scrolled by anything.
     <div data-testid="workspace-shell" className="relative flex h-full overflow-clip">
-      {/* Left: navigator (session → thread tree), NAVIGATOR_WIDTH wide */}
-      <div className="w-72 shrink-0">
-        <NavigatorPane
-          sessions={sessions}
-          hasMoreSessions={sessionsQuery.hasNextPage}
-          isLoadingMoreSessions={sessionsQuery.isFetchingNextPage}
-          onLoadMoreSessions={loadMoreSessions}
-        />
-      </div>
+      {/* Left: navigator (session → thread tree), NAVIGATOR_WIDTH wide,
+          or collapsed to a rail RAIL_WIDTH wide */}
+      <NavigatorColumn
+        sessions={sessions}
+        hasMoreSessions={sessionsQuery.hasNextPage}
+        isLoadingMoreSessions={sessionsQuery.isFetchingNextPage}
+        onLoadMoreSessions={loadMoreSessions}
+      />
 
       {/* Center: transcript, or the cold-start / new-session composer state */}
       <div className="min-w-0 flex-1">
@@ -891,6 +892,7 @@ export function WorkspaceScreen() {
                   width: boardWidth,
                   maxWidth: fittedBoardMaxWidth(
                     showWindowPane ? terminalWidth : 0,
+                    navigatorCollapsed ? RAIL_WIDTH : NAVIGATOR_WIDTH,
                   ),
                 }
               : undefined

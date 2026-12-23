@@ -22,6 +22,7 @@ afterEach(() => {
     activeThreadJumpTarget: null,
     lastThreadBySession: {},
     settingsOpen: false,
+    navigatorCollapsed: false,
     terminalOpenBySession: {},
     terminalOpenWithoutSession: false,
     boardOpenBySession: {},
@@ -599,5 +600,13 @@ describe('navStore remembered threads', () => {
     const persisted = JSON.parse(raw as string).state;
     expect(persisted).not.toHaveProperty('lastThreadBySession');
     expect(JSON.stringify(persisted)).not.toContain('"a":12');
+  });
+});
+
+describe('navStore.setNavigatorCollapsed', () => {
+  it('is persisted, whatever the session', () => {
+    useNavStore.getState().setNavigatorCollapsed(true);
+    const stored = JSON.parse(localStorage.getItem(NAV_STORAGE_KEY) ?? '{}');
+    expect(stored.state.navigatorCollapsed).toBe(true);
   });
 });
