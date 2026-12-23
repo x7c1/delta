@@ -73,7 +73,10 @@ export function TranscriptMessageBlock({
     // block owns the vertical rhythm (not the message article). Every kind of
     // message gets the same padding, so the gap between two messages is 6px
     // whatever they are. A message's timestamp sits closer to it (`mt-0.5`,
-    // 2px) than that, so it reads as belonging to the message above it.
+    // 2px) than that, so it reads as belonging to the message above it. The
+    // chips do too: they follow the timestamp with no gap, since its line box
+    // already leaves space under the digits, and the row's `pb-1` widens the
+    // gap below them to 10px.
     <div className={`${MESSAGE_BLOCK_PADDING} ${indent}`}>
       <MessageItem
         message={message}
@@ -81,7 +84,7 @@ export function TranscriptMessageBlock({
         isLatest={message.uuid === latestAssistantUuid}
       />
       {children.length > 0 && (
-        <div className="flex flex-wrap justify-end gap-1.5 px-3 pt-1.5">
+        <div className="flex flex-wrap justify-end gap-1.5 px-3 pb-1">
           {children.map((child) => (
             // The wrapper carries the scroll target id so a breadcrumb
             // "go up" can bring this chip into view (see scrollToChildRef).

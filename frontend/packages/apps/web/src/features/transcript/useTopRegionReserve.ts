@@ -15,6 +15,17 @@ interface TopRegionReserveArgs {
 }
 
 /**
+ * Space kept between the floating cards and the first message, in px. The same
+ * as the `pb-2` under the expanded container's row.
+ */
+const COLLAPSED_CARDS_GAP_PX = 8;
+
+/** How far down the pane a floating card reaches: its inset plus its height. */
+function cardBottom(card: HTMLElement | null): number {
+  return card ? card.offsetTop + card.getBoundingClientRect().height : 0;
+}
+
+/**
  * Measure the top region (the floating breadcrumb and timeline cards, or the
  * pinned expanded container) and derive the `--delta-top-region-reserve` the
  * body's top padding and the articles' scroll margin read. Returns the refs
@@ -35,15 +46,15 @@ export function useTopRegionReserve({
   // `top`/`right`) at the shared `overlay-inset` so they read as one row
   // even though they are two separate boxes. Two things compensate for
   // those cards not occupying layout space: the body reserves
-  // `padding-top` equal to the visual row height (the taller of the two
-  // cards) so the first message is not hidden under them on initial
-  // paint, and `article[data-message-uuid]` carries a matching
-  // `scroll-margin-top` (index.css) so a timeline-jump
-  // `scrollIntoView({ block: 'start' })` lands the destination article
-  // just BELOW the floating row rather than hidden underneath it. Both
-  // feeds share one source: `Math.max(breadcrumbHeight,
-  // rightClusterHeight)`, measured via the ResizeObservers below and
-  // exposed as the `--delta-top-region-reserve` CSS variable.
+  // `padding-top` down to the bottom of the lower card, plus a small gap,
+  // so the first message is not hidden under them on initial paint, and
+  // `article[data-message-uuid]` carries a matching `scroll-margin-top`
+  // (index.css) so a timeline-jump `scrollIntoView({ block: 'start' })`
+  // lands the destination article just BELOW the floating row rather than
+  // hidden underneath it. Both feeds share one source: the larger
+  // `cardBottom` of the two cards plus `COLLAPSED_CARDS_GAP_PX`, measured
+  // via the ResizeObservers below and exposed as the
+  // `--delta-top-region-reserve` CSS variable.
   //
   // In the EXPANDED state the entire top region — the expanded timeline
   // card AND the row carrying the breadcrumb + pane toggle underneath it —
@@ -86,8 +97,8 @@ export function useTopRegionReserve({
   // The observation targets switch with `timelineExpanded`:
   //   - collapsed: observe BOTH `breadcrumbOverlayRef` and
   //     `rightClusterOverlayRef` (the two independent absolute floating
-  //     cards) and write `max(breadcrumbHeight, rightClusterHeight)` —
-  //     the visual row height those two cards form together.
+  //     cards) and write how far down the lower of them reaches, plus the
+  //     gap.
   //   - expanded: observe the single `expandedContainerRef` (the
   //     absolute container pinned to the top of the Panel's body region,
   //     holding the timeline card and the breadcrumb+pane-toggle under-row
@@ -126,13 +137,10 @@ export function useTopRegionReserve({
       return;
     }
     const apply = () => {
-      const breadcrumbHeight = breadcrumb
-        ? breadcrumb.getBoundingClientRect().height
-        : 0;
-      const clusterHeight = cluster
-        ? cluster.getBoundingClientRect().height
-        : 0;
-      setTopRegionReserve(Math.max(breadcrumbHeight, clusterHeight));
+      setTopRegionReserve(
+        Math.max(cardBottom(breadcrumb), cardBottom(cluster)) +
+          COLLAPSED_CARDS_GAP_PX,
+      );
     };
     apply();
     const observer = new ResizeObserver(apply);
