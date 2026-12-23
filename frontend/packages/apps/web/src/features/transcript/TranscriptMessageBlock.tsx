@@ -7,6 +7,7 @@ import {
 } from './claudeFormat';
 import { boardNoticeOf } from './boardNotice';
 import { MessageItem } from './MessageItem';
+import { MESSAGE_BLOCK_PADDING } from './messageSpacing';
 import { messageRendersProse, type ToolPairing } from './toolPairs';
 
 interface TranscriptMessageBlockProps {
@@ -40,9 +41,9 @@ export function TranscriptMessageBlock({
   setActiveThread,
 }: TranscriptMessageBlockProps) {
   const children = childMap.get(message.uuid) ?? [];
-  // A nested aside card is tightened and left-indented so it reads as a
-  // nested step rather than prose. Two independent things make a message
-  // one, and they are kept separate on purpose.
+  // A nested aside card is left-indented so it reads as a nested step rather
+  // than prose. Two independent things make a message one, and they are kept
+  // separate on purpose.
   //
   // Its *shape*: it renders only standalone cards, never prose — an
   // assistant tool call (`tool_use`), an orphan tool result (`tool_result`;
@@ -50,10 +51,8 @@ export function TranscriptMessageBlock({
   // survive are orphans Claude delivers as `role: user`), or the model's
   // reasoning when a provider delivers it as its own message. This is the
   // same `messageRendersProse` question `MessageItem` asks for the prose
-  // bubble, so the indent, the tightened gaps and the bubble cannot
-  // disagree, and a new card-rendering block kind is covered everywhere at
-  // once. It is asked before the user/prose split, so an orphan
-  // tool_result is treated as a card rather than a user turn.
+  // bubble, so the indent and the bubble cannot disagree, and a new
+  // card-rendering block kind is covered everywhere at once.
   //
   // Its *category*: the harness-injected task-notification card (a
   // collapsed `<task-notification>` user turn), Delta's own notice about a
@@ -67,31 +66,25 @@ export function TranscriptMessageBlock({
     boardNoticeOf(message) !== null ||
     message.role === 'meta' ||
     isUnknownCommandNoticeMessage(message);
-  const topGap = isNestedCard
-    ? 'pt-0.5'
-    : message.role === 'user'
-      ? 'pt-2'
-      : 'pt-1.5';
-  const bottomGap = isNestedCard
-    ? 'pb-0.5'
-    : message.role === 'user'
-      ? 'pb-1'
-      : 'pb-2';
   // Inset a nested card (left margin) so it reads as a nested step.
   const indent = isNestedCard ? 'ml-6 mr-0' : '';
   return (
     // One block per message: the message and its sub-thread chips. The
-    // block owns the vertical rhythm (not the message article), so adjacent
-    // messages are separated by a consistent gap while the chips hug their
-    // parent message just below it (see their small pt).
-    <div className={`${topGap} ${bottomGap} ${indent}`}>
+    // block owns the vertical rhythm (not the message article). Every kind of
+    // message gets the same padding, so the gap between two messages is 6px
+    // whatever they are. A message's timestamp sits closer to it (`mt-0.5`,
+    // 2px) than that, so it reads as belonging to the message above it. The
+    // chips do too: 4px above them, where the timestamp's line box already
+    // leaves space under the digits, against 12px below (the row's `pb-1.5`
+    // on top of the usual gap).
+    <div className={`${MESSAGE_BLOCK_PADDING} ${indent}`}>
       <MessageItem
         message={message}
         pairing={pairing}
         isLatest={message.uuid === latestAssistantUuid}
       />
       {children.length > 0 && (
-        <div className="flex flex-wrap justify-end gap-1.5 px-3 pt-1.5">
+        <div className="flex flex-wrap justify-end gap-1.5 px-3 pt-1 pb-1.5">
           {children.map((child) => (
             // The wrapper carries the scroll target id so a breadcrumb
             // "go up" can bring this chip into view (see scrollToChildRef).

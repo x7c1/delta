@@ -66,9 +66,9 @@ export function TranscriptTopRegion({
   //      `TIMELINE_TOGGLE_BUTTON_CLASS` / `PANE_TOGGLE_BUTTON_CLASS`)
   //      so the floating elements stay legible against any conversation
   //      content scrolling underneath. The body reserves
-  //      `padding-top: var(--delta-top-region-reserve)` equal to the
-  //      taller of the two cards, so the first message clears them on
-  //      initial paint.
+  //      `padding-top: var(--delta-top-region-reserve)` down to the
+  //      bottom of the lower card plus a small gap, so the first message
+  //      clears them on initial paint.
   //
   //   2. EXPANDED: a SINGLE absolute container pinned to the top of
   //      the Panel's body region holds the entire top region —
@@ -214,8 +214,8 @@ export function TranscriptTopRegion({
         data-expanded="false"
         // Layout-less wrapper: zero height in the document flow, just a
         // host for the two absolute children below. The body's measured
-        // padding-top reserve (driven by Math.max of the two children's
-        // heights) clears space for them above the first message.
+        // padding-top reserve (driven by how far down the two children
+        // reach) clears space for them above the first message.
         className="contents"
       >
         {collapsedBreadcrumbCard}

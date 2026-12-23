@@ -33,6 +33,7 @@ import { ApiClient } from '@delta/api-client';
 import { ApiProvider } from '../../data/apiContext';
 import { useNavStore } from '../../store/navStore';
 import { TranscriptPane } from './TranscriptPane';
+import { MESSAGE_BLOCK_PADDING } from './messageSpacing';
 import {
   NO_METADATA,
   renderPane,
@@ -470,19 +471,20 @@ describe('TranscriptPane', () => {
       return item.parentElement!;
     };
 
-    // The reasoning message is a nested step: left-indented and tightened —
+    // The reasoning message is a nested step: left-indented,
     // byte-for-byte the layout the tool row beside it gets.
     const reasoning = await blockOf('m-reasoning');
     const tool = await blockOf('m-tool');
     expect(reasoning.className).toContain('ml-6');
-    expect(reasoning.className).toContain('pt-0.5');
-    expect(reasoning.className).toContain('pb-0.5');
     expect(reasoning.className).toBe(tool.className);
 
     // A prose reply keeps the full-width prose layout.
     const reply = await blockOf('m-reply');
     expect(reply.className).not.toContain('ml-6');
-    expect(reply.className).not.toContain('pt-0.5');
+
+    // Prose and nested steps are spaced alike.
+    expect(reply.className).toContain(MESSAGE_BLOCK_PADDING);
+    expect(tool.className).toContain(MESSAGE_BLOCK_PADDING);
 
     // A reply that also carries a tool call still nests (regression guard: it
     // nested before via the tool-block check and must keep doing so).
