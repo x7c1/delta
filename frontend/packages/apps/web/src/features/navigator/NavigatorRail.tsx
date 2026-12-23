@@ -1,4 +1,3 @@
-import { displayBranch } from '@delta/model';
 import type { SessionListItem } from '@delta/wire-gen';
 import { useListedSessionThreads } from '@delta/api-client';
 import { Spinner, cn } from '@delta/ui-kit';
@@ -6,6 +5,7 @@ import { useApiClient } from '../../data/apiContext';
 import { noticeOf, threadIsRunning, useLiveStore } from '../../store/liveStore';
 import { useNavStore } from '../../store/navStore';
 import { NavigatorToggle } from './NavigatorToggle';
+import { repositoryName, sessionName } from './sessionNames';
 
 /** The rail's width: Tailwind's `w-12`. */
 export const RAIL_WIDTH = '3rem';
@@ -64,13 +64,8 @@ function RailTile({ item }: { item: SessionListItem }) {
   if (!item.open && !starting && !focused && !unread && !permission && !question) {
     return null;
   }
-  const repository =
-    (item.session.repository_display_name ?? item.session.cwd)
-      .split('/')
-      .filter((part) => part !== '')
-      .at(-1) ?? '?';
-  const branch = item.session.branch_at_launch;
-  const name = branch === null ? (item.session.title ?? id.slice(0, 8)) : displayBranch(branch);
+  const repository = repositoryName(item);
+  const name = sessionName(item);
   const state = permission
     ? 'awaiting permission'
     : question

@@ -8,8 +8,8 @@ interface TopRegionReserveArgs {
   newSession: boolean;
   /** The active thread, or null. */
   activeThread: Thread | null;
-  /** Whether the active thread is a sub-thread (the breadcrumb shows). */
-  isOnSubThread: boolean;
+  /** Whether the breadcrumb shows. */
+  showBreadcrumb: boolean;
   /** The right pane's reopen button, or null. */
   paneToggleButton: ReactNode;
 }
@@ -24,7 +24,7 @@ export function useTopRegionReserve({
   timelineExpanded,
   newSession,
   activeThread,
-  isOnSubThread,
+  showBreadcrumb,
   paneToggleButton,
 }: TopRegionReserveArgs) {
   // In the COLLAPSED state the top row is rendered as two independent
@@ -151,7 +151,7 @@ export function useTopRegionReserve({
     timelineExpanded,
     newSession,
     activeThread?.id,
-    isOnSubThread,
+    showBreadcrumb,
     paneToggleButton,
   ]);
 

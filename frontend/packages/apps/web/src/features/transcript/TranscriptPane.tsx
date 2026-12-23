@@ -58,10 +58,21 @@ import { TranscriptTailCards } from './TranscriptTailCards';
  */
 const CLICK_DRAG_SLOP_PX = 6;
 
+/** The focused session's name, and the repository it works in. */
+export interface SessionLabel {
+  name: string;
+  repository: string;
+}
+
 export interface TranscriptPaneProps {
   threads: Thread[];
   /** The active thread, or null for the cold-start / new-session state. */
   activeThread: Thread | null;
+  /**
+   * What to call the focused session at the top of the conversation, or `null`
+   * while the session list is open and shows it.
+   */
+  sessionLabel?: SessionLabel | null;
   /** True when the focused session is closed (read-only viewing; a Send resumes it). */
   readOnly: boolean;
   /**
@@ -150,6 +161,7 @@ export function TranscriptPane({
   newSession = false,
   workdirMandatory = false,
   paneToggleButton = null,
+  sessionLabel = null,
   providerHasTerminal,
   providerHasAllowForSession,
   hooksUnreachable = false,
@@ -522,7 +534,10 @@ export function TranscriptPane({
 
   const breadcrumbItems = ancestry.map((thread, index) => ({
     key: thread.id,
-    label: thread.title,
+    // The main thread goes by its session's name: "main" says nothing about
+    // which session it is.
+    label: index === 0 && sessionLabel ? sessionLabel.name : thread.title,
+    title: sessionLabel ? (index === 0 ? sessionLabel.name : thread.title) : undefined,
     onClick: () => {
       // Remember the child one level down toward where we are, so after landing
       // on this ancestor the scroll effect reveals the chip where that branch
@@ -537,7 +552,9 @@ export function TranscriptPane({
   // you are drilled into a sub-thread (ancestry is [main › … › current]). On the
   // main thread the ancestry is just [main], a lone crumb that reads as abrupt
   // noise — so it stays hidden even when the session has branched elsewhere.
-  const isOnSubThread = ancestry.length > 1;
+  // With a session label that crumb names the session, so it shows.
+  const showBreadcrumb =
+    ancestry.length > 1 || (sessionLabel !== null && ancestry.length === 1);
 
   // Show the live assistant preview on the thread it belongs to whenever a
   // preview exists with text. `done` only means every chunk of the message has
@@ -648,7 +665,7 @@ export function TranscriptPane({
     timelineExpanded,
     newSession,
     activeThread,
-    isOnSubThread,
+    showBreadcrumb,
     paneToggleButton,
   });
 
@@ -686,7 +703,8 @@ export function TranscriptPane({
       newSession={newSession}
       threads={threads}
       activeThread={activeThread}
-      isOnSubThread={isOnSubThread}
+      showBreadcrumb={showBreadcrumb}
+      repository={sessionLabel?.repository ?? null}
       paneToggleButton={paneToggleButton}
       breadcrumbItems={breadcrumbItems}
       bodyRef={bodyRef}

@@ -30,6 +30,7 @@ import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { CommsLogPane } from '../comms/CommsLogPane';
 import { NavigatorColumn } from '../navigator/NavigatorColumn';
 import { RAIL_WIDTH } from '../navigator/NavigatorRail';
+import { repositoryName, sessionName } from '../navigator/sessionNames';
 import { FailedSessionPane } from '../session-failure/FailedSessionPane';
 import { SettingsView } from '../settings/SettingsView';
 import { TranscriptPane } from '../transcript/TranscriptPane';
@@ -804,6 +805,12 @@ export function WorkspaceScreen() {
       </>
     );
 
+  // The session list names the focused session; the rail has room for a letter.
+  const sessionLabel =
+    navigatorCollapsed && focusedItem
+      ? { name: sessionName(focusedItem), repository: repositoryName(focusedItem) }
+      : null;
+
   return (
     // `overflow-clip`, not `overflow-hidden`: hidden still makes this box a
     // scroll container, so any ancestor-walking scroll (scrollIntoView from a
@@ -842,6 +849,7 @@ export function WorkspaceScreen() {
             threads={threads}
             activeThread={activeThread}
             readOnly={!focusedOpen}
+            sessionLabel={sessionLabel}
             spawning={focusedSpawning}
             paneToggleButton={paneToggleButton}
             // The raw capability, NOT `focusedHasTerminal`: that flag folds in a

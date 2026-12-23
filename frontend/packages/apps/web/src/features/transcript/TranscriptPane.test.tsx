@@ -31,6 +31,7 @@ import {
 } from '@delta/api-mocks';
 import { ApiClient } from '@delta/api-client';
 import { ApiProvider } from '../../data/apiContext';
+import { useNavStore } from '../../store/navStore';
 import { TranscriptPane } from './TranscriptPane';
 import {
   NO_METADATA,
@@ -72,6 +73,36 @@ describe('TranscriptPane', () => {
     expect(
       within(breadcrumb).getByRole('button', { name: 'main' }),
     ).toBeInTheDocument();
+  });
+
+  it('names the session on its main thread when given a label', async () => {
+    renderPane(mockThreads, MAIN_THREAD_ID, {
+      sessionLabel: { name: 'fix/rail-tile', repository: 'delta' },
+    });
+
+    const breadcrumb = await screen.findByRole('navigation', {
+      name: 'Breadcrumb',
+    });
+    expect(within(breadcrumb).getByText('fix/rail-tile')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(breadcrumb.parentElement).toHaveTextContent('deltafix/rail-tile');
+  });
+
+  it('puts the session name in place of "main" above a sub-thread', async () => {
+    renderPane(mockThreads, BRANCH_THREAD_ID, {
+      sessionLabel: { name: 'fix/rail-tile', repository: 'delta' },
+    });
+
+    const breadcrumb = await screen.findByRole('navigation', {
+      name: 'Breadcrumb',
+    });
+    expect(within(breadcrumb).queryByText('main')).toBeNull();
+    fireEvent.click(
+      within(breadcrumb).getByRole('button', { name: 'fix/rail-tile' }),
+    );
+    expect(useNavStore.getState().activeThreadId).toBe(MAIN_THREAD_ID);
   });
 
   it('hides the breadcrumb until the session has branched', async () => {
