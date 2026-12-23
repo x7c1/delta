@@ -93,6 +93,7 @@ test('Settings registers a prompt template and lists it by label', async ({
     'Keyboard shortcuts',
     'Storage',
     'Erase everything',
+    'About',
   ]);
 
   await dialog.getByTestId('settings-category-prompt-templates').click();
@@ -175,6 +176,7 @@ test('Settings dialog keeps a fixed frame across category switches', async ({
     { id: 'keyboard-shortcuts', section: 'keyboard-shortcuts-section' },
     { id: 'storage', section: 'storage-section' },
     { id: 'erase-everything', section: 'storage-erase' },
+    { id: 'about', section: 'about-section' },
   ];
 
   // The rail is inside the panel, so a moving panel drags the rail with it.

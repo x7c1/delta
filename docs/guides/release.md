@@ -122,11 +122,14 @@ jobs, each holding only the access its step needs:
    anything is built, unless the workspace version at that commit is the
    version `plan` read from the title.
 3. **`bundles`** (read-only) calls `bundle.yml`, which builds each platform
-   from that commit and uploads the bundle as a workflow artifact. The build
-   jobs get no write token and keep no git credentials, so nothing they run —
-   an action, a build script, a dependency's install-time code — can change a
-   Release or push. A release build restores no compiled `backend/target`
-   cache, only the downloaded crate sources.
+   from that commit and uploads the bundle as a workflow artifact. It installs
+   `cargo-about` and builds the web app with `DELTA_BUILD_ORIGIN=release`, so a
+   bundle without the complete list of
+   [third-party licences](development/README.md#third-party-licences) is never
+   built. The build jobs get no write token and keep no git credentials, so
+   nothing they run — an action, a build script, a dependency's install-time
+   code — can change a Release or push. A release build restores no compiled
+   `backend/target` cache, only the downloaded crate sources.
 4. **`sign`** (no token; the `release-signing` environment) signs each file
    in the table above with the release key and uploads the signatures as a
    workflow artifact ([Signing](#signing)).

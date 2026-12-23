@@ -2,7 +2,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { bundleBudget } from './bundle-budget';
+import { bundleBudget } from './bundle-budget.ts';
+import { NPM_LICENSES_FILE } from './licenses/npmLicensesFile.ts';
+import { workerPackages } from './licenses/workerPackages.ts';
 
 // The Delta server the dev server proxies to. DELTA_PORT lets a non-default
 // backend be targeted — used by the fake-mode e2e suite, which boots its
@@ -52,16 +54,25 @@ const contentSecurityPolicy =
 const BUNDLE_BUDGET_KB = 1200;
 const CHUNK_BUDGETS_KB = { elkWorker: 1550 };
 
+const workerLicenses = workerPackages(NPM_LICENSES_FILE);
+
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
     bundleBudget(BUNDLE_BUDGET_KB, CHUNK_BUDGETS_KB),
+    workerLicenses.main,
   ],
   worker: {
-    plugins: () => [bundleBudget(BUNDLE_BUDGET_KB, CHUNK_BUDGETS_KB)],
+    plugins: () => [
+      bundleBudget(BUNDLE_BUDGET_KB, CHUNK_BUDGETS_KB),
+      workerLicenses.worker,
+    ],
   },
   build: {
+    // The bundled npm packages with their licences, which `licenses/collect.ts`
+    // (run by `make web-dist`) turns into the list Settings → About shows.
+    license: { fileName: NPM_LICENSES_FILE },
     // The largest budget: `bundleBudget` holds each chunk to its own.
     chunkSizeWarningLimit: Math.max(
       BUNDLE_BUDGET_KB,

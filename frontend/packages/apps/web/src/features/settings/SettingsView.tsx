@@ -5,6 +5,7 @@ import {
   type SettingsCategoryId,
   useSettingsStore,
 } from '../../store/settingsStore';
+import { AboutSection } from './about/AboutSection';
 import { EraseBlock } from './storage/EraseBlock';
 import { StorageSection } from './storage/StorageSection';
 import { LaunchOptionsSection } from './LaunchOptionsSection';
@@ -97,6 +98,11 @@ export function SettingsView() {
       // where a long worktree list would push it below a scroll.
       parent: 'storage',
       render: (active) => <EraseBlock active={active} />,
+    },
+    {
+      id: 'about',
+      label: 'About',
+      render: (active) => <AboutSection active={active} />,
     },
   ];
 
@@ -203,6 +209,9 @@ export function SettingsView() {
           })}
         </div>
         <div
+          // A pane of its own per category, so each opens at its top rather
+          // than at the scroll position of the one shown before.
+          key={active.id}
           role="tabpanel"
           id={`settings-panel-${active.id}`}
           aria-labelledby={`settings-tab-${active.id}`}

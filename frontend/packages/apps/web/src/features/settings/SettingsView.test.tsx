@@ -108,6 +108,13 @@ describe('SettingsView', () => {
       expect(await screen.findByTestId('clone-roots-section')).toBeInTheDocument();
     });
 
+    it('opens a category at its top after another was scrolled', () => {
+      renderSettings();
+      screen.getByRole('tabpanel').scrollTop = 500;
+      switchToCloneRoots();
+      expect(screen.getByRole('tabpanel').scrollTop).toBe(0);
+    });
+
     it('persists the active category to localStorage', () => {
       renderSettings();
       switchToCloneRoots();
@@ -133,6 +140,7 @@ describe('SettingsView', () => {
         'Keyboard shortcuts',
         'Storage',
         'Erase everything',
+        'About',
       ]);
       expect(
         screen.getByTestId('settings-category-launch-options'),

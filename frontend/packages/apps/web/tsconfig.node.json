@@ -2,7 +2,8 @@
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["*.ts", "e2e", "e2e-fake", "e2e-real"]
+  "include": ["*.ts", "licenses", "e2e", "e2e-fake", "e2e-real"]
 }

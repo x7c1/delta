@@ -45,12 +45,13 @@ reset:
 
 # --- Serve the built frontend from delta-server --------------------------------
 
-## web-dist: build the web SPA (and the workspace libraries it needs) into frontend/packages/apps/web/dist for the embedded server
+## web-dist: build the web SPA (and the workspace libraries it needs) into frontend/packages/apps/web/dist for the embedded server, with the licence list Settings → About shows (complete only with cargo-about installed; DELTA_BUILD_ORIGIN=release refuses an incomplete one)
 # Mock mode and a foreign API base are dev-only knobs: unset them so an exported
 # value in the caller's shell cannot leak into the build the server embeds.
 .PHONY: web-dist
 web-dist:
 	cd frontend && env -u VITE_API_MOCK -u VITE_API_BASE_URL pnpm --filter "@delta/web..." build
+	cd frontend && pnpm --filter @delta/web run collect-licenses
 
 ## server-embedded: release-build delta-server with the built SPA compiled in (`embed-web`); serves the app at http://127.0.0.1:7878/
 .PHONY: server-embedded
@@ -172,6 +173,11 @@ audit:
 	cd backend && cargo deny check advisories
 	cd frontend && pnpm audit --prod
 
+## licenses-check: collect the licences of everything the bundles ship, as a release build does: fail, naming the package, on a licence that is not allowed or a missing text (builds the web app; needs cargo-about: `cargo install cargo-about@0.9.3 --locked --features cli`; CI's audit job, not part of `make check`)
+.PHONY: licenses-check
+licenses-check:
+	DELTA_BUILD_ORIGIN=release $(MAKE) --no-print-directory web-dist
+
 # --- Quality gate -------------------------------------------------------------
 
 ## build: build backend and frontend
@@ -192,12 +198,13 @@ lint:
 	cd backend && cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings
 	cd frontend && pnpm -r lint
 
-## check: full pre-PR gate — everything CI runs except the network-bound dependency audit (`make audit`): backend fmt/build/test/clippy/rustdoc/file length + generated-bindings freshness + vendored-schema form + frontend build/typecheck/test/lint/file length + the embedded-server build/test (`embed-web`) + the desktop-shell build/test/clippy + both Playwright suites (needs tmux) + the release version writer's test + the workflow pin check and its test — plus the canary gate's, the re-vendor script's, gen-check's, the test-residue sweep's and the system setup script's own stubbed tests, which CI does not run. A dependency graph: `make -j4 check` runs independent steps concurrently (add `-O` to keep each step's output together)
+## check: full pre-PR gate — everything CI runs except the dependency audit and licence check (`make audit`, `make licenses-check`): backend fmt/build/test/clippy/rustdoc/file length + generated-bindings freshness + vendored-schema form + frontend build/typecheck/test/lint/file length + the embedded-server build/test (`embed-web`) + the desktop-shell build/test/clippy + both Playwright suites (needs tmux) + the release version writer's test + the workflow pin check and its test — plus the canary gate's, the re-vendor script's, gen-check's, the test-residue sweep's and the system setup script's own stubbed tests, which CI does not run. A dependency graph: `make -j4 check` runs independent steps concurrently (add `-O` to keep each step's output together)
 # The point of this target is that passing it means CI will pass, so it has to
 # stay a superset of what the workflow runs — including BOTH Playwright suites.
-# The one exception is CI's `audit` job (`make audit`): it fetches advisory
-# data over the network, and its verdict changes when a new advisory is
-# published rather than when the code does.
+# The one exception is CI's `audit` job. `make audit` fetches advisory data
+# over the network, and its verdict changes when a new advisory is published
+# rather than when the code does; `make licenses-check` needs cargo-about,
+# which nothing else here does.
 # `e2e` is the mock-backed one and `e2e-fake` drives the real backend through
 # tmux with the scripted fake agent binaries; they run different specs, so
 # leaving either out lets a suite fail in CI that a green local gate claimed to

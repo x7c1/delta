@@ -98,8 +98,10 @@ lengths, the generated-bindings freshness check, the vendored Codex schema's
 stored form, the canary gate's, the re-vendor script's, the freshness
 check's and the system setup script's own stubbed tests, the workflow pin
 check and its test) **plus both Playwright suites**, so passing it means CI
-will pass — except CI's dependency audit, which needs the network (see
-[Workflows and dependency audit](#workflows-and-dependency-audit)).
+will pass — except CI's `audit` job: the dependency audit, which needs the
+network (see [Workflows and dependency audit](#workflows-and-dependency-audit)),
+and the licence check, which needs `cargo-about` (see
+[Third-party licences](#third-party-licences)).
 `make check` needs tmux, because `make e2e-fake` drives the real backend
 through one, and `jq`, which is what the vendored schema's stored form is
 defined in terms of.
@@ -361,10 +363,12 @@ compile time, from the `DELTA_BUILD_ORIGIN` environment variable
 | unset, empty, or anything else | `local` |
 
 Only the bundle workflow (`.github/workflows/bundle.yml`, its `tauri-action`
-step) sets it to `release`; `make desktop-build`, `make desktop-dev`,
+step) compiles with `release`; `make desktop-build`, `make desktop-dev`,
 `cargo build` and `make dev` all build `local`, so a build can only claim
 `release` by asking for it. The value is read when compiling, never at run
-time, and changing it rebuilds `delta-server`.
+time, and changing it rebuilds `delta-server`. `make web-dist` reads the same
+variable: with `release` it refuses to write an incomplete
+[licence list](#third-party-licences).
 
 The build origin decides the version
 [`GET /api/version`](../api/settings.md#get-apiversion) answers, and so the
@@ -384,7 +388,8 @@ in the last two cases whatever the page shows.
 
 To try Update locally, temporarily set the workspace version (`version` under
 `[workspace.package]` in `backend/Cargo.toml`) below the latest release and run
-`DELTA_BUILD_ORIGIN=release make desktop-dev`. The dev build keeps its own data
+`DELTA_BUILD_ORIGIN=release make desktop-dev` (which needs
+[`cargo-about`](#third-party-licences)). The dev build keeps its own data
 directory, so the download lands in that directory's `updates/`, not the
 installed app's. The next build without the variable is `local` again.
 Install needs the update helper and its polkit policy where the `.deb` puts
@@ -506,7 +511,7 @@ of its configs. Each package under `frontend/packages/` uses the same layout:
 | `tsconfig.json` | Nothing itself: a solution config whose `references` list the package's other configs | — |
 | `tsconfig.build.json` | The package's entry point (`src/index.ts`; `src/main.tsx` in `@delta/web`) and everything it imports | `dist/` (`dist-types/` in `@delta/web`) |
 | `tsconfig.test.json` | All of `src/`, tests and test helpers included; extends the build config | nothing |
-| `tsconfig.node.json` | Files outside `src/` that run under Node: tool configs (`vite.config.ts`, `vitest.config.ts`, `playwright*.config.ts`), the Playwright suites and their helpers. Only in packages that have such files | nothing |
+| `tsconfig.node.json` | Files outside `src/` that run under Node: tool configs (`vite.config.ts`, `vitest.config.ts`, `playwright*.config.ts`), the Playwright suites and their helpers, the licence collection (`licenses/`). Only in packages that have such files | nothing |
 
 The build config lists entry points in `files` rather than all of `src` so that
 tests never reach the emitted output; the test config is what makes sure no
@@ -597,3 +602,66 @@ commands locally (one-time: `cargo install cargo-deny --locked`). Both fetch
 advisory data over the network, and their verdict changes when an advisory is
 published rather than when the code does, so the audit runs in CI and on
 demand, and is not part of `make check`.
+
+## Third-party licences
+
+The bundles contain compiled crates and bundled npm packages whose licences ask
+for their text to be distributed too. Settings → About shows them, together
+with Delta's own licence. The list is one file,
+`third-party-licenses.json` in the web app's `dist/`, which `embed-web`
+compiles into the server like the rest of `dist/`. Every `make web-dist` (and
+so every target that embeds the app) generates it; it is never committed, so a
+dependency update leaves nothing to regenerate. `make dev`, `make mock` and a
+plain `pnpm build` have no list, and About says so.
+
+`frontend/packages/apps/web/licenses/` holds the collection. `collect.ts`, which
+Node runs directly after the build (22.18 or later), merges:
+
+- **npm** — the packages Vite's `build.license` lists as bundled, plus those
+  only a Web Worker imports, which `workerPackages.ts` adds because a worker is
+  a build of its own.
+- **Rust** — what `cargo-about` reports for `delta-desktop` and
+  `delta-update-helper`, configured by `backend/about.toml` to cover every
+  bundled platform, so each platform shows the same list. Where it recognises
+  no licence file in a crate, it gives the licence's standard text, which names
+  no copyright holder; the crate's own licence files are used instead if it has
+  any. Install it once:
+
+  ```bash
+  cargo install cargo-about@0.9.3 --locked --features cli
+  ```
+
+- **The supplement** — `supplement.ts`, for what those two lack (below).
+
+Without `cargo-about`, `make web-dist` still succeeds: it leaves the Rust
+packages out, marks the list incomplete, which About tells the user, and prints
+the install command. With `DELTA_BUILD_ORIGIN=release` that is an error.
+`make licenses-check` runs the collection that way; CI's `audit` job runs it on
+every pull request. It is not part of `make check`, which must not need
+`cargo-about`.
+
+The collection fails, naming the package, in these cases:
+
+- **The licence is not allowed.** The allowed licences are `accepted` in
+  `backend/about.toml` for crates and `allowedLicenses.ts` for npm packages.
+  First check that the licence is compatible with Delta's GPL-3.0-only and that
+  showing its text is all it asks for. If so, add its SPDX identifier to the
+  list; if not, do not take the dependency. When a package offers several
+  licences and one is unusable for Delta, name the one Delta takes under
+  `chosen` in the supplement, as for elkjs, and About states it.
+- **There is no licence text, or it has an unfilled placeholder** such as
+  `<year> <copyright holders>`. The published package has no licence file, or
+  one nobody filled in. Copy the licence file from the package's repository
+  into `notices/` and name it under `notices` in the supplement. If the
+  repository has no copyright notice either, do not make one up: say so at the
+  top of the file, above the standard text, as for `is-node-process`.
+
+The supplement also names npm packages that reach the output without a
+JavaScript module (`unlistedNpmPackages`): Tailwind CSS, whose base styles are
+in the built CSS. Add a package there when its CSS or assets are bundled but its
+code is not. The collection reports a notice that no package needs any more;
+remove it.
+
+The `.deb` also installs `/usr/share/doc/delta-desktop/copyright`
+(`backend/crates/apps/delta-desktop/linux/copyright`), which names Delta's
+licence and source and points to About for the rest.

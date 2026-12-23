@@ -38,12 +38,14 @@ jobs:
   # Known advisories in the dependencies that ship: the backend's lockfile
   # (backend/deny.toml says how unmaintained and yanked crates count) and the
   # frontend's production dependencies. Both fetch advisory data over the
-  # network, so this runs here and as `make audit`, not in `make check`.
+  # network, so this runs here and as `make audit`, not in `make check`. The
+  # job also collects the licences of those dependencies, so one whose licence
+  # is not allowed fails the pull request that adds it.
   audit:
     # See `workflow-pins`: a draft release PR is not judged.
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && startsWith(github.head_ref, 'release/')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,6 +57,10 @@ jobs:
 
       - name: Install cargo-deny
         run: cargo install cargo-deny@0.20.2 --locked
+
+      # Keep the version the same as in frontend/packages/apps/web/licenses/collect.ts.
+      - name: Install cargo-about
+        run: cargo install cargo-about@0.9.3 --locked --features cli
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -68,6 +74,14 @@ jobs:
 
       - name: Audit dependencies
         run: make audit
+
+      # The npm half of the list comes from the web build.
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: frontend
+
+      - name: Check the third-party licences
+        run: make licenses-check
 
   backend:
     # See `workflow-pins`: a draft release PR is not judged.

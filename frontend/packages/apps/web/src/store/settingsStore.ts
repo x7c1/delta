@@ -18,7 +18,8 @@ export type SettingsCategoryId =
   | 'default-provider'
   | 'keyboard-shortcuts'
   | 'storage'
-  | 'erase-everything';
+  | 'erase-everything'
+  | 'about';
 
 /**
  * The default category on a fresh install: Launch options. It is the oldest and
@@ -42,6 +43,7 @@ const SETTINGS_CATEGORY_IDS: readonly SettingsCategoryId[] = [
   'keyboard-shortcuts',
   'storage',
   'erase-everything',
+  'about',
 ];
 
 /**
