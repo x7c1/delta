@@ -164,9 +164,9 @@ test('Settings dialog keeps a fixed frame across category switches', async ({
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
 
-  // Every category, paired with the section its pane mounts, so each
+  // Every category, and About, paired with the section its pane mounts, so each
   // measurement happens after the swap has settled.
-  const categories = [
+  const categories: { id: string; section: string; button?: string }[] = [
     { id: 'launch-options', section: 'launch-options-section' },
     { id: 'prompt-templates', section: 'prompt-templates-section' },
     { id: 'clone-roots', section: 'clone-roots-section' },
@@ -175,6 +175,7 @@ test('Settings dialog keeps a fixed frame across category switches', async ({
     { id: 'keyboard-shortcuts', section: 'keyboard-shortcuts-section' },
     { id: 'storage', section: 'storage-section' },
     { id: 'erase-everything', section: 'storage-erase' },
+    { button: 'settings-about', id: 'about', section: 'about-section' },
   ];
 
   // The rail is inside the panel, so a moving panel drags the rail with it.
@@ -184,7 +185,9 @@ test('Settings dialog keeps a fixed frame across category switches', async ({
 
   let frame: { height: number; top: number; railTop: number } | null = null;
   for (const category of categories) {
-    await dialog.getByTestId(`settings-category-${category.id}`).click();
+    await dialog
+      .getByTestId(category.button ?? `settings-category-${category.id}`)
+      .click();
     await expect(dialog.getByTestId(category.section)).toBeVisible();
 
     const panelBox = await dialog.boundingBox();

@@ -13,7 +13,7 @@ import {
   expect,
   it,
 } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { createHandlers } from '@delta/api-mocks';
 import { useNavStore } from '../../store/navStore';
 import type { SettingsCategoryId } from '../../store/settingsStore';
@@ -108,6 +108,13 @@ describe('SettingsView', () => {
       expect(await screen.findByTestId('clone-roots-section')).toBeInTheDocument();
     });
 
+    it('opens a category at its top after another was scrolled', () => {
+      renderSettings();
+      screen.getByRole('tabpanel').scrollTop = 500;
+      switchToCloneRoots();
+      expect(screen.getByRole('tabpanel').scrollTop).toBe(0);
+    });
+
     it('persists the active category to localStorage', () => {
       renderSettings();
       switchToCloneRoots();
@@ -149,6 +156,49 @@ describe('SettingsView', () => {
       expect(
         screen.getByTestId('settings-category-default-provider'),
       ).toHaveAttribute('aria-selected', 'false');
+    });
+
+    describe('About, opened from the footer', () => {
+      it('shows About in place of the category, with no tab selected', () => {
+        renderSettings();
+        fireEvent.click(screen.getByTestId('settings-about'));
+
+        expect(screen.getByTestId('about-section')).toBeInTheDocument();
+        expect(screen.queryByTestId('launch-options-section')).toBeNull();
+        expect(screen.getByRole('region', { name: 'About' })).toBeInTheDocument();
+        expect(screen.getByTestId('settings-about')).toHaveAttribute(
+          'aria-current',
+          'true',
+        );
+        expect(screen.queryByRole('tab', { selected: true })).toBeNull();
+        // The rail can still be reached with Tab.
+        expect(
+          screen.getByTestId('settings-category-launch-options'),
+        ).toHaveAttribute('tabindex', '0');
+      });
+
+      it('goes back to the category it was opened over', () => {
+        renderSettings();
+        fireEvent.click(screen.getByTestId('settings-about'));
+        fireEvent.click(screen.getByTestId('settings-category-launch-options'));
+
+        expect(screen.getByTestId('launch-options-section')).toBeInTheDocument();
+        expect(screen.queryByTestId('about-section')).toBeNull();
+        expect(screen.getByTestId('settings-about')).not.toHaveAttribute(
+          'aria-current',
+        );
+      });
+
+      it('is not remembered: the dialog reopens on the last category', () => {
+        useSettingsStore.setState({ activeCategory: 'appearance' });
+        renderSettings();
+        fireEvent.click(screen.getByTestId('settings-about'));
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        act(() => useNavStore.setState({ settingsOpen: true }));
+
+        expect(screen.getByTestId('appearance-section')).toBeInTheDocument();
+        expect(screen.queryByTestId('about-section')).toBeNull();
+      });
     });
 
     describe('Erase everything, the child of Storage', () => {

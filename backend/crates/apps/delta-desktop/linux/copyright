@@ -1,0 +1,20 @@
+Delta
+Source: https://github.com/x7c1/delta
+
+Copyright (C) 2026 x7c1
+
+Delta is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License, version 3, as published by the Free
+Software Foundation.
+
+Delta is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+On Debian systems, the full text of the GNU General Public License, version 3,
+is in /usr/share/common-licenses/GPL-3. It is also at
+https://github.com/x7c1/delta/blob/main/LICENSE.
+
+This package contains third-party software under licences of its own. Delta
+lists each package with its licence and copyright notice in
+Settings -> About.

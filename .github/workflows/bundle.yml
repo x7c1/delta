@@ -35,6 +35,9 @@ on:
       # carries the version the bundle file names use.
       - backend/Cargo.toml
       - backend/Cargo.lock
+      # What the licence list in the bundles is made from, besides the lockfiles.
+      - backend/about.toml
+      - LICENSE
       - .github/workflows/bundle.yml
       - Makefile
       - frontend/**
@@ -85,7 +88,7 @@ jobs:
     # the event is the caller's (workflow_run or workflow_dispatch).
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && startsWith(github.head_ref, 'release/')) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       # The system libraries the shell (Tauri v2: WebKitGTK 4.1, GTK 3, the
       # app-indicator and SVG libraries) links against on Linux — the list
@@ -198,10 +201,19 @@ jobs:
         run: pnpm install --frozen-lockfile
         working-directory: frontend
 
+      # Collects the Rust half of the licence list the next step puts in dist/.
+      # Keep the version the same as in frontend/packages/apps/web/licenses/collect.ts.
+      - name: Install cargo-about
+        run: cargo install cargo-about@0.9.3 --locked --features cli
+
       # tauri.conf.json has no build section: the shell embeds the web app's
       # dist/ through delta-server's `embed-web` feature, so the SPA has to be
       # built before `tauri build` compiles it in (as `make desktop-build` does).
+      # As a release build it fails rather than leave the licence list
+      # incomplete.
       - name: Build the web app
+        env:
+          DELTA_BUILD_ORIGIN: release
         run: make web-dist
 
       # The .deb carries the update helper, which tauri.linux.conf.json takes
