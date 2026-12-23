@@ -24,7 +24,9 @@ import {
  * session it lands on, however it left (see `lastThreadBySession` in
  * `navStore`), so a sub-thread the user was reading is there again on the way
  * back; a session with nothing remembered opens on main. Only this shortcut
- * restores: a card click and every other way into a session open main.
+ * and a tile of the collapsed navigator rail restore (both through
+ * `switchSessionToLastThread`): a card click in the session list and every
+ * other way into a session open main.
  *
  * @param orderedIds The loaded sessions' ids in the order the list shows them.
  *   Only these count: the shortcut never fetches another page.
@@ -65,7 +67,7 @@ export function useSessionSwitchShortcut(
       if (target === null || target === nav.focusedSessionId) {
         return;
       }
-      nav.switchSessionByShortcut(target);
+      nav.switchSessionToLastThread(target);
       scroll(ids.indexOf(target));
     };
     window.addEventListener('keydown', onKeyDown, { capture: true });
