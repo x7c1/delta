@@ -22,7 +22,10 @@ export interface LicensedPackage {
 }
 
 export interface LicenseList {
-  /** False when the build left the Rust packages out. */
+  /**
+   * False when the build left out the Rust packages or the Rust standard
+   * library.
+   */
   complete: boolean;
   /** Delta's own licence. */
   delta: { license: string; text: number };

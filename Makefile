@@ -45,7 +45,7 @@ reset:
 
 # --- Serve the built frontend from delta-server --------------------------------
 
-## web-dist: build the web SPA (and the workspace libraries it needs) into frontend/packages/apps/web/dist for the embedded server, with the licence list Settings → About shows (complete only with cargo-about installed; DELTA_BUILD_ORIGIN=release refuses an incomplete one)
+## web-dist: build the web SPA (and the workspace libraries it needs) into frontend/packages/apps/web/dist for the embedded server, with the licence list Settings → About shows (complete only with cargo-about installed and the Rust toolchain's standard library notice found; DELTA_BUILD_ORIGIN=release refuses an incomplete one)
 # Mock mode and a foreign API base are dev-only knobs: unset them so an exported
 # value in the caller's shell cannot leak into the build the server embeds.
 .PHONY: web-dist

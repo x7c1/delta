@@ -631,11 +631,28 @@ Node runs directly after the build (22.18 or later), merges:
   cargo install cargo-about@0.9.3 --locked --features cli
   ```
 
-- **The supplement** — `supplement.ts`, for what those two lack (below).
+- **The Rust standard library** — compiled into every binary, but not in
+  `cargo-about`'s report, which covers the dependency graph alone. Its entry,
+  `Rust standard library` at the rustc version, holds the notice the toolchain
+  carries for the standard library and the crates it vendors:
+  `share/doc/rust/COPYRIGHT-library.html` under `rustc --print sysroot`, read
+  from the repository so that `rust-toolchain.toml` picks the toolchain. The
+  file belongs to the `rustc` component, which every rustup profile installs,
+  so it is wherever the toolchain is; it is not committed, because it changes
+  with the toolchain. `rustStandardLibrary.ts` reads it, and `htmlToText.ts`
+  turns its HTML into plain text (headings, paragraphs, list items and `<pre>`
+  blocks kept as lines, link targets kept where the link text does not give
+  them, tags dropped, entities decoded), so no markup reaches the page. The
+  collection fails if the text gives an absolute path of the build machine.
+  The notice is about 1.4 MB of text, nearly three quarters of the list.
+- **The supplement** — `supplement.ts`, for what those lack (below).
 
 Without `cargo-about`, `make web-dist` still succeeds: it leaves the Rust
 packages out, marks the list incomplete, which About tells the user, and prints
-the install command. With `DELTA_BUILD_ORIGIN=release` that is an error.
+the install command. Without the standard library's notice (no `rustc`, or no
+file under the sysroot) it likewise leaves that entry out, marks the list
+incomplete and prints what is missing. With `DELTA_BUILD_ORIGIN=release` either
+is an error.
 `make licenses-check` runs the collection that way; CI's `audit` job runs it on
 every pull request. It is not part of `make check`, which must not need
 `cargo-about`.

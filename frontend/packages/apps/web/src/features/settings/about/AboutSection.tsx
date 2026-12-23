@@ -92,8 +92,8 @@ function PackageList({ list }: { list: LicenseList }) {
           role="note"
           data-testid="licenses-incomplete"
         >
-          This list is incomplete: it holds {list.packages.length} npm packages,
-          and this build leaves out the Rust packages.
+          This list is incomplete: it holds {list.packages.length} packages, and
+          this build leaves out the Rust packages, or some of them.
         </p>
       )}
       <ul className="flex flex-col gap-1" data-testid="licenses-list">

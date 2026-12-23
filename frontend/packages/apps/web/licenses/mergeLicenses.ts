@@ -3,6 +3,7 @@ import type {
   LicenseList,
 } from '../src/features/settings/about/licenseList.ts';
 import { findPlaceholder } from './placeholders.ts';
+import type { RustStandardLibrary } from './rustStandardLibrary.ts';
 import { sourceUrl } from './sourceUrl.ts';
 import { isAllowed } from './spdx.ts';
 
@@ -60,11 +61,16 @@ export interface LicenseFile {
 }
 
 export interface MergeInput {
-  /** Fail, rather than give an incomplete list, when `rust` is null. */
+  /**
+   * Fail, rather than give an incomplete list, when `rust` or
+   * `rustStandardLibrary` is null.
+   */
   strict: boolean;
   npm: NpmPackage[];
   /** One report per shipped binary; null when cargo-about is not installed. */
   rust: CargoAboutReport[] | null;
+  /** The toolchain's notice; null when it cannot be found. */
+  rustStandardLibrary: RustStandardLibrary | null;
   delta: { license: string; text: string };
   allowedNpmLicenses: readonly string[];
   supplement: Supplement;
@@ -74,6 +80,8 @@ export interface MergeInput {
   /** The `repository` of an npm package's manifest. */
   npmRepository: (name: string, version: string) => string | undefined;
 }
+
+const RUST_STANDARD_LIBRARY = 'Rust standard library';
 
 /** Everything wrong with the collected licences, one line per finding. */
 export class LicenseProblems extends Error {
@@ -104,6 +112,11 @@ export function mergeLicenses(input: MergeInput): {
   if (input.rust === null && input.strict) {
     problems.push('the Rust packages are missing: cargo-about did not run');
   }
+  if (input.rustStandardLibrary === null && input.strict) {
+    problems.push(
+      "the Rust standard library is missing: the toolchain's notice was not found",
+    );
+  }
 
   const usedNotices = new Set<string>();
   const notice = (ecosystem: Ecosystem, name: string): string[] => {
@@ -118,6 +131,7 @@ export function mergeLicenses(input: MergeInput): {
   const drafts = [
     ...npmDrafts(input, notice, problems),
     ...crateDrafts(input, notice),
+    ...standardLibraryDrafts(input.rustStandardLibrary),
   ];
   for (const draft of drafts) {
     const filled = draft.texts.filter(
@@ -157,7 +171,7 @@ export function mergeLicenses(input: MergeInput): {
   };
 
   const list: LicenseList = {
-    complete: input.rust !== null,
+    complete: input.rust !== null && input.rustStandardLibrary !== null,
     delta: { license: input.delta.license, text: intern(input.delta.text) },
     packages: drafts.sort(byNameAndVersion).map((draft) => ({
       ...draft,
@@ -246,6 +260,26 @@ function crateDrafts(
     }
   }
   return [...drafts.values()];
+}
+
+/** The standard library, which cargo-about does not report. */
+function standardLibraryDrafts(
+  library: RustStandardLibrary | null,
+): Draft[] {
+  if (library === null) {
+    return [];
+  }
+  return [
+    {
+      ecosystem: 'cargo',
+      name: RUST_STANDARD_LIBRARY,
+      version: library.version,
+      // Its own licence; the notice gives those of the parts it vendors.
+      license: 'MIT OR Apache-2.0',
+      url: `https://github.com/rust-lang/rust/tree/${library.version}/library`,
+      texts: [library.text],
+    },
+  ];
 }
 
 /**
