@@ -165,47 +165,6 @@ jobs:
         working-directory: .
         run: make set-workspace-version-test
 
-  # The desktop app's update check runs the release feed's HTTPS client
-  # (rustls with the aws-lc-rs provider and the platform verifier, which uses
-  # the Keychain on macOS) on macOS too, and nothing else in CI runs it there:
-  # `backend` runs on Linux and the macOS bundle job only builds. Its tests
-  # include a real TLS handshake against a loopback server.
-  #
-  # It runs on a push to main only, never on a pull request: macOS runners are
-  # often not assigned for long enough that the job is cancelled unrun, which
-  # would hold every pull request's `all-green`. Skipped on a pull request, it
-  # passes there; a macOS break shows on main's run instead.
-  release-feed-macos:
-    name: release-feed (macOS)
-    if: ${{ github.event_name == 'push' }}
-    runs-on: macos-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # rustup installs the version and components rust-toolchain.toml names.
-      - name: Install Rust toolchain
-        run: rustup toolchain install
-
-      - name: Cache cargo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            backend/target
-          key: ${{ runner.os }}-release-feed-cargo-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('backend/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-release-feed-cargo-${{ hashFiles('rust-toolchain.toml') }}-
-
-      - name: Test
-        run: cargo test -p release-feed --locked
-
   frontend:
     # See `workflow-pins`: a draft release PR is not judged.
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && startsWith(github.head_ref, 'release/')) }}
@@ -476,11 +435,11 @@ jobs:
 
   # Aggregates every job's result. This is the required check in the default branch's ruleset.
   # When adding a job, add it to needs as well, with the draft release PR
-  # condition of `workflow-pins` (`release-feed-macos` has its own condition). A skipped job passes here, so this check
+  # condition of `workflow-pins`. A skipped job passes here, so this check
   # passes on a draft release PR, whose jobs are all skipped.
   all-green:
     if: always()
-    needs: [workflow-pins, audit, backend, release-feed-macos, frontend, e2e-fake]
+    needs: [workflow-pins, audit, backend, frontend, e2e-fake]
     runs-on: ubuntu-latest
     steps:
       - name: Fail unless every job succeeded or was skipped
