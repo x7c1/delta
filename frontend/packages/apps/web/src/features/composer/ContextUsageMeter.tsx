@@ -40,18 +40,22 @@ export function ContextUsageMeter({ usedPercentage }: ContextUsageMeterProps) {
         className="flex cursor-help items-center px-2 py-1"
         tabIndex={0}
       >
-        <div className="flex h-3.5 items-center gap-1.5 font-mono text-code leading-none text-fg-muted">
+        {/* Half a pixel down evens the space to the tab's top line and the card's
+            border below: at a scale of 1.25 the row would round up, leaving more
+            space under it. */}
+        <div className="relative top-[0.5px] flex h-3.5 items-center gap-1.5 font-mono text-code leading-none text-fg-muted">
           <Meter
             value={clamped}
-            fillClassName="bg-fg-muted"
             className="flex w-12 justify-end"
             // Accessible name only: the custom tooltip below already shows the
             // same words, and a native `title` would add a second one.
             label={LABEL}
             valueText={readout}
           />
+          {/* A pixel down: the digits stand above the middle of their line box,
+              so centring the box leaves them high beside the bar. */}
           <span
-            className="inline-block min-w-[3ch] text-right tabular-nums"
+            className="relative top-px inline-block min-w-[3ch] text-right tabular-nums"
             data-testid="composer-context-pct"
           >
             {readout}

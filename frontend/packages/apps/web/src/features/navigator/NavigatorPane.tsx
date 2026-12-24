@@ -33,17 +33,9 @@ import { useUpdateControl } from './UpdateControl';
 import { launchesFirst } from './launchesFirst';
 import { heldOrder } from './heldOrder';
 import { useSessionSwitchShortcut } from './useSessionSwitchShortcut';
-import { footerRateLimitGroups } from './footerRateLimitGroups';
-import {
-  computeBudgetLinePercentage,
-  formatObservedAt,
-  formatResetCountdown,
-} from './rateLimitReset';
-import {
-  UNKNOWN_WINDOW_LABEL,
-  windowBucketCount,
-  windowLabel,
-} from './rateLimitWindow';
+import { useRateLimitGroups } from './useRateLimitGroups';
+import { rateLimitReading, rateLimitRowId } from './rateLimitReading';
+import { SettingsButton } from './SettingsButton';
 
 /**
  * Estimated height of a collapsed session card, in pixels. Only a seed for the
@@ -128,29 +120,6 @@ function PlusIcon({ className }: { className?: string }) {
 }
 
 /**
- * Gear glyph marking the footer "Settings" entry so it reads as a button.
- * Decorative — always `aria-hidden`, so the button's accessible name stays its
- * "Settings" label. This file is the only user.
- */
-function SettingsIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>
-  );
-}
-
-/**
  * One account-wide rate-limit row in the footer: a label derived from the
  * window's `duration_seconds` by {@link windowLabel} (`5h`, `7d`, `30m`, or
  * {@link UNKNOWN_WINDOW_LABEL} when the provider reported no length), a
@@ -169,15 +138,16 @@ function SettingsIcon({ className }: { className?: string }) {
  * It steps one bucket to the left each time the clock crosses a boundary:
  * right after a reset the line is at `1 / bucketCount` from the right (the
  * first bucket's share is fair game); on the final bucket the line reaches the
- * left edge (the whole window is fair game). To keep the hairline crisp
- * regardless of zoom and device-pixel-ratio, the marker is pinned to `left: 0`
- * and driven by `transform: translateX(<integer px>)` — the same trick the
- * thread-timeline playhead uses to avoid the sub-pixel shimmer that fractional
- * `right: NN.NN%` values cause. Its color switches from `bg-fg` to
- * `bg-surface` (the panel background token — the color-negative of the fill's
- * `bg-fg-muted` in every theme) as soon as the fill overtakes it. Overlaying
- * the surface color on the fill maxes out contrast in dark / light / sepia
- * alike, so the over-pace case reads at a glance even where fill and line
+ * left edge (the whole window is fair game). To draw one crisp device pixel
+ * at every zoom and device-pixel-ratio, the marker is a border, whose width the
+ * browser rounds to whole device pixels, placed with an integer `left`, which
+ * it snaps to them. A `transform` is not snapped: at a scale of 1.25 it left
+ * the line blurred across two pixels at most positions. The rail's upright
+ * meters draw theirs the same way (see `RailFooter`). Its color switches from
+ * `border-fg` to `border-surface` (the panel background token — the
+ * color-negative of the fill in every theme) as soon as the fill overtakes it.
+ * Overlaying the surface color on the fill maxes out contrast in dark / light /
+ * sepia alike, so the over-pace case reads at a glance even where fill and line
  * overlap. The invariant remains: fill INSIDE (right of) the line = within
  * this bucket's share; fill CROSSING (left of) the line = over-pace.
  *
@@ -211,43 +181,19 @@ function SettingsIcon({ className }: { className?: string }) {
  */
 function RateLimitRow({
   window: rateWindow,
-  fillClassName,
   meterClassName,
   restoredObservedAt,
   testId,
 }: {
   window: RateLimitWindow;
-  fillClassName: string;
   meterClassName?: string;
   restoredObservedAt: number | null;
   testId: string;
 }) {
-  // Both the label and the pacing come from the window's own duration, so a
-  // provider Delta has never rendered before needs no code here.
-  const duration = rateWindow.duration_seconds;
-  const label = windowLabel(duration) ?? UNKNOWN_WINDOW_LABEL;
-  const percentage = rateWindow.used_percentage ?? 0;
-  // Unclamped, unlike the bar: an over-limit window reads e.g. `104%`. The
-  // meter announces this same text so a screen reader matches the screen.
-  const readout = `${Math.round(percentage)}%`;
-  const reset =
-    rateWindow.resets_at !== null
-      ? formatResetCountdown(rateWindow.resets_at)
-      : null;
-  // The budget line paces spending across the window, so it needs BOTH the
-  // reset instant and the window's length. A window missing either is shown
-  // without a marker rather than with one drawn against a guessed duration.
-  const budgetLinePercentage =
-    rateWindow.resets_at !== null && duration !== null
-      ? computeBudgetLinePercentage(
-          rateWindow.resets_at,
-          duration,
-          windowBucketCount(duration),
-        )
-      : null;
-  // Track the meter container's live pixel width so the marker's translateX
-  // offset can be rounded to an integer — see the docstring above for why the
-  // percentage-based `right` positioning was replaced with translateX.
+  const { label, percentage, readout, reset, budgetLinePercentage, title } =
+    rateLimitReading(rateWindow, restoredObservedAt);
+  // Track the meter container's live pixel width so the marker's offset
+  // can be rounded to an integer (see the docstring above).
   const trackRef = useRef<HTMLDivElement>(null);
   const [trackWidth, setTrackWidth] = useState(0);
   useEffect(() => {
@@ -260,11 +206,6 @@ function RateLimitRow({
     return () => ro.disconnect();
   }, []);
   const restored = restoredObservedAt !== null;
-  // The tooltip is where the reading's age is reachable — the row itself has
-  // no column to spare, and its `↻` countdown means something else entirely.
-  const title = restored
-    ? `${label} rate limit: ${readout} used — last observed ${formatObservedAt(restoredObservedAt)}`
-    : `${label} rate limit: ${readout} used`;
   return (
     <div
       className={cn(
@@ -284,7 +225,6 @@ function RateLimitRow({
       <div ref={trackRef} className="relative flex-1 min-w-0">
         <Meter
           value={percentage}
-          fillClassName={fillClassName}
           className={meterClassName}
           title={title}
           valueText={readout}
@@ -292,13 +232,11 @@ function RateLimitRow({
         {budgetLinePercentage !== null && trackWidth > 0 && (
           <span
             aria-hidden
-            className={`pointer-events-none absolute inset-y-0 left-0 w-px ${
-              percentage > budgetLinePercentage ? 'bg-surface' : 'bg-fg'
+            className={`pointer-events-none absolute inset-y-0 border-l ${
+              percentage > budgetLinePercentage ? 'border-surface' : 'border-fg'
             }`}
             style={{
-              transform: `translateX(${Math.round(
-                trackWidth * (1 - budgetLinePercentage / 100),
-              )}px)`,
+              left: Math.round(trackWidth * (1 - budgetLinePercentage / 100)),
             }}
             data-testid={`${testId}-budget-line`}
           />
@@ -452,18 +390,6 @@ export function NavigatorPane({
   ]);
 
   const connection = useLiveStore((state) => state.connection);
-  // Account-wide rate limits, keyed by provider (see RateLimitsByProvider in
-  // statusTypes). The footer is the natural home for this app-global state;
-  // `footerRateLimitGroups` decides which providers it lists.
-  const rateLimitsByProvider = useLiveStore((state) => state.rateLimits);
-  // The providers whose windows are still a restored guess — an observation
-  // over an hour old (a fresher restore is left looking live) that no live
-  // snapshot has restated — mapped to when each was observed. Drives the
-  // de-emphasized styling below; the map shrinks (never grows) as live
-  // snapshots land, so the rows return to normal without a reload.
-  const restoredRateLimitsObservedAt = useLiveStore(
-    (state) => state.restoredRateLimitsObservedAt,
-  );
   // Per-session notices (a pending permission request driving the row's badge)
   // are read inside each SessionNode with a narrow selector, not subscribed to
   // here: a notice arriving on any session must not re-render the whole pane —
@@ -476,25 +402,7 @@ export function NavigatorPane({
   // so the row's spinner already covers it; the navigator shows no separate
   // subagent count.
   const focusedSessionId = useNavStore((state) => state.focusedSessionId);
-  // Memoized because this pane re-renders on every scroll frame of the windowed
-  // session list, and the lookup walks the whole loaded list.
-  const rateLimitGroups = useMemo(
-    () =>
-      footerRateLimitGroups(
-        sessions,
-        focusedSessionId,
-        rateLimitsByProvider,
-        restoredRateLimitsObservedAt,
-      ),
-    [
-      sessions,
-      focusedSessionId,
-      rateLimitsByProvider,
-      restoredRateLimitsObservedAt,
-    ],
-  );
-  const settingsOpen = useNavStore((state) => state.settingsOpen);
-  const openSettings = useNavStore((state) => state.openSettings);
+  const rateLimitGroups = useRateLimitGroups(sessions);
   const startNewSession = useNavStore((state) => state.startNewSession);
   const collapsed = useNavStore((state) => state.navigatorCollapsed);
   const setNewSessionWorkdir = useComposerStore(
@@ -584,15 +492,11 @@ export function NavigatorPane({
                     // provider sends the windows in a stable order. The ids are
                     // unique within a group only; the group container
                     // disambiguates across providers.
-                    const rowId =
-                      windowLabel(window.duration_seconds) ?? `w${index + 1}`;
+                    const rowId = rateLimitRowId(window, index);
                     return (
                       <RateLimitRow
                         key={rowId}
                         window={window}
-                        // Shared neutral accent — rows are told apart by the
-                        // label.
-                        fillClassName="bg-fg-muted"
                         // `flex justify-end` on the Meter's outer track pushes
                         // its inner fill div to the right edge, so the bar
                         // grows leftward from the reset side without modifying
@@ -694,25 +598,7 @@ export function NavigatorPane({
                 {update.phrase}
               </span>
             </span>
-            {/*
-              Icon-only Settings button: aria-label carries the accessible name
-              since the gear glyph has no text, while data-testid and aria-pressed
-              keep the existing wiring and the e2e/unit hooks stable.
-            */}
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn(
-                'px-1.5 -mr-2.5',
-                settingsOpen && 'bg-surface-elevated-hover text-fg',
-              )}
-              data-testid="settings-entry"
-              aria-label="Settings"
-              aria-pressed={settingsOpen}
-              onClick={openSettings}
-            >
-              <SettingsIcon className="h-4 w-4" />
-            </Button>
+            <SettingsButton className="-mr-2.5" testId="settings-entry" />
           </div>
           {/*
             An update problem — an install that failed or that Delta cannot

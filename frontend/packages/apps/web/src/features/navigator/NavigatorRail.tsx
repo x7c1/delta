@@ -1,3 +1,4 @@
+import type { PointerEventHandler } from 'react';
 import type { SessionListItem } from '@delta/wire-gen';
 import { useListedSessionThreads } from '@delta/api-client';
 import { Spinner, cn } from '@delta/ui-kit';
@@ -5,6 +6,7 @@ import { useApiClient } from '../../data/apiContext';
 import { noticeOf, threadIsRunning, useLiveStore } from '../../store/liveStore';
 import { useNavStore } from '../../store/navStore';
 import { NavigatorToggle } from './NavigatorToggle';
+import { RailFooter } from './RailFooter';
 import { repositoryName, sessionName } from './sessionNames';
 
 /** The rail's width: Tailwind's `w-12`. */
@@ -26,7 +28,18 @@ export const RAIL_WIDTH = '3rem';
  * the rail has no sub-thread rows to go back to, whereas a card in the
  * expanded list has them right below it and opens main.
  */
-export function NavigatorRail({ sessions }: { sessions: readonly SessionListItem[] }) {
+export function NavigatorRail({
+  sessions,
+  listShown,
+  onFooterEnter,
+  onFooterLeave,
+}: {
+  sessions: readonly SessionListItem[];
+  /** Whether the list floats beside the rail now. */
+  listShown: boolean;
+  onFooterEnter: PointerEventHandler;
+  onFooterLeave: PointerEventHandler;
+}) {
   return (
     <nav
       aria-label="Sessions"
@@ -43,6 +56,12 @@ export function NavigatorRail({ sessions }: { sessions: readonly SessionListItem
           <RailTile key={item.session.id} item={item} />
         ))}
       </ul>
+      <RailFooter
+        sessions={sessions}
+        listShown={listShown}
+        onPointerEnter={onFooterEnter}
+        onPointerLeave={onFooterLeave}
+      />
     </nav>
   );
 }
