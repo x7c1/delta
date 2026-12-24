@@ -76,6 +76,19 @@ pub fn is_slash_command_send(text: &str) -> bool {
         .is_some_and(|token| token.starts_with('/'))
 }
 
+/// Whether a dispatched send is Claude Code's `/compact`, with or without
+/// instructions for the summary.
+///
+/// It differs from the other local commands in both things Delta concludes from
+/// their silence. It works for as long as the summary takes, often more than
+/// half a minute, and an `Escape` meanwhile cancels it. And it does leave a
+/// trace: whether it finished, was cancelled, or had too little to compact,
+/// Claude Code writes its local-command group (seen on 2.1.358), which consumes
+/// the send.
+pub fn is_compact_send(text: &str) -> bool {
+    text.split_whitespace().next() == Some("/compact")
+}
+
 /// Whether a local-command command-name line spells the SAME command as the
 /// dispatched send, tolerating the namespace prefix Claude Code adds to the
 /// transcript.
@@ -113,6 +126,15 @@ pub fn local_command_name_line_matches_send(send_text: &str, name_line: &str) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_is_recognized_with_or_without_instructions() {
+        assert!(is_compact_send("/compact"));
+        assert!(is_compact_send(" /compact keep the decisions\n"));
+        assert!(!is_compact_send("/compact-notes"));
+        assert!(!is_compact_send("compact"));
+        assert!(!is_compact_send("please run /compact"));
+    }
 
     #[test]
     fn local_command_caveat_is_detected_by_prefix() {

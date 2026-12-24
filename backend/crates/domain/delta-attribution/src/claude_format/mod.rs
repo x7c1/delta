@@ -14,7 +14,7 @@ pub use interrupt_marker::is_interrupt_marker;
 
 mod local_command;
 pub use local_command::{
-    is_local_command_caveat, is_local_command_output, is_slash_command_send,
+    is_compact_send, is_local_command_caveat, is_local_command_output, is_slash_command_send,
     local_command_name_line_matches_send,
 };
 

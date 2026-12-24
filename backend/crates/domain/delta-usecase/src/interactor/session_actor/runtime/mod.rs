@@ -75,7 +75,7 @@ pub use spawn::RESUME_DISPATCH_SETTLE;
 pub use subagents::RunningSubagent;
 
 use streaming::StreamingCursor;
-pub use turn::{ECHO_DEADLINE, SLASH_COMMAND_ECHO_DEADLINE};
+pub use turn::{COMPACT_DEADLINE, ECHO_DEADLINE, SLASH_COMMAND_ECHO_DEADLINE};
 
 use std::collections::HashMap;
 use std::time::Instant;
