@@ -122,11 +122,11 @@ describe('ThreadTimelineOverlay horizontal scroll-follow', () => {
     defineLayoutProp(axisEl as HTMLElement, 'offsetLeft', 100);
     // Pre-position the scroll well past the playhead's would-be
     // position under the OLD (v30) math. msg-b at x=120 + LANE_LEFT_PAD
-    // is 136 in axis-local coords; the v30 effect would compare 136
+    // is 126 in axis-local coords; the v30 effect would compare 126
     // against `viewLeft=300`, see it as "to the left of viewport", and
-    // scroll to `max(0, 136 - 100) = 36`. But the dot actually paints
-    // at content x = 100 + 136 = 236, which IS visible inside
-    // [300, 500] only if scrollLeft <= 236 — i.e. the v30 fix would
+    // scroll to `max(0, 126 - 100) = 26`. But the dot actually paints
+    // at content x = 100 + 126 = 226, which IS visible inside
+    // [300, 500] only if scrollLeft <= 226 — i.e. the v30 fix would
     // SHIFT the visible playhead even though it was already on screen
     // had the math been correct.
     wrapper.scrollLeft = 300;
@@ -140,15 +140,15 @@ describe('ThreadTimelineOverlay horizontal scroll-follow', () => {
         }),
       );
     });
-    // The effect sees playheadInContent = 100 + 120 + 16 = 236, which is
+    // The effect sees playheadInContent = 100 + 120 + 6 = 226, which is
     // to the LEFT of the current view [300, 500], so it re-centres the dot
     // on the middle of the visible axis band — the viewport right of the
     // 100 px label column, centred at viewport-x 100 + (200 - 100) / 2 =
-    // 150 — giving scrollLeft = 236 - 150 = 86.
+    // 150 — giving scrollLeft = 226 - 150 = 76.
     await waitFor(() => {
       // playheadInContent = labelOffset + xInAxis + LANE_LEFT_PAD
       const playheadInContent =
-        100 + 120 + LANE_LEFT_PAD_PX; // = 236
+        100 + 120 + LANE_LEFT_PAD_PX; // = 226
       const bandCentre = 100 + (200 - 100) / 2; // = 150
       expect(wrapper.scrollLeft).toBe(playheadInContent - bandCentre);
     });
@@ -191,19 +191,19 @@ describe('ThreadTimelineOverlay horizontal scroll-follow', () => {
     // effect (which only fires when the playhead is past the edge)
     // would leave scrollLeft untouched.
     //
-    //   msg-b at xInAxis = 120 + LANE_LEFT_PAD = 136
+    //   msg-b at xInAxis = 120 + LANE_LEFT_PAD = 126
     //   viewLeft = 0, viewRight = 600
     //   right-edge margin band = [600 - 120, 600] = [480, 600]
-    //   Pick a position where playheadInContent (= 136) sits well
+    //   Pick a position where playheadInContent (= 126) sits well
     //   inside the LEFT margin band [0, 120] so the v30 effect (no
     //   margin) does nothing — only v31 must fire.
     //
     // The cleanest setup: leave scrollLeft at 0 and assert that the
     // initial-step settle still triggers a re-centre because the
-    // playhead at 136 sits inside the [0, 120] left-edge band when
-    // viewLeft=0 — i.e. 136 < 0 + 120? No, 136 > 120, so we need a
+    // playhead at 126 sits inside the [0, 120] left-edge band when
+    // viewLeft=0 — i.e. 126 < 0 + 120? No, 126 > 120, so we need a
     // different scenario. Bump viewLeft to 30 so the band becomes
-    // [30, 150]: 136 is inside it.
+    // [30, 150]: 126 is inside it.
     wrapper.scrollLeft = 30;
     // Bump scrubTick by scrubbing via wheel.
     act(() => {
@@ -215,7 +215,7 @@ describe('ThreadTimelineOverlay horizontal scroll-follow', () => {
         }),
       );
     });
-    // Expected: re-centred to 136 - 300 (clientWidth/2) = -164 → clamped to 0.
+    // Expected: re-centred to 126 - 300 (clientWidth/2) = -174 → clamped to 0.
     await waitFor(() => {
       expect(wrapper.scrollLeft).toBe(0);
     });
@@ -251,7 +251,7 @@ describe('ThreadTimelineOverlay horizontal scroll-follow', () => {
     defineLayoutProp(wrapper, 'clientWidth', 200);
     defineLayoutProp(axisEl as HTMLElement, 'offsetLeft', 0);
     // The previous viewport sits to the RIGHT of msg-b (which lives at
-    // x = 120 + 16 = 136). Scroll past it so msg-b is fully off-screen.
+    // x = 120 + 6 = 126). Scroll past it so msg-b is fully off-screen.
     wrapper.scrollLeft = 400;
     act(() => {
       wrapper.dispatchEvent(
@@ -262,9 +262,9 @@ describe('ThreadTimelineOverlay horizontal scroll-follow', () => {
         }),
       );
     });
-    // The off-screen branch re-centres to max(0, 136 - 100) = 36.
+    // The off-screen branch re-centres to max(0, 126 - 100) = 26.
     await waitFor(() => {
-      expect(wrapper.scrollLeft).toBe(36);
+      expect(wrapper.scrollLeft).toBe(26);
     });
   });
 

@@ -123,8 +123,8 @@ describe('ThreadTimelineOverlay long lane labels', () => {
     const labelWidth = 160;
     defineLayoutProp(wrapper, 'clientWidth', viewportWidth);
     defineLayoutProp(axisEl, 'offsetLeft', labelWidth);
-    // msg-b paints at content x = 160 + 120 + 16 = 296. With scrollLeft
-    // 200 its viewport-x is 96, under the sticky label, so the catch-up
+    // msg-b paints at content x = 160 + 120 + 6 = 286. With scrollLeft
+    // 200 its viewport-x is 86, under the sticky label, so the catch-up
     // fires after the wheel step.
     wrapper.scrollLeft = 200;
     act(() => {
@@ -132,13 +132,13 @@ describe('ThreadTimelineOverlay long lane labels', () => {
         new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true }),
       );
     });
-    const playheadInContent = labelWidth + 120 + LANE_LEFT_PAD_PX; // = 296
+    const playheadInContent = labelWidth + 120 + LANE_LEFT_PAD_PX; // = 286
     await waitFor(() => {
-      // Centring on the whole viewport would give 296 - 150 = 146, leaving
+      // Centring on the whole viewport would give 286 - 150 = 136, leaving
       // the playhead at viewport-x 150, under the 160 px label.
       expect(wrapper.scrollLeft).toBe(
         playheadInContent - (labelWidth + (viewportWidth - labelWidth) / 2),
-      ); // = 66
+      ); // = 56
     });
     const playheadViewportX = playheadInContent - wrapper.scrollLeft;
     expect(playheadViewportX).toBeGreaterThan(labelWidth);
@@ -153,7 +153,7 @@ describe('ThreadTimelineOverlay long lane labels', () => {
     const axisEl = wrapper.querySelector<HTMLElement>('[data-timeline-axis]')!;
     wrapper.scrollLeft = 0;
 
-    // Wide card: the playhead (content x = 240 + 240 + 16 = 496) already
+    // Wide card: the playhead (content x = 240 + 240 + 6 = 486) already
     // sits inside the visible axis band, so the initial placement on the
     // first measurement leaves the scroll position alone.
     defineLayoutProp(axisEl, 'offsetLeft', 240);
@@ -161,15 +161,15 @@ describe('ThreadTimelineOverlay long lane labels', () => {
     expect(wrapper.scrollLeft).toBe(0);
 
     // Narrow the card: the capped label column shrinks to 120 px and msg-c
-    // (content x = 120 + 240 + 16 = 376) now sits past the right edge of the
+    // (content x = 120 + 240 + 6 = 366) now sits past the right edge of the
     // 300 px viewport.
     defineLayoutProp(axisEl, 'offsetLeft', 120);
     resizeObservers.resize(wrapper, 300);
-    const playheadInContent = 120 + 240 + LANE_LEFT_PAD_PX; // = 376
+    const playheadInContent = 120 + 240 + LANE_LEFT_PAD_PX; // = 366
     await waitFor(() => {
       expect(wrapper.scrollLeft).toBe(
         playheadInContent - (120 + (300 - 120) / 2),
-      ); // = 166
+      ); // = 156
     });
     const playheadViewportX = playheadInContent - wrapper.scrollLeft;
     expect(playheadViewportX).toBeGreaterThan(120);

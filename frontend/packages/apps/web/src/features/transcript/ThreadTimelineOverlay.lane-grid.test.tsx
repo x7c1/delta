@@ -16,6 +16,7 @@ import {
   expect,
   it,
 } from 'vitest';
+import { useNavStore } from '../../store/navStore';
 import { LANE_LEFT_PAD_PX } from './TimelineLaneRow';
 import {
   makeThread,
@@ -108,7 +109,7 @@ describe('ThreadTimelineOverlay grid lane layout', () => {
     // because it dropped this very width hint.
     //
     // `width: max-content` resolves to the sum of the grid tracks' max-
-    // content widths (the axis cells declare an explicit pixel width,
+    // content widths (the axis cells declare an explicit pixel minimum width,
     // so this stretches the `<ul>` to the full scrollable range), and
     // `minWidth: 100%` keeps the `<ul>` at least viewport-wide on short
     // sessions where the axis fits without scroll. jsdom does not run
@@ -407,8 +408,8 @@ describe('ThreadTimelineOverlay grid lane layout', () => {
     // jsdom does not run CSS layout, so we cannot read the resolved
     // pixel height of each cell. The contract we CAN pin is the inline
     // and class declarations themselves: both cells expose `h-full` in
-    // their className and `minHeight: LANE_HEIGHT_PX` (== 18px) inline.
-    const LANE_HEIGHT_PX = 18;
+    // their className and `minHeight: LANE_HEIGHT_PX` (== 24px) inline.
+    const LANE_HEIGHT_PX = 24;
     const threads = [
       makeThread(1, { created_at: '2026-01-01T00:00:00Z' }),
       makeThread(2, {
@@ -540,7 +541,7 @@ describe('ThreadTimelineOverlay grid lane layout', () => {
     // active-index state update it commits is scheduled by React rather than
     // flushed synchronously inside the `act` above — a plain synchronous
     // `expect` here races that flush and can observe the pre-scrub position
-    // (`256px`) under CI scheduling. `waitFor` retries the assertion across
+    // (`246px`) under CI scheduling. `waitFor` retries the assertion across
     // React's flush boundary, so it settles deterministically on the scrubbed
     // position without weakening what is asserted.
     await waitFor(() =>
@@ -548,6 +549,24 @@ describe('ThreadTimelineOverlay grid lane layout', () => {
         playheadLeftPx(screen.getAllByTestId('thread-timeline-playhead')[0]),
       ).toBe(`${LANE_LEFT_PAD_PX}px`),
     );
+  });
+
+  it('opens a thread when its label is clicked, as the session list does', async () => {
+    const threads = [
+      makeThread(1),
+      makeThread(2, { title: 'sub', parent_thread_id: 1, root_message_uuid: 'msg-a' }),
+    ];
+    useNavStore.setState({
+      activeThreadId: 1,
+      activeThreadJumpTarget: { threadId: 1, targetUuid: 'msg-a' },
+    });
+    renderOverlay({ threads, messagesByThread: new Map(), activeThreadId: 1 });
+    fireEvent.click(await screen.findByRole('button', { name: 'sub' }));
+    // A plain switch: no message to land on is left pending.
+    expect(useNavStore.getState().activeThreadId).toBe(2);
+    expect(useNavStore.getState().activeThreadJumpTarget).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'main' }));
+    expect(useNavStore.getState().activeThreadId).toBe(1);
   });
 
   it('ignores click events whose target is a label cell', async () => {
@@ -584,17 +603,9 @@ describe('ThreadTimelineOverlay grid lane layout', () => {
     ).toBe(`${240 + LANE_LEFT_PAD_PX}px`);
   });
 
-  // v30 fix 3: the axis cell reserves a right-side pad mirroring the left
-  // pad so the rightmost large dot (6 px diameter centred on x = laneAxisWidth)
-  // does not clip into the column's right edge. The axis-cell's resolved
-  // width is `LANE_LEFT_PAD_PX + laneAxisWidth + LANE_RIGHT_PAD_PX`, and
-  // the inner axis-line `<span>` sits at `left = LANE_LEFT_PAD_PX` with
-  // `width = laneAxisWidth`. The trailing pad is therefore
-  // `axisCellWidth - axisLineLeft - axisLineWidth`. The structural
-  // contract we want to pin is `LANE_LEFT_PAD_PX === LANE_RIGHT_PAD_PX`
-  // (symmetric pads). Reading both off the rendered DOM avoids depending
-  // on an internal un-exported constant.
-  it('reserves symmetric left/right padding on the axis cell so the rightmost dot is not clipped (v30)', async () => {
+  // The largest dot (6 px across) is centred on each end of the axis line, so
+  // the cell needs at least its radius beyond both ends.
+  it('leaves room on both sides of the axis so the outermost dots are not clipped', async () => {
     const threads = [makeThread(1)];
     renderOverlay({ threads, messagesByThread: new Map() });
     const lane = await screen.findByTestId('thread-timeline-lane');
@@ -612,12 +623,11 @@ describe('ThreadTimelineOverlay grid lane layout', () => {
     expect(axisLine).toBeDefined();
     const axisLineLeft = parseFloat(axisLine!.style.left);
     const axisLineWidth = parseFloat(axisLine!.style.width);
-    const axisCellWidth = parseFloat(axisCell.style.width);
+    const axisCellWidth = parseFloat(axisCell.style.minWidth);
     const rightPad = axisCellWidth - axisLineLeft - axisLineWidth;
-    // Left pad mirrors right pad.
-    expect(rightPad).toBe(LANE_LEFT_PAD_PX);
-    // And the left pad itself is the exported constant — the axis line
-    // is anchored at exactly LANE_LEFT_PAD_PX from the cell's left edge.
+    const dotRadius = 3;
     expect(axisLineLeft).toBe(LANE_LEFT_PAD_PX);
+    expect(axisLineLeft).toBeGreaterThanOrEqual(dotRadius);
+    expect(rightPad).toBeGreaterThanOrEqual(dotRadius);
   });
 });

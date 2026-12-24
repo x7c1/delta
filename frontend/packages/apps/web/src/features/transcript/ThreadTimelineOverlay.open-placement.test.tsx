@@ -37,7 +37,7 @@ afterEach(() => {
 /** Width of the sticky label column the tests stub (px). */
 const LABEL_WIDTH = 60;
 /** msg-c, the auto-anchored latest message, sits at x = 240 on the axis. */
-const LATEST_PLAYHEAD_IN_CONTENT = LABEL_WIDTH + 240 + LANE_LEFT_PAD_PX; // = 316
+const LATEST_PLAYHEAD_IN_CONTENT = LABEL_WIDTH + 240 + LANE_LEFT_PAD_PX; // = 306
 
 function messagesFixture() {
   return new Map([
@@ -106,7 +106,7 @@ describe('ThreadTimelineOverlay initial playhead placement', () => {
     await screen.findAllByTestId('thread-timeline-dot');
     await waitForPlayheadAt(`${240 + LANE_LEFT_PAD_PX}px`);
 
-    // A 200 px viewport: the playhead at content x = 316 lies past the
+    // A 200 px viewport: the playhead at content x = 306 lies past the
     // right edge while the axis sits at scrollLeft 0.
     const first = measureAxisColumn(200);
     await waitFor(() => {
@@ -171,7 +171,7 @@ describe('ThreadTimelineOverlay initial playhead placement', () => {
     await waitForPlayheadAt(`${240 + LANE_LEFT_PAD_PX}px`);
 
     // A 600 px viewport: the band with its margin is [180, 480] and the
-    // playhead at content x = 316 already sits inside it.
+    // playhead at content x = 306 already sits inside it.
     const { wrapper, scrollTo } = measureAxisColumn(600);
     // Let any pending effect flush before asserting the negative.
     await act(async () => {});

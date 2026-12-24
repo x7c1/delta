@@ -1,3 +1,4 @@
+import { useNavStore } from '../../store/navStore';
 import { buildLaneRenderItems, type TimelineLane } from './timelineLanes';
 import { TimelineClusterMark, TimelineDotMark } from './TimelineMarks';
 
@@ -10,7 +11,7 @@ import { TimelineClusterMark, TimelineDotMark } from './TimelineMarks';
 const PLAYHEAD_TRANSITION_MS = 100;
 
 /** Lane row height in pixels. */
-const LANE_HEIGHT_PX = 18;
+const LANE_HEIGHT_PX = 24;
 
 /** Width reserved for the right-hand padding inside the lane area. */
 const LANE_RIGHT_PAD_PX = 16;
@@ -21,15 +22,15 @@ const LANE_RIGHT_PAD_PX = 16;
  * `overflow-x-auto` left edge. Without this padding the left half of the
  * earliest dot disappears into the column boundary.
  *
- * Sized to mirror {@link LANE_RIGHT_PAD_PX} so the axis whitespace reads as
- * symmetric on both ends. The dots' `xPx` values come from the shared global
+ * Smaller than {@link LANE_RIGHT_PAD_PX}: the label cell's own right padding
+ * adds to it, and a wider gap sets the names apart from their dots. The dots' `xPx` values come from the shared global
  * map (which still uses 0 as the leftmost time-axis x); the renderer adds
  * this offset to every absolute-positioned child (dot, cluster, playhead,
  * axis line) and the click handler subtracts it before resolving the
- * nearest message. The total rendered axis container width is therefore
+ * nearest message. The axis cell is therefore at least as wide as
  * {@link LANE_LEFT_PAD_PX} + `laneAxisWidth` + {@link LANE_RIGHT_PAD_PX}.
  */
-export const LANE_LEFT_PAD_PX = 16;
+export const LANE_LEFT_PAD_PX = 6;
 
 interface TimelineLaneRowProps {
   /** The lane this row renders: its label cell and its axis cell. */
@@ -63,6 +64,8 @@ export function TimelineLaneRow({
   playheadX,
   labelMaxWidthPx,
 }: TimelineLaneRowProps) {
+  const setActiveThread = useNavStore((state) => state.setActiveThread);
+  const isActive = useNavStore((state) => state.activeThreadId === lane.threadId);
   // The active-lane highlight (border-y + bg-surface-elevated) is
   // applied identically to BOTH cells of the active lane so
   // the visual band spans the full grid row. With
@@ -71,6 +74,9 @@ export function TimelineLaneRow({
   // `<li>` cannot carry the highlight; each child cell
   // does its own painting and the two halves line up
   // because they share the same grid row.
+  // No corner is rounded: a hairline would bend at it. The axis cell reaches
+  // 1px under the label: the label column's width is fractional, and on a
+  // fractionally scaled screen two edges that only touch show a gap.
   //
   // The label cell is sticky-positioned (left:0) and slides
   // over the axis cell as the wrapper pans horizontally, so
@@ -133,7 +139,12 @@ export function TimelineLaneRow({
       data-active={isHighlighted ? 'true' : 'false'}
       style={{ display: 'contents' }}
     >
-      <span
+      {/* Opens the thread, as its row in the session list does: a plain
+          thread switch, which the playhead follows. */}
+      <button
+        type="button"
+        onClick={() => setActiveThread(lane.threadId)}
+        aria-current={isActive ? 'true' : undefined}
         title={lane.tooltip}
         data-testid="thread-timeline-lane-label"
         data-thread-id={lane.threadId}
@@ -170,7 +181,7 @@ export function TimelineLaneRow({
         // span (a flex item that may shrink below its content
         // width because it clips its overflow); the full name
         // stays in the `title` tooltip.
-        className={`flex h-full items-center overflow-hidden whitespace-nowrap rounded-xs py-0.5 pl-1 pr-2 font-mono text-code ${
+        className={`flex h-full items-center overflow-hidden whitespace-nowrap pl-1 pr-2 text-left font-mono text-code transition-colors hover:text-accent ${
           lane.isMain ? 'text-fg' : 'text-fg-muted'
         } ${labelHighlightClasses}`}
         style={{
@@ -181,8 +192,15 @@ export function TimelineLaneRow({
           maxWidth: labelMaxWidthPx,
         }}
       >
-        <span className="min-w-0 truncate">{lane.label}</span>
-      </span>
+        {/* Centred by its glyphs rather than its line box: the fonts it falls
+            back to, CJK ones in particular, have uneven space above and below,
+            so text centred by its line box reads high. CJK glyphs still sit
+            a little above the middle of the capitals, hence the last pixel.
+            The padding keeps descenders inside what `truncate` clips. */}
+        <span className="relative top-px min-w-0 truncate py-1 [text-box:trim-both_cap_alphabetic]">
+          {lane.label}
+        </span>
+      </button>
       <div
         data-timeline-axis=""
         data-thread-id={lane.threadId}
@@ -195,9 +213,11 @@ export function TimelineLaneRow({
         // floor (no-content rows still respect the lane
         // height) rather than a fixed `height` cap that
         // would defeat the stretch.
-        className={`relative h-full rounded-xs ${highlightClasses}`}
+        className={`relative -ml-px h-full ${highlightClasses}`}
+        // A minimum width: on a short session the grid's `1fr` column is
+        // wider than the axis, and the highlight band spans all of it.
         style={{
-          width:
+          minWidth:
             LANE_LEFT_PAD_PX +
             laneAxisWidth +
             LANE_RIGHT_PAD_PX,

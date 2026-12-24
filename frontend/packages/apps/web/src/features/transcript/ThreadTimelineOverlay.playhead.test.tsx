@@ -336,9 +336,8 @@ describe('ThreadTimelineOverlay jump-target highlight', () => {
     });
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
     // The destination article carries the highlight class right after the
-    // scroll lands. We assert the class is present rather than waiting for
-    // its removal — the CSS animation fades the bubble background back to
-    // its rest color, the class is the trigger.
+    // scroll lands, and only for the time a ring stays (see
+    // `timelineScroll.test.ts`).
     const target = within(screen.getByTestId('conversation-body')).getByText(
       'msg-a',
     );
