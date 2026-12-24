@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
-import { BRANCH_THREAD_ID, SESSION_ID } from '@delta/api-mocks';
+import { BRANCH_THREAD_ID, MAIN_THREAD_ID, SESSION_ID } from '@delta/api-mocks';
 import { emitEvent, useManualEventControl } from './support/app';
 
 /**
@@ -542,4 +542,72 @@ test('a wheel-scrubbed playhead stays on its mark when a re-render fires after t
   // deterministically reverted onto the topmost-visible earlier turn.
   const settledX = await centerX(branchPlayhead);
   expect(Math.abs(settledX - targetX)).toBeLessThanOrEqual(3);
+});
+
+/**
+ * Short messages, each with an article that enters the pane well above the
+ * reading region: nothing enters or leaves the pane as such an article reaches
+ * the region, so only the scroll itself tells the playhead to move.
+ */
+test('the playhead follows the conversation scrolled up and back down', async ({
+  page,
+}) => {
+  await page.addInitScript((threadId) => {
+    const real = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const response = await real(input, init);
+      if (!new RegExp(`/threads/${threadId}/messages(\\?|$)`).test(url) || !response.ok) {
+        return response;
+      }
+      const body = (await response.json()) as { messages: Record<string, unknown>[] };
+      const last = body.messages.at(-1)!;
+      for (let i = 0; i < 24; i += 1) {
+        const at = Date.parse(String(last.created_at)) + (i + 1) * 60_000;
+        body.messages.push({
+          ...last,
+          uuid: `scrolled-${i}`,
+          role: i % 2 === 0 ? 'user' : 'assistant',
+          seq: Number(last.seq) + 1 + i,
+          created_at: new Date(at).toISOString(),
+          content: [{ type: 'text', text: `Message ${i}\n\nand its second line` }],
+        });
+      }
+      return Response.json(body);
+    };
+  }, MAIN_THREAD_ID);
+  await useManualEventControl(page);
+  await page.goto('/');
+  await expect(article(page, 'scrolled-23')).toBeVisible();
+  if ((await page.getByTestId('thread-timeline-lane').count()) === 0) {
+    await page.getByTestId('thread-timeline-toggle').click();
+  }
+  const playhead = page.getByTestId('thread-timeline-playhead').first();
+  const pane = paneBody(page);
+  const box = (await pane.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.8);
+
+  /** The message at the top of the reading region, below the timeline. */
+  const reading = () =>
+    pane.evaluate((body) => {
+      const reserve = getComputedStyle(body).getPropertyValue('--delta-top-region-reserve');
+      const line = body.getBoundingClientRect().top + Number.parseFloat(reserve);
+      return [...body.querySelectorAll('article[data-message-uuid]')]
+        .find((item) => item.getBoundingClientRect().bottom > line)!
+        .getAttribute('data-message-uuid')!;
+    });
+  const seen = new Set<string>();
+  for (const step of [-150, -150, -150, -150, 150, 150, 150]) {
+    const before = await pane.evaluate((body) => body.scrollTop);
+    await page.mouse.wheel(0, step);
+    await expect
+      .poll(() => pane.evaluate((body) => body.scrollTop))
+      .toBeCloseTo(before + step, 0);
+    const uuid = await reading();
+    seen.add(uuid);
+    await expect
+      .poll(async () => Math.abs((await centerX(playhead)) - (await centerX(dot(page, uuid)))))
+      .toBeLessThan(1.5);
+  }
+  expect(seen.size).toBeGreaterThan(2);
 });

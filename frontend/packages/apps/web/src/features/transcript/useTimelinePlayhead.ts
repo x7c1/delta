@@ -201,7 +201,7 @@ export function useTimelinePlayhead({
    *
    * Unlike {@link setActiveMessageIndex} this one resolves the index against
    * the render closure's list, which is correct here: both callers (the
-   * external-thread effect and the observer's debounced flush) derive `next`
+   * external-thread effect and the pane-scroll follower's flush) derive `next`
    * from the very same render's `sortedMessages`, so the closure and the index
    * always share one list space.
    */

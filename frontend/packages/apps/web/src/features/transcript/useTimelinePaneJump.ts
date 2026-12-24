@@ -117,7 +117,7 @@ export function useTimelinePaneJump({
   //      new thread's articles.
   //   2. The IO fires its first-observation batch — the tail message is
   //      typically visible in a freshly-rendered pane.
-  //   3. The debounce fires, the time-based guard is already expired, and
+  //   3. The follower commits, the time-based guard is already expired, and
   //      `flush` commits the tail index — snapping the playhead to the
   //      right edge.
   //
@@ -312,7 +312,7 @@ export function useTimelinePaneJump({
     // commit the topmost-visible article and overwrite the "latest large
     // turn" target we just committed. The counter is released by a timer
     // sized to {@link PANE_SCROLL_PROGRAMMATIC_GUARD_MS}, which comfortably
-    // covers the IO debounce + the first paint of the freshly-rendered
+    // covers the follow interval + the first paint of the freshly-rendered
     // pane.
     crossLaneJumpInFlightCountRef.current += 1;
     markProgrammaticScroll();

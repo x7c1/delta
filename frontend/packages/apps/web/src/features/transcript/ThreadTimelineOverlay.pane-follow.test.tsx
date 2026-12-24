@@ -21,7 +21,7 @@ import {
 import { useNavStore } from '../../store/navStore';
 import { LANE_LEFT_PAD_PX } from './TimelineLaneRow';
 import {
-  PANE_SCROLL_DEBOUNCE_MS,
+  PANE_SCROLL_FOLLOW_INTERVAL_MS,
   PANE_SCROLL_OBSERVER_THRESHOLD,
   PANE_SCROLL_PROGRAMMATIC_GUARD_MS,
 } from './useTimelinePaneScrollFollow';
@@ -77,6 +77,12 @@ describe('ThreadTimelineOverlay pane scroll → playhead follow', () => {
         // lands in `instances` — earlier "post-construction patch"
         // approaches missed the first push.
         this.emit = (entries) => {
+          // The follower measures the article itself, not the entry.
+          for (const { target, boundingClientRect } of entries) {
+            if (target && boundingClientRect) {
+              target.getBoundingClientRect = () => boundingClientRect as DOMRect;
+            }
+          }
           this.callback(
             entries as IntersectionObserverEntry[],
             this as unknown as IntersectionObserver,
@@ -253,11 +259,11 @@ describe('ThreadTimelineOverlay pane scroll → playhead follow', () => {
             },
           ]);
         });
-        // Debounce: advance past PANE_SCROLL_DEBOUNCE_MS so the flush
+        // Advance past PANE_SCROLL_FOLLOW_INTERVAL_MS so the flush
         // fires. Wrapped in `act` separately so React commits the
         // resulting state change.
         act(() => {
-          vi.advanceTimersByTime(PANE_SCROLL_DEBOUNCE_MS + 1);
+          vi.advanceTimersByTime(PANE_SCROLL_FOLLOW_INTERVAL_MS + 1);
         });
       } finally {
         vi.useRealTimers();
@@ -344,8 +350,8 @@ describe('ThreadTimelineOverlay pane scroll → playhead follow', () => {
                 boundingClientRect: { top: 5 } as DOMRect,
               },
             ]);
-            // Debounce shorter than the guard window: still inside guard.
-            vi.advanceTimersByTime(PANE_SCROLL_DEBOUNCE_MS + 1);
+            // The interval is shorter than the guard window: still inside guard.
+            vi.advanceTimersByTime(PANE_SCROLL_FOLLOW_INTERVAL_MS + 1);
           });
         } finally {
           vi.useRealTimers();
@@ -358,7 +364,7 @@ describe('ThreadTimelineOverlay pane scroll → playhead follow', () => {
       ).toBe(`${LANE_LEFT_PAD_PX}px`);
       // Sanity: the guard exists as a constant the production code reads.
       expect(PANE_SCROLL_PROGRAMMATIC_GUARD_MS).toBeGreaterThan(
-        PANE_SCROLL_DEBOUNCE_MS,
+        PANE_SCROLL_FOLLOW_INTERVAL_MS,
       );
     } finally {
       fake.restore();
@@ -402,6 +408,12 @@ describe('ThreadTimelineOverlay pane scroll follower reserve-line selection', ()
         this.callback = cb;
         this.options = opts;
         this.emit = (entries) => {
+          // The follower measures the article itself, not the entry.
+          for (const { target, boundingClientRect } of entries) {
+            if (target && boundingClientRect) {
+              target.getBoundingClientRect = () => boundingClientRect as DOMRect;
+            }
+          }
           this.callback(
             entries as IntersectionObserverEntry[],
             this as unknown as IntersectionObserver,
@@ -569,7 +581,7 @@ describe('ThreadTimelineOverlay pane scroll follower reserve-line selection', ()
           ]);
         });
         act(() => {
-          vi.advanceTimersByTime(PANE_SCROLL_DEBOUNCE_MS + 1);
+          vi.advanceTimersByTime(PANE_SCROLL_FOLLOW_INTERVAL_MS + 1);
         });
       } finally {
         vi.useRealTimers();
@@ -643,7 +655,7 @@ describe('ThreadTimelineOverlay pane scroll follower reserve-line selection', ()
           ]);
         });
         act(() => {
-          vi.advanceTimersByTime(PANE_SCROLL_DEBOUNCE_MS + 1);
+          vi.advanceTimersByTime(PANE_SCROLL_FOLLOW_INTERVAL_MS + 1);
         });
       } finally {
         vi.useRealTimers();
@@ -716,7 +728,7 @@ describe('ThreadTimelineOverlay pane scroll follower reserve-line selection', ()
           ]);
         });
         act(() => {
-          vi.advanceTimersByTime(PANE_SCROLL_DEBOUNCE_MS + 1);
+          vi.advanceTimersByTime(PANE_SCROLL_FOLLOW_INTERVAL_MS + 1);
         });
       } finally {
         vi.useRealTimers();

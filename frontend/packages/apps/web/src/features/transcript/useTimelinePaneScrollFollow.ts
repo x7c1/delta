@@ -4,15 +4,13 @@ import type { SortedMessage } from './timelineLanes';
 import { ALL_ARTICLES_SELECTOR } from './timelineScroll';
 
 /**
- * Debounce window (ms) for pane-scroll → playhead-follow updates. The
- * conversation pane's IntersectionObserver fires bursts of entries as the
- * user pans (every margin crossed); without debouncing the playhead would
- * thrash and consume CPU while scrolling a long thread. ~100 ms is short
- * enough that the playhead always feels "live" against the scroll and long
- * enough to collapse a burst of overlapping IO callbacks into one commit.
- * Exported so tests can drive the timing explicitly.
+ * How often (ms) the playhead catches up with a pane that is being scrolled.
+ * Scrolling fires an event per frame; one commit per interval keeps the
+ * playhead moving along with a long scroll without a render per frame. The
+ * last event of a scroll is always followed by a commit. Exported so tests
+ * can drive the timing explicitly.
  */
-export const PANE_SCROLL_DEBOUNCE_MS = 100;
+export const PANE_SCROLL_FOLLOW_INTERVAL_MS = 100;
 
 /**
  * Cool-down window (ms) after a programmatic scroll (timeline → pane) during
@@ -20,7 +18,7 @@ export const PANE_SCROLL_DEBOUNCE_MS = 100;
  * firing IO entries while a `scrollIntoView` is animating into place, and
  * those entries would otherwise feed straight back into the playhead and
  * re-trigger a thread switch — the classic ping-pong. 200 ms is comfortably
- * longer than a typical jump animation plus a debounce burst, while still
+ * longer than a typical jump animation plus a follow interval, while still
  * short enough that a genuine user scroll moments after a jump is honoured.
  * Exported so tests can drive the timing explicitly.
  */
@@ -30,8 +28,8 @@ export const PANE_SCROLL_PROGRAMMATIC_GUARD_MS = 200;
  * IntersectionObserver `threshold` for the pane-scroll observer. A single
  * 0-fraction entry is all we need: the moment any pixel of a message enters
  * or leaves the root viewport, the callback fires with the latest
- * `isIntersecting` state, which is enough to pick the topmost-visible
- * message. A multi-threshold list would generate redundant callbacks for
+ * `isIntersecting` state, which is enough to know which messages to measure.
+ * A multi-threshold list would generate redundant callbacks for
  * the same "the message is partially visible" state. Exported so tests can
  * assert the wiring without re-deriving the magic number.
  */
@@ -85,17 +83,22 @@ interface TimelinePaneScrollFollowArgs {
 }
 
 // Pane scroll → playhead follow (Improvement 3). Observe each rendered
-// message article in the conversation pane; whichever one sits closest to
-// the viewport TOP is the "current" message and drives the playhead.
+// message article in the conversation pane; of those on screen, the one at the
+// top of the reading region is the "current" message and drives the playhead.
 // This is the bidirectional half of the sync: timeline → pane is already
 // wired by the navigation effect in `useTimelinePaneJump`; this is pane →
 // timeline.
 //
 // Design notes:
-//  - We observe `IntersectionObserver` entries rather than wiring a
-//    raw `scroll` listener + `elementFromPoint`: IO is debounced by
-//    the browser, scopes naturally to "is this article on screen",
-//    and avoids the layout reads `elementFromPoint` forces.
+//  - The `IntersectionObserver` only tells WHICH articles are on screen, so
+//    that a long thread is not measured whole. It cannot tell when to look:
+//    it fires as an article enters or leaves the pane, and the reading region
+//    starts well below the pane's top edge, so articles pass its start line
+//    without any callback. The `scroll` listener covers those.
+//  - Positions are read when committing, never kept from the callback. An
+//    article that entered at the top was, at that moment, entirely above the
+//    line; judged by that position it would be skipped for as long as it
+//    stays on screen, and the playhead would not follow a scroll upwards.
 //  - The follower commits via {@link setActiveMessageIndexFromPaneScroll},
 //    which does NOT bump {@link scrubTick} — so this update never
 //    re-triggers the timeline → pane jump effect, breaking the
@@ -105,8 +108,8 @@ interface TimelinePaneScrollFollowArgs {
 //    own scrollIntoView. Without it, the jump's own scroll would still
 //    nudge `activeMessageIndex` between the jump's target and the
 //    message the scroll passes over en route.
-//  - Debounced commit collapses a burst of "topmost is X / topmost is
-//    Y" entries into one render while the user pans through.
+//  - One commit per {@link PANE_SCROLL_FOLLOW_INTERVAL_MS} collapses a burst
+//    of events into one render while the user pans through.
 //
 // Observer is re-bound when the active thread changes (the pane swaps
 // its DOM) or when the sorted-messages list changes (a fresh message
@@ -139,17 +142,11 @@ export function useTimelinePaneScrollFollow({
     // entry callback work stays O(1).
     const indexByUuid = new Map<string, number>();
     sortedMessages.forEach((m, i) => indexByUuid.set(m.uuid, i));
-    // The set of articles currently intersecting the viewport, keyed by uuid
-    // to their viewport-relative top and bottom edges. We commit the article
-    // that owns the reading-region start line per debounce tick — that is the
-    // message the user is most likely reading (see `flush`). Both edges are
-    // retained because the selection skips articles whose body has already
-    // scrolled entirely above the reading-region line (bottom edge at/above
-    // it), which needs the bottom, not just the top.
-    const intersecting = new Map<string, { top: number; bottom: number }>();
-    let debounceHandle: ReturnType<typeof setTimeout> | null = null;
+    // The articles currently on screen, by uuid.
+    const intersecting = new Map<string, Element>();
+    let followHandle: ReturnType<typeof setTimeout> | null = null;
     const flush = () => {
-      debounceHandle = null;
+      followHandle = null;
       // State-based guard for cross-lane jumps: at least one thread switch
       // has fired but its DOM-ready scroll has not yet — the IO's first-
       // observation batch on the new thread's articles must not commit the
@@ -204,11 +201,12 @@ export function useTimelinePaneScrollFollow({
       let bestUuid: string | null = null;
       let bestTop = Number.POSITIVE_INFINITY;
       let bestIndex = Number.POSITIVE_INFINITY;
-      for (const [uuid, { top, bottom }] of intersecting) {
+      for (const [uuid, article] of intersecting) {
         const idx = indexByUuid.get(uuid);
         if (idx === undefined) {
           continue;
         }
+        const { top, bottom } = article.getBoundingClientRect();
         // Body has fully scrolled above the reading-region line: not what the
         // user is reading, skip it. Guarded on a finite bottom so tests that
         // emit a top-only rect (bottom left `undefined` on the literal, same
@@ -232,6 +230,9 @@ export function useTimelinePaneScrollFollow({
       }
       setActiveMessageIndexFromPaneScroll(targetIndex);
     };
+    const follow = () => {
+      followHandle ??= setTimeout(flush, PANE_SCROLL_FOLLOW_INTERVAL_MS);
+    };
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -241,18 +242,12 @@ export function useTimelinePaneScrollFollow({
             continue;
           }
           if (entry.isIntersecting) {
-            intersecting.set(uuid, {
-              top: entry.boundingClientRect.top,
-              bottom: entry.boundingClientRect.bottom,
-            });
+            intersecting.set(uuid, el);
           } else {
             intersecting.delete(uuid);
           }
         }
-        if (debounceHandle !== null) {
-          clearTimeout(debounceHandle);
-        }
-        debounceHandle = setTimeout(flush, PANE_SCROLL_DEBOUNCE_MS);
+        follow();
       },
       {
         root: container,
@@ -296,11 +291,13 @@ export function useTimelinePaneScrollFollow({
         subtree: true,
       });
     }
+    container.addEventListener('scroll', follow, { passive: true });
     return () => {
+      container.removeEventListener('scroll', follow);
       observer.disconnect();
       mutationObserver?.disconnect();
-      if (debounceHandle !== null) {
-        clearTimeout(debounceHandle);
+      if (followHandle !== null) {
+        clearTimeout(followHandle);
       }
     };
   }, [
