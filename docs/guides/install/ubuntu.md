@@ -53,7 +53,7 @@ from that.
 
 - **Baseline speed.** Rendering is noticeably slower than the same UI in
   Chrome or Firefox. To keep scrolling usable, the app turns off decorative
-  shadows and background washes on Linux. The visual effects control in
+  shadows on Linux. The visual effects control in
   Settings overrides that choice (`On` / `Off`; `Auto` is the platform
   default).
 - **NVIDIA as the primary GPU.** WebKitGTK's hardware compositing can fail

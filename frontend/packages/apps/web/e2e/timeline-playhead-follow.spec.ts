@@ -207,6 +207,59 @@ test('the playhead follows child and main thread selections from the left-pane s
   ]);
 });
 
+/** A lane's name does what the thread's row in the session list does. */
+test('clicking a lane name opens its thread, and the playhead follows', async ({ page }) => {
+  await useManualEventControl(page);
+  await page.goto('/');
+  await page.getByTestId('thread-timeline-toggle').click();
+  await expect(dot(page, 'uuid-b3b')).toBeVisible();
+
+  await lane(page, 2).getByRole('button', { name: 'delta etymology' }).click();
+  await expect(page.locator('[aria-current="page"]')).toHaveText('delta etymology');
+  await expect(lane(page, 2)).toHaveAttribute('data-active', 'true');
+  await expectPlayheadOnLaneMarks(page, 2, ['uuid-b3b', 'uuid-b1', 'uuid-b2', 'uuid-b3', 'uuid-b4']);
+
+  await lane(page, 1).getByRole('button', { name: 'main' }).click();
+  await expect(article(page, 'uuid-a2')).toBeVisible();
+  await expect(lane(page, 1)).toHaveAttribute('data-active', 'true');
+  await expectPlayheadOnLaneMarks(page, 1, ['uuid-a2', 'uuid-u1', 'uuid-a1', 'uuid-u2']);
+});
+
+/** The arrow keys step the playhead, so no button clicked before may show a focus ring. */
+test('a timeline button keeps the focus from the keyboard, not from a click', async ({ page }) => {
+  await useManualEventControl(page);
+  await page.goto('/');
+  await page.getByTestId('thread-timeline-toggle').click();
+  await expect(dot(page, 'uuid-b3b')).toBeVisible();
+  const name = lane(page, 2).getByRole('button', { name: 'delta etymology' });
+  const jump = page.getByTestId('thread-timeline-jump-end');
+  for (const button of [name, jump]) {
+    await button.click();
+    await page.keyboard.press('ArrowLeft');
+    await expect(button).not.toBeFocused();
+  }
+  await name.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[aria-current="page"]')).toHaveText('delta etymology');
+  await expect(name).toBeFocused();
+});
+
+test('an arrow key rings the message it lands on, with visual effects off too', async ({ page }) => {
+  await useManualEventControl(page);
+  await page.goto('/');
+  await page.getByTestId('thread-timeline-toggle').click();
+  await expect(dot(page, 'uuid-b3b')).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.dataset.effects = 'flat';
+  });
+  await page.getByTestId('thread-timeline-jump-end').click();
+  await page.keyboard.press('ArrowLeft');
+  const ringed = page.locator('article.delta-timeline-jump-highlight > .rounded-lg');
+  await expect(ringed).toHaveCount(1);
+  await expect(ringed).toHaveCSS('box-shadow', /0px 0px 0px 2px/);
+  await expect(ringed).toHaveCount(0, { timeout: 4_000 });
+});
+
 /**
  * The playhead must keep following thread selections even after a cross-lane
  * jump whose target never rendered.

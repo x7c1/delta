@@ -6,10 +6,9 @@ import type { VisualEffectsSetting } from '../store/settingsStore';
  * The setting is a user intent (`auto | on | off`); the effective value is the
  * concrete look the CSS gates on, stamped onto `<html data-effects="…">`:
  *
- * - `rich` — decorative rendering on (card drop-shadows, the timeline landing
- *   wash). Today's look everywhere except Linux WebKit under `auto`.
- * - `flat` — those two decorative costs suppressed. WebKitGTK (Linux) pays a
- *   full raster/paint for both on every repaint, which reads as input lag;
+ * - `rich` — decorative rendering on (card drop-shadows). The look everywhere except Linux WebKit under `auto`.
+ * - `flat` — that decorative cost suppressed. WebKitGTK (Linux) pays a
+ *   full raster/paint for it on every repaint, which reads as input lag;
  *   Chromium and macOS WebKit do not, so the flat look is only the `auto`
  *   default there.
  *

@@ -45,8 +45,8 @@ const SETTINGS_CATEGORY_IDS: readonly SettingsCategoryId[] = [
 ];
 
 /**
- * The user's decorative-rendering preference. Some rich rendering (card
- * drop-shadows, the timeline landing wash) is cheap on Chromium/Safari but
+ * The user's decorative-rendering preference. Rich rendering (card
+ * drop-shadows) is cheap on Chromium/Safari but
  * costs WebKitGTK (Linux) a full raster/paint on every repaint, which reads as
  * input lag. This three-way setting lets the user keep the rich look, force
  * the flat look, or defer to a platform-aware default (see the resolver in

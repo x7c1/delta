@@ -95,6 +95,23 @@ export const TIMELINE_JUMP_BUTTON_CLASS =
   'inline-flex items-center justify-center rounded-sm p-1 text-fg-subtle transition-colors hover:bg-surface-elevated-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed';
 
 /**
+ * Let go of the focus a mouse click left on one of the timeline's buttons.
+ * ArrowLeft / ArrowRight step the playhead wherever the focus is, and the
+ * first such key would otherwise draw a focus ring round the button clicked
+ * last. A button reached and pressed by keyboard (`detail` 0) keeps its focus.
+ */
+function releasePointerFocus(event: ReactMouseEvent<HTMLElement>) {
+  const focused = document.activeElement;
+  if (
+    event.detail > 0 &&
+    focused instanceof HTMLElement &&
+    event.currentTarget.contains(focused)
+  ) {
+    focused.blur();
+  }
+}
+
+/**
  * The timeline in the transcript's top region (`TranscriptTopRegion`): a
  * swim-lane timeline of every subthread (and the main thread). Each thread is a row,
  * each speech turn is a mark, and every mark sits on a SHARED time axis driven
@@ -116,7 +133,7 @@ export const TIMELINE_JUMP_BUTTON_CLASS =
  * large-message subset one message per keydown (left = older, right = newer)
  * with none of the wheel's cooldown or staircase machinery — the
  * deterministic alternative when trackpad inertia makes precise wheel
- * stops unreliable. Clicking anywhere on the timeline jumps the active index
+ * stops unreliable. Clicking anywhere on the axis jumps the active index
  * to the message whose x is closest to the click — small auxiliary marks are
  * directly tappable, so the user can still reach a specific tool call when
  * they want it. Whichever message is active becomes the lane highlight,
@@ -124,6 +141,9 @@ export const TIMELINE_JUMP_BUTTON_CLASS =
  * in the conversation pane, and the destination message briefly flashes so
  * the eye catches where the jump landed. Hovering a mark does nothing — the
  * playhead is the single source of truth.
+ *
+ * Clicking a lane's name opens that thread, as its row in the session list
+ * does.
  *
  * The timeline is always present; clicking the title bar collapses or expands
  * the lanes, and the preference is stored per session.
@@ -333,7 +353,8 @@ export function ThreadTimelineOverlay({
   });
 
   // Click anywhere on an axis cell jumps the active index to the message
-  // whose x is closest to the click. Clicks on a label cell are ignored —
+  // whose x is closest to the click. Clicks on a label cell are ignored here (the
+  // label is a button that opens its thread) —
   // the click target's closest `[data-timeline-axis]` ancestor must exist,
   // otherwise the click lives in the label area (or in a non-cell gap) and
   // the playhead is left alone. There is no distance threshold inside the
@@ -445,6 +466,7 @@ export function ThreadTimelineOverlay({
       data-expanded="true"
       className="select-none rounded-md border border-border-default bg-surface text-caption text-fg-muted shadow-md"
       aria-label="Subthread timeline"
+      onClick={releasePointerFocus}
     >
       {/* The expanded header is a two-region row:
           LEFT  — the expand/collapse toggle (icon + "Timeline" label).
@@ -525,7 +547,7 @@ export function ThreadTimelineOverlay({
               // grid. The wheel listener attaches here (it discriminates
               // by event-target so a wheel over a label cell does not
               // scrub) and so does the click handler (same discrimination
-              // — a click on a label cell is ignored). `scrollbar-none`
+              // — a click on a label cell opens its thread). `scrollbar-none`
               // hides the bar in both WebKit and Firefox while keeping
               // wheel / trackpad scroll behaviour intact.
               className="scrollbar-none overflow-x-auto"
@@ -553,7 +575,7 @@ export function ThreadTimelineOverlay({
                 role="list"
                 // `width: max-content` and `minWidth: 100%` together stretch
                 // the grid container to the natural width of its widest row
-                // — the axis cell carries an explicit pixel width
+                // — the axis cell carries an explicit pixel minimum width
                 // (LANE_LEFT_PAD_PX + laneAxisWidth + LANE_RIGHT_PAD_PX), so
                 // `max-content` resolves to that full scrollable range,
                 // while `minWidth: 100%` keeps the `<ul>` at least viewport

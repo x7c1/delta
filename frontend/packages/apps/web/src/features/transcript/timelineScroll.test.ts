@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { REVEAL_RING_MS } from '../../utils/revealRing';
 import {
   SCROLL_DOM_READY_TIMEOUT_MS,
+  TIMELINE_JUMP_HIGHLIGHT_CLASS,
+  highlightMessageJump,
   nearestRenderedNeighborUuid,
   scheduleScrollAfterRender,
 } from './timelineScroll';
@@ -355,5 +358,29 @@ describe('nearestRenderedNeighborUuid (cross-lane timeout fallback target)', () 
     expect(
       nearestRenderedNeighborUuid(container, sorted, 'missing', 1),
     ).toBeNull();
+  });
+});
+
+describe('highlightMessageJump', () => {
+  it('rings the message for its time, counted from the latest jump to it', () => {
+    vi.useFakeTimers();
+    try {
+      const container = document.createElement('div');
+      container.innerHTML = '<article data-message-uuid="a"></article>';
+      const ringed = () =>
+        container.querySelector('article')!.classList.contains(TIMELINE_JUMP_HIGHLIGHT_CLASS);
+      const cancel = highlightMessageJump(container, 'a');
+      vi.advanceTimersByTime(REVEAL_RING_MS - 1);
+      expect(ringed()).toBe(true);
+      cancel();
+      expect(ringed()).toBe(false);
+      highlightMessageJump(container, 'a');
+      vi.advanceTimersByTime(REVEAL_RING_MS - 1);
+      expect(ringed()).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(ringed()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

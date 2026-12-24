@@ -131,16 +131,12 @@
    * illegible in light mode. `terminal-bg` is also read at runtime by
    * src/theme.ts and handed to xterm, so the panel chrome and the canvas can
    * never disagree.
-   *
-   * `highlight-wash` is the landing-flash color used by the thread-timeline
-   * jump animation (`@keyframes delta-timeline-jump-highlight-fade` below).
    */
   --color-terminal-bg: rgb(var(--delta-color-terminal-bg));
   --color-terminal-fg: rgb(var(--delta-color-terminal-fg));
   --color-terminal-fg-strong: rgb(var(--delta-color-terminal-fg-strong));
   --color-terminal-overlay: rgb(var(--delta-color-terminal-overlay));
   --color-terminal-overlay-hover: rgb(var(--delta-color-terminal-overlay-hover));
-  --color-highlight-wash: rgb(var(--delta-color-highlight-wash));
 
   /*
    * Semantic color tokens. Values come from the active
@@ -285,31 +281,12 @@
    * dark, so flipping them per theme would render the chrome illegible in
    * light mode. `terminal-bg` is also read at runtime by src/theme.ts and
    * handed to xterm so the panel body and the canvas can never disagree.
-   *
-   * `highlight-wash` is the single landing-flash color used by the
-   * thread-timeline jump animation (see the `@keyframes
-   * delta-timeline-jump-highlight-fade` block below). The default carries
-   * Tailwind's amber-100 (the original warm-tint design intent), which
-   * `data-theme='light'` keeps verbatim; dark and sepia each override the
-   * value in their own block below — dark moves to a desaturated indigo
-   * so the flash aligns with the focus-tint hue family, sepia to a muted
-   * copper that survives against its warm beige surface (the original
-   * amber-100 was visually identical to the sepia surface and disappeared
-   * entirely).
-   *
-   * `highlight-wash-peak` is the flash's starting opacity (the keyframes
-   * fade it to 0). The amber-100 wash is pale, so light needs the full 0.7
-   * to register at all; the dark and sepia washes carry far more contrast
-   * against their surfaces, so those themes override the peak lower to keep
-   * the landing flash understated instead of a coloured stamp.
    */
   --delta-color-terminal-bg: 15 23 42;
   --delta-color-terminal-fg: 203 213 225;
   --delta-color-terminal-fg-strong: 241 245 249;
   --delta-color-terminal-overlay: 30 41 59;
   --delta-color-terminal-overlay-hover: 51 65 85;
-  --delta-color-highlight-wash: 254 243 199;
-  --delta-highlight-wash-peak: 0.7;
 
   /*
    * Card drop-shadow, routed through a token so the visual-effects gate can
@@ -480,16 +457,6 @@
   --delta-color-terminal-fg-strong: 241 245 249;
   --delta-color-terminal-overlay: 30 41 59;
   --delta-color-terminal-overlay-hover: 51 65 85;
-  /* Desaturated indigo aligned on the focus-tint hue family (the focused
-   * session card uses `bg-accent/10`, which is the indigo accent at low
-   * alpha). The original amber-100 read as a bright orange flash against
-   * the neutral dark chrome and clashed with the indigo focus tint; this
-   * value keeps the same hue family while staying calm enough not to
-   * dominate the landing message. */
-  --delta-color-highlight-wash: 148 156 222;
-  /* The indigo wash is bright against the dark chrome; a lower peak keeps
-   * the flash noticeable without lighting up the whole bubble. */
-  --delta-highlight-wash-peak: 0.35;
 }
 
 :root[data-theme='light'] {
@@ -522,8 +489,6 @@
   --delta-color-terminal-fg-strong: 241 245 249;
   --delta-color-terminal-overlay: 30 41 59;
   --delta-color-terminal-overlay-hover: 51 65 85;
-  --delta-color-highlight-wash: 254 243 199;
-  --delta-highlight-wash-peak: 0.7;
 }
 
 /*
@@ -533,10 +498,7 @@
  * src/themes/registry.ts and the Appearance picker enumerates it
  * automatically with no picker-code edits.
  *
- * The block overrides every theme-flipping token plus `highlight-wash`
- * (originally theme-fixed, but the default amber-100 wash was visually
- * identical to the sepia surface and disappeared, so each non-light theme
- * now overrides it — see the contract at the top of this file). The
+ * The block overrides every theme-flipping token. The
  * embedded `terminal-*` overlay stays on its theme-fixed dark values. Token
  * values are space-separated `R G B` triples to match the contract Tailwind
  * utilities rely on (`rgb(var(--…))`).
@@ -571,17 +533,6 @@
   --delta-color-terminal-fg-strong: 241 245 249;
   --delta-color-terminal-overlay: 30 41 59;
   --delta-color-terminal-overlay-hover: 51 65 85;
-  /* Desaturated copper instead of amber-100: the original amber-100 wash
-   * sat on top of the surface beige (243 233 211) at near-identical RGB
-   * and disappeared entirely. This value stays in the sepia hue family
-   * (close to the copper accent at lower saturation) so it reads as a
-   * calm landing flash against the beige surface, not a coloured stamp. */
-  --delta-color-highlight-wash: 128 83 55;
-  /* The copper wash is dark against the beige surface — a dark-over-light
-   * wash carries more contrast per unit of opacity than dark's
-   * light-over-dark indigo — so sepia sits below dark's peak to keep the
-   * flash a warm tint rather than a brown stamp over the bubble. */
-  --delta-highlight-wash-peak: 0.25;
 }
 
 /*
@@ -673,102 +624,30 @@ body {
 }
 
 /*
- * Brief highlight on a transcript message that the thread-timeline overlay
- * just jumped to (see ThreadTimelineOverlay's highlightMessageJump). After
- * scrollIntoView aligns the destination at the top of the body, the bubble
- * is washed in `--delta-color-highlight-wash` and then fades out over
- * TIMELINE_JUMP_HIGHLIGHT_MS so the eye notices where the navigation landed
- * without being shouted at.
+ * The ring on a transcript message a timeline jump just landed on (see
+ * highlightMessageJump), the same as the one on a board comment opened from
+ * the conversation. It is switched on and off, never animated, so it needs no
+ * exception for reduced motion or for the flat look below.
  *
- * The wash is painted ONCE as an absolutely-positioned `::after` overlay
- * filling the bubble, and only its `opacity` is animated (from the theme's
- * `--delta-highlight-wash-peak` down to 0). This is
- * the whole point of this rule: `opacity` is a compositor-accelerated
- * property, so the browser promotes the overlay to its own layer and fades
- * it on the GPU without repainting the message body on every frame. The
- * previous implementation animated a huge-spread `inset box-shadow`, which
- * is NOT compositor-accelerated — every frame repainted the entire message
- * element, and on a long assistant message (a large paint area) that made
- * the landing flash visibly stutter, especially on WebKit engines. Nothing
- * paint-triggering (`box-shadow`, `background-color`, layout) is animated
- * here now; the overlay's color is set statically and only `opacity` moves.
- *
- * The overlay sits at `z-index: -1` inside a stacking context the bubble
- * establishes (`position: relative; isolation: isolate`), so it paints
- * ABOVE the bubble's own background but BELOW the text — the wash tints the
- * bubble surface without dimming the words, matching how the old inset
- * shadow painted between background and content. `border-radius: inherit`
- * makes the overlay hug the bubble's rounded corners.
- *
- * The first pair of selectors targets the inner bubble divs MessageItem
- * paints for a user turn (`max-w-[85%]`) and an assistant prose turn (the
- * article's direct `.rounded-lg` child), so the highlight lands on the SAME
- * element the resting bubble color sits on — no overlay halo around the
- * bubble.
- *
- * Articles without an inner bubble (tool / meta / task-notification cards)
- * fall through to the article-level rule via `:not(:has(...))`, so the
- * effect is still visible on those (with an explicit `border-radius` since
- * they have no bubble radius to inherit). The `:has()` guard prevents the
- * article rule from doubling onto a bubble that already has its own wash.
- * Modern browsers (Chrome 105+, Safari 15.4+, Firefox 121+) all support
- * `:has()` natively.
- *
- * The wash color is sourced from `--delta-color-highlight-wash` and the
- * flash's starting opacity from `--delta-highlight-wash-peak`. Light holds
- * the original amber-100 at the full 0.7 peak; dark uses a desaturated
- * indigo aligned on the accent hue family and sepia a muted copper that
- * survives against the beige surface, both at a lower peak so the
- * higher-contrast washes stay understated. `prefers-reduced-motion: reduce`
- * removes the
- * overlay entirely (`display: none`) so users who opt out of motion see no
- * flash at all.
+ * It goes round the bubble MessageItem paints for a user turn (`max-w-[85%]`)
+ * or an assistant prose turn (the article's direct `.rounded-lg` child), and
+ * round the whole article for a message without one (tool / meta /
+ * task-notification cards).
  */
 .delta-timeline-jump-highlight > .rounded-lg,
-.delta-timeline-jump-highlight > .max-w-\[85\%\],
-.delta-timeline-jump-highlight:not(:has(> .rounded-lg)):not(:has(> .max-w-\[85\%\])) {
-  position: relative;
-  isolation: isolate;
+.delta-timeline-jump-highlight:not(:has(> .rounded-lg)) {
+  box-shadow: 0 0 0 2px rgb(var(--delta-color-accent));
 }
-.delta-timeline-jump-highlight > .rounded-lg::after,
-.delta-timeline-jump-highlight > .max-w-\[85\%\]::after,
-.delta-timeline-jump-highlight:not(:has(> .rounded-lg)):not(:has(> .max-w-\[85\%\]))::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background-color: rgb(var(--delta-color-highlight-wash));
-  will-change: opacity;
-  animation: delta-timeline-jump-highlight-fade 450ms ease-out forwards;
-}
-.delta-timeline-jump-highlight:not(:has(> .rounded-lg)):not(:has(> .max-w-\[85\%\]))::after {
+.delta-timeline-jump-highlight:not(:has(> .rounded-lg)) {
   border-radius: 0.375rem;
-}
-@keyframes delta-timeline-jump-highlight-fade {
-  0% {
-    opacity: var(--delta-highlight-wash-peak, 0.7);
-  }
-  100% {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .delta-timeline-jump-highlight > .rounded-lg::after,
-  .delta-timeline-jump-highlight > .max-w-\[85\%\]::after,
-  .delta-timeline-jump-highlight:not(:has(> .rounded-lg)):not(:has(> .max-w-\[85\%\]))::after {
-    display: none;
-  }
 }
 
 /*
  * Visual-effects gate. `<html data-effects="rich" | "flat">` is stamped by
  * VisualEffectsProvider from the user's setting plus the platform (see
- * hooks/visualEffects.ts). "flat" strips the two decorative raster costs that
- * WebKitGTK pays full price for on every repaint — the card drop-shadow and
- * the timeline landing-wash overlay — while "rich" (and the unstamped
- * default) leaves today's rendering untouched.
+ * hooks/visualEffects.ts). "flat" strips a decorative raster cost that
+ * WebKitGTK pays full price for on every repaint — the card drop-shadow —
+ * while "rich" (and the unstamped default) keeps it.
  *
  * The flat value is Tailwind's transparent stand-in (`0 0 #0000`), NOT the
  * `none` keyword: the card utility composes the shadow into the same
@@ -780,17 +659,10 @@ body {
  * This reaches only the card call sites that consume the token (SessionNode +
  * TranscriptPane's FLOATING_CARD_CLASS); functional overlay shadows (dropdown
  * menus, tooltips, dialogs) use `shadow-md`/`-lg`/`-xl` directly and are
- * deliberately NOT gated. The landing-wash rule mirrors the
- * `prefers-reduced-motion` block above (`display: none`), suppressing the
- * `::after` overlay entirely.
+ * deliberately NOT gated.
  */
 [data-effects='flat'] {
   --delta-card-shadow: 0 0 #0000;
-}
-[data-effects='flat'] .delta-timeline-jump-highlight > .rounded-lg::after,
-[data-effects='flat'] .delta-timeline-jump-highlight > .max-w-\[85\%\]::after,
-[data-effects='flat'] .delta-timeline-jump-highlight:not(:has(> .rounded-lg)):not(:has(> .max-w-\[85\%\]))::after {
-  display: none;
 }
 
 /*
