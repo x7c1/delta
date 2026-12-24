@@ -43,7 +43,6 @@ export function ContextUsageMeter({ usedPercentage }: ContextUsageMeterProps) {
         <div className="flex h-3.5 items-center gap-1.5 font-mono text-code leading-none text-fg-muted">
           <Meter
             value={clamped}
-            fillClassName="bg-fg-muted"
             className="flex w-12 justify-end"
             // Accessible name only: the custom tooltip below already shows the
             // same words, and a native `title` would add a second one.

@@ -9,7 +9,7 @@ import { ApiClient } from '@delta/api-client';
 import type { SessionListItem } from '@delta/wire-gen';
 import { ApiProvider } from '../../data/apiContext';
 import { useLiveStore } from '../../store/liveStore';
-import { useNavStore } from '../../store/navStore';
+import { NEW_SESSION_FOCUS, useNavStore } from '../../store/navStore';
 import { NavigatorColumn } from './NavigatorColumn';
 import { makeItem, server } from './NavigatorPane.testkit';
 
@@ -115,6 +115,67 @@ describe('the floating list', () => {
     fireEvent.pointerLeave(column, { pointerType: 'mouse' });
     wait(1000);
     expect(list().className).toContain('invisible');
+  });
+});
+
+describe('the foot of the rail', () => {
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const FIVE_HOURS = { duration_seconds: 18_000, used_percentage: 42, resets_at: null };
+
+  beforeEach(() => {
+    useNavStore.setState({ navigatorCollapsed: true, focusedSessionId: 'alpha' });
+    useLiveStore.setState({ rateLimits: { claude: [FIVE_HOURS] } });
+  });
+
+  it("shows the focused session's usage, and opens the settings", () => {
+    renderColumn();
+    const fiveHours = screen.getByTestId('rail-rate-limit-5h');
+    expect(fiveHours.textContent).toBe('5h');
+    expect(fiveHours.title).toBe('5h rate limit: 42% used');
+    expect(within(fiveHours).getByRole('meter').getAttribute('aria-valuetext')).toBe('42%');
+    fireEvent.click(screen.getByTestId('rail-settings-entry'));
+    expect(useNavStore.getState().settingsOpen).toBe(true);
+  });
+
+  it('names the providers on the new-session screen', () => {
+    useNavStore.setState({ focusedSessionId: NEW_SESSION_FOCUS });
+    useLiveStore.setState({ rateLimits: { claude: [FIVE_HOURS], codex: [FIVE_HOURS] } });
+    renderColumn();
+    expect(screen.getByTestId('rail-rate-limits-claude').textContent).toContain('Claude Code');
+    expect(screen.getByTestId('rail-rate-limits-codex').textContent).toContain('Codex');
+  });
+
+  it('is not there while the list is open', () => {
+    useNavStore.setState({ navigatorCollapsed: false });
+    renderColumn();
+    expect(screen.queryByTestId('rail-footer')).toBeNull();
+  });
+
+  it('keeps the list away under the pointer, and gives way to it elsewhere', () => {
+    vi.useFakeTimers();
+    renderColumn();
+    const column = screen.getByTestId('navigator-column');
+    const foot = screen.getByTestId('rail-footer');
+    const content = screen.getByTestId('rail-footer-content');
+
+    // From outside straight onto the foot: the column is entered first.
+    fireEvent.pointerEnter(column, { pointerType: 'mouse' });
+    fireEvent.pointerEnter(foot, { pointerType: 'mouse' });
+    wait(1000);
+    expect(list().className).toContain('invisible');
+    expect(content.className).not.toContain('invisible');
+
+    // Up onto the tiles.
+    fireEvent.pointerLeave(foot, { pointerType: 'mouse', relatedTarget: column });
+    wait(200);
+    expect(list().className).not.toContain('invisible');
+    expect(content.className).toContain('invisible');
+
+    // And back down.
+    fireEvent.pointerEnter(foot, { pointerType: 'mouse' });
+    wait(300);
+    expect(list().className).toContain('invisible');
+    expect(content.className).not.toContain('invisible');
   });
 });
 
