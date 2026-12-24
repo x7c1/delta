@@ -4,6 +4,7 @@ import {
   findTheme,
   type ThemeId,
 } from '../themes/registry';
+import { reportTitleBarColors } from '../shell';
 
 /**
  * React hook that drives the app's active theme.
@@ -82,7 +83,8 @@ function resolvePreference(preference: ThemePreference): ThemeId {
 }
 
 /**
- * Write the active resolved id onto `<html data-theme="…">`. Done eagerly
+ * Write the active resolved id onto `<html data-theme="…">`, and give the Linux
+ * shell's title bar the colours that come with it. Done eagerly
  * from {@link useTheme}'s setter and matchMedia handler — _not_ left to a
  * subsequent useEffect — so descendants whose own effects read the document
  * attribute (e.g. the xterm bridge in TerminalPane, which calls
@@ -95,6 +97,7 @@ function writeDocumentTheme(resolved: ThemeId): void {
     return;
   }
   document.documentElement.dataset.theme = resolved;
+  reportTitleBarColors();
 }
 
 export interface UseThemeResult {

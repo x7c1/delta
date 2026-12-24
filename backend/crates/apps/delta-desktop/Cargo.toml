@@ -60,7 +60,8 @@ gdkx11 = "0.19"
 glib = "0.22"
 gtk = "0.19"
 # Turns the input method's uncommitted text back on in the webview
-# (src/ime_preedit.rs). Pinned to the version wry uses, so no second copy is built.
+# (src/ime_preedit.rs), and takes the title bar's colours from the page
+# (src/linux_title_bar.rs). Pinned to the version wry uses, so no second copy is built.
 webkit2gtk = { version = "=3.1.0", features = ["v2_28"] }
 # Single-instance over the session D-Bus. macOS uses the shell's own lock
 # (src/single_instance), as the plugin's socket there is in the shared `/tmp`.
