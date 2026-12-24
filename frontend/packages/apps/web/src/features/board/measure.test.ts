@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { measureNode, NOTE_FONT, wrapNote, type TextMeasurer } from './measure';
+import { MAX_TEXT_WIDTH, measureNode, NOTE_FONT, wrapNote, type TextMeasurer } from './measure';
 
 /** Every character is 10 px wide. */
 const measure: TextMeasurer = (text) => text.length * 10;
@@ -15,7 +15,8 @@ describe('wrapNote', () => {
   });
 
   it('still wraps a line that is too long, on its own', () => {
-    const word = 'x'.repeat(12);
+    // One fits a line, two do not.
+    const word = 'x'.repeat(MAX_TEXT_WIDTH / 10 - 1);
     expect(wrapNote(`a\n${word} ${word}\nb`, measure)).toEqual(['a', word, word, 'b']);
   });
 });

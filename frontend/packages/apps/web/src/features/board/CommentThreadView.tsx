@@ -7,11 +7,11 @@ import type { SessionId } from '@delta/model';
 import type { Comment, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { formatLocalDateTime } from '../../utils/formatLocalDateTime';
+import { REVEAL_RING_MS } from '../../utils/revealRing';
 import { MessageTimestamp } from '../transcript/MessageTimestamp';
 import { MESSAGE_BLOCK_PADDING } from '../transcript/messageSpacing';
 import { CheckIcon, ClockIcon } from './BoardIcons';
 import type { CommentReveal } from './useBoardComments';
-import { MARK_MS } from './useChangeMarks';
 
 /**
  * The comment of a thread the agent was told of from the drawer: its place in
@@ -49,7 +49,7 @@ const AWAITING = "Awaiting the agent's reply";
  *
  * Asked for from outside the pane (`reveal`, each new object asking again), it
  * is handed to `onReveal` to be scrolled to, and ringed in the accent colour for
- * as long as a change on the board is marked.
+ * {@link REVEAL_RING_MS}.
  */
 export function CommentView({
   comment,
@@ -70,7 +70,7 @@ export function CommentView({
     }
     onReveal?.(element.current);
     setRinged(true);
-    const timer = setTimeout(() => setRinged(false), MARK_MS);
+    const timer = setTimeout(() => setRinged(false), REVEAL_RING_MS);
     return () => {
       clearTimeout(timer);
       setRinged(false);

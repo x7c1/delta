@@ -18,13 +18,18 @@ export interface NodeFont {
   weight: number;
 }
 
+/*
+ * A board at its own size reads like the conversation beside it: these are the
+ * sizes of the app's `body` and `caption` text (`--delta-text-*` in index.css,
+ * which says why nothing goes below 14px), as numbers for the canvas.
+ */
 /** A node's label. */
-export const LABEL_FONT: NodeFont = { size: 13, lineHeight: 18, weight: 500 };
-/** A node's note: smaller, and muted where it is drawn. */
-export const NOTE_FONT: NodeFont = { size: 11, lineHeight: 16, weight: 400 };
+export const LABEL_FONT: NodeFont = { size: 16, lineHeight: 22, weight: 500 };
+/** A node's note and an edge's label: smaller, and muted where drawn. */
+export const NOTE_FONT: NodeFont = { size: 14, lineHeight: 20, weight: 400 };
 
 /** The widest a line of text in a node gets before it wraps, px. */
-export const MAX_TEXT_WIDTH = 220;
+export const MAX_TEXT_WIDTH = 270;
 /** Space between a node's border and its text, px. */
 export const NODE_PADDING_X = 12;
 export const NODE_PADDING_Y = 8;

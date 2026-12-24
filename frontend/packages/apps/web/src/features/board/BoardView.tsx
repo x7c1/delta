@@ -9,6 +9,7 @@ import { AddNodeIcon } from './BoardIcons';
 import { DrawingTools, type DrawingTool } from './DrawingTools';
 import { EdgeToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
 import { boardChanges, type BoardChanges } from './changes';
+import { FIT_VIEW } from './fitView';
 import { KeepViewport } from './KeepViewport';
 import type { BoardViewport } from './keptViews';
 import { itemKey, NO_THREADS_BADGE, type CommentBadge } from './comments';
@@ -483,7 +484,7 @@ export function BoardView({
           edgeTypes={EDGE_TYPES}
           fitView={startAt === null}
           defaultViewport={startAt ?? undefined}
-          fitViewOptions={{ padding: 0.1 }}
+          fitViewOptions={FIT_VIEW}
           minZoom={0.1}
           maxZoom={2}
           nodesDraggable={false}
@@ -552,7 +553,7 @@ export function BoardView({
               onChange={onViewport}
             />
           )}
-          <Controls showInteractive={false} />
+          <Controls showInteractive={false} fitViewOptions={FIT_VIEW} />
           <DrawingTools tools={tools} />
           <ConnectionTarget placed={placed} />
           {selectedNode !== null && selectedRect !== undefined && toolbarShown && !posting && (

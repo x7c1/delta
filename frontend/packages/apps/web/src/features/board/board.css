@@ -337,7 +337,7 @@
   margin-top: 2px;
   padding: 0 3px;
   border-radius: 2px;
-  font-size: 10px;
+  font-size: var(--delta-text-caption);
   color: rgb(var(--delta-color-fg-muted));
   background: rgb(var(--delta-color-surface) / 0.9);
 }

@@ -103,7 +103,9 @@ tell which arrow a label belongs to.
 
 Delta places the nodes top to bottom along the arrows, routes the arrows
 around them, and sizes each node to its text. A board is fitted to the pane
-when it is first shown. After that the pane keeps your pan and zoom, and the
+when it is first shown: a large one is shrunk until all of it is in view, and
+a small one is shown at its own size, not enlarged to fill the pane. The fit
+button does the same. After that the pane keeps your pan and zoom, and the
 comment drawer if it was open, and its height, for each board: they are as you left them when
 you come back from another tab, reopen the pane or reload the page. If the
 view you left no longer shows any of the board, it is fitted again.
@@ -253,7 +255,7 @@ Each comment the agent writes on a board appears in the conversation as a link
 with the thread icon and the start of the comment, under the command that
 wrote it. Click it to open the board on that node or arrow, brought into view
 with its threads in the drawer, scrolled to that comment, which is marked in
-the accent colour for about three seconds. If the node or arrow is no longer on the
+the accent colour for about a second. If the node or arrow is no longer on the
 board, only the board opens.
 
 ## When the board changes
