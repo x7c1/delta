@@ -210,7 +210,12 @@ function RateLimitRow({
   return (
     <div
       className={cn(
-        'flex items-center gap-1.5 font-mono text-code text-fg-muted',
+        'flex h-5 items-center gap-1.5 font-mono text-code text-fg-muted',
+        // Centre the text on the bar by its digits rather than by its line box,
+        // whose middle sits off theirs by an amount that depends on the font.
+        // The trimmed text no longer holds the row open, hence the fixed
+        // height. Without `text-box` support the line boxes are centred.
+        '[&>span]:[text-box:trim-both_cap_alphabetic]',
         // Opacity rather than a dimmer colour token: it de-emphasizes the
         // whole row — label, bar, percentage, countdown — by the same amount
         // in dark, light and sepia alike, with no new per-theme value to keep
