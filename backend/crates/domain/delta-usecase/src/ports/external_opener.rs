@@ -37,11 +37,24 @@ pub trait ExternalOpener: Send + Sync {
     /// (fork failure, permission denied on the binary, etc.) reports as
     /// [`crate::Error::ExternalOpenerSpawnFailed`].
     async fn open(&self, command: &str, args: Vec<String>) -> Result<()>;
+
+    /// As [`Self::open`], but also report a command that gives up right away.
+    ///
+    /// For a command that only hands the target on (`xdg-open`) and says by its
+    /// exit status that it could not, such as when no application is set for
+    /// the kind of file. A non-zero exit within a short while is
+    /// [`crate::Error::ExternalOpenerSpawnFailed`]; a command still running
+    /// after it has become the application itself and is left alone.
+    async fn open_watched(&self, command: &str, args: Vec<String>) -> Result<()>;
 }
 
 #[async_trait]
 impl ExternalOpener for Box<dyn ExternalOpener> {
     async fn open(&self, command: &str, args: Vec<String>) -> Result<()> {
         (**self).open(command, args).await
+    }
+
+    async fn open_watched(&self, command: &str, args: Vec<String>) -> Result<()> {
+        (**self).open_watched(command, args).await
     }
 }

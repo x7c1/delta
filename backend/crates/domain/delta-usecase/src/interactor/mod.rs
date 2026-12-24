@@ -26,6 +26,7 @@ mod launch_options;
 mod lifecycle;
 mod listing;
 mod open_cwd;
+mod open_path;
 mod permission_decision;
 mod prompt_templates;
 mod provider_availability;
@@ -474,6 +475,10 @@ impl ExternalOpener for UnwiredExternalOpener {
         Err(crate::error::Error::ExternalOpenerSpawnFailed(
             "no ExternalOpener driver has been injected into the interactor".to_owned(),
         ))
+    }
+
+    async fn open_watched(&self, command: &str, args: Vec<String>) -> crate::error::Result<()> {
+        self.open(command, args).await
     }
 }
 

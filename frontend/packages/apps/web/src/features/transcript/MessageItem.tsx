@@ -243,7 +243,7 @@ export const MessageItem = memo(function MessageItem({
             {block.text}
           </div>
         ) : (
-          <AssistantMarkdown key={index} text={block.text} />
+          <AssistantMarkdown key={index} text={block.text} cwd={message.cwd} />
         );
       case 'thinking':
         // Claude Code records a signed reference for thinking but leaves

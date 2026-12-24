@@ -59,8 +59,39 @@ test('code in a reply is copied by the button over it', async ({ page, context }
   await copy();
   expect(await clipboard()).toBe(PATH);
 
+  // The path can be opened too, by a button above it, both clear of the line.
+  const open = page.getByTestId('open-path');
+  const [copyBox, openBox] = [(await button.boundingBox())!, (await open.boundingBox())!];
+  expect(openBox.x).toBeCloseTo(copyBox.x, 1);
+  expect(copyBox.y).toBeGreaterThanOrEqual(openBox.y + openBox.height);
+  const lineTop = await path.evaluate((code) => code.getClientRects()[0]!.top);
+  expect(copyBox.y + copyBox.height).toBeLessThanOrEqual(lineTop + 6);
+  const request = page.waitForRequest(
+    (sent) => sent.method() === 'POST' && sent.url().endsWith('/api/open-path'),
+  );
+  await open.click();
+  expect((await request).postDataJSON()).toMatchObject({ path: PATH });
+
+  // Scrolled to the top of the pane, the line leaves room only below it.
+  await page.getByTestId('composer-card').hover();
+  await expect(button).toHaveCount(0);
+  await path.evaluate((code) => {
+    let pane = code.parentElement!;
+    while (!/auto|scroll/.test(getComputedStyle(pane).overflowY)) {
+      pane = pane.parentElement!;
+    }
+    // Room to scroll that far, below the last message.
+    (pane.lastElementChild as HTMLElement).style.paddingBottom = '2000px';
+    pane.scrollTop += code.getBoundingClientRect().top - pane.getBoundingClientRect().top - 50;
+  });
+  await path.hover({ position: { x: 20, y: 8 } });
+  await expect(open).toBeVisible();
+  const firstLine = await path.evaluate((code) => code.getClientRects()[0]!.bottom);
+  expect((await open.boundingBox())!.y).toBeGreaterThanOrEqual(firstLine - 6);
+
   await page.locator('pre', { hasText: 'make open-url' }).hover();
   await expect(button).toHaveAccessibleName('Copy code');
+  await expect(open).toHaveCount(0);
   await copy();
   expect(await clipboard()).toBe('make dev\nmake open-url');
 

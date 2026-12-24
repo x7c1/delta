@@ -26,6 +26,8 @@ pub(crate) struct FakeWorkspace {
     /// Scripted `list_dirs` children, keyed by the listed path: the bare names
     /// of its subdirectories. A path absent from the map lists no children.
     pub(crate) children: Mutex<Vec<(String, Vec<String>)>>,
+    /// The paths `openable` finds; it answers their canonical form.
+    pub(crate) openable: Mutex<Vec<String>>,
     /// Scripted `modified_at` answers, keyed by path. A path absent from it
     /// fails, as a directory whose metadata cannot be read does.
     pub(crate) modified: Mutex<Vec<(String, SystemTime)>>,
@@ -49,6 +51,7 @@ impl Default for FakeWorkspace {
             written: Mutex::default(),
             existing_dirs: Mutex::new(vec![TEST_WORKDIR.to_owned()]),
             children: Mutex::default(),
+            openable: Mutex::default(),
             modified: Mutex::default(),
             removed_trees: Mutex::default(),
             non_empty_dirs: Mutex::default(),
@@ -149,6 +152,14 @@ impl Workspace for FakeWorkspace {
             parent: None,
             entries,
         })
+    }
+
+    async fn openable(&self, path: &str) -> Result<Option<String>> {
+        let openable = self.openable.lock().unwrap();
+        Ok(openable
+            .iter()
+            .any(|found| found == path)
+            .then(|| Self::canonical(path)))
     }
 
     async fn modified_at(&self, path: &str) -> Result<SystemTime> {

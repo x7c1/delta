@@ -147,6 +147,7 @@ export type ApiErrorCode =
   | 'open_cwd_unknown_handler'
   | 'open_cwd_command_not_found'
   | 'open_cwd_spawn_failed'
+  | 'open_path_not_openable'
   | 'launch_option_rejected'
   | 'worktree_outside_base'
   | 'worktree_in_use'

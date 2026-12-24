@@ -32,6 +32,8 @@ export type { CreateSendRequest } from './generated/CreateSendRequest';
 export type { SendResponse } from './generated/SendResponse';
 export type { SendsResponse } from './generated/SendsResponse';
 export type { OpenCwdRequest } from './generated/OpenCwdRequest';
+export type { OpenPathRequest } from './generated/OpenPathRequest';
+export type { OpenablePathResponse } from './generated/OpenablePathResponse';
 export type { PermissionDecision } from './generated/PermissionDecision';
 export type { PermissionDecisionRequest } from './generated/PermissionDecisionRequest';
 export type { QuestionAnswerRequest } from './generated/QuestionAnswerRequest';

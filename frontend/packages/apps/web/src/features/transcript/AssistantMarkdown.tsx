@@ -52,11 +52,18 @@ const components: Components = {
  * those anchors follow the same rule, so a footnote marker opens a tab instead
  * of jumping within the message.
  *
- * Its code, inline and in blocks, has a copy button (see `CodeCopyArea`).
+ * Its code, inline and in blocks, has a copy button, and a path in it a button
+ * that opens it (see `CodeCopyArea`); `cwd` is where the prose was written.
  */
-export function AssistantMarkdown({ text }: { text: string }) {
+export function AssistantMarkdown({
+  text,
+  cwd = null,
+}: {
+  text: string;
+  cwd?: string | null;
+}) {
   return (
-    <CodeCopyArea>
+    <CodeCopyArea cwd={cwd}>
       <div className="markdown-body text-fg">
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkStripAutolinkBoundaries]}

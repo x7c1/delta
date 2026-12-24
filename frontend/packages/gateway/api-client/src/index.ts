@@ -48,6 +48,7 @@ export {
   useGitRepoInfoQuery,
   useGitBranchesQuery,
   useOpenCwdMutation,
+  useOpenablePathQuery,
 } from './workdir-queries';
 export {
   useRepositoriesQuery,

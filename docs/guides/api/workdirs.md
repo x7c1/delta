@@ -156,6 +156,48 @@ Response:
   installed" message), or `code: "open_cwd_spawn_failed"` for any other spawn
   failure.
 
+### `GET /api/open-path`
+
+Whether [`POST /api/open-path`](#post-apiopen-path) would open a path, so that
+the browser offers it only where it works.
+
+- `?path=` (required) and `?base=` (optional) — the fields of that request.
+
+Response:
+
+- **200** — `{ "openable": true }`.
+- **400** — a blank `path`.
+
+### `POST /api/open-path`
+
+Open a file or directory a reply names with the operating system's default
+application (`xdg-open`, or `open` on macOS), on the machine the server runs on.
+
+Request:
+
+```json
+{ "path": "src/main.rs:12", "base": "/work/delta" }
+```
+
+- `path` (required) — the path as the reply writes it: absolute, under `~/`, or
+  relative to `base`. A line number after it (`:12`, `:12:5`, `:12-20`, `#L12`)
+  is dropped, unless a file has that very name.
+- `base` (optional) — the absolute directory a relative `path` is taken from.
+
+The path is an agent's text, so what the default application would run rather
+than show is refused: a file with the executable permission, a launcher or
+application (`.desktop`, `.app`, `.command`, `.jar`, `.exe` and the like), and a
+link to one.
+
+Response:
+
+- **204 No Content** — the path was handed to the default application.
+- **400** — a blank `path`, or `code: "open_path_not_openable"` when nothing is
+  there or opening could run it.
+- **500** — `code: "open_cwd_command_not_found"` when the opening command is not
+  installed, or `code: "open_cwd_spawn_failed"` when it could not be started or
+  gave up within two seconds, such as when no application is set for the file.
+
 ## Repositories
 
 ### `GET /api/repositories`

@@ -121,6 +121,8 @@ fn api_router(state: AppState) -> Router {
         .bind(endpoint::WorkdirGit, api::workdir_git)
         .bind(endpoint::WorkdirGitBranches, api::workdir_git_branches)
         .bind(endpoint::OpenCwd, api::open_cwd)
+        .bind(endpoint::OpenablePath, api::openable_path)
+        .bind(endpoint::OpenPath, api::open_path)
         .bind(endpoint::ListRepositories, api::list_repositories)
         .bind(endpoint::CloneRepository, api::clone_repository)
         .bind(endpoint::ListCloneRoots, api::list_clone_roots)

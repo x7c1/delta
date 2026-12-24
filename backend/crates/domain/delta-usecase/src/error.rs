@@ -427,6 +427,12 @@ pub enum Error {
     #[error("unknown open-cwd handler: {0}")]
     OpenCwdUnknownHandler(String),
 
+    /// The path to open names nothing, or something that opening could run.
+    /// Surfaced as `400` with a stable code; the browser offers only paths it
+    /// has asked about, so the file changed in between.
+    #[error("nothing that can be opened at {0}")]
+    PathNotOpenable(String),
+
     /// The external-tool command (e.g. `code`) is not on `PATH`. Surfaced as
     /// `500` with a stable code so the browser can show a specific "VS Code
     /// is not installed" message instead of a generic failure — the user has

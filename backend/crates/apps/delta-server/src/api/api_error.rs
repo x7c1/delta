@@ -131,6 +131,10 @@ const OPEN_CWD_PATH_NOT_ALLOWED_CODE: &str = "open_cwd_path_not_allowed";
 /// path.
 const OPEN_CWD_UNKNOWN_HANDLER_CODE: &str = "open_cwd_unknown_handler";
 
+/// Stable machine-readable code for a `POST /api/open-path` whose path names
+/// nothing, or something that opening could run.
+const OPEN_PATH_NOT_OPENABLE_CODE: &str = "open_path_not_openable";
+
 /// Stable machine-readable code for `code` (or a future handler's command)
 /// missing on `PATH`. The frontend renders a specific "VS Code is not
 /// installed" message on this code so the user has a clear next step
@@ -433,6 +437,11 @@ impl IntoResponse for ApiError {
                     // the initial impl only registers `vscode`.
                     Error::OpenCwdUnknownHandler(_) => {
                         (StatusCode::BAD_REQUEST, Some(OPEN_CWD_UNKNOWN_HANDLER_CODE))
+                    }
+                    // The file went away, or became something that opening
+                    // could run, after the browser asked about it.
+                    Error::PathNotOpenable(_) => {
+                        (StatusCode::BAD_REQUEST, Some(OPEN_PATH_NOT_OPENABLE_CODE))
                     }
                     // The external tool is not installed: a configuration issue
                     // on the user's machine (fix: install VS Code's shell

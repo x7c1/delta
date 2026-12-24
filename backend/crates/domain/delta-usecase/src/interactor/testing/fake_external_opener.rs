@@ -59,4 +59,8 @@ impl ExternalOpener for FakeExternalOpener {
         });
         Ok(())
     }
+
+    async fn open_watched(&self, command: &str, args: Vec<String>) -> Result<()> {
+        self.open(command, args).await
+    }
 }
