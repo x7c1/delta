@@ -2,7 +2,6 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { SessionId, ThreadId } from '@delta/model';
 import type { SessionEvent } from '@delta/wire-gen';
 import {
-  firstOtherSessionId,
   invalidateChangedBoardComments,
   invalidateChangedSessionBoard,
   invalidateDeletedSessionBoard,
@@ -12,6 +11,7 @@ import {
   invalidateSessionSends,
   invalidateSessionThreads,
   invalidateThreadMessages,
+  nextFocusedSessionId,
   removeSessionSends,
 } from '@delta/api-client';
 import { notePersonRevision } from '../features/board/personRevisions';
@@ -48,10 +48,11 @@ import { useNotificationStore } from '../store/notificationStore';
  *   still waiting.
  * - **Nav store** (Zustand): the one event whose session stops existing, and
  *   only when it was the focused one. A `session_removed` hands focus to the
- *   first other session in the list cache, falling back to the new-session
- *   screen when there is none. A `spawn_failed` moves no focus at all: its
- *   session is still there, now with a screen that explains itself (and a
- *   snackbar points at it when the user is looking elsewhere).
+ *   most recently active other open session in the list cache (else the first
+ *   other session listed), falling back to the new-session screen when there
+ *   is none. A `spawn_failed` moves no focus at all: its session is still
+ *   there, now with a screen that explains itself (and a snackbar points at it
+ *   when the user is looking elsewhere).
  * - **Live store** (Zustand): ephemeral UI signals that are not REST resources
  *   — turn tracking, the spawn registry, permission notices, unread badges,
  *   per-thread latest activity, external input, and the per-session resuming
@@ -234,12 +235,12 @@ export function applySessionEvent(
       // thread's latest-activity stamp (no unread bump — the tail is not the
       // "it finished" signal `turn_completed` is).
       //
-      // New lines also move the session's last activity — and with it its place
-      // in the session list's recency order inside its open/closed group — so
-      // refresh the list too — coalesced, since a streaming session sends these
-      // in quick succession. An ingested user line is what matches a dispatched
-      // send (terminal — it leaves the open list), so the session's open-send
-      // list refetches here as well.
+      // New lines also move the session's last activity, which a closed
+      // session's place in the list and the focus handoff on removal
+      // (`nextFocusedSessionId`) follow, so refresh the list too — coalesced,
+      // since a streaming session sends these in quick succession. An ingested
+      // user line is what matches a dispatched send (terminal — it leaves the
+      // open list), so the session's open-send list refetches here as well.
       invalidateSessionsCoalesced(queryClient);
       invalidateSessionSends(queryClient, event.session_id);
       for (const threadId of event.thread_ids) {
@@ -265,8 +266,9 @@ export function applySessionEvent(
       // A session was spawned/bound, resumed, or closed. Refresh the session
       // list so its presence and open flag update — and with them its place in
       // the server's open-first order, since these are exactly the events that
-      // move a session between the live and closed groups. Refresh the focused
-      // session's threads too if it is the one affected.
+      // move a session between the live group (creation order) and the closed
+      // one (activity order). Refresh the focused session's threads too if it
+      // is the one affected.
       invalidateSessions(queryClient);
       if (event.kind === 'session_closed') {
         // Closing cancels/strands nothing silently: refetch so the pending
@@ -283,13 +285,11 @@ export function applySessionEvent(
       // sends (a refetch would only 404) and refetch the session list, which
       // was listing it and must now lose it.
       //
-      // Focus goes to the first other session in the cached list, or to the
+      // Focus goes to the session {@link nextFocusedSessionId} picks, or to the
       // new-session screen when the removed one was the last. Read here, BEFORE
-      // the invalidation below — see {@link firstOtherSessionId} for why the
-      // head of the cached list is the right target and why reading it after
-      // would race the refetch.
+      // the invalidation below, which it would otherwise race.
       const nextFocus = isFocused
-        ? (firstOtherSessionId(queryClient, event.session_id) ??
+        ? (nextFocusedSessionId(queryClient, event.session_id) ??
           NEW_SESSION_FOCUS)
         : null;
       removeSessionSends(queryClient, event.session_id);

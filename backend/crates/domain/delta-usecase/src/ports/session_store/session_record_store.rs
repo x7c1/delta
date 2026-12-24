@@ -130,14 +130,14 @@ pub trait SessionRecordStore: Send + Sync {
         limit: u32,
     ) -> Result<Vec<SessionPageRow>>;
 
-    /// The rows of specific sessions, in the session list's recency order.
+    /// The rows of specific sessions, newest-created first.
     ///
-    /// Same shape and ordering key as [`Self::list_sessions_page`] (`recency`
-    /// DESC, `created_at` DESC, `id` DESC, where
-    /// `recency = COALESCE(last_activity_at, created_at)`), but selected by id
-    /// rather than paged: it backs the open-first head of the session list,
-    /// where the set of live sessions is known to the usecase and bounded by the
-    /// number of live panes.
+    /// Same row shape as [`Self::list_sessions_page`], but selected by id
+    /// rather than paged, and ordered by creation time: `created_at` DESC, then
+    /// `id` DESC, whatever the rows' activity. It backs the open head of the
+    /// session list, where the set of live sessions is known to the usecase and
+    /// bounded by the number of live panes, and whose rows must keep their
+    /// places while the conversations in them advance.
     ///
     /// An id with no row is silently skipped (an accepted spawn whose row was
     /// reaped between the liveness snapshot and this query), so the result may

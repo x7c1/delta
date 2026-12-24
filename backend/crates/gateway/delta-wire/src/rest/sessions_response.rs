@@ -6,7 +6,8 @@ use ts_rs::TS;
 use crate::rest::session_list_item::WireSessionListItem;
 
 /// Response for `GET /api/sessions`: one page of sessions, open-first (every
-/// live session, then the closed ones, each group most-recently-active first),
+/// live session, newest-created first, then the closed ones,
+/// most-recently-active first),
 /// plus the cursor to fetch the following page. The first page carries the whole
 /// live group; the cursor walks the closed ones.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

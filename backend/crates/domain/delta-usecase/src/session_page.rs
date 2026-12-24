@@ -1,8 +1,8 @@
 //! Cursor-based paging over the session list.
 //!
-//! The session list is ordered open-first: every session with a live pane, then
-//! every closed one, each group most-recently-active first (see
-//! [`SessionListing`](crate::SessionListing)). The cursor pages the *closed*
+//! The session list is ordered open-first: every session with a live pane, in
+//! creation order (newest first), then every closed one, most-recently-active
+//! first (see [`SessionListing`](crate::SessionListing)). The cursor pages the *closed*
 //! stream — the live head rides on the first page alone, because liveness is
 //! runtime state with no place in a stored sort key. To page through the closed
 //! stream without a limit/offset scan, a request carries an opaque cursor naming
@@ -24,8 +24,8 @@ use crate::SessionPageCursor;
 /// empty closed portion is the last page and yields `None`.
 #[derive(Debug)]
 pub struct SessionPage {
-    /// The page's listings: the live ones first (first page only), then the
-    /// closed ones, each group most-recently-active first.
+    /// The page's listings: the live ones first (first page only),
+    /// newest-created first, then the closed ones, most-recently-active first.
     pub listings: Vec<crate::SessionListing>,
     /// The cursor to resume after the last listing, or `None` on the last page.
     pub next: Option<SessionPageCursor>,

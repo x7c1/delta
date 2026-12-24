@@ -66,7 +66,8 @@ const SESSION_OVERSCAN = 8;
 export interface NavigatorPaneProps {
   /**
    * The loaded sessions so far, in the server's open-first order: every live
-   * session, then the closed ones, each group most-recently-active first.
+   * session, newest-created first, then the closed ones, most-recently-active
+   * first.
    * Rendered in that order, except that the launches this window is still
    * tracking are pinned above it (see {@link launchesFirst}).
    */
@@ -399,10 +400,10 @@ export function NavigatorPane({
   // ref (see below); `estimateSize` is only the spacer seed before measurement.
   //
   // `getItemKey` keys the measurement cache by session id, not by index. The
-  // list is open-first and recency-ordered within each group, so sending a
-  // message bumps that session to the top of its group, and opening or closing
-  // one carries it across the groups (as does a launch being pinned to the top
-  // or released, or the order held under the pointer let go) — either way the
+  // list is open-first: open sessions keep their creation-order places, but
+  // closed ones are activity-ordered, and opening or closing a session carries
+  // it across the groups (as does a launch being pinned to the top or
+  // released, or the order held under the pointer let go) — either way the
   // rows below reindex. With the default index key, each row would inherit the
   // cached height of whichever session previously sat at its index — a tall
   // threaded card's height landing on a short collapsed one, leaving gaps (and

@@ -123,23 +123,24 @@ export function sessionHandlers({
       // session leads the list before anything binds to it.
       const live = (item: (typeof items)[number]) =>
         item.open || item.session.status === 'spawning';
-      // Within each group, most-recently-active first: key on last activity,
-      // falling back to the session's own created_at when it has no messages,
-      // with a deterministic created_at-then-id tiebreaker. ISO-8601 UTC strings
-      // compare lexicographically, so a string compare is a time compare.
+      // As the backend orders them: live sessions in creation order, newest
+      // first; closed sessions most-recently-active first, keyed on last
+      // activity falling back to the session's own created_at, with created_at
+      // as the tiebreaker. Both groups break a final tie on id, descending.
+      // ISO-8601 UTC strings compare lexicographically, so a string compare is
+      // a time compare.
       const recency = (item: (typeof items)[number]) =>
         item.last_activity_at ?? item.session.created_at;
+      const descending = (x: string, y: string) => (x < y ? 1 : x > y ? -1 : 0);
       items.sort((a, b) => {
         if (live(a) !== live(b)) {
           return live(a) ? -1 : 1;
         }
-        if (recency(a) !== recency(b)) {
-          return recency(a) < recency(b) ? 1 : -1;
-        }
-        if (a.session.created_at !== b.session.created_at) {
-          return a.session.created_at < b.session.created_at ? 1 : -1;
-        }
-        return a.session.id < b.session.id ? -1 : a.session.id > b.session.id ? 1 : 0;
+        return (
+          (live(a) ? 0 : descending(recency(a), recency(b))) ||
+          descending(a.session.created_at, b.session.created_at) ||
+          descending(a.session.id, b.session.id)
+        );
       });
       const liveCount = items.filter(live).length;
 

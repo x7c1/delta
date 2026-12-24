@@ -6,8 +6,10 @@ import type { SessionListItem } from '@delta/wire-gen';
  * `heldIds`, the order they were shown in when the pointer arrived, followed by
  * any session listed since, in the live order.
  *
- * The live order moves a session up whenever it has activity (see
- * `launchesFirst`), so a card can slide away just as the user reaches for it.
+ * The live order moves rows: a session that opens or closes crosses
+ * between the open group (creation order) and the closed one (activity order),
+ * and a launch is pinned to the top or released (see `launchesFirst`), so a
+ * card can slide away just as the user reaches for it.
  * Holding the order keeps every card the pointer can see where it was; the rows
  * take their content from `rows`, so a held card still shows its latest state.
  * A session listed since the hold began goes below the held ones, where it

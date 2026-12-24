@@ -22,11 +22,16 @@ where
     /// opaque-able cursor to fetch the next page.
     ///
     /// Every session that currently has a live pane leads the list, then every
-    /// closed one; inside each group the order is most-recently-active first
-    /// (`recency` DESC, `created_at` DESC, `id` DESC, where `recency` is
-    /// `last_activity_at` falling back to `created_at`). A closed session is
-    /// never the thing the user is about to act on, so it never outranks a live
-    /// one however recently its transcript was touched. "Live" is wider than
+    /// closed one. The live head is in creation order, newest first
+    /// (`created_at` DESC, `id` DESC): `created_at` changes neither on new
+    /// messages nor on resume, so the open rows hold their places while agents
+    /// work in several of them at once, and a resumed session returns to its
+    /// creation-time place rather than to the top. The closed stream is
+    /// most-recently-active first (`recency` DESC, `created_at` DESC, `id`
+    /// DESC, where `recency` is `last_activity_at` falling back to
+    /// `created_at`). A closed session is never the thing the user is about to
+    /// act on, so it never outranks a live one however recently its transcript
+    /// was touched. "Live" is wider than
     /// `open`: a spawn still in flight counts (it pages as `open: false` until
     /// its first hook binds it), so a just-started session leads the list from
     /// the moment it is accepted rather than jumping up seconds later.

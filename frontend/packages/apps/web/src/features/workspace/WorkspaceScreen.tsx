@@ -7,11 +7,7 @@ import {
   useSessionsQuery,
   useSessionThreadsQuery,
 } from '@delta/api-client';
-import type {
-  AgentProvider,
-  ProviderCapabilities,
-  SessionListItem,
-} from '@delta/wire-gen';
+import type { AgentProvider, ProviderCapabilities } from '@delta/wire-gen';
 import { Button, ErrorBoundary } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import { useSessionEvents } from '../../data/useSessionEvents';
@@ -21,7 +17,6 @@ import {
   isBoardOpen,
   isTerminalOpen,
   useNavStore,
-  type FocusedSession,
 } from '../../store/navStore';
 import { useLiveStore } from '../../store/liveStore';
 import { useNotificationStore } from '../../store/notificationStore';
@@ -34,6 +29,7 @@ import { repositoryName, sessionName } from '../navigator/sessionNames';
 import { FailedSessionPane } from '../session-failure/FailedSessionPane';
 import { SettingsView } from '../settings/SettingsView';
 import { TranscriptPane } from '../transcript/TranscriptPane';
+import { pickInitialFocus } from './pickInitialFocus';
 import { TerminalPane, type TerminalPaneState } from '../terminal/TerminalPane';
 import { TerminalFallback } from '../terminal/TerminalFallback';
 import { TerminalResizeHandle } from '../terminal/TerminalResizeHandle';
@@ -158,22 +154,6 @@ const PANE_TOGGLE_BUTTON_CLASS =
   'inline-flex items-center gap-1.5 rounded-md border border-border-default bg-surface px-3 py-1.5 text-caption font-medium text-fg shadow-md transition-colors hover:bg-surface-elevated';
 
 /**
- * Pick the session to focus on cold load from the session list: prefer the
- * most-recently-active open session, else the first-listed session, else the
- * new-session sentinel when the list is empty. The list is open-first and
- * most-recently-active within each group, so "most recent" is the first element
- * of whichever pool is picked.
- */
-function pickInitialFocus(sessions: SessionListItem[]): FocusedSession {
-  if (sessions.length === 0) {
-    return NEW_SESSION_FOCUS;
-  }
-  const open = sessions.filter((item) => item.open);
-  const pool = open.length > 0 ? open : sessions;
-  return pool[0].session.id;
-}
-
-/**
  * The top-level session-centric workspace: navigator (session → thread tree) |
  * transcript | board | right pane (the board only while open; on small screens
  * the board and the right pane share one overlay). On load it lists every
@@ -195,11 +175,11 @@ export function WorkspaceScreen() {
 
   const sessionsQuery = useSessionsQuery(client);
   // The session list is cursor-paginated; flatten the loaded pages back into one
-  // ordered list. The server decides the order — open-first, then closed, each
-  // group most-recently-active first, with the whole live group on page one —
-  // and pages arrive in that order, so plain concatenation preserves it. No
-  // client-side sorting: `session_opened` / `session_closed` invalidate the list
-  // and the server re-groups it.
+  // ordered list. The server decides the order — open sessions first,
+  // newest-created first, then closed ones, most-recently-active first, with
+  // the whole live group on page one — and pages arrive in that order, so
+  // plain concatenation preserves it. No client-side sorting: `session_opened`
+  // / `session_closed` invalidate the list and the server re-groups it.
   //
   // Because liveness is snapshotted per request, a session that flips state
   // partway through the page walk can land in the flattened list twice (it
@@ -450,9 +430,10 @@ export function WorkspaceScreen() {
       // top of page 1 while later pages are still streaming in; once all pages
       // are loaded (`!hasNextPage`), a missing id genuinely no longer exists.
       //
-      // Cold start (`focusedSessionId === null`) is never ambiguous: the
-      // most-recently-active focus candidate is page-1 top by construction, so
-      // pick it immediately rather than waiting for the whole list to load.
+      // Cold start (`focusedSessionId === null`) is never ambiguous: every
+      // open session rides on page 1, and with none open the candidate is
+      // page 1's top, so pick it immediately rather than waiting for the whole
+      // list to load.
       if (focusedSessionId !== null && sessionsQuery.hasNextPage) {
         return;
       }
