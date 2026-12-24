@@ -132,6 +132,15 @@ test('the foot of the rail shows usage and settings, and does not call the list 
   expect(sevenDays.x + sevenDays.width - track.x).toBeCloseTo(tile.width, 0);
   expect(Math.abs(track.x - tile.x)).toBeLessThanOrEqual(1);
 
+  // The settings button is framed like the toggle at the head of the rail.
+  const toggle = (await page
+    .getByRole('button', { name: 'Keep the session list open' })
+    .boundingBox())!;
+  const settings = (await page.getByTestId('rail-settings-entry').boundingBox())!;
+  expect(settings.x).toBeCloseTo(toggle.x, 1);
+  expect(settings.width).toBeCloseTo(toggle.width, 1);
+  expect(settings.height).toBeCloseTo(toggle.height, 1);
+
   // Resting on it leaves the list away.
   await fiveHours.hover();
   await page.waitForTimeout(500);
