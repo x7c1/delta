@@ -565,9 +565,15 @@ would swallow the next send's keystrokes — the picker would even take its Ente
 as a model selection. One `Escape` dismisses such a dialog before the next send
 is typed, and is harmless on an idle prompt. If pressing it fails, the failure is
 logged and the session is released anyway. A TUI that is busy in a way `Escape`
-does not clear (a `/compact` that is still summarising) can still swallow the
-next send's keystrokes; that send recovers through the retry-then-park path
-above, like any other swallowed send.
+does not clear can still swallow the next send's keystrokes; that send recovers
+through the retry-then-park path above, like any other swallowed send.
+
+`/compact` is not held to this deadline. It usually works for longer than 10
+seconds, an `Escape` would cancel it, and — unlike the other local commands — it
+records its outcome in the transcript, whether it finished, was cancelled or had
+too little to compact. That record settles the send and releases the queue. If
+none arrives within 10 minutes, the send is treated like any other slash command
+above.
 
 ## Permissions
 

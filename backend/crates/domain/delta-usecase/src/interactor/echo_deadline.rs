@@ -48,13 +48,20 @@
 //! the model picker), and that dialog would swallow the next queued send's
 //! keystrokes — or, for the picker, take its Enter as a selection.
 //!
+//! `/compact` is the exception among them: it is still at work when that short
+//! deadline passes, the `Escape` would cancel it, and its outcome does reach the
+//! transcript. It gets [`COMPACT_DEADLINE`] instead.
+//!
 //! [`LaunchConfig::echo_deadline`]: crate::launch_config::LaunchConfig::echo_deadline
 //! [`LaunchConfig::slash_command_echo_deadline`]: crate::launch_config::LaunchConfig::slash_command_echo_deadline
 
 use std::time::Instant;
 
+use delta_attribution::claude_format;
+
 use crate::error::Result;
 use crate::interactor::session_actor::actor::SessionContext;
+use crate::interactor::session_actor::runtime::COMPACT_DEADLINE;
 use crate::interactor::turn_input::RequeueOutcome;
 use crate::ports::{GitWorktree, SessionEvent, SessionStore, TmuxDriver, Transcript, Workspace};
 use crate::turn::{TurnInput, TurnState};
@@ -135,6 +142,12 @@ where
                 ..
             }
         );
+        if slash_command
+            && !self.state.awaited_echo_for(now, COMPACT_DEADLINE)
+            && self.is_compact(send_id).await?
+        {
+            return Ok(None);
+        }
         if slash_command {
             tracing::info!(
                 session_id = %self.id,
@@ -216,6 +229,12 @@ where
                 Ok(None)
             }
         }
+    }
+
+    /// Whether `send_id` is Claude Code's `/compact`.
+    async fn is_compact(&self, send_id: i64) -> Result<bool> {
+        let send = self.store.send(send_id).await?;
+        Ok(send.is_some_and(|send| claude_format::is_compact_send(&send.text)))
     }
 
     /// Inject a single `Escape` into the session's pane, logging (but

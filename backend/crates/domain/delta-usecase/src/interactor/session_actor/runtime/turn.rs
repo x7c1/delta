@@ -66,6 +66,16 @@ pub const ECHO_DEADLINE: Duration = Duration::from_secs(60);
 /// seconds.
 pub const SLASH_COMMAND_ECHO_DEADLINE: Duration = Duration::from_secs(10);
 
+/// How long a dispatched `/compact` may go without its outcome before it is
+/// treated like any other slash command that ran.
+///
+/// A compaction writes its outcome to the transcript when it ends, and that is
+/// what settles the send. This only keeps a session from being held forever
+/// should the outcome never come, so it lies far beyond any compaction (the
+/// longest seen took about 80 seconds): reaching it presses `Escape`, which
+/// would cancel one still running.
+pub const COMPACT_DEADLINE: Duration = Duration::from_secs(10 * 60);
+
 impl SessionRuntime {
     /// The session's current turn state.
     pub fn turn(&self) -> TurnState {
@@ -297,6 +307,12 @@ impl SessionRuntime {
         self.awaited_in_prompt_queue.is_some()
     }
 
+    /// Whether the current echo wait has lasted at least `deadline` as of `now`.
+    pub fn awaited_echo_for(&self, now: Instant, deadline: Duration) -> bool {
+        self.awaiting_echo_since
+            .is_some_and(|since| now.duration_since(since) >= deadline)
+    }
+
     /// The outstanding send whose echo deadline has passed as of `now`, if any
     /// — the watchdog's read half (the sweep feeds the id back as
     /// [`TurnInput::EchoDeadline`]).
@@ -351,8 +367,7 @@ impl SessionRuntime {
         } else {
             deadline
         };
-        let since = self.awaiting_echo_since?;
-        (now.duration_since(since) >= deadline).then_some(send_id)
+        self.awaited_echo_for(now, deadline).then_some(send_id)
     }
 }
 

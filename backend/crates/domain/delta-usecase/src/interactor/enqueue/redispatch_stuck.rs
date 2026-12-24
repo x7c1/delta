@@ -1,4 +1,4 @@
-use delta_attribution::{prompt_queue_effects, Effect, OutstandingSend};
+use delta_attribution::{claude_format, prompt_queue_effects, Effect, OutstandingSend};
 
 use crate::error::Result;
 use crate::interactor::session_actor::actor::SessionContext;
@@ -49,6 +49,8 @@ where
     /// it twice, and the second copy — with no send left to claim it — would
     /// land on `main` together with the reply.
     ///
+    /// Nor is a `/compact` typed again: it is what just ran.
+    ///
     /// A no-op when the session has no live pane (closed) or no send is
     /// being awaited. A failed `send_line` short-circuits and is returned to
     /// the caller — there is no graceful recovery from a dead pane
@@ -81,6 +83,12 @@ where
             );
             return Ok(0);
         };
+        if claude_format::is_compact_send(&send.text) {
+            // The compaction that just finished is the one this send asked for
+            // (or makes it pointless). Its outcome is about to be ingested and
+            // settles the send; typing it again would compact twice.
+            return Ok(0);
+        }
         self.tmux.send_line(&pane, &send.text).await?;
         // The wait for the echo starts over from these keystrokes, so the
         // echo-deadline watchdog must measure from here — otherwise a
