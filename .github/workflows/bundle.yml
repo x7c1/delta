@@ -241,7 +241,7 @@ jobs:
       - name: Build the bundles
         id: tauri
         continue-on-error: ${{ runner.os == 'macOS' }}
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           # Marks the bundle as built by this workflow, the only build the
           # desktop app's Update may replace (every other build is `local`; see
@@ -255,7 +255,7 @@ jobs:
       - name: Build the bundles (retry on macOS)
         id: tauri-retry
         if: steps.tauri.outcome == 'failure'
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           DELTA_BUILD_ORIGIN: release
         with:
