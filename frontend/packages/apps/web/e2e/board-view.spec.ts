@@ -74,6 +74,22 @@ test('a board comes back as it was panned and zoomed', async ({ page }) => {
   expect(await settled(page)).toBe(zoomed);
 });
 
+test('a board smaller than the pane is fitted at its own size, not enlarged', async ({ page }) => {
+  await useManualEventControl(page);
+  // Room for the mock's board at well over its own size.
+  await page.setViewportSize({ width: 3200, height: 2400 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  await expect(page.getByTestId('board-node').first()).toBeVisible();
+  const zoom = async () => /scale\((.+)\)/.exec(await settled(page))?.[1];
+  expect(await zoom()).toBe('1');
+
+  await page.getByRole('button', { name: 'Zoom In' }).click();
+  expect(Number(await zoom())).toBeGreaterThan(1);
+  await page.getByRole('button', { name: 'Fit View' }).click();
+  expect(await zoom()).toBe('1');
+});
+
 test('a tab’s × goes with the pointer after a click, and shows on keyboard focus', async ({ page }) => {
   await useManualEventControl(page);
   await addSecondBoard(page);

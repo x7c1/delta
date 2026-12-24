@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useReactFlow, useViewportStore } from '@xyflow/react';
+import { FIT_VIEW } from './fitView';
 import type { BoardViewport } from './keptViews';
 import type { Rect } from './layout';
 
@@ -37,7 +38,7 @@ export function KeepViewport({
         bounds.y * zoom + y < paneHeight &&
         (bounds.y + bounds.height) * zoom + y > 0;
       if (!inView) {
-        void flow.fitView({ padding: 0.1 });
+        void flow.fitView(FIT_VIEW);
         return;
       }
     }
