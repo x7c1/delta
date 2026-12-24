@@ -105,7 +105,7 @@ function place(code: Element, area: Element, pointerY: number): Target {
  * overwrite the clipboard. The button also stays away while a mouse button is
  * held, so it does not get in the way of a selection.
  *
- * Below it, inline code that names a file or directory gets a second button,
+ * Above it, inline code that names a file or directory gets a second button,
  * which opens it with the default application (see `useOpenPath`). `cwd` is the
  * directory the text was written in, which its relative paths are taken from.
  */
@@ -219,6 +219,19 @@ function CodeCopyButton({
         event.preventDefault();
       }}
     >
+      {open !== null && (
+        <Button
+          size="sm"
+          variant="ghost"
+          title="Open with the default application"
+          data-testid="open-path"
+          className={FLOATING_MENU_ITEM_CLASS}
+          onClick={open}
+        >
+          <OpenIcon className="size-4 text-fg-muted" />
+          Open
+        </Button>
+      )}
       <Button
         size="sm"
         variant="ghost"
@@ -238,19 +251,6 @@ function CodeCopyButton({
         )}
         {state === 'copied' ? 'Copied' : state === 'failed' ? 'Failed' : 'Copy'}
       </Button>
-      {open !== null && (
-        <Button
-          size="sm"
-          variant="ghost"
-          title="Open with the default application"
-          data-testid="open-path"
-          className={FLOATING_MENU_ITEM_CLASS}
-          onClick={open}
-        >
-          <OpenIcon className="size-4 text-fg-muted" />
-          Open
-        </Button>
-      )}
     </div>
   );
 }
