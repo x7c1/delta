@@ -51,7 +51,12 @@
 //! made so): on Linux the log directory and Tauri's webview data sit inside it.
 //! Before even that, while the process has a single thread, `DELTA_AUTH_TOKEN`
 //! and `DELTA_HOOK_SECRET` are taken out of the environment, so no command the
-//! server starts inherits them; step 3 is handed their values.
+//! server starts inherits them; step 3 is handed their values. On Linux the
+//! launcher's activation token is taken out the same way
+//! (`activation_token.rs`), and `WEBKIT_SKIA_GPU_PAINTING_THREADS=0` is set
+//! unless the user set it, so the web process starts no GPU painting threads,
+//! whose teardown crashes it with the NVIDIA driver (`webkit_gpu_painting.rs`).
+//! The commands the server starts inherit that variable.
 //!
 //! Run as `delta-desktop board <command> …`, the binary is not the app but
 //! the command an agent reads and changes boards with (`board_client`), the
@@ -116,6 +121,8 @@ mod relaunch;
 #[cfg(any(target_os = "macos", test))]
 mod single_instance;
 mod started_server;
+#[cfg(target_os = "linux")]
+mod webkit_gpu_painting;
 mod window_size;
 
 use std::panic::{self, AssertUnwindSafe};
@@ -152,6 +159,10 @@ fn main() {
     let secrets = config::Secrets::take_from_env();
     #[cfg(target_os = "linux")]
     let launch_token = activation_token::take_from_env();
+    // Also while single-threaded, and so that the web process WebKitGTK
+    // spawns inherits it (`webkit_gpu_painting`).
+    #[cfg(target_os = "linux")]
+    webkit_gpu_painting::apply_to_env();
     let context = tauri::generate_context!();
     let identifier = context.config().identifier.clone();
     // Before anything writes into the data directory: on Linux the log

@@ -329,6 +329,14 @@ to it instead.
   break, after a one-second pause, and when an input method commits its
   text. macOS gets Cmd-Z from the default Edit
   menu.
+- **GPU painting on Linux.** The app starts with
+  `WEBKIT_SKIA_GPU_PAINTING_THREADS=0` unless it is already set to a
+  non-empty value, so WebKitGTK paints on the web process's main thread
+  instead of in dedicated GPU threads, whose teardown crashes the web process
+  with the NVIDIA driver when Delta quits. Set it yourself (for example to
+  `1`) to keep WebKitGTK's own threads; the commands the app starts inherit
+  whichever value it runs with. Why, and when it can go, is in
+  `webkit_gpu_painting.rs`.
 
 ## Shut down
 
