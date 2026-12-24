@@ -1,0 +1,18 @@
+{
+  "steps": [
+    { "type": "await_prompt" },
+    { "type": "reply", "text": "first turn ack" },
+    { "type": "stop" },
+
+    { "type": "queue_typed_prompt" },
+    { "type": "compact_group" },
+    { "type": "delay", "ms": 1500 },
+    { "type": "dequeue_prompt" },
+    { "type": "reply", "text": "answer after compaction" },
+    { "type": "stop" },
+
+    { "type": "await_prompt" },
+    { "type": "reply", "text": "last turn ack" },
+    { "type": "stop" }
+  ]
+}

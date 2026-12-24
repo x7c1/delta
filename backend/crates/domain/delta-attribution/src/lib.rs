@@ -23,11 +23,13 @@
 
 mod attribute;
 pub mod claude_format;
+mod prompt_queue;
 mod replay;
 mod transcript_message;
 
 pub use attribute::{
     attribute_lines, Attributed, AttributionState, Effect, OutstandingSend, SubagentLaunch,
 };
+pub use prompt_queue::{prompt_queue_effects, PromptQueueChange, PromptQueuePlace};
 pub use replay::replay;
 pub use transcript_message::TranscriptMessage;

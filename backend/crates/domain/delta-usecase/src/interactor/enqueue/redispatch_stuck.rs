@@ -1,3 +1,5 @@
+use delta_attribution::{prompt_queue_effects, Effect, OutstandingSend};
+
 use crate::error::Result;
 use crate::interactor::session_actor::actor::SessionContext;
 use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
@@ -15,7 +17,7 @@ where
     /// its status as `Dispatched`.
     ///
     /// Drives recovery after Claude Code's auto- or manual `/compact`: the
-    /// compaction routine swallows any prompt the user keyed in at the same
+    /// compaction routine can swallow a prompt the user keyed in at the same
     /// moment, so an `OutstandingSend` that reached `Dispatched` (PTY
     /// keystrokes flushed) is stuck behind a missing echo and the pending
     /// chip never clears. Re-typing the same text submits it as a fresh
@@ -42,6 +44,11 @@ where
     /// [`Self::try_redispatch_after_compact`], which owns the debounce so
     /// the live hook and the ingest signal do not double-submit.
     ///
+    /// A prompt Claude Code put in its own queue was not swallowed: Claude Code
+    /// submits it by itself after the compaction. Typing it again would deliver
+    /// it twice, and the second copy — with no send left to claim it — would
+    /// land on `main` together with the reply.
+    ///
     /// A no-op when the session has no live pane (closed) or no send is
     /// being awaited. A failed `send_line` short-circuits and is returned to
     /// the caller — there is no graceful recovery from a dead pane
@@ -53,6 +60,15 @@ where
         let TurnState::AwaitingEcho { send_id, .. } = self.state.turn() else {
             return Ok(0);
         };
+        if self.state.claude_has_awaited_send() {
+            tracing::info!(
+                session_id = %self.id.as_str(),
+                send_id,
+                "Claude Code holds the awaited send in its own prompt queue; \
+                 not re-typing it after the compaction"
+            );
+            return Ok(0);
+        }
         let sends = self.store.dispatched_sends(self.id).await?;
         let Some(send) = sends.into_iter().find(|s| s.id == send_id) else {
             // The turn machine awaits a send the store no longer reports as
@@ -74,6 +90,51 @@ where
         // and the turn machine is untouched.)
         self.state.restamp_awaiting_echo();
         Ok(1)
+    }
+
+    /// Learn whether Claude Code has queued the awaited send, from transcript
+    /// lines the background tail has not reached yet.
+    ///
+    /// The `SessionStart(source=compact)` hook can arrive before the tail's next
+    /// tick, and Claude Code submits its queue right after the hook. The lines
+    /// are only looked at: the cursor stays, so the tail still ingests them with
+    /// everything else in them.
+    ///
+    /// Best-effort: a transcript that cannot be read leaves the decision to what
+    /// is already known.
+    pub(in crate::interactor) async fn look_for_queued_send(&mut self) -> Result<()> {
+        let Some(path) = self
+            .store
+            .session(self.id)
+            .await?
+            .and_then(|session| session.transcript_path)
+        else {
+            return Ok(());
+        };
+        let from = self.store.transcript_lines_read(self.id).await?;
+        let read = match self.transcript.read_from(&path, from).await {
+            Ok(read) => read,
+            Err(err) => {
+                tracing::warn!(
+                    session_id = %self.id.as_str(),
+                    error = %crate::with_causes(&err),
+                    "could not check whether Claude Code queued the awaited send"
+                );
+                return Ok(());
+            }
+        };
+        let outstanding = self
+            .store
+            .head_dispatched_send(self.id)
+            .await?
+            .as_ref()
+            .map(OutstandingSend::from);
+        for effect in prompt_queue_effects(&read.prompt_queue, outstanding.as_ref()) {
+            if let Effect::SendInPromptQueue { send_id, place } = effect {
+                self.state.note_prompt_queue(send_id, place);
+            }
+        }
+        Ok(())
     }
 
     /// Claim the debounce window for the supplied `source` and, on success,

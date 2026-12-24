@@ -17,6 +17,9 @@ pub(super) struct RawLine {
     /// Discriminates a `type: "system"` line; `turn_duration` is the one Delta
     /// reads (it carries the turn's latency).
     pub subtype: Option<String>,
+    /// Present on a `type: "queue-operation"` line: what happened to Claude
+    /// Code's prompt queue (`enqueue`, `dequeue`, `remove`, …).
+    pub operation: Option<String>,
     #[serde(rename = "promptId")]
     pub prompt_id: Option<String>,
     pub timestamp: Option<String>,

@@ -219,6 +219,11 @@ pub fn golden_of(outcome: &Attributed) -> GoldenCase {
                     background: *background,
                 },
                 Effect::AutoCompactFinished => GoldenEffect::AutoCompactFinished,
+                // Not an outcome of the fold: it comes from lines that are not
+                // messages (see `prompt_queue_effects`).
+                Effect::SendInPromptQueue { .. } => {
+                    unreachable!("the fold never reports the prompt queue")
+                }
             })
             .collect(),
     }

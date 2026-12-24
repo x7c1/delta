@@ -1,7 +1,7 @@
 //! The result of reading a transcript: the parsed messages, the file's true
 //! line count, and the lines that could not be parsed.
 
-use delta_attribution::TranscriptMessage;
+use delta_attribution::{PromptQueueChange, TranscriptMessage};
 
 use crate::ports::UnparsableTranscriptLine;
 
@@ -32,6 +32,10 @@ pub struct TranscriptRead {
     /// transcript to the project directory of a new working directory (on
     /// entering a worktree); it is never a message, so it surfaces here instead.
     pub relocated_cwd: Option<String>,
+    /// The changes to Claude Code's own prompt queue in the read range, in file
+    /// order. Like a `relocated` line, a `queue-operation` line is never a
+    /// message, so it surfaces here instead.
+    pub prompt_queue: Vec<PromptQueueChange>,
     /// One [`UnparsableTranscriptLine`] per line at or after the requested start
     /// index that could not be parsed, in file order.
     pub unparsable_lines: Vec<UnparsableTranscriptLine>,

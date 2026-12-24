@@ -80,6 +80,7 @@ pub use turn::{ECHO_DEADLINE, SLASH_COMMAND_ECHO_DEADLINE};
 use std::collections::HashMap;
 use std::time::Instant;
 
+use delta_attribution::PromptQueuePlace;
 use tokio::sync::oneshot;
 
 use crate::agent::AgentContentSource;
@@ -132,6 +133,11 @@ pub struct SessionRuntime {
     /// [`Self::is_empty`]: it is only ever `Some` alongside a non-idle turn,
     /// which already pins the actor alive.
     awaiting_echo_since: Option<Instant>,
+    /// Where the awaited send stands in Claude Code's own prompt queue, and
+    /// `None` when Claude Code is not known to have it (see
+    /// [`Self::note_prompt_queue`]). Lives and ends with the wait
+    /// [`Self::awaiting_echo_since`] times.
+    awaited_in_prompt_queue: Option<PromptQueuePlace>,
     /// Set when the user stopped the in-flight turn from the browser (see the
     /// `stop_turn` interactor module): the transcript may still carry the
     /// `[Request interrupted by user]` marker Claude Code writes for that

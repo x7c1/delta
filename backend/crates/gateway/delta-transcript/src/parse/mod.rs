@@ -7,7 +7,7 @@ mod raw_line;
 mod raw_message;
 
 use delta_model::{ContentBlock, MessageUuid, PromptId, Role};
-use delta_usecase::TranscriptMessage;
+use delta_usecase::{PromptQueueChange, TranscriptMessage};
 
 use raw_content::RawContent;
 use raw_line::RawLine;
@@ -32,6 +32,8 @@ pub(crate) enum ParsedLine {
     /// project directory of `cwd` (on entering a worktree) and appended this
     /// line to the moved file.
     Relocated { cwd: String },
+    /// A `type: "queue-operation"` line: Claude Code's own prompt queue moved.
+    PromptQueue(PromptQueueChange),
     /// A line that produces nothing (blank, no uuid, or no usable payload).
     Skip,
 }
@@ -76,7 +78,10 @@ fn is_unknown_command_notice_marker(text: &str) -> bool {
 pub fn parse_line(line: &str) -> Result<Option<TranscriptMessage>, serde_json::Error> {
     Ok(match parse_line_outcome(line)? {
         ParsedLine::Message(msg) => Some(*msg),
-        ParsedLine::TurnDuration { .. } | ParsedLine::Relocated { .. } | ParsedLine::Skip => None,
+        ParsedLine::TurnDuration { .. }
+        | ParsedLine::Relocated { .. }
+        | ParsedLine::PromptQueue(_)
+        | ParsedLine::Skip => None,
     })
 }
 
@@ -108,13 +113,30 @@ pub(crate) fn parse_line_outcome(line: &str) -> Result<ParsedLine, serde_json::E
         });
     }
 
-    // A line without a uuid is not a message we can address; skip it. This
-    // deliberately covers `type: "queue-operation"` lines — the uuid-less
-    // bookkeeping records current claude writes when a prompt is submitted
-    // mid-turn. The queued prompt's real message is the plain `type: "user"`
-    // line claude replays at dequeue (which fires its own `UserPromptSubmit`
-    // and flows the normal parse/attribution path), so the bookkeeping line
-    // carries nothing Delta needs to surface. The other uuid-less records
+    // A `queue-operation` line is the uuid-less bookkeeping record claude
+    // writes when a prompt is submitted while it is busy, and again when the
+    // prompt leaves its queue. It is not a message: the queued prompt's real
+    // one is the plain `type: "user"` line claude replays at dequeue (which
+    // fires its own `UserPromptSubmit` and flows the normal parse/attribution
+    // path). It is surfaced because it is the only sign that claude has a
+    // prompt Delta typed and has not heard about yet.
+    if raw.line_type.as_deref() == Some("queue-operation") {
+        let text = match raw.content {
+            Some(RawContent::Text(text)) => Some(text),
+            _ => None,
+        };
+        return Ok(match raw.operation.as_deref() {
+            Some("enqueue") => ParsedLine::PromptQueue(PromptQueueChange::Enqueued { text }),
+            Some("dequeue") => ParsedLine::PromptQueue(PromptQueueChange::Dequeued),
+            // `remove`, and any other way out of the queue a version may
+            // write: the prompt left without being submitted from it.
+            Some(_) => ParsedLine::PromptQueue(PromptQueueChange::Removed { text }),
+            None => ParsedLine::Skip,
+        });
+    }
+
+    // A line without a uuid is not a message we can address; skip it. The
+    // other uuid-less records
     // Claude Code writes beside a transcript move — `worktree-state` (the
     // worktree the session is in) and `pr-link` (a pull request it opened) —
     // are skipped the same way.
@@ -358,12 +380,40 @@ mod tests {
     }
 
     #[test]
-    fn queue_operation_line_is_deliberately_skipped() {
-        // Current claude's bookkeeping record for a prompt submitted mid-turn:
-        // uuid-less, so it must be skipped (not choked on or misclassified).
+    fn queue_operation_line_is_not_a_message() {
+        // Claude's bookkeeping record for a prompt submitted while it is busy.
         // The prompt's real message is the plain user line replayed at dequeue.
         let line = r#"{"type":"queue-operation","operation":"enqueue","content":"Reply with only the word: ok","sessionId":"s1","timestamp":"2026-01-01T00:00:00Z"}"#;
         assert!(parse_line(line).unwrap().is_none());
+    }
+
+    #[test]
+    fn queue_operation_lines_report_the_prompt_queue() {
+        let change = |line| match parse_line_outcome(line).unwrap() {
+            ParsedLine::PromptQueue(change) => change,
+            other => panic!("not a prompt queue change: {other:?}"),
+        };
+        // A prompt typed during a compaction is recorded without its text.
+        assert_eq!(
+            change(r#"{"type":"queue-operation","operation":"enqueue","sessionId":"s1"}"#),
+            PromptQueueChange::Enqueued { text: None }
+        );
+        assert_eq!(
+            change(r#"{"type":"queue-operation","operation":"enqueue","content":"hi"}"#),
+            PromptQueueChange::Enqueued {
+                text: Some("hi".to_owned())
+            }
+        );
+        assert_eq!(
+            change(r#"{"type":"queue-operation","operation":"dequeue"}"#),
+            PromptQueueChange::Dequeued
+        );
+        assert_eq!(
+            change(r#"{"type":"queue-operation","operation":"remove","content":"hi"}"#),
+            PromptQueueChange::Removed {
+                text: Some("hi".to_owned())
+            }
+        );
     }
 
     #[test]

@@ -95,7 +95,7 @@ pub use transcript::Transcript;
 // The parsed-line type lives in `delta-attribution` (it is the pure fold's
 // input); re-exported here so the gateway keeps implementing the
 // [`Transcript`] port against `delta_usecase` types only.
-pub use delta_attribution::TranscriptMessage;
+pub use delta_attribution::{PromptQueueChange, TranscriptMessage};
 mod transcript_error;
 pub use transcript_error::{TranscriptError, TranscriptRefusal, UnparsableTranscriptLine};
 mod transcript_read;

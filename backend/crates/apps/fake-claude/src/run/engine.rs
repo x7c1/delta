@@ -143,11 +143,17 @@ impl Engine {
                 self.queued_prompts.push_back(text.clone());
                 self.transcript.queue_operation_enqueue(text)
             }
+            Step::QueueTypedPrompt => {
+                let submission = self.next_prompt()?;
+                self.queued_prompts.push_back(submission.text());
+                self.transcript.queue_operation_enqueue_compacting()
+            }
             Step::DequeuePrompt => {
                 let prompt = self
                     .queued_prompts
                     .pop_front()
-                    .ok_or("dequeue_prompt step without a pending enqueue_prompt")?;
+                    .ok_or("dequeue_prompt step without a queued prompt")?;
+                self.transcript.queue_operation_dequeue()?;
                 // The dequeued prompt flows the same path as a TUI-typed one:
                 // its own `UserPromptSubmit`, then a plain user line (stamped
                 // `promptSource: "queued"`).
