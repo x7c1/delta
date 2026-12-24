@@ -4,12 +4,17 @@ import { useNavStore } from '../../store/navStore';
 /**
  * Opens the settings dialog: icon-only, so its accessible name is an
  * `aria-label`. The list's footer and the rail each have one.
+ *
+ * `framed` draws it as the twin of `NavigatorToggle`, which stands at the other
+ * end of the rail: the same frame, size and color.
  */
 export function SettingsButton({
   className,
+  framed = false,
   testId,
 }: {
   className?: string;
+  framed?: boolean;
   testId: string;
 }) {
   const settingsOpen = useNavStore((state) => state.settingsOpen);
@@ -19,7 +24,9 @@ export function SettingsButton({
       variant="ghost"
       size="sm"
       className={cn(
-        'px-1.5',
+        framed
+          ? 'border border-border-strong p-0 text-fg hover:bg-surface-elevated-hover'
+          : 'px-1.5',
         className,
         settingsOpen && 'bg-surface-elevated-hover text-fg',
       )}
@@ -28,7 +35,14 @@ export function SettingsButton({
       aria-pressed={settingsOpen}
       onClick={openSettings}
     >
-      <SettingsIcon className="h-4 w-4" />
+      {framed ? (
+        // The toggle's inside, so that the border adds to both alike.
+        <span className="flex h-7 w-[30px] items-center justify-center">
+          <SettingsIcon className="h-4 w-4" />
+        </span>
+      ) : (
+        <SettingsIcon className="h-4 w-4" />
+      )}
     </Button>
   );
 }
