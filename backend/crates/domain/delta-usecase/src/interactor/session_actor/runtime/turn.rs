@@ -4,6 +4,8 @@
 
 use std::time::{Duration, Instant};
 
+use delta_attribution::PromptQueuePlace;
+
 use crate::turn::{transition, Transition, TurnInput, TurnState};
 
 use super::SessionRuntime;
@@ -34,14 +36,13 @@ pub const MAX_REQUEUES_PER_SEND: u32 = 1;
 /// Deliberately generous, like the launch deadlines: the real echo loop
 /// (keystrokes → tmux → the TUI submitting → the hook reaching Delta) has been
 /// measured at worst a handful of seconds under load, and an auto-compaction
-/// starting the instant the keystrokes land stretches that window further —
-/// but that case has its own, cheaper recovery (the compact re-dispatch
-/// re-types with no budget spent and re-stamps this deadline), so this value
-/// only has to outlast the *tail* of it. Anything past a minute of complete
-/// silence is not a slow echo, it is a lost one: the keystrokes were swallowed
-/// by something Delta cannot see (a TUI modal eating the paste and its
-/// trailing Enter, a human pressing Escape in the attached pane), and no event
-/// will ever arrive to say so.
+/// starting the instant the keystrokes land stretches that window further — but
+/// Claude Code records a prompt it holds meanwhile, and the deadline does not
+/// run for one it holds (see `SessionRuntime::note_prompt_queue`). Anything
+/// past a minute of complete silence is not a slow echo, it is a lost one: the
+/// keystrokes were swallowed by something Delta cannot see (a TUI modal eating
+/// the paste and its trailing Enter, a human pressing Escape in the attached
+/// pane), and no event will ever arrive to say so.
 ///
 /// Overridable via `DELTA_ECHO_DEADLINE_MS` (see the server's
 /// `launch_from_env`) so the fake end-to-end suite can exercise the whole
@@ -96,9 +97,13 @@ impl SessionRuntime {
         match result.next {
             TurnState::AwaitingEcho { .. } if previous != result.next => {
                 self.awaiting_echo_since = Some(Instant::now());
+                self.awaited_in_prompt_queue = None;
             }
             TurnState::AwaitingEcho { .. } => {}
-            _ => self.awaiting_echo_since = None,
+            _ => {
+                self.awaiting_echo_since = None;
+                self.awaited_in_prompt_queue = None;
+            }
         }
         // A consumed send has left the outstanding set for good — whether a
         // prompt submission consumed it or a slash command resolved it — so
@@ -152,6 +157,7 @@ impl SessionRuntime {
     pub fn forget_turn(&mut self) {
         self.turn = TurnState::Idle;
         self.awaiting_echo_since = None;
+        self.awaited_in_prompt_queue = None;
         self.pending_permissions.clear();
         self.pending_question = None;
         self.running_subagents.clear();
@@ -254,6 +260,43 @@ impl SessionRuntime {
         }
     }
 
+    /// Record a move of Claude Code's own prompt queue that concerns `send_id`.
+    ///
+    /// A prompt typed while Claude Code is busy waits in that queue, for as
+    /// long as the turn or the compaction before it takes, and is submitted
+    /// from there without anyone typing it again. No echo is due until it is
+    /// taken out, so the echo-deadline clock restarts at that point.
+    ///
+    /// Taking a prompt out does not say which one. If something else was ahead
+    /// of the send, the clock merely starts early.
+    ///
+    /// A no-op unless `send_id` is the send being awaited.
+    pub fn note_prompt_queue(&mut self, send_id: i64, place: PromptQueuePlace) {
+        if !matches!(self.turn, TurnState::AwaitingEcho { send_id: awaited, .. } if awaited == send_id)
+        {
+            return;
+        }
+        match place {
+            PromptQueuePlace::Waiting => self.awaited_in_prompt_queue = Some(place),
+            // Someone else's prompt, or one already accounted for.
+            _ if self.awaited_in_prompt_queue != Some(PromptQueuePlace::Waiting) => {}
+            PromptQueuePlace::Taken => {
+                self.awaited_in_prompt_queue = Some(place);
+                self.restamp_awaiting_echo();
+            }
+            PromptQueuePlace::Removed => {
+                self.awaited_in_prompt_queue = None;
+                self.restamp_awaiting_echo();
+            }
+        }
+    }
+
+    /// Whether Claude Code has the awaited send: it is waiting in Claude Code's
+    /// prompt queue, or was just taken out of it to be submitted.
+    pub fn claude_has_awaited_send(&self) -> bool {
+        self.awaited_in_prompt_queue.is_some()
+    }
+
     /// The outstanding send whose echo deadline has passed as of `now`, if any
     /// — the watchdog's read half (the sweep feeds the id back as
     /// [`TurnInput::EchoDeadline`]).
@@ -280,13 +323,20 @@ impl SessionRuntime {
     ///   `claude` is showing. The wait starts at the bind.
     ///
     /// Both starts are [`Self::restamp_awaiting_echo`] call sites.
+    ///
+    /// Nor is a send that waits in Claude Code's own prompt queue
+    /// ([`Self::note_prompt_queue`]): it is not lost, and the recovery's
+    /// `Escape` would cancel the turn or the compaction it is waiting for.
     pub fn expired_echo_deadline(
         &self,
         now: Instant,
         deadline: Duration,
         slash_command_deadline: Duration,
     ) -> Option<i64> {
-        if self.is_resuming() || self.is_launching_or_pending() {
+        if self.is_resuming()
+            || self.is_launching_or_pending()
+            || self.awaited_in_prompt_queue == Some(PromptQueuePlace::Waiting)
+        {
             return None;
         }
         let TurnState::AwaitingEcho {

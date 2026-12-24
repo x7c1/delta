@@ -2,6 +2,8 @@
 
 use delta_model::{MessageUuid, ThreadId};
 
+use crate::prompt_queue::PromptQueuePlace;
+
 /// A store/runtime action the fold decided on but cannot perform (it is
 /// pure). The caller executes these **in order** after the fold returns; the
 /// order is exactly the order the previous inline implementation performed
@@ -149,4 +151,14 @@ pub enum Effect {
     /// flow through one helper, debounced so a live session that observes
     /// the summary line on the same tick does not fire twice.
     AutoCompactFinished,
+    /// Claude Code's own prompt queue moved, as far as the outstanding send is
+    /// concerned (see [`prompt_queue_effects`]). Reported ahead of the batch's
+    /// other effects, so that an [`Effect::AutoCompactFinished`] in the same
+    /// batch already knows whether Claude Code holds the send.
+    ///
+    /// [`prompt_queue_effects`]: crate::prompt_queue_effects
+    SendInPromptQueue {
+        send_id: i64,
+        place: PromptQueuePlace,
+    },
 }

@@ -8,7 +8,7 @@ use std::path::Path;
 use async_trait::async_trait;
 use tokio::fs;
 
-use delta_usecase::{Transcript, TranscriptRead, UnparsableTranscriptLine};
+use delta_usecase::{PromptQueueChange, Transcript, TranscriptRead, UnparsableTranscriptLine};
 
 use crate::error::{Error, Result};
 use crate::parse::{correlate_turn_durations, parse_line_outcome, ParsedLine};
@@ -88,6 +88,7 @@ impl Transcript for JsonlTranscript {
                 messages: Vec::new(),
                 total_lines: 0,
                 relocated_cwd: None,
+                prompt_queue: Vec::new(),
                 unparsable_lines: Vec::new(),
             });
         };
@@ -97,6 +98,7 @@ impl Transcript for JsonlTranscript {
             messages: parsed.messages,
             total_lines: parsed.total_lines,
             relocated_cwd: parsed.relocated_cwd,
+            prompt_queue: parsed.prompt_queue,
             unparsable_lines: parsed.unparsable,
         })
     }
@@ -123,6 +125,7 @@ struct ParsedLines {
     messages: Vec<delta_usecase::TranscriptMessage>,
     total_lines: usize,
     relocated_cwd: Option<String>,
+    prompt_queue: Vec<PromptQueueChange>,
     /// One entry per line at or past the cursor that could not be parsed, in
     /// file order. Those lines are skipped, not fatal.
     unparsable: Vec<UnparsableTranscriptLine>,
@@ -152,6 +155,7 @@ fn parse_lines(path: &Path, contents: &[u8], from_line: usize) -> ParsedLines {
     let mut outcomes = Vec::new();
     let mut total_lines = 0;
     let mut relocated_cwd = None;
+    let mut prompt_queue = Vec::new();
     let mut unparsable = Vec::new();
     for (idx, line) in lines.enumerate() {
         total_lines = idx + 1;
@@ -183,6 +187,7 @@ fn parse_lines(path: &Path, contents: &[u8], from_line: usize) -> ParsedLines {
             // A moved transcript can carry several `relocated` lines (one
             // per move); the last one names where the session is now.
             Ok(ParsedLine::Relocated { cwd }) => relocated_cwd = Some(cwd),
+            Ok(ParsedLine::PromptQueue(change)) => prompt_queue.push(change),
             Ok(ParsedLine::Skip) => {}
             Err(source) => unparsable.push(UnparsableTranscriptLine {
                 path: path.to_path_buf(),
@@ -199,9 +204,10 @@ fn parse_lines(path: &Path, contents: &[u8], from_line: usize) -> ParsedLines {
         .into_iter()
         .filter_map(|outcome| match outcome {
             ParsedLine::Message(msg) => Some(*msg),
-            ParsedLine::TurnDuration { .. } | ParsedLine::Relocated { .. } | ParsedLine::Skip => {
-                None
-            }
+            ParsedLine::TurnDuration { .. }
+            | ParsedLine::Relocated { .. }
+            | ParsedLine::PromptQueue(_)
+            | ParsedLine::Skip => None,
         })
         .collect();
 
@@ -209,6 +215,7 @@ fn parse_lines(path: &Path, contents: &[u8], from_line: usize) -> ParsedLines {
         messages,
         total_lines,
         relocated_cwd,
+        prompt_queue,
         unparsable,
     }
 }

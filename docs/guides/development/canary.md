@@ -90,7 +90,7 @@ Drift already pinned by the suite and synced:
   replays the prompt as a plain `type:"user"` line (`promptSource: "queued"`,
   firing its own `UserPromptSubmit`) when it dequeues. Both layers follow the
   new shape: fake-claude re-enacts it with its `enqueue_prompt`/`dequeue_prompt`
-  steps, and the parser deliberately skips the uuid-less bookkeeping line while
+  steps, and the uuid-less bookkeeping line is never a message, while
   the replayed user line flows the normal attribution path (pinned by the
   `queue_operation_dequeue*` corpus cases in `delta-attribution`). The parser's
   `queued_command` special case is **not** legacy-only, though. For
@@ -102,10 +102,19 @@ Drift already pinned by the suite and synced:
   hand-backs (`commandMode: "prompt"` with the attachment's own
   `isMeta: true`, parsed as a meta line like the idle hand-back's `isMeta`
   user line; pinned by the `mid_turn_subagent_hand_back` corpus case). So
-  that path must not be cleaned up. Delta's own dispatch is unaffected
-  either way — it holds browser-composed sends in its own queue and only types
-  them into an idle pane, so claude-side queueing happens only for prompts
-  typed directly into the TUI.
+  that path must not be cleaned up.
+
+  Delta holds browser-composed sends in its own queue and only types them into
+  an idle pane, but the pane can turn busy at any moment: a compaction can start
+  while the session is idle, and a background task's notification starts a turn.
+  A send typed then waits in claude's queue. Delta reads the bookkeeping lines
+  for that one fact (`prompt_queue_effects` in `delta-attribution`): a send
+  claude holds is neither typed again after a compaction nor given up on by the
+  echo deadline. The enqueue line carries the prompt's text when it was typed
+  during a turn, and no text when it was typed during a compaction (seen on
+  2.1.358). It reaches the file within half a second, before the compaction's
+  `SessionStart` hook. fake-claude re-enacts the compaction case with
+  `queue_typed_prompt`.
 - **The local-command group.** Up to claude 2.1.285 a local slash command
   (`/cost`, `/model`, `/exit`, …) was recorded as a three-line group sharing one
   `promptId` — a `<local-command-caveat>` user line flagged `isMeta`, the bare

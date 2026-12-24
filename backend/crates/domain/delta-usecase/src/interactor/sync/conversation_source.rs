@@ -20,7 +20,9 @@
 //! shape from an entirely different transport.
 
 use async_trait::async_trait;
-use delta_attribution::{attribute_lines, AttributionState, Effect, OutstandingSend};
+use delta_attribution::{
+    attribute_lines, prompt_queue_effects, AttributionState, Effect, OutstandingSend,
+};
 use delta_model::{Message, Session};
 
 use crate::error::Result;
@@ -121,7 +123,7 @@ where
             );
         }
 
-        if read.messages.is_empty() {
+        if read.messages.is_empty() && read.prompt_queue.is_empty() {
             return Ok((Vec::new(), Vec::new()));
         }
 
@@ -139,6 +141,9 @@ where
             .await?
             .as_ref()
             .map(OutstandingSend::from);
+        // Ahead of the fold's effects: a compaction summary in this batch must
+        // find it already recorded that Claude Code holds the send.
+        let mut effects = prompt_queue_effects(&read.prompt_queue, outstanding.as_ref());
         // Reseed the outstanding background-task launches: a `run_in_background`
         // Agent/Task/Bash launched in an earlier sync window, whose completion
         // notification may land in this one. Without this the notification would
@@ -150,6 +155,7 @@ where
         let state = AttributionState::with_launches(carry_thread, outstanding, launches);
 
         let outcome = attribute_lines(&session.id, main_thread, state, read.messages);
-        Ok((outcome.messages, outcome.effects))
+        effects.extend(outcome.effects);
+        Ok((outcome.messages, effects))
     }
 }

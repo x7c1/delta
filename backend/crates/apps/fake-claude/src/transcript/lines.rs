@@ -207,13 +207,30 @@ impl TranscriptWriter {
     /// record carrying the queued text. It does not join the uuid chain — the
     /// prompt's real message is the plain user line written at dequeue.
     pub fn queue_operation_enqueue(&mut self, content: &str) -> Result<(), String> {
-        let line = json!({
+        self.queue_operation(json!({ "operation": "enqueue", "content": content }))
+    }
+
+    /// The same record as claude writes it for a prompt typed during a
+    /// compaction: without the text.
+    pub fn queue_operation_enqueue_compacting(&mut self) -> Result<(), String> {
+        self.queue_operation(json!({ "operation": "enqueue" }))
+    }
+
+    /// Append the record claude writes when it takes the oldest queued prompt
+    /// out to submit it.
+    pub fn queue_operation_dequeue(&mut self) -> Result<(), String> {
+        self.queue_operation(json!({ "operation": "dequeue" }))
+    }
+
+    fn queue_operation(&mut self, fields: Value) -> Result<(), String> {
+        let mut line = json!({
             "type": "queue-operation",
-            "operation": "enqueue",
-            "content": content,
             "sessionId": self.session_id,
             "timestamp": rfc3339_now(),
         });
+        if let (Some(line), Value::Object(fields)) = (line.as_object_mut(), fields) {
+            line.extend(fields);
+        }
         self.write_line(&line)?;
         // The line still occupies a transcript row; keep the uuid seed
         // tracking the file position like every other append.

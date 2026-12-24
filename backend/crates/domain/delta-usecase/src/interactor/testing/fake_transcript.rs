@@ -8,8 +8,8 @@ use async_trait::async_trait;
 
 use crate::error::Result;
 use crate::ports::{
-    Transcript, TranscriptError, TranscriptMessage, TranscriptRead, TranscriptRefusal,
-    UnparsableTranscriptLine,
+    PromptQueueChange, Transcript, TranscriptError, TranscriptMessage, TranscriptRead,
+    TranscriptRefusal, UnparsableTranscriptLine,
 };
 
 /// An in-memory transcript modelled as a list of file lines, keyed by path so
@@ -40,6 +40,8 @@ enum FakeLine {
     /// A `relocated` line naming the working directory the transcript was
     /// moved for.
     Relocated(String),
+    /// A `queue-operation` line.
+    PromptQueue(PromptQueueChange),
 }
 
 #[derive(Default)]
@@ -95,6 +97,7 @@ impl Transcript for FakeTranscript {
         let lines = by_path.get(path).cloned().unwrap_or_default();
         let mut messages = Vec::new();
         let mut relocated_cwd = None;
+        let mut prompt_queue = Vec::new();
         let mut unparsable_lines = Vec::new();
         for (idx, line) in lines.iter().enumerate().skip(from_line) {
             match line {
@@ -111,12 +114,14 @@ impl Transcript for FakeTranscript {
                         .expect_err("not JSON"),
                 }),
                 FakeLine::Relocated(cwd) => relocated_cwd = Some(cwd.clone()),
+                FakeLine::PromptQueue(change) => prompt_queue.push(change.clone()),
             }
         }
         Ok(TranscriptRead {
             messages,
             total_lines: lines.len(),
             relocated_cwd,
+            prompt_queue,
             unparsable_lines,
         })
     }
@@ -217,6 +222,16 @@ impl FakeTranscript {
     /// [`Self::fail_reads`].
     pub(crate) fn stop_failing(&self, path: &str) {
         self.failures.lock().unwrap().remove(path);
+    }
+
+    /// Append a `queue-operation` line to the default transcript.
+    pub(crate) fn push_prompt_queue(&self, change: PromptQueueChange) {
+        self.by_path
+            .lock()
+            .unwrap()
+            .entry(DEFAULT_TRANSCRIPT_PATH.to_owned())
+            .or_default()
+            .push(FakeLine::PromptQueue(change));
     }
 
     /// Append a line that produces no message but still occupies a line and

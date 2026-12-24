@@ -50,7 +50,8 @@
 //! | `await_interrupt` | Block until Escape arrives, then write the `[Request interrupted by user]` marker line. No `Stop` fires — exactly like a real interrupt. |
 //! | `await_escape` | Block until Escape arrives, writing nothing. Models cancelling an `AskUserQuestion`: a single Escape cancels the call, after which the scenario writes a `tool_result { is_error: true }` for the question — exactly the bytes a real cancel produces. Unlike `await_interrupt` it writes no marker, so the cancel's `tool_result` is the next step. |
 //! | `enqueue_prompt { text }` | A prompt submitted while the turn is busy: write the uuid-less `queue-operation` enqueue line carrying the text and remember it for `dequeue_prompt`. No hook fires at enqueue time. |
-//! | `dequeue_prompt` | Replay the oldest enqueued prompt now that the turn has freed: fire its own `UserPromptSubmit`, then write it as a plain user line (`promptSource: "queued"`) — the same path a TUI-typed prompt takes. |
+//! | `queue_typed_prompt` | Take one prompt from the pane input while claude is compacting and hold it for `dequeue_prompt`: write the `queue-operation` enqueue line claude writes then, without the prompt's text. No hook fires. |
+//! | `dequeue_prompt` | Replay the oldest enqueued prompt now that the turn has freed: write the `queue-operation` dequeue line, fire its own `UserPromptSubmit`, then write it as a plain user line (`promptSource: "queued"`) — the same path a TUI-typed prompt takes. |
 //! | `delay { ms }` | Sleep. Only for delays the scenario itself is about (e.g. holding a turn open); synchronization belongs to the `await_*` steps. |
 //! | `hang` | Block forever (a launch or turn that never progresses). |
 //! | `swallow_prompt` | Consume one prompt from the pane input without firing `UserPromptSubmit` and without writing the transcript — models Claude Code's TUI eating a keystroke, whether into the auto-`/compact` routine or into an interactive dialog it put up on its own. The dispatched send stays `Dispatched` behind a missing echo until something re-types it. Repeat the step to swallow a re-type too. |
@@ -172,7 +173,8 @@ mod tests {
                     { "type": "local_command" },
                     { "type": "local_command", "opens_dialog": true },
                     { "type": "compact_group" },
-                    { "type": "relocate", "dir": "wt" }
+                    { "type": "relocate", "dir": "wt" },
+                    { "type": "queue_typed_prompt" }
                 ]
             }"#,
         )
@@ -183,7 +185,7 @@ mod tests {
         );
         assert!(scenario.looped);
         assert!(scenario.wrap_pastes);
-        assert_eq!(scenario.steps.len(), 21);
+        assert_eq!(scenario.steps.len(), 22);
         assert_eq!(scenario.steps[0], Step::AwaitPrompt);
         assert_eq!(
             scenario.steps[1],
@@ -236,6 +238,7 @@ mod tests {
                 dir: "wt".to_owned()
             }
         );
+        assert_eq!(scenario.steps[21], Step::QueueTypedPrompt);
     }
 
     #[test]

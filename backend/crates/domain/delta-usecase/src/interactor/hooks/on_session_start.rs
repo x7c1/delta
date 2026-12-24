@@ -37,9 +37,10 @@ where
     ///   (so binding/readiness stays out of it), but the compaction routine
     ///   may have swallowed a prompt the user keyed in at the same moment:
     ///   re-type any `Dispatched` `OutstandingSend` so the user's intent is
-    ///   preserved. Idempotent with the ingestion-time
-    ///   `Effect::AutoCompactFinished` path via the
-    ///   `try_claim_auto_compact_redispatch` debounce on `SessionRuntime`.
+    ///   preserved, unless Claude Code recorded that it queued the prompt.
+    ///   Idempotent with the ingestion-time `Effect::AutoCompactFinished` path
+    ///   via the `try_claim_auto_compact_redispatch` debounce on
+    ///   `SessionRuntime`.
     /// - **`clear`** — fires mid-session when the user deliberately wipes the
     ///   context. A clear is an intentional reset, so outstanding sends are
     ///   left alone: resurrecting them would invert intent.
@@ -96,6 +97,7 @@ where
                 // behind the swallowed echo. The debounce inside the
                 // helper deduplicates against the ingestion-time
                 // `Effect::AutoCompactFinished` path.
+                self.look_for_queued_send().await?;
                 self.try_redispatch_after_compact("SessionStart(compact)")
                     .await?;
             }

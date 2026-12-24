@@ -62,6 +62,10 @@ pub enum Step {
     EnqueuePrompt {
         text: String,
     },
+    /// Take one prompt from the pane input while claude is compacting and hold
+    /// it for `dequeue_prompt`, as claude's own prompt queue does: a
+    /// `queue-operation` enqueue line without the text, no hook.
+    QueueTypedPrompt,
     DequeuePrompt,
     Delay {
         ms: u64,

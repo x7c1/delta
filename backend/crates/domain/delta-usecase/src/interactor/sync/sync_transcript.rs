@@ -399,6 +399,9 @@ where
                     self.try_redispatch_after_compact("AutoCompactFinished")
                         .await?;
                 }
+                Effect::SendInPromptQueue { send_id, place } => {
+                    self.state.note_prompt_queue(send_id, place);
+                }
                 Effect::SubagentCompleted { tool_use_id } => {
                     // The notification was folded and matched its launch: the
                     // correlation is consumed, so clear the persisted row.
