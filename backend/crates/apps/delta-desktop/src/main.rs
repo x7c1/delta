@@ -103,6 +103,8 @@ mod erase;
 #[cfg(target_os = "linux")]
 mod ime_preedit;
 mod links;
+#[cfg(any(target_os = "linux", test))]
+mod linux_title_bar;
 mod logging;
 mod login_env;
 #[cfg(target_os = "macos")]
@@ -572,6 +574,11 @@ fn open_window(app: &App, started_server: Arc<StartedServer>) -> anyhow::Result<
     #[cfg(target_os = "linux")]
     if let Err(err) = quit_shortcut::install(&window, terminal_focus) {
         tracing::warn!("could not install the Ctrl-Q shortcut: {err:#}");
+    }
+    // Without it the title bar keeps the desktop's colours.
+    #[cfg(target_os = "linux")]
+    if let Err(err) = linux_title_bar::install(&window) {
+        tracing::warn!("could not give the title bar the page's colours: {err:#}");
     }
     // Without it the IME still commits text; only the text being composed is
     // not drawn.

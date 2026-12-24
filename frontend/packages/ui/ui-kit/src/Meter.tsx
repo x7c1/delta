@@ -36,6 +36,11 @@ export interface MeterProps {
    * drift from the screen. When omitted, `aria-valuenow` is announced.
    */
   valueText?: string;
+  /**
+   * Which way the bar runs. A vertical bar takes its height from its container
+   * and fills from the bottom up. Defaults to `horizontal`.
+   */
+  orientation?: 'horizontal' | 'vertical';
 }
 
 /** Clamp a percentage into the inclusive 0–100 range. */
@@ -47,9 +52,11 @@ function clampPercentage(value: number): number {
 }
 
 /**
- * A horizontal progress/usage bar: a rounded track with a rounded fill whose
- * width is {@link MeterProps.value} percent. A real DOM bar (not a text/unicode
- * one), so it scales and themes cleanly. Exposes `role="meter"` with
+ * A progress/usage bar: a track with slightly rounded corners and a fill, cut
+ * straight at its end so that the level reads exactly, whose length is
+ * {@link MeterProps.value} percent of it, horizontal unless
+ * {@link MeterProps.orientation} says otherwise. A real DOM bar (not a
+ * text/unicode one), so it scales and themes cleanly. Exposes `role="meter"` with
  * `aria-valuenow`/`min`/`max` reporting the clamped value, plus the caller's
  * {@link MeterProps.valueText} as `aria-valuetext`. The numeric label is
  * the caller's concern — render it as a sibling, not baked in here — so the same
@@ -58,19 +65,17 @@ function clampPercentage(value: number): number {
  */
 export function Meter({
   value,
-  // The default fill maps to `bg-fg-muted` (slate-600 light) — one step
-  // darker than the previous slate-500. The token expresses the right
-  // semantic intent (a neutral "filled" indicator that follows the
-  // foreground ramp); the slight darkening is acceptable since callers can
-  // override `fillClassName` whenever a specific accent/state colour is
-  // wanted. The track maps to `bg-surface-sunken` exactly (slate-200).
-  fillClassName = 'bg-fg-muted',
+  // A neutral "filled" indicator that follows the foreground ramp, a shade
+  // lighter than the readout beside it so that the figure leads.
+  fillClassName = 'bg-fg-muted/75',
   trackClassName = 'bg-surface-sunken',
   className,
   title,
   label,
   valueText,
+  orientation = 'horizontal',
 }: MeterProps) {
+  const vertical = orientation === 'vertical';
   const clamped = clampPercentage(value);
   return (
     <div
@@ -82,14 +87,15 @@ export function Meter({
       aria-label={label ?? title}
       title={title}
       className={cn(
-        'h-1.5 w-full overflow-hidden rounded-full',
+        'overflow-hidden rounded-[3px]',
+        vertical ? 'flex h-full w-2 flex-col justify-end' : 'h-2 w-full',
         trackClassName,
         className,
       )}
     >
       <div
-        className={cn('h-full rounded-full', fillClassName)}
-        style={{ width: `${clamped}%` }}
+        className={cn(vertical ? 'w-full' : 'h-full', fillClassName)}
+        style={vertical ? { height: `${clamped}%` } : { width: `${clamped}%` }}
       />
     </div>
   );

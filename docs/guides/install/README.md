@@ -186,8 +186,13 @@ repository. A mark at the corner of a tile tells how the session is doing:
 - **a spinner** — it is starting or running
 - **a dot** — it finished something you have not read yet
 
-Click a tile to go to its session, or rest the pointer on the rail to have the
-whole list float out beside it.
+Click a tile to go to its session, or rest the pointer on the tiles to have the
+whole list float out beside the rail.
+
+The foot of the rail shows how much of your account's usage limits is spent,
+with a line for an even pace, and has the settings button. Rest the pointer on
+a meter to see the percentage and when the limit resets. While the list floats
+out, both are in the list instead.
 
 While the list is collapsed, the top left of the conversation shows the
 repository and the branch of the session you are in, and the sub-thread if you

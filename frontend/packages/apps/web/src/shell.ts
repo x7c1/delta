@@ -39,3 +39,31 @@ export function reportTerminalFocus(focused: boolean): void {
     : document.title;
   document.title = focused ? base + TERMINAL_FOCUSED_TITLE_SUFFIX : base;
 }
+
+/** The script message handlers WebKitGTK gives the page in the Linux shell. */
+interface ShellMessages {
+  webkit?: {
+    messageHandlers?: {
+      titleBarColors?: { postMessage: (message: string) => void };
+    };
+  };
+}
+
+/**
+ * Send the Linux shell the applied theme's colours for its title bar (see
+ * `linux_title_bar.rs`): `background;text;border`, each an `R G B` triple. The
+ * background is the app root's, so the bar reads as part of the page. Does
+ * nothing outside the Linux shell.
+ */
+export function reportTitleBarColors(): void {
+  if (!isLinuxShell()) {
+    return;
+  }
+  const style = getComputedStyle(document.documentElement);
+  const colors = ['surface-elevated', 'fg', 'border'].map((name) =>
+    style.getPropertyValue(`--delta-color-${name}`).trim(),
+  );
+  (window as ShellMessages).webkit?.messageHandlers?.titleBarColors?.postMessage(
+    colors.join(';'),
+  );
+}

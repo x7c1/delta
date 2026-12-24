@@ -14,6 +14,11 @@ const CLOSE_DELAY = 250;
  * list floating beside it while the pointer is on either. The floating list
  * covers the conversation rather than moving it.
  *
+ * The rail's foot (see `RailFooter`) does not call the list out, and counts as
+ * away from it: the list goes, and the foot shows in its place. React runs the
+ * column's enter before the foot's and the foot's leave before the column's, so
+ * the later of the two timers, which replaces the earlier, is the right one.
+ *
  * The list stays mounted while hidden, so its scroll position and the
  * Ctrl+Tab session switch, which lives in it, are kept.
  */
@@ -53,7 +58,14 @@ export function NavigatorColumn(props: NavigatorPaneProps) {
       onPointerEnter={collapsed ? floatSoon(true) : undefined}
       onPointerLeave={collapsed ? floatSoon(false) : undefined}
     >
-      {collapsed && <NavigatorRail sessions={props.sessions} />}
+      {collapsed && (
+        <NavigatorRail
+          sessions={props.sessions}
+          listShown={floating}
+          onFooterEnter={floatSoon(false)}
+          onFooterLeave={floatSoon(true)}
+        />
+      )}
       <div
         data-testid="navigator-list"
         className={cn(
