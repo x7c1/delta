@@ -104,7 +104,6 @@ export {
 } from './board-queries';
 export {
   appendSessionSend,
-  firstOtherSessionId,
   hasPendingSessionsRefetch,
   invalidateAll,
   invalidateChangedBoardComments,
@@ -116,5 +115,7 @@ export {
   invalidateSessionThreads,
   invalidateSessionSends,
   invalidateThreadMessages,
+  nextFocusedSessionId,
   removeSessionSends,
 } from './cache';
+export { mostRecentlyActiveSession } from './session-focus';

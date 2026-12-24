@@ -318,7 +318,7 @@ describe('NavigatorPane order under the pointer', () => {
     const list = screen.getByTestId('sessions-list');
 
     fireEvent.pointerEnter(list, { pointerType: 'mouse' });
-    // Activity on the second session moves it to the top of the live order.
+    // The second session moves to the top of the live order (say, it was opened).
     pane.setSessions([second, first]);
     expect(renderedNames()).toEqual(['first', 'second']);
 

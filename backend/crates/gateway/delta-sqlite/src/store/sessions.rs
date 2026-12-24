@@ -1,6 +1,6 @@
-//! Session rows: registration, spawn lifecycle, and the recency-ordered
-//! session-list page. The history aggregations over these rows live in
-//! `session_history`.
+//! Session rows: registration, spawn lifecycle, the recency-ordered
+//! session-list page, and the creation-ordered open head read by id. The
+//! history aggregations over these rows live in `session_history`.
 
 use rusqlite::{named_params, params, Connection, OptionalExtension, Row};
 
@@ -77,8 +77,9 @@ fn session_from_parts(parts: SessionParts) -> Result<Session> {
 
 /// Map a session-list page row: the session columns followed by the stored
 /// `last_activity_at` (`NULL` when the session has no timestamped message). The
-/// query's `WHERE`/`ORDER BY` key is the coalesced `recency`, but that is
-/// derivable from `last_activity_at`/`created_at` and not returned.
+/// paged query's `WHERE`/`ORDER BY` key is the coalesced `recency`, but that is
+/// derivable from `last_activity_at`/`created_at`, so any column the query adds
+/// after `last_activity_at` is ignored here.
 fn page_row_from_row(row: &Row<'_>) -> Result<SessionPageRow> {
     let session = session_from_parts(map_session(row)?)?;
     // `last_activity_at` follows the `SESSION_COLS` block, so its positional
@@ -430,12 +431,14 @@ impl SqliteStore {
         }
         let conn = self.conn.lock().await;
 
-        // Same row shape and same ordering key as `list_sessions_page`, so the
-        // open-first head of the session list is internally ordered exactly like
-        // the closed stream that follows it. Selection is by id rather than by
-        // cursor: the caller already holds the (live-pane-bounded) id set. An id
-        // with no row simply matches nothing — an accepted spawn reaped between
-        // the liveness snapshot and this query drops out silently.
+        // Same row shape as `list_sessions_page`, but in creation order rather
+        // than by recency, so the open head keeps its places as conversations
+        // advance (see `SessionRecordStore::list_sessions_by_ids`). Selection
+        // is by id rather than by cursor: the caller already holds the
+        // (live-pane-bounded) id set, so the sort is over a handful of rows and
+        // needs no index. An id with no row simply matches nothing — an
+        // accepted spawn reaped between the liveness snapshot and this query
+        // drops out silently.
         let placeholders = (1..=ids.len())
             .map(|i| format!("?{i}"))
             .collect::<Vec<_>>()
@@ -443,11 +446,10 @@ impl SqliteStore {
         let mut stmt = conn
             .prepare(&format!(
                 "SELECT {SESSION_COLS}, \
-                 last_activity_at, \
-                 COALESCE(last_activity_at, created_at) AS recency \
+                 last_activity_at \
                  FROM session \
                  WHERE id IN ({placeholders}) \
-                 ORDER BY recency DESC, created_at DESC, id DESC"
+                 ORDER BY created_at DESC, id DESC"
             ))
             .map_err(Error::from)?;
 

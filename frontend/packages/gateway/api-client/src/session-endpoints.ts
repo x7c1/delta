@@ -15,12 +15,12 @@ import { ApiTransport } from './http-transport';
 export class SessionEndpoints extends ApiTransport {
   /**
    * `GET /api/sessions` — one page of sessions with their open flag and main
-   * thread, ordered open-first: every live session, then the closed ones, each
-   * group most-recently-active first. Pass the previous page's `next_cursor` as
-   * `cursor` to fetch the following page; omit it for the first page. `limit`
-   * caps the page's *closed* portion — the first page additionally carries the
-   * whole live group. The cursor is opaque: echo it back verbatim, never
-   * construct or parse one.
+   * thread, ordered open-first: every live session, newest-created first, then
+   * the closed ones, most-recently-active first. Pass the previous page's
+   * `next_cursor` as `cursor` to fetch the following page; omit it for the
+   * first page. `limit` caps the page's *closed* portion — the first page
+   * additionally carries the whole live group. The cursor is opaque: echo it
+   * back verbatim, never construct or parse one.
    */
   getSessions(
     params?: { cursor?: string; limit?: number },

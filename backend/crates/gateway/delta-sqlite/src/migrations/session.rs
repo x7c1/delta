@@ -16,17 +16,19 @@
 //! **`last_activity_at` is denormalized on purpose.** It is a copy of the
 //! session's most recent message timestamp (`MAX(message.created_at)`),
 //! maintained on every message upsert, and NULL while the session has no
-//! timestamped message. The session-list queries order by it directly so the
-//! ordering is index-backed (`ix_session_recency`) and a LIMIT truly bounds the
+//! timestamped message. The session-list page query orders by it directly so
+//! the ordering is index-backed (`ix_session_recency`) and a LIMIT truly bounds the
 //! work, instead of recomputing recency for every session with a correlated
 //! subquery and sorting the whole table. The navigator's recency key is
 //! `COALESCE(last_activity_at, created_at)`, so a message-less session still
 //! sorts on its own `created_at`.
 //!
-//! Recency is the only key SQL sorts on. The list the browser sees is
-//! open-first — live sessions ahead of closed ones, each group by recency — but
-//! liveness is process-runtime state, so that grouping is layered on in the
-//! usecase and deliberately kept out of the `ORDER BY` this index serves. The
+//! Recency is the only key the paged stream sorts on. The list the browser sees
+//! is open-first — live sessions, in creation order, ahead of closed ones by
+//! recency — but liveness is process-runtime state, so that grouping is layered
+//! on in the usecase and deliberately kept out of the `ORDER BY` this index
+//! serves. The live head is read by id (a handful of rows bounded by the live
+//! panes) and sorted on `created_at`, which needs no index. The
 //! remembered pane below is not a liveness column: it says which pane to look
 //! for after a restart, and whether that pane still exists is only known by
 //! asking tmux.

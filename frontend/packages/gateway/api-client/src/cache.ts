@@ -12,6 +12,7 @@ import type {
   ThreadsResponse,
 } from '@delta/wire-gen';
 import { queryKeys } from './query-keys';
+import { mostRecentlyActiveSession } from './session-focus';
 
 /**
  * Cache patchers driven by WebSocket events. They mutate the same query cache
@@ -209,31 +210,28 @@ export function invalidateSessionsCoalesced(queryClient: QueryClient): void {
 }
 
 /**
- * The id of the first session in the cached list that is not `excluded`, or
- * `null` when the cache holds no other session (or has not loaded yet).
+ * The session to hand focus to when the focused session `excluded` stops
+ * existing (`session_removed`), or `null` when the cache holds no other session
+ * (or has not loaded yet).
  *
- * Read for the focus handoff when the focused session stops existing
- * (`session_removed`): the cached list is already in the list's own order — live
- * sessions first, then the closed ones, each group most-recently-active first —
- * so its head is "the next session the user would have picked". Reading the
- * cache makes the choice synchronous and deterministic; it must therefore happen
- * *before* {@link invalidateSessions}, not after, or it would race a refetch.
+ * Among the other open sessions in the cached list it is the one active most
+ * recently, else the first other session listed — see
+ * {@link mostRecentlyActiveSession}, the same choice the workspace makes on
+ * load. Reading the cache makes the choice synchronous and deterministic; it
+ * must therefore happen *before* {@link invalidateSessions}, not after, or it
+ * would race a refetch.
  */
-export function firstOtherSessionId(
+export function nextFocusedSessionId(
   queryClient: QueryClient,
   excluded: SessionId,
 ): SessionId | null {
   const cached = queryClient.getQueryData<InfiniteData<SessionsResponse>>(
     queryKeys.sessions,
   );
-  for (const page of cached?.pages ?? []) {
-    for (const item of page.sessions) {
-      if (item.session.id !== excluded) {
-        return item.session.id;
-      }
-    }
-  }
-  return null;
+  return mostRecentlyActiveSession(
+    (cached?.pages ?? []).flatMap((page) => page.sessions),
+    excluded,
+  );
 }
 
 /**

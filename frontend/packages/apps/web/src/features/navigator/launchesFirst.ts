@@ -3,7 +3,9 @@ import type { SessionListItem } from '@delta/wire-gen';
 
 /**
  * The navigator's display order: the sessions this window launched and still
- * tracks first, then every other session in the server's open-first order.
+ * tracks first, then every other session in the server's open-first order
+ * (open sessions newest-created first, then closed ones most-recently-active
+ * first).
  *
  * `launchedIds` are the tracked spawns (see `SpawnItem`), newest launch first.
  * A launch is tracked from the moment its first send is accepted until it binds
@@ -13,7 +15,7 @@ import type { SessionListItem } from '@delta/wire-gen';
  * belongs to the closed group in the server's order, below every open session,
  * so with enough of them open it would otherwise turn failed somewhere out of
  * view. A launch that binds is released and drops back into the server's
- * order, where its first turn's activity already ranks it near the top.
+ * order, where, as the newest-created open session, it leads the open group.
  *
  * Only a card the list still shows as launching or failed is pinned. The
  * registry is released by events, and the live stream does not replay what it

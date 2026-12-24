@@ -138,8 +138,7 @@ describe('WorkspaceScreen multi-session', () => {
     expect(repo.getAttribute('title')).toBe('/home/dev/projects/delta');
 
     // Line 2 right: this session was not started from a PR, so the slot that
-    // once held the last-activity time is empty. The list is ordered by
-    // recency, so the timestamp said nothing the ordering did not.
+    // once held the last-activity time is empty.
     expect(
       screen.queryByTestId('session-pull-request'),
     ).not.toBeInTheDocument();

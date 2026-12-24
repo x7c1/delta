@@ -41,8 +41,8 @@ pub(crate) struct ListSessionsQuery {
 /// Returns a single page, each session tagged with whether it currently has a
 /// live pane (`open`) and its `main` thread id, so the navigator can show and
 /// route into every conversation — open or closed. Live sessions — open, or a
-/// spawn still in flight — lead the list and closed sessions follow,
-/// most-recently-active first within each group. The first page
+/// spawn still in flight — lead the list, newest-created first, and closed
+/// sessions follow, most-recently-active first. The first page
 /// carries every live session plus up to `limit` closed ones; later pages
 /// carry closed sessions only, `limit` per page (default
 /// [`DEFAULT_PAGE_LIMIT`], capped at [`MAX_PAGE_LIMIT`]). When more rows may

@@ -34,13 +34,21 @@ process: a send to such a session resumes it, exactly as after a server restart.
 ### `GET /api/sessions`
 
 List known sessions, **open-first**, each annotated with its live state and
-trunk thread. Every live session comes before every closed one; within each
-group the order is most recent activity first. The recency key is a session's
-last activity (`last_activity_at`), falling back to its own `created_at` when it
-has no messages yet — so a brand-new session sorts near the top of its group. A
-closed session never outranks a live one, however recently its transcript was
-touched. This is the browser's hydration surface: it shows every conversation —
-open or closed — so the navigator can route into any of them.
+trunk thread. Every live session comes before every closed one.
+
+- Live sessions are in creation order, newest first (`created_at`, then `id`,
+  both descending). Neither a new message nor a resume changes `created_at`, so
+  the live rows keep their places while the conversations in them advance, and
+  a closed session that is resumed returns to its creation-time place among the
+  live ones rather than to the top.
+- Closed sessions are most recent activity first. The recency key is a
+  session's last activity (`last_activity_at`), falling back to its own
+  `created_at` when it has no messages yet.
+
+A closed session never outranks a live one, however recently its transcript was
+touched. The server decides the order. This is the browser's hydration
+surface: it shows every conversation — open or closed — so the navigator can
+route into any of them.
 
 The leading group is wider than `open: true`: a session whose spawn is still in
 flight (`status: "spawning"`, not yet bound to a pane) is live too, so a

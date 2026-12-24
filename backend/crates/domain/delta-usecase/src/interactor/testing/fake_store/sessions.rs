@@ -17,8 +17,8 @@ fn row_recency(row: &SessionPageRow) -> String {
 }
 
 /// Every stored session as a `(session, last_activity_at)` row, ordered exactly
-/// as the SQL session-list queries order them: recency DESC, `created_at` DESC,
-/// `id` DESC. Every row is included, a message-less `spawning` one too (see
+/// as the SQL session-list page query orders them: recency DESC, `created_at`
+/// DESC, `id` DESC. Every row is included, a message-less `spawning` one too (see
 /// `SqliteStore::list_sessions_page`).
 fn recency_ordered_rows(g: &FakeStoreInner) -> Vec<SessionPageRow> {
     let mut rows: Vec<SessionPageRow> = g
@@ -195,8 +195,9 @@ impl FakeStore {
             .collect())
     }
 
-    /// Test seam: back-date (or forward-date) a session's `created_at`, the
-    /// recency a message-less session sorts and prunes on.
+    /// Test seam: back-date (or forward-date) a session's `created_at`: the
+    /// recency a message-less session sorts and prunes on, and the key the
+    /// open head of the session list is ordered by.
     pub(crate) fn set_session_created_at(&self, id: &SessionId, created_at: &str) {
         let mut g = self.inner.lock().unwrap();
         let session = g
@@ -306,10 +307,15 @@ impl FakeStore {
             return Ok(Vec::new());
         }
         let g = self.inner.lock().unwrap();
-        // Same recency order as the page query, filtered to the requested ids;
-        // an id with no row simply matches nothing, mirroring the SQL `IN`.
+        // Same creation order as the SQL (`created_at` DESC, `id` DESC); an id
+        // with no row simply matches nothing, mirroring the SQL `IN`.
         let mut rows = recency_ordered_rows(&g);
         rows.retain(|row| ids.contains(&row.0.id));
+        rows.sort_by(|a, b| {
+            b.0.created_at
+                .cmp(&a.0.created_at)
+                .then_with(|| b.0.id.as_str().cmp(a.0.id.as_str()))
+        });
         Ok(rows)
     }
 
