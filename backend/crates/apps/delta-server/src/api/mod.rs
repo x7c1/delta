@@ -39,6 +39,8 @@ pub(crate) use launch_options::{
 pub(crate) use launch_trust::check_launch_trust;
 mod open_cwd;
 pub(crate) use open_cwd::open_cwd;
+mod open_path;
+pub(crate) use open_path::{open_path, openable_path};
 mod permissions;
 pub(crate) use permissions::decide_permission;
 mod prompt_templates;

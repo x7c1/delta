@@ -15,11 +15,15 @@
 //! denied — maps to [`delta_usecase::Error::ExternalOpenerSpawnFailed`].
 
 use std::io::ErrorKind;
+use std::time::Duration;
 
 use async_trait::async_trait;
-use tokio::process::Command;
+use tokio::process::{Child, Command};
 
 use delta_usecase::{Error, ExternalOpener, Result};
+
+/// How long [`SystemOpener::open_watched`] waits for the command to give up.
+const WATCH: Duration = Duration::from_secs(2);
 
 /// The default [`ExternalOpener`] implementation, backed by
 /// [`tokio::process::Command`].
@@ -55,6 +59,25 @@ impl SystemOpener {
             .stderr(std::process::Stdio::null());
         cmd
     }
+
+    fn spawn(&self, command: &str, args: &[String]) -> Result<Child> {
+        match self.command(command, args).spawn() {
+            Ok(child) => {
+                tracing::info!(
+                    command = command,
+                    args = ?args,
+                    "external opener: spawned"
+                );
+                Ok(child)
+            }
+            Err(err) if err.kind() == ErrorKind::NotFound => Err(
+                Error::ExternalOpenerCommandNotFound(format!("{command}: {err}")),
+            ),
+            Err(err) => Err(Error::ExternalOpenerSpawnFailed(format!(
+                "{command}: {err}"
+            ))),
+        }
+    }
 }
 
 #[async_trait]
@@ -66,25 +89,20 @@ impl ExternalOpener for SystemOpener {
         // dropping the returned `Child` detaches the process — we do not
         // want to inherit its zombie either, so `kill_on_drop(false)` is the
         // default and stays that way.
-        match self.command(command, &args).spawn() {
-            Ok(child) => {
-                // Detach: we do not want the async runtime to reap the child
-                // (it would block waiting for it), but we also do not want a
-                // zombie. Dropping the handle lets the OS handle it.
-                drop(child);
-                tracing::info!(
-                    command = command,
-                    args = ?args,
-                    "external opener: spawned"
-                );
-                Ok(())
-            }
-            Err(err) if err.kind() == ErrorKind::NotFound => Err(
-                Error::ExternalOpenerCommandNotFound(format!("{command}: {err}")),
-            ),
-            Err(err) => Err(Error::ExternalOpenerSpawnFailed(format!(
+        self.spawn(command, &args).map(drop)
+    }
+
+    async fn open_watched(&self, command: &str, args: Vec<String>) -> Result<()> {
+        let mut child = self.spawn(command, &args)?;
+        // Past the wait the child is dropped, and so detached, as in `open`.
+        match tokio::time::timeout(WATCH, child.wait()).await {
+            Ok(Ok(status)) if !status.success() => Err(Error::ExternalOpenerSpawnFailed(format!(
+                "{command}: {status}"
+            ))),
+            Ok(Err(err)) => Err(Error::ExternalOpenerSpawnFailed(format!(
                 "{command}: {err}"
             ))),
+            Ok(Ok(_)) | Err(_) => Ok(()),
         }
     }
 }
@@ -151,5 +169,22 @@ mod tests {
             .open("true", vec![])
             .await
             .expect("`true` is available on every supported platform");
+    }
+
+    #[tokio::test]
+    async fn a_watched_command_reports_that_it_gave_up() {
+        let opener = SystemOpener::new(Vec::new());
+        let err = opener.open_watched("false", vec![]).await.unwrap_err();
+        assert!(matches!(err, Error::ExternalOpenerSpawnFailed(_)));
+        opener.open_watched("true", vec![]).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_watched_command_that_stays_is_left_running() {
+        let opener = SystemOpener::new(Vec::new());
+        opener
+            .open_watched("sleep", vec!["3".to_owned()])
+            .await
+            .unwrap();
     }
 }

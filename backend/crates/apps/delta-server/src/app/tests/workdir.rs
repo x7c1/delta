@@ -254,3 +254,49 @@ async fn open_cwd_rejects_a_blank_path_with_400() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
+
+/// `GET` or `POST /api/open-path`, with its answer's status and JSON.
+async fn open_path(request: axum::http::request::Builder, body: Body) -> (StatusCode, String) {
+    let response = router(test_state().await)
+        .oneshot(
+            request
+                .header("host", "127.0.0.1")
+                .header("authorization", super::bearer())
+                .header("content-type", "application/json")
+                .body(body)
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+    (status, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+#[tokio::test]
+async fn open_path_refuses_a_path_where_nothing_is() {
+    let missing = "/nonexistent-delta-test/a.png";
+    let (status, body) = open_path(
+        Request::get(format!("/api/open-path?path={missing}")),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(
+        (status, body.as_str()),
+        (StatusCode::OK, r#"{"openable":false}"#)
+    );
+
+    let (status, body) = open_path(
+        Request::post("/api/open-path"),
+        Body::from(format!(r#"{{"path":"{missing}"}}"#)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body.contains("open_path_not_openable"), "{body}");
+}
+
+#[tokio::test]
+async fn open_path_rejects_a_blank_path() {
+    let (status, _) = open_path(Request::get("/api/open-path?path=%20"), Body::empty()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

@@ -3,11 +3,13 @@
 //! Split by responsibility: this module holds the struct and the [`Workspace`]
 //! trait wiring, `create_dir` the owner-only directory creation (the settings
 //! file's directory), `settings` the hardened settings-file write, `browse` the
-//! read-only directory queries the picker needs, and `remove_dir` the deletion
+//! read-only directory queries the picker needs, `openable` what may be opened
+//! with its default application, and `remove_dir` the deletion
 //! of a leftover worktree directory.
 
 mod browse;
 mod create_dir;
+mod openable;
 mod remove_dir;
 mod settings;
 
@@ -59,6 +61,13 @@ impl Workspace for FsWorkspace {
         include_hidden: bool,
     ) -> std::result::Result<DirListing, delta_usecase::Error> {
         Ok(self.list(path, include_hidden).await?)
+    }
+
+    async fn openable(
+        &self,
+        path: &str,
+    ) -> std::result::Result<Option<String>, delta_usecase::Error> {
+        Ok(self.find_openable(path).await?)
     }
 
     async fn modified_at(

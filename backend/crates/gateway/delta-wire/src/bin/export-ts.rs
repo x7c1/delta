@@ -35,14 +35,15 @@ use delta_wire::rest::{
     WireDeleteSnapshotRequest, WireEraseResponse, WireErrorBody, WireGitBranchesResponse,
     WireGitRepoResponse, WireLatestReleaseResponse, WireLaunchOptionsResponse,
     WireLaunchTrustRequest, WireLaunchTrustResponse, WireMessagesResponse, WireOpenCwdRequest,
-    WirePermissionDecisionRequest, WirePromptTemplatesResponse, WireProvidersResponse,
-    WirePrunePreviewResponse, WirePruneSessionsRequest, WirePruneSessionsResponse,
-    WirePullRequestsResponse, WireQuestionAnswerRequest, WireQuestionCancelRequest,
-    WireRemoveWorktreeRequest, WireRepositoriesResponse, WireSaveBoardLayoutRequest,
-    WireSendResponse, WireSendsResponse, WireSessionsResponse, WireStorageResponse,
-    WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload, WireUpdateInstall,
-    WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest, WireVersionResponse,
-    WireWorkdirListResponse, WireWorkdirRecentResponse,
+    WireOpenPathRequest, WireOpenablePathResponse, WirePermissionDecisionRequest,
+    WirePromptTemplatesResponse, WireProvidersResponse, WirePrunePreviewResponse,
+    WirePruneSessionsRequest, WirePruneSessionsResponse, WirePullRequestsResponse,
+    WireQuestionAnswerRequest, WireQuestionCancelRequest, WireRemoveWorktreeRequest,
+    WireRepositoriesResponse, WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse,
+    WireSessionsResponse, WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse,
+    WireUpdateDownload, WireUpdateInstall, WireUpdateLaunchOptionRequest,
+    WireUpdatePromptTemplateRequest, WireVersionResponse, WireWorkdirListResponse,
+    WireWorkdirRecentResponse,
 };
 use delta_wire::{event_kinds, export_config, WireCommsFrame, WireSessionEvent};
 use ts_rs::TS;
@@ -78,6 +79,8 @@ fn main() {
     WireLaunchTrustResponse::export_all(&config).expect("export LaunchTrustResponse.ts");
     WireSendsResponse::export_all(&config).expect("export SendsResponse.ts");
     WireOpenCwdRequest::export_all(&config).expect("export OpenCwdRequest.ts");
+    WireOpenPathRequest::export_all(&config).expect("export OpenPathRequest.ts");
+    WireOpenablePathResponse::export_all(&config).expect("export OpenablePathResponse.ts");
     WirePermissionDecisionRequest::export_all(&config)
         .expect("export PermissionDecisionRequest.ts");
     WireQuestionAnswerRequest::export_all(&config).expect("export QuestionAnswerRequest.ts");

@@ -8,6 +8,8 @@ import type {
   GitBranchesResponse,
   GitRepoResponse,
   OpenCwdRequest,
+  OpenPathRequest,
+  OpenablePathResponse,
   WorkdirListResponse,
   WorkdirRecentResponse,
 } from '@delta/wire-gen';
@@ -142,5 +144,23 @@ export function useOpenCwdMutation(
 ): UseMutationResult<void, Error, OpenCwdRequest> {
   return useMutation({
     mutationFn: (body: OpenCwdRequest) => client.openCwd(body),
+  });
+}
+
+/**
+ * Whether a path a reply names can be opened (`GET /api/open-path`). Asked
+ * again each time it is offered, since files come and go; a `null` target asks
+ * nothing. Not retried: by then the offer would come too late.
+ */
+export function useOpenablePathQuery(
+  client: ApiClient,
+  target: OpenPathRequest | null,
+): UseQueryResult<OpenablePathResponse> {
+  return useQuery({
+    queryKey: queryKeys.openablePath(target?.path ?? '', target?.base ?? null),
+    queryFn: () => client.getOpenablePath(target as OpenPathRequest),
+    enabled: target !== null,
+    staleTime: 0,
+    retry: false,
   });
 }

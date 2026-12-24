@@ -2,6 +2,7 @@ import { http, HttpResponse, type RequestHandler } from 'msw';
 import type {
   GitBranchesResponse,
   GitRepoResponse,
+  OpenablePathResponse,
   WorkdirListResponse,
   WorkdirRecentResponse,
 } from '@delta/wire-gen';
@@ -71,6 +72,16 @@ export function workdirHandlers({ store }: HandlerContext): RequestHandler[] {
       }
       return new HttpResponse(null, { status: 204 });
     }),
+
+    // Opening a path a reply names. The mock has no files: whatever is under
+    // `/tmp/` can be opened, and nothing else.
+    http.get('*/api/open-path', ({ request }) => {
+      const path = new URL(request.url).searchParams.get('path') ?? '';
+      return HttpResponse.json<OpenablePathResponse>({
+        openable: path.startsWith('/tmp/'),
+      });
+    }),
+    http.post('*/api/open-path', () => new HttpResponse(null, { status: 204 })),
 
     // Browse one level of the (mock) filesystem for the new-session picker.
     // An omitted `path` lists $HOME; an unknown path is a 400 and the special

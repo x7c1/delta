@@ -2,6 +2,8 @@ import type {
   GitBranchesResponse,
   GitRepoResponse,
   OpenCwdRequest,
+  OpenPathRequest,
+  OpenablePathResponse,
   WorkdirListResponse,
   WorkdirRecentResponse,
 } from '@delta/wire-gen';
@@ -93,6 +95,32 @@ export class WorkdirEndpoints extends BoardEndpoints {
    */
   openCwd(body: OpenCwdRequest): Promise<void> {
     return this.requestNoContent('/api/open-cwd', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  /**
+   * `GET /api/open-path` — whether {@link openPath} would open the path: `false`
+   * when nothing is there, or opening it could run it.
+   */
+  getOpenablePath({ path, base }: OpenPathRequest): Promise<OpenablePathResponse> {
+    const query = new URLSearchParams({ path });
+    if (base !== null) {
+      query.set('base', base);
+    }
+    return this.request<OpenablePathResponse>(`/api/open-path?${query}`);
+  }
+
+  /**
+   * `POST /api/open-path` — open a file or directory a reply names with the
+   * default application of the machine the server runs on. A `400` with
+   * `open_path_not_openable` refuses it; a failing opener answers with the `500`
+   * codes of {@link openCwd}.
+   */
+  openPath(body: OpenPathRequest): Promise<void> {
+    return this.requestNoContent('/api/open-path', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

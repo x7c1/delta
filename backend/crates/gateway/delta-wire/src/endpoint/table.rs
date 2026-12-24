@@ -22,15 +22,16 @@ use crate::rest::{
     WireCreateLaunchOptionRequest, WireCreatePromptTemplateRequest, WireCreateSendRequest,
     WireDeleteSnapshotRequest, WireEraseResponse, WireGitBranchesResponse, WireGitRepoResponse,
     WireLatestReleaseResponse, WireLaunchOption, WireLaunchOptionsResponse, WireLaunchTrustRequest,
-    WireLaunchTrustResponse, WireMessagesResponse, WireOpenCwdRequest,
-    WirePermissionDecisionRequest, WirePromptTemplate, WirePromptTemplatesResponse,
-    WireProvidersResponse, WirePrunePreviewResponse, WirePruneSessionsRequest,
-    WirePruneSessionsResponse, WirePullRequestsResponse, WireQuestionAnswerRequest,
-    WireQuestionCancelRequest, WireRemoveWorktreeRequest, WireRepositoriesResponse,
-    WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse, WireSessionsResponse,
-    WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload,
-    WireUpdateInstall, WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest,
-    WireVersionResponse, WireWorkdirListResponse, WireWorkdirRecentResponse,
+    WireLaunchTrustResponse, WireMessagesResponse, WireOpenCwdRequest, WireOpenPathRequest,
+    WireOpenablePathResponse, WirePermissionDecisionRequest, WirePromptTemplate,
+    WirePromptTemplatesResponse, WireProvidersResponse, WirePrunePreviewResponse,
+    WirePruneSessionsRequest, WirePruneSessionsResponse, WirePullRequestsResponse,
+    WireQuestionAnswerRequest, WireQuestionCancelRequest, WireRemoveWorktreeRequest,
+    WireRepositoriesResponse, WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse,
+    WireSessionsResponse, WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse,
+    WireUpdateDownload, WireUpdateInstall, WireUpdateLaunchOptionRequest,
+    WireUpdatePromptTemplateRequest, WireVersionResponse, WireWorkdirListResponse,
+    WireWorkdirRecentResponse,
 };
 use crate::{WireCommsFrame, WireSessionEvent};
 
@@ -272,6 +273,13 @@ declare_endpoints! {
     /// registry lives in the interactor; the request takes an optional
     /// `handler` id for future disambiguation.
     OpenCwd: POST "/api/open-cwd", request = WireOpenCwdRequest;
+
+    /// Whether a path a reply names can be opened (see [`OpenPath`]).
+    OpenablePath: GET "/api/open-path", response = WireOpenablePathResponse;
+
+    /// Opens a file or directory a reply names with the operating system's
+    /// default application, unless opening could run it.
+    OpenPath: POST "/api/open-path", request = WireOpenPathRequest;
 
     /// Registered repositories for the new-session Repository tab: every
     /// distinct repo Delta has launched a session under, with its known clones

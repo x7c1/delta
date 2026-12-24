@@ -42,6 +42,10 @@ impl Workspace for NoopWorkspace {
         })
     }
 
+    async fn openable(&self, _path: &str) -> delta_usecase::Result<Option<String>> {
+        Ok(None)
+    }
+
     async fn modified_at(&self, path: &str) -> delta_usecase::Result<std::time::SystemTime> {
         Err(delta_usecase::Error::Workspace(format!(
             "{path}: no filesystem behind this workspace"

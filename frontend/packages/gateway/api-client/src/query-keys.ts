@@ -88,6 +88,9 @@ export const queryKeys = {
    * the queried path. Fetched lazily (it performs a `git fetch`).
    */
   gitBranches: (path: string) => ['git-branches', path] as const,
+  /** Whether a path a reply names can be opened (`GET /api/open-path`). */
+  openablePath: (path: string, base: string | null) =>
+    ['openable-path', path, base] as const,
   /** The registered launch options (`GET /api/launch-options`). */
   launchOptions: ['launch-options'] as const,
   /**

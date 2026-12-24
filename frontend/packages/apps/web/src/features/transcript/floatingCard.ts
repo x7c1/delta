@@ -16,7 +16,7 @@ export const FLOATING_CARD_CLASS =
 
 /**
  * A small menu floating over a reply's text: the selection's, and the one that
- * copies code. It lies over text of its own size and colour, so its edge is
+ * copies code or opens a path. It lies over text of its own size and colour, so its edge is
  * the strong border, and its items are {@link FLOATING_MENU_ITEM_CLASS}.
  */
 export const FLOATING_MENU_CLASS =

@@ -62,6 +62,15 @@ pub trait Workspace: Send + Sync {
     /// rather than an opaque I/O failure.
     async fn list_dirs(&self, path: &str, include_hidden: bool) -> Result<DirListing>;
 
+    /// The canonical form of the absolute `path` when it may be opened with its
+    /// default application: a directory, or a regular file, that opening shows
+    /// rather than runs (symbolic links followed).
+    ///
+    /// `None` for a program, a script with the executable permission, a
+    /// launcher or an application bundle, and where nothing is or can be
+    /// reached.
+    async fn openable(&self, path: &str) -> Result<Option<String>>;
+
     /// When the directory `path` was last modified, as its metadata reports
     /// it (symbolic links followed).
     ///
@@ -107,6 +116,10 @@ impl Workspace for Box<dyn Workspace> {
 
     async fn list_dirs(&self, path: &str, include_hidden: bool) -> Result<DirListing> {
         (**self).list_dirs(path, include_hidden).await
+    }
+
+    async fn openable(&self, path: &str) -> Result<Option<String>> {
+        (**self).openable(path).await
     }
 
     async fn modified_at(&self, path: &str) -> Result<SystemTime> {
