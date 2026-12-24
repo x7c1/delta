@@ -29,7 +29,7 @@ import { useNavStore } from '../../store/navStore';
 import { ThreadTimelineOverlay } from './ThreadTimelineOverlay';
 import { LANE_LEFT_PAD_PX } from './TimelineLaneRow';
 import {
-  PANE_SCROLL_DEBOUNCE_MS,
+  PANE_SCROLL_FOLLOW_INTERVAL_MS,
   PANE_SCROLL_PROGRAMMATIC_GUARD_MS,
 } from './useTimelinePaneScrollFollow';
 import {
@@ -98,6 +98,12 @@ describe('ThreadTimelineOverlay cross-lane jump in-flight guard', () => {
         this.callback = cb;
         this.options = opts;
         this.emit = (entries) => {
+          // The follower measures the article itself, not the entry.
+          for (const { target, boundingClientRect } of entries) {
+            if (target && boundingClientRect) {
+              target.getBoundingClientRect = () => boundingClientRect as DOMRect;
+            }
+          }
           this.callback(
             entries as IntersectionObserverEntry[],
             this as unknown as IntersectionObserver,
@@ -165,7 +171,7 @@ describe('ThreadTimelineOverlay cross-lane jump in-flight guard', () => {
     //   1. Click → cross-lane jump to lane 2 (playhead = msg-a, index 0).
     //   2. setActiveThread(2) fires; re-render takes longer than the guard.
     //   3. IO re-binds on the new thread. IO fires: tail (msg-b) is visible.
-    //   4. Debounce fires — with only the time-based guard this would commit
+    //   4. The follower commits — with only the time-based guard this would commit
     //      msg-b (tail), snapping the playhead to the right edge.
     //   5. With the state-based guard (flag still true), flush bails.
     //   6. The DOM-ready poll finds msg-a → scroll fires → flag clears.
@@ -277,11 +283,11 @@ describe('ThreadTimelineOverlay cross-lane jump in-flight guard', () => {
             },
           ]);
         });
-        // Advance debounce — the flush fires but the state-based guard
+        // Advance the interval — the flush fires but the state-based guard
         // blocks it. The playhead must stay at msg-a (x=0), not jump to
         // msg-b (x=240).
         act(() => {
-          vi.advanceTimersByTime(PANE_SCROLL_DEBOUNCE_MS + 1);
+          vi.advanceTimersByTime(PANE_SCROLL_FOLLOW_INTERVAL_MS + 1);
         });
       } finally {
         vi.useRealTimers();
@@ -318,7 +324,7 @@ describe('ThreadTimelineOverlay cross-lane jump in-flight guard', () => {
           ]);
         });
         act(() => {
-          vi.advanceTimersByTime(PANE_SCROLL_DEBOUNCE_MS + 1);
+          vi.advanceTimersByTime(PANE_SCROLL_FOLLOW_INTERVAL_MS + 1);
         });
       } finally {
         vi.useRealTimers();
@@ -474,7 +480,7 @@ describe('ThreadTimelineOverlay cross-lane jump in-flight guard', () => {
           ]);
         });
         act(() => {
-          vi.advanceTimersByTime(PANE_SCROLL_DEBOUNCE_MS + 1);
+          vi.advanceTimersByTime(PANE_SCROLL_FOLLOW_INTERVAL_MS + 1);
         });
       } finally {
         vi.useRealTimers();

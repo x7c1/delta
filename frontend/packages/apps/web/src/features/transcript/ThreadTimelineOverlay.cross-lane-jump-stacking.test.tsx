@@ -21,7 +21,7 @@ import { useNavStore } from '../../store/navStore';
 import { ThreadTimelineOverlay } from './ThreadTimelineOverlay';
 import { LANE_LEFT_PAD_PX } from './TimelineLaneRow';
 import {
-  PANE_SCROLL_DEBOUNCE_MS,
+  PANE_SCROLL_FOLLOW_INTERVAL_MS,
   PANE_SCROLL_PROGRAMMATIC_GUARD_MS,
 } from './useTimelinePaneScrollFollow';
 import { WHEEL_STEP_COOLDOWN_MS } from './timelineWheel';
@@ -96,6 +96,12 @@ describe('ThreadTimelineOverlay cross-lane jump guard hand-off and stacked jumps
         this.callback = cb;
         this.options = opts;
         this.emit = (entries) => {
+          // The follower measures the article itself, not the entry.
+          for (const { target, boundingClientRect } of entries) {
+            if (target && boundingClientRect) {
+              target.getBoundingClientRect = () => boundingClientRect as DOMRect;
+            }
+          }
           this.callback(
             entries as IntersectionObserverEntry[],
             this as unknown as IntersectionObserver,
@@ -292,7 +298,7 @@ describe('ThreadTimelineOverlay cross-lane jump guard hand-off and stacked jumps
           ]);
         });
         act(() => {
-          vi.advanceTimersByTime(PANE_SCROLL_DEBOUNCE_MS + 1);
+          vi.advanceTimersByTime(PANE_SCROLL_FOLLOW_INTERVAL_MS + 1);
         });
       } finally {
         vi.useRealTimers();
@@ -329,7 +335,7 @@ describe('ThreadTimelineOverlay cross-lane jump guard hand-off and stacked jumps
           ]);
         });
         act(() => {
-          vi.advanceTimersByTime(PANE_SCROLL_DEBOUNCE_MS + 1);
+          vi.advanceTimersByTime(PANE_SCROLL_FOLLOW_INTERVAL_MS + 1);
         });
       } finally {
         vi.useRealTimers();
@@ -574,7 +580,7 @@ describe('ThreadTimelineOverlay cross-lane jump guard hand-off and stacked jumps
           ]);
         });
         act(() => {
-          vi.advanceTimersByTime(PANE_SCROLL_DEBOUNCE_MS + 1);
+          vi.advanceTimersByTime(PANE_SCROLL_FOLLOW_INTERVAL_MS + 1);
         });
       } finally {
         vi.useRealTimers();
