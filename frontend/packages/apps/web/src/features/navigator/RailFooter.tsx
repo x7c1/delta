@@ -36,7 +36,7 @@ export function RailFooter({
       <div
         data-testid="rail-footer-content"
         className={cn(
-          'flex flex-col items-center gap-2 pb-[9px] pt-2',
+          'flex flex-col items-center gap-2 py-2',
           listShown && 'invisible',
         )}
       >
@@ -70,9 +70,9 @@ export function RailFooter({
             </div>
           </div>
         ))}
-        {/* A pixel up, so that the gear has as much space above it, to the foot
-            of the letters, as below it. */}
-        <SettingsButton className="-mt-px" testId="rail-settings-entry" />
+        {/* The margin puts it right below the toggle at the head of the rail,
+            which the rail's own border would shift it from by half a pixel. */}
+        <SettingsButton framed className="ml-px" testId="rail-settings-entry" />
       </div>
     </div>
   );
