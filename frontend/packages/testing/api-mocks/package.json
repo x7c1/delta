@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@delta/wire-gen": "workspace:*",
-    "msw": "^3.0.10"
+    "msw": "^3.0.13"
   },
   "devDependencies": {
     "@types/node": "^26.6.12"
