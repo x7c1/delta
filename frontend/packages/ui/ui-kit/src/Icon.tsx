@@ -5,7 +5,8 @@ import { cn } from './cn';
  * How thick an icon's lines are at each size an icon may have, both in px (at
  * the default root font size): the app's icons come in these sizes and
  * thicknesses only. A small icon has a finer line, so that its shape stays
- * open; without this table the thickness would follow the size, and the same
+ * open, and so has the largest, which looks bolder than the others in the same
+ * line; without this table the thickness would follow the size, and the same
  * glyph would look bolder in one place than in another.
  */
 const LINE_WIDTHS = {
@@ -14,7 +15,7 @@ const LINE_WIDTHS = {
   16: 1.25,
   20: 1.5,
   24: 1.5,
-  30: 1.5,
+  30: 1.25,
 } as const;
 
 /** The side of an icon, px. */
