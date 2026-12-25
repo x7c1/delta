@@ -104,7 +104,7 @@ export function LaneBands({
               <div
                 data-testid="board-lane-header"
                 data-selected={isSelected || undefined}
-                className={`delta-board-lane-header${isSelected ? ' delta-board-selected' : ''}`}
+                className={`delta-board-lane-header${isSelected ? ' delta-board-selected' : ''}${editing === lane.id ? ' delta-board-editing' : ''}`}
                 style={{ height: LANE_HEADER, pointerEvents: 'auto' }}
                 onClick={() => select({ kind: 'lane', id: lane.id })}
                 onDoubleClick={() => {

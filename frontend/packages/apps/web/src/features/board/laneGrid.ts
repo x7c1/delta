@@ -61,7 +61,7 @@ const EMPTY_HEIGHT = 40;
  * The space between two bands, px. The drawing's background shows in it, which
  * tells the lanes apart when the drawing is zoomed out and a line would not.
  */
-export const LANE_GAP = 16;
+export const LANE_GAP = 10;
 /** The least width of the bands in a gutter between two lanes, px; half of it at either end. */
 const GUTTER = 40;
 /** The space between a gutter's lines and the lanes beside it, px. */

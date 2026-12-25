@@ -68,6 +68,11 @@
   outline-offset: -1px;
 }
 
+/* While the name is edited, its input's border is the only frame. */
+.delta-board .delta-board-lane-header.delta-board-editing {
+  outline: none;
+}
+
 /* A lane's name open in an input, on the plane of the bands and over them. */
 .delta-board .delta-board-lane-editor {
   position: absolute;
@@ -76,7 +81,9 @@
   z-index: -1;
 }
 
-.delta-board .delta-board-inline-lane {
+/* Filled in the band's colour, since the input may be wider than its band. */
+.delta-board .delta-board-inline.delta-board-inline-lane {
+  background: var(--delta-board-lane-color);
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -366,24 +373,17 @@
   text-box: trim-both cap alphabetic;
 }
 
-/* An input in place of the text it edits. */
+/* An input in place of the text it edits. It only hints at its extent, with a
+ * faint border on the background of what it is in: the text it replaces is
+ * already where the person looks. */
 .delta-board .delta-board-inline {
   font-family: inherit;
   color: rgb(var(--delta-color-fg));
-  background: rgb(var(--delta-color-surface));
-  border: 1px solid rgb(var(--delta-color-accent));
-  border-radius: 3px;
-  outline: 2px solid rgb(var(--delta-color-accent) / 0.25);
-  padding: 0 4px;
-}
-
-/* Inside a node the box already frames the text, so its inputs only hint at
- * their extent: a faint border, on the box's own background. */
-.delta-board .delta-board-inline-label,
-.delta-board .delta-board-inline-note {
   background: transparent;
-  border-color: rgb(var(--delta-color-accent) / 0.4);
+  border: 1px solid rgb(var(--delta-color-accent) / 0.4);
+  border-radius: 3px;
   outline: none;
+  padding: 0 4px;
 }
 
 /* A node's name takes the label's place inside the box, in the label's type
