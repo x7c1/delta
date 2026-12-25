@@ -244,6 +244,25 @@ test('a person adds two lanes and moves a node into one of them', async ({ page 
     expect(button).toEqual({ ...buttons[0], iconOff: 0 });
   }
   await page.getByRole('button', { name: 'Lane', exact: true }).click();
+  // One item is marked at a time, the same way by the pointer and by the keys,
+  // whichever moved last.
+  const marked = () =>
+    page.getByRole('menuitemradio').evaluateAll((items) =>
+      items
+        .map((item) => ({ name: item.textContent, style: getComputedStyle(item) }))
+        .filter(({ style }) => style.backgroundColor !== 'rgba(0, 0, 0, 0)')
+        .map(({ name, style }) => `${name} ${style.backgroundColor}`),
+    );
+  const person = page.getByRole('menuitemradio', { name: 'Person' });
+  await person.hover();
+  // `rgb(`: opaque, once the background has finished fading in.
+  await expect.poll(marked).toEqual([expect.stringMatching(/^Person rgb\(/)]);
+  const mark = (await marked())[0].replace('Person ', '');
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(marked).toEqual([`Delta ${mark}`]);
+  await expect(page.getByRole('menuitemradio', { name: 'Delta' })).toHaveCSS('outline-style', 'none');
+  await person.hover({ position: { x: 5, y: 5 } });
+  await expect.poll(marked).toEqual([`Person ${mark}`]);
   await page.getByRole('menuitemradio', { name: 'Delta' }).click();
 
   const band = page.getByRole('group', { name: 'Delta', exact: true });
