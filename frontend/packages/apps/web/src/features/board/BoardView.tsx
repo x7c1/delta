@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
-  Controls,
   Position,
   ReactFlow,
   type Node,
@@ -37,9 +36,14 @@ import { MAX_TEXT_WIDTH } from './measure';
 import type { BoardEditor } from './useBoardEditor';
 import type { PlacedBoard } from './useBoardLayout';
 import { useChangeMarks, type PendingMark } from './useChangeMarks';
+import { ZoomControls } from './ZoomControls';
 
 /** How long nodes take to move to a new layout, ms (matches board.css). */
 const MOVE_MS = 250;
+
+/** How far the drawing zooms out and in. */
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 2;
 
 type BoundsFlowNode = Node<Record<string, never>, 'bounds'>;
 
@@ -489,10 +493,10 @@ export function BoardView({
     {
       id: 'add-node',
       label: 'Add a node (or double-click empty space)',
-      icon: <AddNodeIcon />,
+      icon: <AddNodeIcon size={30} />,
       onClick: () => editor.addNode(null),
     },
-    { id: 'add-lane', label: 'Add a lane', icon: <AddLaneIcon />, onClick: editor.addLane },
+    { id: 'add-lane', label: 'Add a lane', icon: <AddLaneIcon size={30} />, onClick: editor.addLane },
   ];
 
   return (
@@ -534,8 +538,8 @@ export function BoardView({
           fitView={startAt === null}
           defaultViewport={startAt ?? undefined}
           fitViewOptions={FIT_VIEW}
-          minZoom={0.1}
-          maxZoom={2}
+          minZoom={MIN_ZOOM}
+          maxZoom={MAX_ZOOM}
           nodesDraggable={false}
           // Connecting is by dragging a handle only, and adds the edge
           // through the editor (`onConnectEnd`), never by itself.
@@ -605,7 +609,7 @@ export function BoardView({
               onChange={onViewport}
             />
           )}
-          <Controls showInteractive={false} fitViewOptions={FIT_VIEW} />
+          <ZoomControls minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
           <DrawingTools tools={tools} />
           <LaneBands placed={placed} selected={selected} editing={editingLane} />
           <ConnectionTarget placed={placed} />

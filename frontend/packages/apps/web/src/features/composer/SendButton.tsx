@@ -1,21 +1,13 @@
 import type { ButtonHTMLAttributes } from 'react';
+import { Icon, type IconProps } from '@delta/ui-kit';
 
 /** Paper-plane glyph. Decorative: the button's label names it. */
-function SendIcon({ className }: { className?: string }) {
+function SendIcon(props: IconProps) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
+    <Icon {...props} name="send">
       <line x1="22" y1="2" x2="11" y2="13" />
       <polygon points="22 2 15 22 11 13 2 9 22 2" />
-    </svg>
+    </Icon>
   );
 }
 
@@ -43,7 +35,7 @@ export function SendButton(
     >
       {/* The paper-plane's visual weight sits top-right, so nudge the glyph a
           hair toward the bottom-left to center it within the round button. */}
-      <SendIcon className="h-4 w-4 -translate-x-px translate-y-px" />
+      <SendIcon size={16} className="-translate-x-px translate-y-px" />
     </button>
   );
 }

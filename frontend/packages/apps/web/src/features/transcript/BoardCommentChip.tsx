@@ -29,7 +29,7 @@ export function BoardCommentChip({
         )
       }
     >
-      <ThreadIcon className="h-3.5 w-3.5 shrink-0" />
+      <ThreadIcon size={14} />
       <span className="min-w-0 truncate">{mark.excerpt}</span>
     </Chip>
   );

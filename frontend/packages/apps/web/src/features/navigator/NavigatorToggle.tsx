@@ -1,3 +1,4 @@
+import { Icon } from '@delta/ui-kit';
 import { useNavStore } from '../../store/navStore';
 
 /**
@@ -24,18 +25,11 @@ export function NavigatorToggle() {
       className="flex shrink-0 rounded-sm border border-border-strong text-fg transition-colors hover:bg-surface-elevated-hover"
     >
       <span aria-hidden className="h-7 w-[11px] border-r border-border-strong" />
-      <svg
-        viewBox="0 0 19 28"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-7 w-[19px]"
-        aria-hidden="true"
-      >
-        <path d={collapsed ? 'm7.5 10 4 4-4 4' : 'm11.5 10-4 4 4 4'} />
-      </svg>
+      <span className="flex h-7 w-[19px] items-center justify-center">
+        <Icon size={16} name={collapsed ? 'open-list' : 'collapse-list'}>
+          <path d={collapsed ? 'm9 6 6 6-6 6' : 'm15 6-6 6 6 6'} />
+        </Icon>
+      </span>
     </button>
   );
 }

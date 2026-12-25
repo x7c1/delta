@@ -80,7 +80,8 @@ export function CommentBadgeButton({
       onDoubleClick={(event) => event.stopPropagation()}
     >
       <ThreadIcon
-        className={`delta-board-thread-icon h-full w-full${open ? ' delta-board-thread-open' : ''}`}
+        size={BADGE_SIZE}
+        className={`delta-board-thread-icon${open ? ' delta-board-thread-open' : ''}`}
       />
     </button>
   );

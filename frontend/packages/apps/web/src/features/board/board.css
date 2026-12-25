@@ -479,12 +479,10 @@
 /* A thread icon drawn as a filled bubble, in the colours its container sets
  * (--thread-fill, --thread-edge and --thread-lines): the comment badges, and
  * the comment drawer's heading. Not scoped to .delta-board, since the drawer
- * sits outside the drawing. Its lines are in the toolbars' stroke weight, so
- * they hold their own among the drawing's lines and boxes, and the bubble's
- * outline is thinner, so the filled bubble does not read as framed. */
+ * sits outside the drawing. The bubble's outline is
+ * thinner than its lines, so the filled bubble does not read as framed. */
 .delta-board-thread-icon {
   color: var(--thread-lines, currentColor);
-  stroke-width: 2;
 }
 
 .delta-board-thread-icon [data-part='bubble'] {
@@ -537,16 +535,16 @@
   box-shadow: var(--xy-controls-box-shadow);
 }
 
-/* The board's icons are stroked, where React Flow fills its controls'. Here
- * they nearly fill the button: React Flow caps a control's icon at 12px, and a
- * stroked icon already draws inside its own margin, so a capped icon is too
- * small to read. At 30px this stroke is as heavy as the zoom controls' lines,
- * about 1.6px. */
-.delta-board .delta-board-tool svg {
+/* React Flow fills the icons of its controls and caps them at 12px. Ours are
+ * stroked, at the size and in the line the app's icons have (see `Icon`). */
+.delta-board .react-flow__controls-button svg {
   fill: none;
-  max-width: 30px;
-  max-height: 30px;
-  stroke-width: 1.25;
+  max-width: none;
+  max-height: none;
+}
+
+.delta-board .react-flow__controls-button:disabled svg {
+  opacity: 0.4;
 }
 
 /* What a new version removed, kept where it was for a moment before the board

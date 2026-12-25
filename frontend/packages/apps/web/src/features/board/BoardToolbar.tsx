@@ -1,14 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useReactFlow, useViewportStore, type Viewport } from '@xyflow/react';
 import type { BoardLane } from '@delta/wire-gen';
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  CrossIcon,
-  PencilIcon,
-  PlusIcon,
-  ThreadIcon,
-} from './BoardIcons';
+import { CrossIcon, PlusIcon } from '@delta/ui-kit';
+import { ArrowLeftIcon, ArrowRightIcon, PencilIcon, ThreadIcon } from './BoardIcons';
 import { LaneMenu } from './LaneMenu';
 import type { Rect, Size } from './layout';
 
@@ -127,14 +121,14 @@ function ToolbarButton({
   );
 }
 
-/** An icon of a toolbar, 20px: a little smaller than a comment badge. */
-const ICON = 'h-5 w-5';
+/** The size of a toolbar's icons: a little smaller than a comment badge. */
+const ICON_SIZE = 20;
 
 /** The thread button: opens the comment drawer on the node or edge. */
 function ThreadsButton({ onClick }: { onClick: () => void }) {
   return (
     <ToolbarButton label="Threads" onClick={onClick}>
-      <ThreadIcon className={ICON} />
+      <ThreadIcon size={ICON_SIZE} />
     </ToolbarButton>
   );
 }
@@ -143,7 +137,7 @@ function ThreadsButton({ onClick }: { onClick: () => void }) {
 function RemoveButton({ onClick }: { onClick: () => void }) {
   return (
     <ToolbarButton label="Remove" danger onClick={onClick}>
-      <CrossIcon className={ICON} />
+      <CrossIcon size={ICON_SIZE} />
     </ToolbarButton>
   );
 }
@@ -180,10 +174,10 @@ export function NodeToolbar({
   return (
     <FloatingToolbar rect={rect} label="Node actions" testId="board-node-toolbar">
       <ToolbarButton label="Add after" onClick={onAddAfter}>
-        <PlusIcon className={ICON} />
+        <PlusIcon size={ICON_SIZE} />
       </ToolbarButton>
       <ToolbarButton label="Note" onClick={onNote}>
-        <PencilIcon className={ICON} />
+        <PencilIcon size={ICON_SIZE} />
       </ToolbarButton>
       {lanes.length > 0 && (
         <LaneMenu node={rect} lanes={lanes} current={lane} onChoose={onLane} />
@@ -241,10 +235,10 @@ export function LaneToolbar({
   return (
     <FloatingToolbar rect={rect} label="Lane actions" testId="board-lane-toolbar">
       <ToolbarButton label="Move left" disabled={first} onClick={() => onMove('left')}>
-        <ArrowLeftIcon className={ICON} />
+        <ArrowLeftIcon size={ICON_SIZE} />
       </ToolbarButton>
       <ToolbarButton label="Move right" disabled={last} onClick={() => onMove('right')}>
-        <ArrowRightIcon className={ICON} />
+        <ArrowRightIcon size={ICON_SIZE} />
       </ToolbarButton>
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>

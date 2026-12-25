@@ -1,27 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useHomeDirQuery } from '@delta/api-client';
-import { Button, Dialog } from '@delta/ui-kit';
+import { Button, Dialog, FolderIcon } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import { useComposerStore } from '../../store/composerStore';
 import { displayPath } from '../../utils/displayPath';
 import { WorkdirPickerBody } from './WorkdirPickerBody';
-
-/**
- * The folder glyph used to mark the chip's change button. Decorative —
- * always `aria-hidden`, so the button's accessible name stays its label.
- */
-function FolderIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M3.75 3A1.75 1.75 0 0 0 2 4.75v3.26a3.235 3.235 0 0 1 1.75-.51h12.5c.644 0 1.245.188 1.75.51V6.75A1.75 1.75 0 0 0 16.25 5h-4.836a.25.25 0 0 1-.177-.073L9.823 3.513A1.75 1.75 0 0 0 8.586 3H3.75ZM3.75 9A1.75 1.75 0 0 0 2 10.75v4.5c0 .966.784 1.75 1.75 1.75h12.5A1.75 1.75 0 0 0 18 15.25v-4.5A1.75 1.75 0 0 0 16.25 9H3.75Z" />
-    </svg>
-  );
-}
 
 export interface WorkdirDialogProps {
   /** Whether the modal is shown. */
@@ -160,7 +143,7 @@ export function WorkdirChip({ onEdit }: WorkdirChipProps) {
         aria-label="Change working directory"
         title="Change directory"
       >
-        <FolderIcon className="h-4 w-4" />
+        <FolderIcon size={16} />
       </Button>
     </div>
   );

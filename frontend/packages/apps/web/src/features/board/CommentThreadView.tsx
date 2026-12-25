@@ -5,12 +5,13 @@ import {
 } from '@delta/api-client';
 import type { SessionId } from '@delta/model';
 import type { Comment, SessionCommentThreadEntry } from '@delta/wire-gen';
+import { CheckIcon } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import { formatLocalDateTime } from '../../utils/formatLocalDateTime';
 import { REVEAL_RING_MS } from '../../utils/revealRing';
 import { MessageTimestamp } from '../transcript/MessageTimestamp';
 import { MESSAGE_BLOCK_PADDING } from '../transcript/messageSpacing';
-import { CheckIcon, ClockIcon } from './BoardIcons';
+import { ClockIcon } from './BoardIcons';
 import type { CommentReveal } from './useBoardComments';
 
 /**
@@ -113,9 +114,9 @@ function MarkIcon({ mark }: { mark: CommentMark }) {
   return (
     <span role="img" aria-label={label} title={label} data-mark={mark.kind} className="inline-flex">
       {mark.kind === 'notified' ? (
-        <CheckIcon className="h-3.5 w-3.5" />
+        <CheckIcon size={14} />
       ) : (
-        <ClockIcon className="h-3.5 w-3.5" />
+        <ClockIcon size={14} />
       )}
     </span>
   );
