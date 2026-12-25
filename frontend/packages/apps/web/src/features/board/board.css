@@ -19,6 +19,34 @@
   --xy-connectionline-stroke-width: 2;
 }
 
+/* A lane's band: a shade of the drawing's own background, so what is drawn on
+ * it reads as it does beside it, with a line between two bands. Its z-index
+ * puts it behind the edges and the nodes, and it takes no pointer (inline, see
+ * LaneBands), so a click on it is one on the drawing's empty space. */
+.delta-board {
+  --delta-board-lane-color: color-mix(
+    in srgb,
+    rgb(var(--delta-color-surface)) 35%,
+    rgb(var(--delta-color-surface-sunken))
+  );
+}
+
+.delta-board .delta-board-lane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  box-sizing: border-box;
+  background: var(--delta-board-lane-color);
+  box-shadow: inset 0 0 0 0.5px rgb(var(--delta-color-border-strong) / 0.5);
+}
+
+/* The parts of an edge that cover its line with the background colour, such as
+ * its label, use the band's colour where they lie on a band. */
+.delta-board .delta-board-on-lane {
+  --xy-background-color: var(--delta-board-lane-color);
+}
+
 .delta-board .delta-board-edge {
   stroke: rgb(var(--delta-color-fg-subtle));
   stroke-width: 1.25;
@@ -75,6 +103,17 @@
  * whose new routes only fit the new places, are hidden until they arrive. */
 .delta-board--moving .react-flow__node {
   transition: transform 250ms ease-in-out;
+}
+
+.delta-board--moving .delta-board-lane {
+  transition-property: transform, width, height;
+  transition-duration: 250ms;
+  transition-timing-function: ease-in-out;
+}
+
+/* The name keeps to its column while the band moves. */
+.delta-board--moving .delta-board-lane-name {
+  transition: left 250ms ease-in-out;
 }
 
 .delta-board--moving .react-flow__edges,

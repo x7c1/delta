@@ -70,7 +70,11 @@ export async function warmUpLayout(): Promise<void> {
   const warm = board('warm-up', 'Warm-up', ['a', 'b']);
   await layout(
     warm,
-    new Map(warm.nodes.map((node) => [node.id, { width: 40, height: 20 }])),
+    {
+      nodes: new Map(warm.nodes.map((node) => [node.id, { width: 40, height: 20 }])),
+      edgeLabels: new Map(),
+      laneNames: new Map(),
+    },
     null,
   );
 }

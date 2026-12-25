@@ -18,11 +18,13 @@ import {
   samePicture,
   withoutNodes,
   type BoardLayout,
+  type BoardSizes,
   type Rect,
 } from './layout';
 import {
   createTextMeasurer,
   measureEdgeLabel,
+  measureLaneName,
   measureNode,
   type MeasuredNode,
 } from './measure';
@@ -51,8 +53,8 @@ export interface PlacedBoard {
   /** Each labelled edge's label box, by edge id (see `placeLabels`). */
   labels: ReadonlyMap<string, Rect>;
   /**
-   * What the whole drawing covers, edge routes and labels included: what the
-   * view fits. `null` for an empty board.
+   * What the whole drawing covers, edge routes, labels and lanes included:
+   * what the view fits. `null` for an empty board.
    */
   bounds: Rect | null;
 }
@@ -154,9 +156,6 @@ export function useBoardLayout(
     const measured = new Map(
       merged.nodes.map((node) => [node.id, measureNode(node, measure)]),
     );
-    const sizes = new Map(
-      [...measured].map(([id, node]) => [id, node.size]),
-    );
     const labelSizes = new Map(
       merged.edges.flatMap((edge) =>
         edge.label === null
@@ -164,6 +163,13 @@ export function useBoardLayout(
           : [[edge.id, measureEdgeLabel(edge.label, measure)] as const],
       ),
     );
+    const sizes: BoardSizes = {
+      nodes: new Map([...measured].map(([id, node]) => [id, node.size])),
+      edgeLabels: labelSizes,
+      laneNames: new Map(
+        merged.lanes.map((lane) => [lane.id, measureLaneName(lane.label, measure)]),
+      ),
+    };
     const remembered = layoutMemory.get(key);
     const from =
       remembered === undefined

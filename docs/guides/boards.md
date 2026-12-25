@@ -14,8 +14,10 @@ beside the conversation.
   remove its nodes, and connect, label and remove its arrows, yourself, and
   comment on them to ask the agent about them, and delete a board you no
   longer need from its tab.
-- Delta lays the board out itself: the file holds the nodes, edges, labels and
-  notes, never a position.
+- A board can group its nodes into lanes, drawn as columns side by side: who
+  does each step, say, or which system.
+- Delta lays the board out itself: the file holds the nodes, edges, lanes,
+  labels and notes, never a position.
 - The pane keeps up with the file: a change the agent makes appears at once,
   and a change made outside Delta appears within a few seconds.
 
@@ -23,7 +25,9 @@ beside the conversation.
 
 A board has a title, nodes and edges. A node has a label and, optionally, a
 note, shown under the label in smaller, muted type with its line breaks. An edge is an arrow from
-one node to another, optionally labelled. The file is plain JSON in the
+one node to another, optionally labelled. A board may also have an ordered
+list of lanes, and each node may belong to one of them. A lane says whom or
+what its nodes belong to: a person, a team, a system, a category. The file is plain JSON in the
 session's working directory, so it is committed, diffed and reviewed like any
 other file. Its format and the rules it follows are in the
 [board API guide](api/boards.md).
@@ -110,6 +114,37 @@ comment drawer if it was open, and its height, for each board: they are as you l
 you come back from another tab, reopen the pane or reload the page. If the
 view you left no longer shows any of the board, it is fitted again.
 
+### Reading a board with lanes
+
+Each lane is a column, in the board's order from left to right: a quiet band
+behind the nodes with the lane's name at the top. A column widens to fit its
+lane's name, up to a limit; a longer name is cut short. The lane's nodes stand
+inside it, so read across to see who or what a node belongs to, and down to
+follow the steps.
+
+- A node stands one step below the lowest of the nodes in lanes that have an
+  arrow to it. An arrow that leads back to an earlier step, as "try again"
+  does, goes up instead and moves nothing.
+- Nodes of one lane on the same step stand side by side, and the lane widens.
+- Nodes with no arrow to or from another node in a lane are stacked down their
+  lane, in the board's order, below the lane's steps, so a board can use lanes
+  just to sort its nodes into categories.
+- A lane with no nodes still has its column.
+
+The arrows run between the rows and between the lanes, or down a stretch of a
+lane that has no node, never through a node.
+
+A board may mix nodes in lanes with nodes in none. The lanes then stand
+together as one block, and the other nodes are placed around it, in the
+direction of the arrows. A band is part of the drawing's empty space: clicking,
+double-clicking and dragging on it act as they do outside the lanes.
+
+The pane has no way to add or change lanes, or to move a node to another lane:
+ask the agent. A node you add in the pane is in no lane, wherever you
+double-click and also when you add it after a node in a lane, so it is drawn
+outside the block. When a lane is removed, its band goes at once and its nodes
+stay on the board, in no lane.
+
 ## Editing nodes
 
 You can change a board's nodes right on the drawing.
@@ -177,7 +212,7 @@ Arrows are edited on the drawing the same way, with the same keys.
 
 Ctrl+Z (Cmd+Z on a Mac) undoes your last edit of the board shown, and
 Ctrl+Shift+Z (Cmd+Shift+Z) or Ctrl+Y redoes it. A removed node comes back
-with its name, its note and every arrow it took with it;
+with its name, its note, its lane and every arrow it took with it;
 a renamed node, a changed note, a relabelled arrow or a retitled board gets
 its old text back;
 an added node or arrow is removed again. A node or arrow that comes back
@@ -276,7 +311,7 @@ next change; the browser console says which board it gave up on. A board shown
 for the first time has no picture to keep, so the pane waits for its layout.
 
 Once they are in place, the nodes and arrows the change added or changed —
-a new or renamed node, a node with a new note, a new arrow, or an arrow with a
+a new or renamed node, a node with a new note or in another lane, a new arrow, or an arrow with a
 new label or that now joins other nodes — are marked in the accent colour for
 about three seconds, then the mark fades (with reduced motion it just goes).
 Only a change the agent made, or one made outside Delta, is marked: your own

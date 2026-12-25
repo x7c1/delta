@@ -130,3 +130,77 @@ test('a node with a note keeps its text centred by its glyphs', async ({ page })
   expect(label.height).toBeLessThan(label.lineHeight);
   expect(note.height).toBeLessThan(note.lineHeight);
 });
+
+/** Serve the mock's boards with `lanes`, each node in the lane `laneOf` gives for its id, or in none. */
+async function putInLanes(
+  page: Page,
+  lanes: { id: string; label: string }[],
+  laneOf: Record<string, string>,
+): Promise<void> {
+  await page.addInitScript(
+    ([lanes, laneOf]) => {
+      const real = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const response = await real(input, init);
+        const url = input instanceof Request ? input.url : String(input);
+        const method = input instanceof Request ? input.method : (init?.method ?? 'GET');
+        if (method !== 'GET' || !/\/board\?/.test(url) || !response.ok) {
+          return response;
+        }
+        const body = (await response.json()) as { board: { nodes: { id: string }[] } };
+        const nodes = body.board.nodes.map((node) => ({ ...node, lane: laneOf[node.id] ?? null }));
+        return Response.json(
+          { ...body, board: { ...body.board, lanes, nodes } },
+          { headers: response.headers },
+        );
+      };
+    },
+    [lanes, laneOf] as const,
+  );
+}
+
+test('a board with lanes shows them as columns in order, each node in its own', async ({ page }) => {
+  await useManualEventControl(page);
+  await putInLanes(
+    page,
+    [
+      { id: 'person', label: 'Person' },
+      { id: 'delta', label: 'Delta' },
+      { id: 'agent', label: 'Agent' },
+    ],
+    { browser: 'person', server: 'delta', store: 'delta', pane: 'agent', transcript: 'agent' },
+  );
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  await expect(page.getByTestId('board-node')).toHaveCount(5);
+  await settled(page);
+
+  const box = async (name: string) => (await page.getByRole('group', { name, exact: true }).boundingBox())!;
+  const lanes = { Person: await box('Person'), Delta: await box('Delta'), Agent: await box('Agent') };
+  expect(lanes.Person.x + lanes.Person.width).toBeLessThanOrEqual(lanes.Delta.x + 1);
+  expect(lanes.Delta.x + lanes.Delta.width).toBeLessThanOrEqual(lanes.Agent.x + 1);
+  const laneOfNode = {
+    Browser: lanes.Person,
+    'delta-server': lanes.Delta,
+    SQLite: lanes.Delta,
+    'Agent pane': lanes.Agent,
+    Transcript: lanes.Agent,
+  };
+  for (const [label, lane] of Object.entries(laneOfNode)) {
+    const node = (await page.getByTestId('board-node').filter({ hasText: label }).boundingBox())!;
+    expect(node.x, label).toBeGreaterThan(lane.x);
+    expect(node.x + node.width, label).toBeLessThan(lane.x + lane.width);
+    expect(node.y, label).toBeGreaterThan(lane.y);
+    expect(node.y + node.height, label).toBeLessThan(lane.y + lane.height);
+  }
+
+  // The bottom of the first lane has no node: a double-click there is one on
+  // the drawing's empty space, which adds a node.
+  await page.mouse.dblclick(
+    lanes.Person.x + lanes.Person.width / 2,
+    lanes.Person.y + lanes.Person.height - 20,
+  );
+  await expect(page.getByTestId('board-node')).toHaveCount(6);
+  await expect(page.getByRole('textbox', { name: 'Node name' })).toBeFocused();
+});
