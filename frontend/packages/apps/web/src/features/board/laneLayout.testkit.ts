@@ -1,5 +1,6 @@
 import type { Board, BoardEdge, BoardLane, BoardNode } from '@delta/wire-gen';
 import { placeLabels, type BoardLayout, type BoardSizes, type Point, type Rect } from './layout';
+import { LANE_GAP } from './laneGrid';
 import { segmentsOf, type Piece } from './pieces';
 
 /** Boards with lanes to lay out, and what must hold of every layout of one. */
@@ -90,9 +91,9 @@ function runTogether(a: Piece, b: Piece): number {
 /**
  * What is wrong with a layout of a board with lanes, in words; nothing when
  * all of it is right: every node lies in its lane's band and at its size, the
- * bands are in order and apart, every route is orthogonal, joins its ends,
- * runs through no other node and along no other route, and no label covers a
- * node.
+ * bands are in order and `LANE_GAP` apart with no route running down between
+ * them, every route is orthogonal, joins its ends, runs through no other node
+ * and along no other route, and no label covers a node.
  */
 export function faults(board: Board, sizes: BoardSizes, placed: BoardLayout): string[] {
   const found: string[] = [];
@@ -125,8 +126,15 @@ export function faults(board: Board, sizes: BoardSizes, placed: BoardLayout): st
   });
   board.lanes.slice(1).forEach((lane, index) => {
     const [left, right] = [placed.lanes.get(board.lanes[index].id), placed.lanes.get(lane.id)];
-    if (!left || !right || left.x + left.width > right.x + 0.01) {
+    if (!left || !right || Math.abs(left.x + left.width + LANE_GAP - right.x) > 0.01) {
       found.push(`lane ${lane.id} does not follow the lane before it`);
+      return;
+    }
+    const gap = { x: left.x + left.width, y: left.y, width: LANE_GAP, height: left.height };
+    for (const [id, points] of placed.edges) {
+      if (segmentsOf(points).some((piece) => piece.from.x === piece.to.x && crosses(piece, gap))) {
+        found.push(`${id} runs down between two lanes`);
+      }
     }
   });
 

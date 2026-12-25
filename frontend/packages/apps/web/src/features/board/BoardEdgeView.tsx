@@ -43,8 +43,8 @@ export type RouteEdgeData = {
   /** Where the label's box goes; `undefined` when the edge has no label. */
   labelBox: Rect | undefined;
   /**
-   * Whether its label, or its middle when it has none, lies on a lane's band,
-   * whose colour then breaks the line under the label (see board.css).
+   * Whether its label, or its middle when it has none, lies on a lane's band
+   * or between two, whose colour then breaks the line under the label (see board.css).
    */
   onLane: boolean;
   /** Whether the edge is marked as just added or changed. */

@@ -57,7 +57,12 @@ const ROW_GAP = 48;
 const END_GAP = 12;
 /** The height a grid with no node has under the names, px. */
 const EMPTY_HEIGHT = 40;
-/** The least width of a gutter between two lanes, px; half of it at either end. */
+/**
+ * The space between two bands, px. The drawing's background shows in it, which
+ * tells the lanes apart when the drawing is zoomed out and a line would not.
+ */
+export const LANE_GAP = 16;
+/** The least width of the bands in a gutter between two lanes, px; half of it at either end. */
 const GUTTER = 40;
 /** The space between a gutter's lines and the lanes beside it, px. */
 const GUTTER_PAD = 20;
@@ -174,9 +179,9 @@ export function layoutGrid(board: Board, sizes: BoardSizes): LaneGrid {
     board.lanes.map((lane, index) => [
       lane.id,
       {
-        x: x.border[index],
+        x: x.bands[index].left,
         y: 0,
-        width: x.border[index + 1] - x.border[index],
+        width: x.bands[index].right - x.bands[index].left,
         height: y.height,
         column: { x: x.columnLeft[index], width: columnWidths[index] },
       },
@@ -477,8 +482,8 @@ interface Across {
   width: number;
   /** The left side of each lane's column of nodes. */
   columnLeft: number[];
-  /** Where each lane's band begins; after the last, where that one ends. */
-  border: number[];
+  /** The two sides of each lane's band. */
+  bands: { left: number; right: number }[];
   ofCell: (cell: Cell) => number;
   ofLine: (line: LaneLine) => number;
   ofGutter: (line: GutterLine | undefined) => number;
@@ -488,14 +493,16 @@ interface Across {
 
 /**
  * Set the lanes side by side, each gutter wide enough for the lines in it and
- * for a label on any of them, or on a line down a lane beside it.
+ * for a label on any of them, or on a line down a lane beside it. The bands of
+ * two lanes end in the gutter between them, `LANE_GAP` apart.
  */
 function placeColumns(columnWidths: readonly number[], links: readonly Link[]): Across {
   const lanes = columnWidths.length;
   const gutters = Array.from({ length: lanes + 1 }, (_, index) => ({
     lines: [] as GutterLine[],
     pad: GUTTER_PAD,
-    least: index === 0 || index === lanes ? GUTTER / 2 : GUTTER,
+    gap: index === 0 || index === lanes ? 0 : LANE_GAP,
+    least: index === 0 || index === lanes ? GUTTER / 2 : GUTTER + LANE_GAP,
   }));
   for (const { leave, enter, gutter, label } of links) {
     const room = labelRoom(label);
@@ -515,22 +522,29 @@ function placeColumns(columnWidths: readonly number[], links: readonly Link[]): 
 
   const lineX = new Map<GutterLine, number>();
   const columnLeft: number[] = [];
-  const border: number[] = [];
+  const bands: Across['bands'] = [];
   let x = 0;
-  gutters.forEach(({ lines, pad, least }, index) => {
+  gutters.forEach(({ lines, pad, gap, least }, index) => {
     // Positions along a gutter are gap numbers, not px: with this clearance,
     // two lines that end in the same gap do not share a track.
     const tracks = assignTracks(lines, 0.5);
     const count = Math.max(0, ...[...tracks.values()].map((track) => track + 1));
-    // An even number of places, so that the border between two bands, in the
-    // middle, falls between two of them rather than on one.
+    // An even number of places, half of them on either side of the gap between
+    // two bands, so that no line runs down in the gap.
     const places = count + (count % 2);
-    const width = Math.max(least, count === 0 ? 0 : 2 * pad + TRACK * (places - 1));
-    const first = x + (width - TRACK * Math.max(0, places - 1)) / 2;
+    const spread = count === 0 ? 0 : TRACK * (places - 1) + gap;
+    const width = Math.max(least, count === 0 ? 0 : 2 * pad + spread);
+    const first = x + (width - spread) / 2;
     for (const [line, track] of tracks) {
-      lineX.set(line, first + track * TRACK);
+      lineX.set(line, first + track * TRACK + (track < places / 2 ? 0 : gap));
     }
-    border.push(index === 0 ? 0 : index === lanes ? x + width : x + width / 2);
+    if (index > 0) {
+      bands[index - 1].right = index === lanes ? x + width : x + (width - gap) / 2;
+    }
+    if (index < lanes) {
+      const left = index === 0 ? 0 : x + (width + gap) / 2;
+      bands.push({ left, right: left });
+    }
     x += width;
     if (index < lanes) {
       columnLeft.push(x);
@@ -545,7 +559,7 @@ function placeColumns(columnWidths: readonly number[], links: readonly Link[]): 
   return {
     width: x,
     columnLeft,
-    border,
+    bands,
     ofCell: (cell) => centre(cell.lane) + cell.offset,
     ofLine,
     ofGutter,
