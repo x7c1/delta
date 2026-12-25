@@ -2,8 +2,8 @@
 
 use super::validate::{check_id, check_line};
 use super::{
-    Applied, Board, BoardError, BoardOp, Edge, EdgeId, EdgeMention, IdKind, IdMint, Node, NodeId,
-    NodeMention, NoteChange, OpDescription, TextField,
+    Applied, Board, BoardError, BoardOp, Edge, EdgeId, EdgeMention, IdKind, IdMint, LaneChange,
+    Node, NodeId, NodeMention, NoteChange, OpDescription, TextField,
 };
 
 /// How many tokens [`Board::apply`] asks an [`IdMint`] for before it gives up
@@ -18,11 +18,11 @@ impl Board {
     /// error is a [`BoardError::InOperation`] naming the index of the failing
     /// operation and why it failed.
     ///
-    /// A later operation may refer to a node an earlier one in the same batch
-    /// added: that is how an agent draws a draft in one call. Since a minted
-    /// id is not known until the batch has run, such a node has to be added
-    /// with an explicit `id` in [`BoardOp::AddNode`], which the later
-    /// operations then name.
+    /// A later operation may refer to a lane or node an earlier one in the
+    /// same batch added: that is how an agent draws a draft in one call. Since
+    /// a minted id is not known until the batch has run, such a lane or node
+    /// has to be added with an explicit `id`, which the later operations then
+    /// name.
     ///
     /// Applied to a valid board, the result is valid.
     pub fn apply(
@@ -82,7 +82,21 @@ impl Board {
         mint: &mut impl IdMint,
     ) -> Result<(Applied, OpDescription), BoardError> {
         match op {
-            BoardOp::AddNode { id, label, note } => {
+            BoardOp::AddLane { id, label, before } => {
+                self.add_lane(id.as_ref(), label, before.as_ref(), mint)
+            }
+            BoardOp::SetLane { id, label, before } => self.set_lane(
+                id,
+                label.as_deref(),
+                before.as_ref().map(|before| before.as_ref()),
+            ),
+            BoardOp::RemoveLane { id } => self.remove_lane(id),
+            BoardOp::AddNode {
+                id,
+                label,
+                note,
+                lane,
+            } => {
                 let id = match id {
                     Some(id) => {
                         check_id(id.as_str(), IdKind::Node)?;
@@ -96,10 +110,15 @@ impl Board {
                     })?),
                 };
                 check_line(label, || TextField::NodeLabel(id.clone()))?;
+                let mention = lane
+                    .as_ref()
+                    .map(|lane| self.mention_lane(lane))
+                    .transpose()?;
                 self.nodes.push(Node {
                     id: id.clone(),
                     label: label.clone(),
                     note: note.clone(),
+                    lane: lane.clone(),
                 });
                 let description = OpDescription::NodeAdded {
                     node: NodeMention {
@@ -107,22 +126,35 @@ impl Board {
                         label: label.clone(),
                     },
                     note: note.clone(),
+                    lane: mention,
                 };
                 Ok((Applied::NodeAdded { id }, description))
             }
-            BoardOp::SetNode { id, label, note } => {
-                let node = self
+            BoardOp::SetNode {
+                id,
+                label,
+                note,
+                lane,
+            } => {
+                let index = self
                     .nodes
-                    .iter_mut()
-                    .find(|node| &node.id == id)
+                    .iter()
+                    .position(|node| &node.id == id)
                     .ok_or_else(|| BoardError::UnknownNode { id: id.clone() })?;
-                let mut renamed_from = None;
                 if let Some(label) = label {
                     check_line(label, || TextField::NodeLabel(id.clone()))?;
-                    if &node.label != label {
-                        renamed_from = Some(std::mem::replace(&mut node.label, label.clone()));
-                    }
                 }
+                let lane = match lane {
+                    Some(lane) => self.move_node(index, lane)?,
+                    None => LaneChange::Kept,
+                };
+                let node = &mut self.nodes[index];
+                let renamed_from = match label {
+                    Some(label) if &node.label != label => {
+                        Some(std::mem::replace(&mut node.label, label.clone()))
+                    }
+                    _ => None,
+                };
                 let note = match note {
                     Some(note) if &node.note != note => {
                         node.note = note.clone();
@@ -140,6 +172,7 @@ impl Board {
                     },
                     renamed_from,
                     note,
+                    lane,
                 };
                 Ok((Applied::NodeSet { id: id.clone() }, description))
             }
@@ -278,14 +311,15 @@ fn moved(end: &mut NodeId, to: &Option<NodeId>) -> Option<NodeId> {
     }
 }
 
-/// Mints an id of `kind` (`n-<token>` or `e-<token>`) that `taken` reports
-/// free, asking `mint` again on a collision.
-fn mint_id(
+/// Mints an id of `kind` (`l-<token>`, `n-<token>` or `e-<token>`) that `taken`
+/// reports free, asking `mint` again on a collision.
+pub(super) fn mint_id(
     kind: IdKind,
     mint: &mut impl IdMint,
     taken: impl Fn(&str) -> bool,
 ) -> Result<String, BoardError> {
     let prefix = match kind {
+        IdKind::Lane => "l",
         IdKind::Node => "n",
         IdKind::Edge => "e",
         IdKind::Board => "b",

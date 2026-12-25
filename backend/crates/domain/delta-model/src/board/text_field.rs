@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::{EdgeId, NodeId};
+use super::{EdgeId, LaneId, NodeId};
 
 /// Which one-line text a [`BoardError::EmptyText`](super::BoardError::EmptyText) or
 /// [`BoardError::LineBreak`](super::BoardError::LineBreak) is about.
@@ -10,6 +10,8 @@ use super::{EdgeId, NodeId};
 pub enum TextField {
     /// The board's title.
     Title,
+    /// The label of the lane with this id.
+    LaneLabel(LaneId),
     /// The label of the node with this id.
     NodeLabel(NodeId),
     /// The label of the edge with this id.
@@ -20,6 +22,7 @@ impl fmt::Display for TextField {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             TextField::Title => f.write_str("the board title"),
+            TextField::LaneLabel(id) => write!(f, "the label of lane {:?}", id.as_str()),
             TextField::NodeLabel(id) => write!(f, "the label of node {:?}", id.as_str()),
             TextField::EdgeLabel(id) => write!(f, "the label of edge {:?}", id.as_str()),
         }

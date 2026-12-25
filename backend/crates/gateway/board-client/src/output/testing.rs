@@ -8,6 +8,7 @@ pub(super) fn board() -> WireBoard {
         id: id.into(),
         label: label.into(),
         note: note.map(Into::into),
+        lane: None,
     };
     let edge = |id: &str, from: &str, to: &str, label: Option<&str>| WireBoardEdge {
         id: id.into(),
@@ -18,6 +19,7 @@ pub(super) fn board() -> WireBoard {
     WireBoard {
         id: "b-1".into(),
         title: "Orders".into(),
+        lanes: vec![],
         nodes: vec![
             node("customer", "Customer", Some("buys books\nonline")),
             node("order", "Order", None),

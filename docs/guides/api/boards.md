@@ -3,9 +3,11 @@
 ## Overview
 
 A board is a diagram of boxes (nodes) and arrows (edges) that the user and an
-agent both edit, saved as a `.board.json` file in the user's repository. The
-board API is how an agent reads and changes the boards in its session's working
-directory. It is a surface of its own, beside the browser's `/api/*`:
+agent both edit, saved as a `.board.json` file in the user's repository
+([The board file](#the-board-file)). Its nodes may be grouped into columns
+(lanes). The board API is how an agent reads and changes the boards in its
+session's working directory. It is a surface of its own, beside the browser's
+`/api/*`:
 
 - It takes a **board token** — a credential minted per session — instead of
   the per-run bearer token, so an agent can change boards and nothing else.
@@ -78,6 +80,45 @@ It must:
 A path that breaks a rule is refused with `400`, `code` `board_path_invalid`,
 and `kind` naming the rule, before any file is opened or created.
 
+## The board file
+
+A board is a JSON file that holds only meaning, never a position. Delta writes
+it in one layout, with one lane, node or edge per line, so a diff shows only
+what changed:
+
+```json
+{
+  "delta-board": 1,
+  "id": "b-3f9a1c2d",
+  "title": "Orders",
+  "lanes": [
+    {"id": "shop", "label": "Shop"},
+    {"id": "l-52b09e1f", "label": "Warehouse"}
+  ],
+  "nodes": [
+    {"id": "order", "label": "Order", "note": "paid online", "lane": "shop"},
+    {"id": "pack", "label": "Pack", "lane": "l-52b09e1f"}
+  ],
+  "edges": [
+    {"id": "e-7c21a0b4", "from": "order", "to": "pack", "label": "starts"}
+  ]
+}
+```
+
+- `"delta-board"` is the format version.
+- An id is lowercase letters, digits and hyphens, starts with a letter or
+  digit, and is at most 64 bytes. Lane ids are unique among the lanes, node
+  ids among the nodes and edge ids among the edges.
+- The title and every label are one line and not blank. A `note` may span
+  lines.
+- `lanes` are the columns that group the nodes, in order from left to right:
+  a lane's place in the list is its place on the board. The key is left out
+  when the board has no lanes.
+- A node may belong to one lane, named by `lane`, which must be a lane of the
+  board. An edge belongs to none.
+- A node's `note` and `lane` and an edge's `label` are left out when there is
+  none.
+
 ## Errors
 
 A failure carries the server's error shape — a readable `error` and a stable
@@ -115,8 +156,9 @@ written by a newer Delta), `unknown_key`, `malformed` (a key missing, given
 twice, or of the wrong type) and `invalid_board` (the content breaks a board
 rule).
 
-The `kind` of a refused board is one of `invalid_id`, `duplicate_node`,
-`duplicate_edge`, `empty_text`, `line_break`, `dangling_edge`,
+The `kind` of a refused board or batch is one of `invalid_id`,
+`duplicate_lane`, `duplicate_node`, `duplicate_edge`, `empty_text`,
+`line_break`, `dangling_lane`, `dangling_edge`, `unknown_lane`,
 `unknown_node`, `unknown_edge` and `mint_exhausted`.
 
 The `kind` of a refused comment is `unknown_node` or `unknown_edge` (a thread
@@ -186,9 +228,10 @@ file.
     "board": {
       "id": "b-3f9a1c2d",
       "title": "Orders",
+      "lanes": [{ "id": "shop", "label": "Shop" }],
       "nodes": [
-        { "id": "customer", "label": "Customer", "note": "buys books" },
-        { "id": "order", "label": "Order", "note": null }
+        { "id": "customer", "label": "Customer", "note": "buys books", "lane": null },
+        { "id": "order", "label": "Order", "note": null, "lane": "shop" }
       ],
       "edges": [{ "id": "e-7c21a0b4", "from": "customer", "to": "order", "label": null }]
     },
@@ -213,8 +256,8 @@ file.
 ### `POST /board/board/ops`
 
 Applies a batch of operations to the board at `?path=<board path>`, in order
-and atomically, and writes the file. A later operation may name a node an
-earlier one added, so give such a node an explicit `id`.
+and atomically, and writes the file. A later operation may name a lane or
+node an earlier one added, so give such a lane or node an explicit `id`.
 
 ```json
 {
@@ -230,13 +273,19 @@ The operations:
 
 | Operation | Does |
 |---|---|
-| `{"op": "add-node", "id"?, "label", "note"?}` | Appends a node; with no `id`, one is minted (`n-<token>`). |
-| `{"op": "set-node", "id", "label"?, "note"?}` | Changes a node. A missing field is left; `"note": null` clears the note. |
+| `{"op": "add-lane", "id"?, "label", "before"?}` | Adds a lane in front of the lane `before`, or at the right end when it is missing; with no `id`, one is minted (`l-<token>`). |
+| `{"op": "set-lane", "id", "label"?, "before"?}` | Changes a lane's label and/or moves it in front of the lane `before`. A missing field is left; `"before": null` moves it to the right end, and `before` naming the lane itself leaves it where it is. |
+| `{"op": "remove-lane", "id"}` | Removes a lane. Its nodes stay on the board, in no lane. |
+| `{"op": "add-node", "id"?, "label", "note"?, "lane"?}` | Appends a node, in the lane `lane` when given; with no `id`, one is minted (`n-<token>`). |
+| `{"op": "set-node", "id", "label"?, "note"?, "lane"?}` | Changes a node. A missing field is left; `"note": null` clears the note, and `"lane": null` takes the node out of its lane. |
 | `{"op": "remove-node", "id"}` | Removes a node and every edge touching it. |
 | `{"op": "add-edge", "id"?, "from", "to", "label"?}` | Appends an edge; with no `id`, one is minted (`e-<token>`). A given id must be free, as for `add-node`; the board pane gives one to bring back an edge it removed. |
 | `{"op": "set-edge", "id", "from"?, "to"?, "label"?}` | Moves an edge's ends and/or changes its label; the edge keeps its id. A missing field is left; `"label": null` clears the label. A new end must be a node on the board (`unknown_node` otherwise). |
 | `{"op": "remove-edge", "id"}` | Removes an edge. |
 | `{"op": "set-board", "title"}` | Changes the board's title, which follows the rules of a title (not empty after trimming, no line break). The board's `id` and its file's path stay as they are. |
+
+A lane that an operation names and the board does not have is refused with
+`unknown_lane`, and an `add-lane` with an id in use with `duplicate_lane`.
 
 An unknown operation or field is refused (plain-text `422` from the
 framework), so a misspelled field is never silently dropped.
@@ -246,7 +295,7 @@ framework), so a misspelled field is never silently dropped.
 
   ```json
   {
-    "board": { "id": "b-3f9a1c2d", "title": "Orders", "nodes": ["…"], "edges": ["…"] },
+    "board": { "id": "b-3f9a1c2d", "title": "Orders", "lanes": [], "nodes": ["…"], "edges": ["…"] },
     "applied": [
       { "kind": "node-added", "id": "customer" },
       { "kind": "node-added", "id": "order" },
@@ -256,9 +305,10 @@ framework), so a misspelled field is never silently dropped.
   }
   ```
 
-  The other results are `node-set`, `edge-set`, `edge-removed`,
-  `node-removed`, which also lists the `edges` the removal took, and
-  `board-set`, whose `id` is the board's own.
+  The other results are `lane-added`, `lane-set`, `lane-removed`, which also
+  lists the `nodes` that were in the lane and are in none now, `node-set`,
+  `edge-set`, `edge-removed`, `node-removed`, which also lists the `edges` the
+  removal took, and `board-set`, whose `id` is the board's own.
 - **404** — no board at the path.
 - **422** — the file cannot be read as a board (`board_unreadable`; a board of
   another format version is never rewritten), or an operation was refused
@@ -308,7 +358,8 @@ author, so the next call answers only what came after.
         "op": { "kind": "node-set",
                 "node": { "id": "n-1a2b", "label": "API server" },
                 "renamed_from": "API",
-                "note": { "change": "kept" } } },
+                "note": { "change": "kept" },
+                "lane": { "change": "kept" } } },
       { "author": "person", "recorded_at": "2026-12-19T09:31:00Z",
         "op": { "kind": "node-removed",
                 "node": { "id": "n-3c4d", "label": "Cache" },
@@ -326,8 +377,11 @@ author, so the next call answers only what came after.
 
   | `kind` | Fields |
   |---|---|
-  | `node-added` | `node` (`id`, `label`), `note` |
-  | `node-set` | `node` with the label after; `renamed_from`, the label before when it changed; `note`: `{"change": "kept"}`, `{"change": "set", "text"}` or `{"change": "cleared"}` |
+  | `lane-added` | `lane` (`id`, `label`); `before`, the lane it was put in front of (`null` at the right end) |
+  | `lane-set` | `lane` with the label after; `renamed_from`, the label before when it changed; `moved`: `{"change": "kept"}`, `{"change": "before", "lane"}` or `{"change": "to-right-end"}` |
+  | `lane-removed` | `lane`, and the `nodes` it left in no lane |
+  | `node-added` | `node` (`id`, `label`), `note`, and `lane`, the lane it was added in (`null` when none) |
+  | `node-set` | `node` with the label after; `renamed_from`, the label before when it changed; `note`: `{"change": "kept"}`, `{"change": "set", "text"}` or `{"change": "cleared"}`; `lane`: `{"change": "kept"}` or `{"change": "moved", "from", "to"}`, each a lane or `null` for none |
   | `node-removed` | `node`, and the `edges` the removal took |
   | `edge-added` | `edge`: `id`, `from` and `to` (each `id`, `label`), `label` |
   | `edge-set` | `edge` with its ends and label after (`null` when cleared), `old_label` (the label before; the same as `edge.label` when it was left), `old_from` and `old_to` (the end before, `id` and `label`, when that end moved; `null` when it stayed) |

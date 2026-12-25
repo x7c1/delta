@@ -23,7 +23,7 @@ describe('wrapNote', () => {
 
 describe('measureNode', () => {
   it('makes the box taller by a line for each line break in the note, none in the label', () => {
-    const node = { id: 'n', label: 'API server', note: 'a b' };
+    const node = { id: 'n', label: 'API server', note: 'a b', lane: null };
     const one = measureNode(node, measure);
     const three = measureNode({ ...node, label: 'API\nserver', note: 'a\n\nb' }, measure);
     expect(three.labelLines).toEqual(one.labelLines);

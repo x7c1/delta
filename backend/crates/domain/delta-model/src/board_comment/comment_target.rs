@@ -64,10 +64,12 @@ mod tests {
             id: id.into(),
             label: label.to_owned(),
             note: None,
+            lane: None,
         };
         Board {
             id: "b-1".into(),
             title: "Orders".to_owned(),
+            lanes: vec![],
             nodes: vec![node("api", "API"), node("q", "Queue")],
             edges: vec![Edge {
                 id: "e-1".into(),

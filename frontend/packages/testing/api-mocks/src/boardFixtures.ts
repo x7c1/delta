@@ -50,12 +50,13 @@ export function mockBoardRevision(board: Board): string {
 export const mockArchitectureBoard: Board = {
   id: 'b-0a1b2c3d',
   title: 'Request flow',
+  lanes: [],
   nodes: [
-    { id: 'browser', label: 'Browser', note: 'the web UI' },
-    { id: 'server', label: 'delta-server', note: null },
-    { id: 'store', label: 'SQLite', note: 'sessions, threads, sends' },
-    { id: 'pane', label: 'Agent pane', note: 'tmux' },
-    { id: 'transcript', label: 'Transcript', note: null },
+    { id: 'browser', label: 'Browser', note: 'the web UI', lane: null },
+    { id: 'server', label: 'delta-server', note: null, lane: null },
+    { id: 'store', label: 'SQLite', note: 'sessions, threads, sends', lane: null },
+    { id: 'pane', label: 'Agent pane', note: 'tmux', lane: null },
+    { id: 'transcript', label: 'Transcript', note: null, lane: null },
   ],
   edges: [
     { id: 'e-1', from: 'browser', to: 'server', label: 'REST + /ws' },

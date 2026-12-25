@@ -1,7 +1,7 @@
 //! `render` and `parse`: the board file's text.
 
 use board_file::{parse, render, ParseError};
-use delta_model::{Board, BoardError, Edge, Node};
+use delta_model::{Board, BoardError, Edge, Lane, Node};
 
 const EXAMPLE: &str = r#"{
   "delta-board": 1,
@@ -21,16 +21,19 @@ fn example() -> Board {
     Board {
         id: "b-3f9a1c".into(),
         title: "オンライン書店の注文".to_owned(),
+        lanes: vec![],
         nodes: vec![
             Node {
                 id: "customer".into(),
                 label: "顧客".to_owned(),
                 note: Some("書店で買い物をする人".to_owned()),
+                lane: None,
             },
             Node {
                 id: "order".into(),
                 label: "注文".to_owned(),
                 note: None,
+                lane: None,
             },
         ],
         edges: vec![Edge {
@@ -69,6 +72,7 @@ fn parse_of_render_returns_the_board() {
         id: "n-x1".into(),
         label: "  \"quoted\" \\ label  ".to_owned(),
         note: Some("line one\nline two\n\ttabbed — 日本語\r\n".to_owned()),
+        lane: None,
     });
     board.edges.push(Edge {
         id: "e-unlabelled".into(),
@@ -86,6 +90,40 @@ fn parse_of_render_returns_the_board() {
     assert_eq!(parse(&text).unwrap(), board);
     // One node or edge per line, even with a multi-line note.
     assert_eq!(text.lines().count(), 15);
+}
+
+#[test]
+fn a_board_with_lanes_renders_one_lane_per_line_and_parses_back() {
+    let lane = |id: &str, label: &str| Lane {
+        id: id.into(),
+        label: label.to_owned(),
+    };
+    let mut board = example();
+    board.lanes = vec![lane("shop", "店頭"), lane("l-52b0", "倉庫")];
+    board.nodes[0].lane = Some("l-52b0".into());
+    board.nodes[1].lane = Some("shop".into());
+    let expected = EXAMPLE
+        .replace(
+            "  \"nodes\": [",
+            r#"  "lanes": [
+    {"id": "shop", "label": "店頭"},
+    {"id": "l-52b0", "label": "倉庫"}
+  ],
+  "nodes": ["#,
+        )
+        .replace(
+            "買い物をする人\"}",
+            "買い物をする人\", \"lane\": \"l-52b0\"}",
+        )
+        .replace("\"注文\"}", "\"注文\", \"lane\": \"shop\"}");
+    assert_eq!(render(&board), expected);
+    assert_eq!(parse(&expected).unwrap(), board);
+}
+
+#[test]
+fn an_empty_list_of_lanes_reads_as_no_lanes() {
+    let text = EXAMPLE.replace("  \"nodes\": [", "  \"lanes\": [],\n  \"nodes\": [");
+    assert_eq!(parse(&text).unwrap(), example());
 }
 
 #[test]
@@ -160,6 +198,14 @@ fn an_unknown_key_is_refused_with_where_it_is() {
             "edges[0]",
             "weight",
         ),
+        (
+            EXAMPLE.replace(
+                "\"nodes\": [",
+                "\"lanes\": [{\"id\": \"l\", \"label\": \"L\", \"width\": 3}], \"nodes\": [",
+            ),
+            "lanes[0]",
+            "width",
+        ),
     ];
     for (text, expected_location, expected_key) in cases {
         match parse(&text).unwrap_err() {
@@ -196,6 +242,17 @@ fn a_board_breaking_a_model_rule_is_invalid() {
     match parse(&text).unwrap_err() {
         ParseError::InvalidBoard(BoardError::DanglingEdge { edge, node }) => {
             assert_eq!((edge.as_str(), node.as_str()), ("e-7c21", "payment"));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_node_naming_a_missing_lane_is_invalid() {
+    let text = EXAMPLE.replace("\"注文\"}", "\"注文\", \"lane\": \"shop\"}");
+    match parse(&text).unwrap_err() {
+        ParseError::InvalidBoard(BoardError::DanglingLane { node, lane }) => {
+            assert_eq!((node.as_str(), lane.as_str()), ("order", "shop"));
         }
         other => panic!("{other:?}"),
     }

@@ -302,11 +302,14 @@ impl IntoResponse for BoardApiError {
 fn board_rule(err: &BoardError) -> &'static str {
     match err {
         BoardError::InvalidId { .. } => "invalid_id",
+        BoardError::DuplicateLane { .. } => "duplicate_lane",
         BoardError::DuplicateNode { .. } => "duplicate_node",
         BoardError::DuplicateEdge { .. } => "duplicate_edge",
         BoardError::EmptyText { .. } => "empty_text",
         BoardError::LineBreak { .. } => "line_break",
         BoardError::DanglingEdge { .. } => "dangling_edge",
+        BoardError::DanglingLane { .. } => "dangling_lane",
+        BoardError::UnknownLane { .. } => "unknown_lane",
         BoardError::UnknownNode { .. } => "unknown_node",
         BoardError::UnknownEdge { .. } => "unknown_edge",
         BoardError::MintExhausted { .. } => "mint_exhausted",

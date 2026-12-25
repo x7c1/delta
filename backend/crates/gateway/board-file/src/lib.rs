@@ -1,7 +1,7 @@
 //! The file format of a [`delta_model::Board`].
 //!
 //! A board is a JSON file in the user's repository. [`render()`] writes it in
-//! one fixed layout — one node or edge per line, in board order — so a git
+//! one fixed layout — one lane, node or edge per line, in board order — so a git
 //! diff of a board shows only the lines added and removed:
 //!
 //! ```json
@@ -9,15 +9,20 @@
 //!   "delta-board": 1,
 //!   "id": "b-3f9a1c",
 //!   "title": "オンライン書店の注文",
+//!   "lanes": [
+//!     {"id": "l-52b0", "label": "店頭"}
+//!   ],
 //!   "nodes": [
 //!     {"id": "customer", "label": "顧客", "note": "書店で買い物をする人"},
-//!     {"id": "order", "label": "注文"}
+//!     {"id": "order", "label": "注文", "lane": "l-52b0"}
 //!   ],
 //!   "edges": [
 //!     {"id": "e-7c21", "from": "customer", "to": "order", "label": "確定する"}
 //!   ]
 //! }
 //! ```
+//!
+//! A board with no lanes is written without `"lanes"`.
 //!
 //! [`parse()`] reads any JSON layout of the same content, since people and
 //! other tools edit these files. `"delta-board"` is the format version; a file

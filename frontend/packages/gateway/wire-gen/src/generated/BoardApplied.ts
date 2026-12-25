@@ -2,10 +2,10 @@
 
 /**
  * What one operation of a batch did, internally tagged by `kind`, in the
- * order of the batch: the id a node or edge was added with (given or
- * minted), the edges a node removal took with it, and the board whose title
- * a `set-board` changed.
+ * order of the batch: the id a lane, node or edge was added with (given or
+ * minted), the nodes a lane removal left in no lane, the edges a node removal
+ * took with it, and the board whose title a `set-board` changed.
  *
  * Wire twin of the domain [`Applied`].
  */
-export type BoardApplied = { "kind": "node-added", id: string, } | { "kind": "node-set", id: string, } | { "kind": "node-removed", id: string, edges: Array<string>, } | { "kind": "edge-added", id: string, } | { "kind": "edge-set", id: string, } | { "kind": "edge-removed", id: string, } | { "kind": "board-set", id: string, };
+export type BoardApplied = { "kind": "lane-added", id: string, } | { "kind": "lane-set", id: string, } | { "kind": "lane-removed", id: string, nodes: Array<string>, } | { "kind": "node-added", id: string, } | { "kind": "node-set", id: string, } | { "kind": "node-removed", id: string, edges: Array<string>, } | { "kind": "edge-added", id: string, } | { "kind": "edge-set", id: string, } | { "kind": "edge-removed", id: string, } | { "kind": "board-set", id: string, };

@@ -214,8 +214,14 @@ The lines are:
 
 | Operation | Line |
 |---|---|
-| node added | `added node <id> "<label>"`, with ` with note "<note>"` when it has one |
-| node renamed | `renamed node <id> "<old>" -> "<new>"`, with ` and set its note to "<note>"` or ` and cleared its note` |
+| lane added | `added lane <id> "<label>"`, with ` before lane "<label>"` when it was not put at the right end |
+| lane renamed | `renamed lane <id> "<old>" -> "<new>"`, with ` and moved it before lane "<label>"` or ` and moved it to the right end` when it moved too |
+| lane moved | `moved lane <id> "<label>" before lane "<label>"`, `moved lane <id> "<label>" to the right end` |
+| lane set to what it was | `set lane <id> "<label>" without changing it` |
+| lane removed | `removed lane <id> "<label>"`, with ` (leaving nodes <id> "<label>", <id> "<label>" in no lane)` for the nodes that were in it |
+| node added | `added node <id> "<label>"`, with ` in lane "<label>"` when it is in one, then ` with note "<note>"` when it has one |
+| node renamed | `renamed node <id> "<old>" -> "<new>"` |
+| node's lane changed | `moved node <id> "<label>" from lane "<old>" to lane "<new>"`, `moved node <id> "<label>" to lane "<new>"` when it was in none, `moved node <id> "<label>" out of lane "<old>"` when it is in none now |
 | note changed | `set the note of node <id> "<label>" to "<note>"`, `cleared the note of node <id> "<label>"` |
 | node set to what it was | `set node <id> "<label>" without changing it` |
 | node removed | `removed node <id> "<label>"`, with ` (and edges <id> to "<label>", <id> from "<label>")` for the edges it took (`to itself` for a self-loop) |
@@ -227,6 +233,10 @@ The lines are:
 | edge removed | `removed edge <id> "<from>" -> "<to>"`, with ` "<label>"` when it had one |
 | board retitled | `retitled the board "<old>" -> "<new>"` |
 | board title set to what it was | `set the board's title "<title>" without changing it` |
+
+A change of several things about one node is one line, in the order name, lane,
+note, where the later ones say `it` and `its note`:
+`renamed node <id> "<old>" -> "<new>", moved it to lane "<label>" and set its note to "<note>"`.
 
 Text is quoted with `"` and `\` escapes, so a note's line break reads `\n`.
 The line starts with `person` for the user's change; with `--all`, the
@@ -366,18 +376,24 @@ its id.
 Reads a batch from stdin in the form the API takes, `{"ops": [ … ]}` (the
 operations are listed under
 [`POST /board/board/ops`](api/boards.md#post-boardboardops)), and sends it as
-one request: many changes in one call, applied atomically. Give a node an
-explicit `id` when a later operation of the batch names it.
+one request: many changes in one call, applied atomically. Give a lane or a
+node an explicit `id` when a later operation of the batch names it. `apply`
+takes every operation of the API, including those with no command of their own:
+`add-lane`, `set-lane` and `remove-lane`, and the `lane` of `add-node` and
+`set-node`. [`show`](#show) does not print lanes: read their ids, and which
+node is in which, from [the board file](api/boards.md#the-board-file) itself.
 
 ```console
 $ delta-board apply docs/orders.board.json <<'EOF'
 {"ops": [
   {"op": "add-node", "id": "customer", "label": "Customer"},
-  {"op": "add-node", "id": "order", "label": "Order"},
+  {"op": "add-lane", "id": "shop", "label": "Shop"},
+  {"op": "add-node", "id": "order", "label": "Order", "lane": "shop"},
   {"op": "add-edge", "from": "customer", "to": "order", "label": "places"}
 ]}
 EOF
 added node customer
+added lane shop
 added node order
 added edge e-7c21a0b4
 ```
@@ -389,8 +405,10 @@ added edge e-7c21a0b4
 ## Output
 
 Every change prints one line per applied operation, in the order of the
-batch, naming the id it gave or changed: `added node <id>`, `changed node
-<id>`, `removed node <id>` (with ` and edges <ids>` when edges went with it),
+batch, naming the id it gave or changed: `added lane <id>`, `changed lane
+<id>`, `removed lane <id>` (with `, leaving in no lane: <ids>` when it had
+nodes), `added node <id>`, `changed node <id>`, `removed node <id>` (with
+` and edges <ids>` when edges went with it),
 `added edge <id>`, `changed edge <id>`, `removed edge <id>` and
 `changed the title of board <id>` (with the board's own id). This is how
 the agent learns the ids delta minted.

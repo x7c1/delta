@@ -38,16 +38,19 @@ fn sample() -> Board {
     Board {
         id: "b-1".into(),
         title: "Sample".to_owned(),
+        lanes: vec![],
         nodes: vec![
             Node {
                 id: "api".into(),
                 label: "API".to_owned(),
                 note: Some("public".to_owned()),
+                lane: None,
             },
             Node {
                 id: "db".into(),
                 label: "Database".to_owned(),
                 note: None,
+                lane: None,
             },
         ],
         edges: vec![Edge {
@@ -72,6 +75,7 @@ fn each_kind_of_operation_is_described_with_its_labels() {
             id: Some("q".into()),
             label: "Queue".to_owned(),
             note: Some("jobs".to_owned()),
+            lane: None,
         },
         BoardOp::AddEdge {
             id: None,
@@ -83,6 +87,7 @@ fn each_kind_of_operation_is_described_with_its_labels() {
             id: "api".into(),
             label: Some("API server".to_owned()),
             note: Some(None),
+            lane: None,
         },
         BoardOp::SetEdge {
             id: "e-1".into(),
@@ -99,6 +104,7 @@ fn each_kind_of_operation_is_described_with_its_labels() {
             OpDescription::NodeAdded {
                 node: mention("q", "Queue"),
                 note: Some("jobs".to_owned()),
+                lane: None,
             },
             OpDescription::EdgeAdded {
                 edge: edge_mention("e-t1", ("api", "API"), ("q", "Queue"), Some("enqueues")),
@@ -107,6 +113,7 @@ fn each_kind_of_operation_is_described_with_its_labels() {
                 node: mention("api", "API server"),
                 renamed_from: Some("API".to_owned()),
                 note: NoteChange::Cleared,
+                lane: LaneChange::Kept,
             },
             OpDescription::EdgeSet {
                 edge: edge_mention("e-1", ("api", "API server"), ("db", "Database"), None),
@@ -142,11 +149,13 @@ fn a_set_that_changes_nothing_is_told_so() {
             id: "api".into(),
             label: Some("API".to_owned()),
             note: Some(Some("public".to_owned())),
+            lane: None,
         },
         BoardOp::SetNode {
             id: "db".into(),
             label: None,
             note: Some(Some("rows".to_owned())),
+            lane: None,
         },
     ];
     assert_eq!(
@@ -156,11 +165,13 @@ fn a_set_that_changes_nothing_is_told_so() {
                 node: mention("api", "API"),
                 renamed_from: None,
                 note: NoteChange::Kept,
+                lane: LaneChange::Kept,
             },
             OpDescription::NodeSet {
                 node: mention("db", "Database"),
                 renamed_from: None,
                 note: NoteChange::Set("rows".to_owned()),
+                lane: LaneChange::Kept,
             },
         ]
     );
@@ -173,6 +184,7 @@ fn a_moved_edge_is_told_with_its_ends_before_and_after() {
             id: Some("cache".into()),
             label: "Cache".to_owned(),
             note: None,
+            lane: None,
         },
         BoardOp::SetEdge {
             id: "e-1".into(),
@@ -227,6 +239,7 @@ fn later_operations_of_a_batch_do_not_blur_earlier_ones() {
         id: "db".into(),
         label: Some(label.to_owned()),
         note: None,
+        lane: None,
     };
     let renames: Vec<Option<String>> = described(&[rename("Store"), rename("Cache")])
         .into_iter()
@@ -247,6 +260,7 @@ fn apply_answers_what_apply_described_does() {
         id: None,
         label: "New".to_owned(),
         note: None,
+        lane: None,
     }];
     let (board, applied) = sample().apply(&ops, &mut CountingMint(0)).unwrap();
     let (described_board, described_applied, _) = sample()

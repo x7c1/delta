@@ -5,10 +5,11 @@ import { boardChanges } from './changes';
 const BEFORE: Board = {
   id: 'b-1',
   title: 'Flow',
+  lanes: [],
   nodes: [
-    { id: 'a', label: 'A', note: null },
-    { id: 'b', label: 'B', note: 'about B' },
-    { id: 'c', label: 'C', note: null },
+    { id: 'a', label: 'A', note: null, lane: null },
+    { id: 'b', label: 'B', note: 'about B', lane: null },
+    { id: 'c', label: 'C', note: null, lane: null },
   ],
   edges: [
     { id: 'ab', from: 'a', to: 'b', label: null },
@@ -33,7 +34,7 @@ describe('boardChanges', () => {
   it('finds added nodes and edges by id', () => {
     const next: Board = {
       ...BEFORE,
-      nodes: [...BEFORE.nodes, { id: 'd', label: 'D', note: null }],
+      nodes: [...BEFORE.nodes, { id: 'd', label: 'D', note: null, lane: null }],
       edges: [...BEFORE.edges, { id: 'cd', from: 'c', to: 'd', label: null }],
     };
 
@@ -44,19 +45,39 @@ describe('boardChanges', () => {
     const next: Board = {
       ...BEFORE,
       nodes: [
-        { id: 'a', label: 'Renamed', note: null },
-        { id: 'b', label: 'B', note: null },
-        { id: 'c', label: 'C', note: null },
+        { id: 'a', label: 'Renamed', note: null, lane: null },
+        { id: 'b', label: 'B', note: null, lane: null },
+        { id: 'c', label: 'C', note: null, lane: null },
       ],
     };
 
     expect(changed(BEFORE, next)).toEqual({ nodes: ['a', 'b'], edges: [] });
   });
 
+  it('finds nodes whose lane changed, not those of a renamed lane', () => {
+    const lanes = [
+      { id: 'shop', label: 'Shop' },
+      { id: 'depot', label: 'Depot' },
+    ];
+    const inLanes = (a: string | null, b: string | null, c: string | null): Board => ({
+      ...BEFORE,
+      lanes,
+      nodes: BEFORE.nodes.map((node, index) => ({ ...node, lane: [a, b, c][index] })),
+    });
+    const before = inLanes('shop', 'shop', null);
+
+    expect(changed(before, inLanes('shop', 'depot', 'shop')).nodes).toEqual(['b', 'c']);
+    expect(changed(before, inLanes(null, 'shop', null)).nodes).toEqual(['a']);
+    expect(changed(before, { ...before, lanes: [{ id: 'shop', label: 'Store' }, lanes[1]] })).toEqual({
+      nodes: [],
+      edges: [],
+    });
+  });
+
   it('finds edges whose label, source or target changed', () => {
     const next: Board = {
       ...BEFORE,
-      nodes: [...BEFORE.nodes, { id: 'd', label: 'D', note: null }],
+      nodes: [...BEFORE.nodes, { id: 'd', label: 'D', note: null, lane: null }],
       edges: [
         { id: 'ab', from: 'a', to: 'b', label: 'first' },
         { id: 'bc', from: 'b', to: 'd', label: 'then' },

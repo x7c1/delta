@@ -7,7 +7,7 @@
 /// stays deterministic by taking the randomness from the caller.
 pub trait IdMint {
     /// A fresh token: lowercase ASCII letters and digits. [`Board::apply`](super::Board::apply)
-    /// turns it into `n-<token>` or `e-<token>`, and asks again when the
-    /// board already has that id.
+    /// turns it into `l-<token>`, `n-<token>` or `e-<token>`, and asks again
+    /// when the board already has that id.
     fn fresh_token(&mut self) -> String;
 }
