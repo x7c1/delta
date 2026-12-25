@@ -55,7 +55,13 @@ test('a board comes back as it was panned and zoomed', async ({ page }) => {
   await expect(page.getByTestId('board-node').first()).toBeVisible();
   const fitted = await settled(page);
 
+  // The first view has all of the drawing, with a margin round it.
   const drawing = (await page.getByTestId('board-view').boundingBox())!;
+  const bounds = (await page.locator('.delta-board-bounds').boundingBox())!;
+  const margin = 0.04 * drawing.width;
+  expect(bounds.x - drawing.x).toBeGreaterThan(margin);
+  expect(drawing.x + drawing.width - bounds.x - bounds.width).toBeGreaterThan(margin);
+
   await page.mouse.move(drawing.x + drawing.width / 2, drawing.y + drawing.height / 2);
   await page.mouse.wheel(0, -200);
   const zoomed = await settled(page);
