@@ -83,7 +83,16 @@ export interface MenuProps {
  */
 const HOVER_CLOSE_DELAY_MS = 150;
 
-const ITEM_TONE_CLASSES: Record<MenuItemTone, string> = {
+/** An item's own look, and what the pointer or the focus adds to it. */
+interface ItemTone {
+  text: string;
+  /** Under the pointer. */
+  hover: string;
+  /** Reached with the keys: the same as under the pointer. */
+  focus: string;
+}
+
+const ITEM_TONES: Record<MenuItemTone, ItemTone> = {
   // The default item text uses `text-fg`: slate-700 (the original literal)
   // sat between fg-muted (slate-600) and fg (slate-900); fg matches the
   // "interactive content" convention used by Button. The hover background
@@ -93,8 +102,16 @@ const ITEM_TONE_CLASSES: Record<MenuItemTone, string> = {
   // danger row uses `text-danger` (rose-600 vs the original red-600 — one
   // hue step but the same intent) with a low-alpha wash of the same token
   // for the hover, matching the Chip/Badge soft-tone pattern.
-  default: 'text-fg hover:bg-surface-elevated-hover',
-  danger: 'text-danger hover:bg-danger/10',
+  default: {
+    text: 'text-fg',
+    hover: 'hover:bg-surface-elevated-hover',
+    focus: 'focus-visible:bg-surface-elevated-hover',
+  },
+  danger: {
+    text: 'text-danger',
+    hover: 'hover:bg-danger/10',
+    focus: 'focus-visible:bg-danger/10',
+  },
 };
 
 /** A vertical three-dot ("kebab") glyph drawn as an inline SVG. */
@@ -173,6 +190,9 @@ export function Menu({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [panelStyle, setPanelStyle] = useState<CSSProperties>();
+  // Whether the keys moved last, rather than the pointer. The item under a
+  // resting pointer is not marked then, so only one item ever is.
+  const [byKeys, setByKeys] = useState(false);
 
   const isDisabled = disabled || items.length === 0;
 
@@ -331,7 +351,18 @@ export function Menu({
     if (event.key in targets) {
       event.preventDefault();
       event.stopPropagation();
+      setByKeys(true);
       buttons[targets[event.key]]?.focus();
+    }
+  };
+
+  // The pointer takes the mark over from the keys, and the focus with it, so
+  // the keys go on from the item it is on. A panel opened by hovering has no
+  // focus to move.
+  const handleItemPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    setByKeys(false);
+    if (panelRef.current?.contains(document.activeElement)) {
+      event.currentTarget.focus({ preventScroll: true });
     }
   };
 
@@ -384,36 +415,45 @@ export function Menu({
           style={panelStyle}
           onKeyDown={handlePanelKeyDown}
         >
-          {items.map((item) => (
-            <button
-              key={item.id ?? item.label}
-              type="button"
-              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-              aria-checked={item.checked}
-              title={item.checked === undefined ? undefined : item.label}
-              onClick={(event) => {
-                event.stopPropagation();
-                handleSelect(item);
-              }}
-              className={cn(
-                // `whitespace-nowrap` keeps each label on a single line; without
-                // it a label longer than the panel's `min-w-32` (e.g. `Copy
-                // session ID`) wrapped to a second line. The panel itself has no
-                // max width, so it now grows to fit the longest label naturally.
-                'block w-full whitespace-nowrap px-3 py-1.5 text-left text-secondary transition-colors',
-                ITEM_TONE_CLASSES[item.tone ?? 'default'],
-              )}
-            >
-              {item.checked === undefined ? (
-                item.label
-              ) : (
-                <span className="flex items-center gap-2">
-                  <CheckGlyph shown={item.checked} />
-                  <span className="min-w-0 truncate">{item.label}</span>
-                </span>
-              )}
-            </button>
-          ))}
+          {items.map((item) => {
+            const tone = ITEM_TONES[item.tone ?? 'default'];
+            return (
+              <button
+                key={item.id ?? item.label}
+                type="button"
+                role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                aria-checked={item.checked}
+                title={item.checked === undefined ? undefined : item.label}
+                onPointerMove={handleItemPointerMove}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  handleSelect(item);
+                }}
+                className={cn(
+                  // `whitespace-nowrap` keeps each label on a single line; without
+                  // it a label longer than the panel's `min-w-32` (e.g. `Copy
+                  // session ID`) wrapped to a second line. The panel itself has no
+                  // max width, so it now grows to fit the longest label naturally.
+                  'block w-full whitespace-nowrap px-3 py-1.5 text-left text-secondary transition-colors',
+                  // The background marks the focus; the outline shows only where
+                  // the system replaces the colours (forced colours).
+                  'focus-visible:outline-hidden',
+                  tone.text,
+                  tone.focus,
+                  !byKeys && tone.hover,
+                )}
+              >
+                {item.checked === undefined ? (
+                  item.label
+                ) : (
+                  <span className="flex items-center gap-2">
+                    <CheckGlyph shown={item.checked} />
+                    <span className="min-w-0 truncate">{item.label}</span>
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

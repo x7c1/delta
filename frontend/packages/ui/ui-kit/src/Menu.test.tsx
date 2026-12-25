@@ -60,6 +60,21 @@ describe('Menu', () => {
     expect(press('Home')).toBe('One');
   });
 
+  it('moves the focus to the item the pointer moves over, for the keys to go on from', () => {
+    render(
+      <Menu
+        label="Session actions"
+        items={['One', 'Two', 'Three'].map((label) => ({ label, onSelect: vi.fn() }))}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Session actions' }));
+
+    fireEvent.pointerMove(screen.getByRole('menuitem', { name: 'Two' }));
+    expect(document.activeElement).toHaveTextContent('Two');
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' });
+    expect(document.activeElement).toHaveTextContent('Three');
+  });
+
   it('keeps an Escape pressed in the panel from what is around it', () => {
     const onKeyDown = vi.fn();
     render(

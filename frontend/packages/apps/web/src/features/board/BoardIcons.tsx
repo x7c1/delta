@@ -44,14 +44,15 @@ export function PlusIcon({ className }: { className?: string }) {
 }
 
 /**
- * A rounded square with a small plus over it: add a node joined to nothing.
- * Not a plain plus, which reads as zoom in beside the zoom controls.
+ * A node's box with a small plus beside it: add a node joined to nothing. Not
+ * a plain plus, which reads as zoom in beside the zoom controls, nor one in a
+ * square, which reads as the button's own border.
  */
 export function AddNodeIcon({ className }: { className?: string }) {
   return (
     <svg {...STROKE} className={className} data-icon="add-node">
-      <rect x="3" y="3" width="18" height="18" rx="4" />
-      <path d="M12 8v8M8 12h8" />
+      <rect x="2" y="8" width="10" height="8" rx="1.5" />
+      <path d="M15 12h6M18 9v6" />
     </svg>
   );
 }

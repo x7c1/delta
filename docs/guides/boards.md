@@ -153,8 +153,8 @@ You can change a board's nodes right on the drawing.
   selection. A node the pane cuts off is brought into view when you select
   or edit it.
 - **Add after** adds a node joined by a new arrow from the selected one and
-  opens a name input on it. The add-node tool (a rounded square with a
-  small **+**) in the column of drawing tools at the drawing's top left, or
+  opens a name input on it. The add-node tool (a box with a small
+  **+** beside it) in the column of drawing tools at the drawing's top left, or
   a double-click on empty space, adds a node joined to nothing. A node added
   after another goes in the same lane as it, and one added by a double-click
   inside a lane's band in that lane; any other goes in no lane. The

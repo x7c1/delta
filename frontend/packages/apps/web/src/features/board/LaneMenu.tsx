@@ -63,6 +63,7 @@ export function LaneMenu({
         label="Lane"
         title="Lane"
         icon={<LanesIcon className="h-5 w-5" />}
+        className="flex"
         triggerClassName="h-7 w-7 text-fg hover:bg-surface-elevated-hover"
         placePanel={placePanel}
         items={[...lanes.map((lane) => item(lane.id, lane.label)), item(null, 'No lane')]}
