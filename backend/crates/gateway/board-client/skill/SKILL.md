@@ -152,11 +152,13 @@ its id.
 
 A lane is a column with a name, and its nodes stand inside it.
 
-- Use lanes when who or what each node belongs to — a person, a team, a
-  system, a phase — is the point of the diagram, such as a process handed
-  from one party to the next. Do not use them where belonging is not the
-  point, and do not add them to a board the user drew without them unless
-  they ask.
+- Use lanes when the diagram follows work or data as it passes from one party
+  to the next, and who does each step — a person, a team, a system — is part
+  of the point. Make each party a lane, with its steps inside.
+- That nodes fall into groups is not a reason for lanes. When the diagram
+  shows what things are made of or depend on, draw it without them.
+- When the user asks for lanes or columns, use them. Otherwise do not add
+  them to a board the user drew without them.
 - A node belongs to at most one lane. Lanes are drawn left to right in their
   order, so put them in the order the work mostly flows.
 - The steps down the board come from the arrows between nodes in lanes, so
