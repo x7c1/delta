@@ -21,8 +21,9 @@
 
 /* A lane's band: a shade of the drawing's own background, so what is drawn on
  * it reads as it does beside it, with a line between two bands. Its z-index
- * puts it behind the edges and the nodes, and it takes no pointer (inline, see
- * LaneBands), so a click on it is one on the drawing's empty space. */
+ * puts it behind the edges and the nodes, and but for its header it takes no
+ * pointer (inline, see LaneBands), so a click on it is one on the drawing's
+ * empty space. */
 .delta-board {
   --delta-board-lane-color: color-mix(
     in srgb,
@@ -39,6 +40,41 @@
   box-sizing: border-box;
   background: var(--delta-board-lane-color);
   box-shadow: inset 0 0 0 0.5px rgb(var(--delta-color-border-strong) / 0.5);
+}
+
+/* A lane being added, not written yet: dashed in the accent colour, as a draft
+ * node is. */
+.delta-board .delta-board-lane.delta-board-draft {
+  outline: 1px dashed rgb(var(--delta-color-accent));
+  outline-offset: -1px;
+}
+
+/* The strip at a lane's top with its name, which selects the lane. Selected or
+ * under the pointer, it is marked as a node is. */
+.delta-board .delta-board-lane-header {
+  position: relative;
+  cursor: pointer;
+}
+
+.delta-board .delta-board-lane-header.delta-board-selected,
+.delta-board .delta-board-lane-header:hover {
+  outline: 1px solid rgb(var(--delta-color-accent) / 0.6);
+  outline-offset: -1px;
+}
+
+/* A lane's name open in an input, on the plane of the bands and over them. */
+.delta-board .delta-board-lane-editor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+}
+
+.delta-board .delta-board-inline-lane {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  text-align: center;
 }
 
 /* The parts of an edge that cover its line with the background colour, such as
@@ -460,9 +496,15 @@
   --thread-lines: rgb(var(--delta-color-surface));
 }
 
-/* The selected node's or edge's toolbar, over the drawing and its controls. */
+/* The selected node's, edge's or lane's toolbar, over the drawing and its controls. */
 .delta-board .delta-board-toolbar {
   z-index: 10;
+}
+
+/* While its menu is open, over the drawing's tools too, which the menu may
+ * reach. */
+.delta-board .delta-board-toolbar:has([role='menu']) {
+  z-index: 12;
 }
 
 /* The drawing's editing tools (see DrawingTools): a column at the top left,

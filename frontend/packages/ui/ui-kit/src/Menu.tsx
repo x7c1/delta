@@ -1,10 +1,14 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react';
 import { cn } from './cn';
 
@@ -13,6 +17,13 @@ export type MenuItemTone = 'default' | 'danger';
 export interface MenuItem {
   /** Visible, accessible label for the item. */
   label: string;
+  /** Tells apart items that may share a label; defaults to `label`. */
+  id?: string;
+  /**
+   * Given on the items of a menu that is a choice: whether this one is the
+   * current choice, which is drawn checked and takes the focus on open.
+   */
+  checked?: boolean;
   /** Invoked when the item is selected; the menu then closes. */
   onSelect: () => void;
   /** `danger` styles destructive actions; defaults to `default`. */
@@ -35,6 +46,17 @@ export interface MenuProps {
    * contract.
    */
   triggerClassName?: string;
+  /** The trigger's glyph; defaults to the kebab. */
+  icon?: ReactNode;
+  /** The trigger's tooltip. */
+  title?: string;
+  /**
+   * Where the open panel goes, instead of right-aligned below the trigger: its
+   * style, relative to the trigger's box. Called with the panel and the trigger
+   * when the menu opens, and again when the function changes while it is open.
+   * The panel may still have the style of an earlier call.
+   */
+  placePanel?: (panel: HTMLElement, trigger: HTMLElement) => CSSProperties;
   /**
    * Notified whenever the panel opens or closes. Lets an enclosing row react to
    * the open state — e.g. lift its stacking order so the dropdown is not painted
@@ -92,12 +114,32 @@ function KebabIcon() {
   );
 }
 
+/** The mark of a menu's current choice; the others keep its room, empty. */
+function CheckGlyph({ shown }: { shown: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={cn('h-4 w-4 shrink-0', !shown && 'invisible')}
+    >
+      <path d="M5 12l5 5L19 7" />
+    </svg>
+  );
+}
+
 /**
- * A small, reusable kebab dropdown menu. The trigger is a three-dot button;
- * clicking it toggles a right-aligned panel rendered below the trigger (or,
- * with {@link MenuProps.openOnHover}, hovering it opens the panel).
+ * A small, reusable dropdown menu. The trigger is a three-dot (kebab) button
+ * unless given another {@link MenuProps.icon}; clicking it toggles a panel (or,
+ * with {@link MenuProps.openOnHover}, hovering it opens the panel),
+ * right-aligned below the trigger unless {@link MenuProps.placePanel} is given.
  * Click-outside and Escape close the panel, and selecting an item runs its
- * `onSelect` then closes. The trigger stops click propagation so it never
+ * `onSelect` then closes. The up and down arrows, Home and End move the focus
+ * between the items. The trigger stops click propagation so it never
  * activates an enclosing row's handler. When disabled (explicitly or because
  * no items are enabled) the trigger is greyed and never opens a panel.
  */
@@ -107,6 +149,9 @@ export function Menu({
   disabled = false,
   className,
   triggerClassName,
+  icon,
+  title,
+  placePanel,
   onOpenChange,
   openOnHover = false,
 }: MenuProps) {
@@ -126,7 +171,8 @@ export function Menu({
   );
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const firstItemRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [panelStyle, setPanelStyle] = useState<CSSProperties>();
 
   const isDisabled = disabled || items.length === 0;
 
@@ -155,6 +201,14 @@ export function Menu({
     onOpenChange?.(open);
   }, [open, onOpenChange]);
 
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const trigger = triggerRef.current;
+    if (open && placePanel !== undefined && panel !== null && trigger !== null) {
+      setPanelStyle(placePanel(panel, trigger));
+    }
+  }, [open, placePanel]);
+
   // Move focus into the panel on open; restore it to the trigger on close.
   //
   // Only *restore* focus when this panel moved it in — never on the initial
@@ -168,7 +222,11 @@ export function Menu({
   useEffect(() => {
     if (open) {
       if (!openedByHover.current) {
-        firstItemRef.current?.focus();
+        const panel = panelRef.current;
+        (
+          panel?.querySelector<HTMLElement>('[aria-checked="true"]') ??
+          panel?.querySelector<HTMLElement>('button')
+        )?.focus();
         movedFocus.current = true;
       }
     } else if (movedFocus.current) {
@@ -253,6 +311,30 @@ export function Menu({
     [close],
   );
 
+  // Keys pressed inside the open panel are the menu's: the ones it acts on do
+  // not reach what is around it. (Escape pressed elsewhere is the document
+  // listener's, above.)
+  const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      close();
+      return;
+    }
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>('button')];
+    const at = buttons.findIndex((button) => button === document.activeElement);
+    const targets: Record<string, number> = {
+      ArrowDown: (at + 1) % buttons.length,
+      ArrowUp: at <= 0 ? buttons.length - 1 : at - 1,
+      Home: 0,
+      End: buttons.length - 1,
+    };
+    if (event.key in targets) {
+      event.preventDefault();
+      event.stopPropagation();
+      buttons[targets[event.key]]?.focus();
+    }
+  };
+
   return (
     <div
       ref={containerRef}
@@ -267,6 +349,7 @@ export function Menu({
         ref={triggerRef}
         type="button"
         aria-label={label}
+        title={title}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={isDisabled}
@@ -283,11 +366,12 @@ export function Menu({
           triggerClassName,
         )}
       >
-        <KebabIcon />
+        {icon ?? <KebabIcon />}
       </button>
 
       {open && (
         <div
+          ref={panelRef}
           role="menu"
           aria-label={label}
           // The popover panel uses `bg-surface-elevated` (light = slate-50)
@@ -297,13 +381,16 @@ export function Menu({
           // shift from white to slate-50 is imperceptible at the panel's
           // actual size.
           className="absolute right-0 top-full z-10 mt-1 min-w-32 overflow-hidden rounded-sm border border-border-default bg-surface-elevated py-1 shadow-md"
+          style={panelStyle}
+          onKeyDown={handlePanelKeyDown}
         >
-          {items.map((item, index) => (
+          {items.map((item) => (
             <button
-              key={item.label}
-              ref={index === 0 ? firstItemRef : undefined}
+              key={item.id ?? item.label}
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={item.checked}
+              title={item.checked === undefined ? undefined : item.label}
               onClick={(event) => {
                 event.stopPropagation();
                 handleSelect(item);
@@ -317,7 +404,14 @@ export function Menu({
                 ITEM_TONE_CLASSES[item.tone ?? 'default'],
               )}
             >
-              {item.label}
+              {item.checked === undefined ? (
+                item.label
+              ) : (
+                <span className="flex items-center gap-2">
+                  <CheckGlyph shown={item.checked} />
+                  <span className="min-w-0 truncate">{item.label}</span>
+                </span>
+              )}
             </button>
           ))}
         </div>

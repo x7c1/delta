@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { SessionId } from '@delta/model';
 import { useNavStore } from '../../store/navStore';
-import type { BoardItem } from './useBoardEditor';
+import type { CommentItem } from './comments';
 import { chooseBoard } from './useSessionBoard';
 
 /** One comment: its thread, and its place in it from 0. */
@@ -14,7 +14,7 @@ export interface CommentPlace {
 export interface CommentsRequest {
   sessionId: SessionId;
   path: string;
-  item: BoardItem;
+  item: CommentItem;
   /** The comment to scroll to, or `null` for none in particular. */
   comment: CommentPlace | null;
 }
@@ -36,7 +36,7 @@ export const useCommentsRequestStore = create<{
 export function openBoardComments(
   sessionId: SessionId,
   path: string,
-  item: BoardItem,
+  item: CommentItem,
   comment: CommentPlace | null = null,
 ): void {
   chooseBoard(sessionId, path);

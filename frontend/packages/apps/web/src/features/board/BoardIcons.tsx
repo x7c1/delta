@@ -56,6 +56,47 @@ export function AddNodeIcon({ className }: { className?: string }) {
   );
 }
 
+/**
+ * A column with its header, and a small plus beside it: add a lane at the
+ * right end.
+ */
+export function AddLaneIcon({ className }: { className?: string }) {
+  return (
+    <svg {...STROKE} className={className} data-icon="add-lane">
+      <rect x="3" y="3" width="9" height="18" rx="2" />
+      <path d="M3 8h9M15 12h6M18 9v6" />
+    </svg>
+  );
+}
+
+/** Three columns side by side: the lane the selected node is in. */
+export function LanesIcon({ className }: { className?: string }) {
+  return (
+    <svg {...STROKE} className={className} data-icon="lanes">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16M15 4v16" />
+    </svg>
+  );
+}
+
+/** An arrow to the left: move the selected lane one place that way. */
+export function ArrowLeftIcon({ className }: { className?: string }) {
+  return (
+    <svg {...STROKE} className={className} data-icon="arrow-left">
+      <path d="M20 12H4M10 6l-6 6 6 6" />
+    </svg>
+  );
+}
+
+/** An arrow to the right: move the selected lane one place that way. */
+export function ArrowRightIcon({ className }: { className?: string }) {
+  return (
+    <svg {...STROKE} className={className} data-icon="arrow-right">
+      <path d="M4 12h16M14 6l6 6-6 6" />
+    </svg>
+  );
+}
+
 /** A check: the agent was told of a comment (see `CommentView`). */
 export function CheckIcon({ className }: { className?: string }) {
   return (
@@ -89,7 +130,7 @@ export function PencilIcon({ className }: { className?: string }) {
 }
 
 /**
- * A cross: remove the selected node or edge. Not a trash can, since nothing
+ * A cross: remove the selected node, edge or lane. Not a trash can, since nothing
  * is kept to be taken out later.
  */
 export function CrossIcon({ className }: { className?: string }) {

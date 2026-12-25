@@ -1,5 +1,5 @@
 import type { ToolResultBlock, ToolUseBlock } from '@delta/wire-gen';
-import type { BoardItem } from '../board/useBoardEditor';
+import type { CommentItem } from '../board/comments';
 
 /** A comment the agent wrote on a board, as the conversation links to it. */
 export interface BoardCommentMark {
@@ -7,7 +7,7 @@ export interface BoardCommentMark {
   /** The board's path from the session's working directory. */
   path: string;
   /** The node or edge the comment is about. */
-  item: BoardItem;
+  item: CommentItem;
   /**
    * The comment's place in the thread, from 0; `null` when the output does not
    * say, as before the command printed it.

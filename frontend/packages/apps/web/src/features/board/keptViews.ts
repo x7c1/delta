@@ -1,5 +1,5 @@
 import type { SessionId } from '@delta/model';
-import type { BoardItem } from './useBoardEditor';
+import type { CommentItem } from './comments';
 
 /**
  * How the reader left each board: where they had panned and zoomed to, the
@@ -13,7 +13,7 @@ import type { BoardItem } from './useBoardEditor';
  */
 export interface KeptView {
   viewport: BoardViewport | null;
-  comments: BoardItem | null;
+  comments: CommentItem | null;
   /** The height the reader gave the comment drawer, px, or `null` for its own. */
   commentsHeight: number | null;
 }
@@ -128,7 +128,7 @@ function heightFrom(value: unknown): number | null {
   return Number.isFinite(value) && Number(value) > 0 ? Number(value) : null;
 }
 
-function itemFrom(value: unknown): BoardItem | null {
+function itemFrom(value: unknown): CommentItem | null {
   if (!isObject(value) || typeof value.id !== 'string') {
     return null;
   }

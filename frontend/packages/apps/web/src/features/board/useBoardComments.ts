@@ -3,14 +3,13 @@ import { useSessionCommentThreadsQuery } from '@delta/api-client';
 import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
-import { commentBadges, itemName, type CommentBadge } from './comments';
+import { commentBadges, itemName, type CommentBadge, type CommentItem } from './comments';
 import { keepView, keptView } from './keptViews';
 import { useCommentsRequestStore, type CommentPlace } from './openBoardComments';
-import type { BoardItem } from './useBoardEditor';
 
 /** A node or edge to bring into view; each new object brings it again. */
 export interface CommentReveal {
-  item: BoardItem;
+  item: CommentItem;
   /** The comment on it to scroll the drawer to, if one was asked for. */
   comment: CommentPlace | null;
   /** Whether it is only moved into view, at the zoom the reader has. */
@@ -24,13 +23,13 @@ export interface BoardComments {
   /** The badge of each node and edge with threads, by `itemKey`. */
   badges: ReadonlyMap<string, CommentBadge>;
   /** The node or edge the drawer is open on, while the board has it; or `null`. */
-  shown: BoardItem | null;
+  shown: CommentItem | null;
   /** What to bring into view: the node or edge the drawer was last opened on. */
   reveal: CommentReveal | null;
   /** Whether the drawer is open as the reader left it on an earlier visit. */
   restored: boolean;
   /** Open the drawer on a node or an edge. */
-  open: (item: BoardItem) => void;
+  open: (item: CommentItem) => void;
   /** Close the drawer. */
   close: () => void;
   /**
@@ -44,7 +43,7 @@ export interface BoardComments {
 interface DrawerState {
   /** The board the drawer belongs to; another board starts with its own. */
   key: string;
-  item: BoardItem | null;
+  item: CommentItem | null;
   reveal: CommentReveal | null;
   restored: boolean;
   height: number | null;
@@ -80,7 +79,7 @@ export function useBoardComments(
     setDrawer(left());
   }
   const change = useCallback(
-    (item: BoardItem | null, reveal: CommentReveal | null) => {
+    (item: CommentItem | null, reveal: CommentReveal | null) => {
       setDrawer((drawer) => ({ ...drawer, key, item, reveal, restored: false }));
       if (path !== null) {
         keepView(sessionId, path, { comments: item });
@@ -91,7 +90,7 @@ export function useBoardComments(
   const threads = useMemo(() => query.data?.threads ?? [], [query.data]);
   const badges = useMemo(() => commentBadges(threads), [threads]);
   const open = useCallback(
-    (item: BoardItem) => change(item, { item, comment: null, keepZoom: true }),
+    (item: CommentItem) => change(item, { item, comment: null, keepZoom: true }),
     [change],
   );
   const close = useCallback(() => change(null, null), [change]);

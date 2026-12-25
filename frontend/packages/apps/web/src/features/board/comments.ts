@@ -4,7 +4,10 @@ import type {
   CommentTarget,
   SessionCommentThreadEntry,
 } from '@delta/wire-gen';
-import type { BoardItem } from './useBoardEditor';
+import { sameItem, type BoardItem } from './items';
+
+/** What a comment thread can be about: a node or an edge, never a lane. */
+export type CommentItem = BoardItem & { kind: 'node' | 'edge' };
 
 /**
  * How a node's or edge's comment badge looks, strongest first: it holds a
@@ -27,21 +30,20 @@ export interface CommentBadge {
 export const NO_THREADS_BADGE: CommentBadge = { count: 0, state: 'read' };
 
 /** The key a node or edge goes by in a map of badges. */
-export function itemKey(item: BoardItem): string {
+export function itemKey(item: CommentItem): string {
   return `${item.kind}\u0000${item.id}`;
 }
 
 /** The node or edge a thread is about. */
-export function targetItem(target: CommentTarget): BoardItem {
+export function targetItem(target: CommentTarget): CommentItem {
   return target.kind === 'node'
     ? { kind: 'node', id: target.node.id }
     : { kind: 'edge', id: target.edge.id };
 }
 
 /** Whether the thread `entry` is about `item`. */
-export function isAbout(entry: SessionCommentThreadEntry, item: BoardItem): boolean {
-  const target = targetItem(entry.target);
-  return target.kind === item.kind && target.id === item.id;
+export function isAbout(entry: SessionCommentThreadEntry, item: CommentItem): boolean {
+  return sameItem(targetItem(entry.target), item);
 }
 
 /**
@@ -93,7 +95,7 @@ export function badgeLabel({ count, state }: CommentBadge): string {
  * The name the comment drawer gives `item` of `board`: a node's label, or an
  * edge's ends with its label; `null` when the board does not have it.
  */
-export function itemName(board: Board, item: BoardItem): string | null {
+export function itemName(board: Board, item: CommentItem): string | null {
   const label = (id: string) => board.nodes.find((node) => node.id === id)?.label ?? id;
   if (item.kind === 'node') {
     return board.nodes.some((node) => node.id === item.id) ? label(item.id) : null;
