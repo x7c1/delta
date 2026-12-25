@@ -8,6 +8,9 @@ import { straightenJogs } from './straighten';
 /** The id the grid has as a node of the graph around it, apart from board ids by its NUL. */
 const GRID_ID = '\u0000lanes';
 
+/** The space between the grid and the rest of the board where no edge joins them, px. */
+const BESIDE_GAP = 64;
+
 /** Coordinates that differ by less than this are the same, but for rounding, px. */
 const ROUNDING = 1e-3;
 
@@ -25,8 +28,11 @@ export interface PlacedLanes extends PlacedGraph {
  * `layoutGrid`). The rest of the board, when there is any, is laid out by
  * `placeAround`, which sees the grid as one node, with a fixed port for each
  * edge that crosses its border; the parts of such an edge inside and outside
- * the grid meet at its port. `placeAround` is also given the size of the
- * largest label on the edges it routes, to leave room for.
+ * the grid meet at its port. Where no edge crosses the border, the rest is laid
+ * out alone and the grid stands to its right, so a lane that is added or
+ * renamed widens the grid away from the rest and moves none of the rest.
+ * `placeAround` is also given the size of the largest label on the edges it
+ * routes, to leave room for.
  */
 export async function layoutWithLanes(
   board: Board,
@@ -49,7 +55,9 @@ export async function layoutWithLanes(
           id: node.id,
           ...(sizes.nodes.get(node.id) ?? { width: 0, height: 0 }),
         })),
-        { id: GRID_ID, width: grid.width, height: grid.height, ports },
+        ...(ports.length === 0
+          ? []
+          : [{ id: GRID_ID, width: grid.width, height: grid.height, ports }]),
       ],
       edges: outer.map((edge) => ({
         id: edge.id,
@@ -61,7 +69,7 @@ export async function layoutWithLanes(
   );
   const routes = straightened(placed, outer);
 
-  const at = placed.nodes.get(GRID_ID) ?? { x: 0, y: 0 };
+  const at = placed.nodes.get(GRID_ID) ?? besideAll(placed.nodes, routes);
   const move = <T extends Point>(item: T): T => ({ ...item, x: item.x + at.x, y: item.y + at.y });
   const nodes = new Map<string, Rect>();
   for (const { id } of board.nodes) {
@@ -93,6 +101,19 @@ export async function layoutWithLanes(
         { ...move(lane), column: { ...lane.column, x: lane.column.x + at.x } },
       ]),
     ),
+  };
+}
+
+/** Where the grid goes to the right of all that is placed, level with its top. */
+function besideAll(
+  nodes: ReadonlyMap<string, Rect>,
+  routes: ReadonlyMap<string, readonly Point[]>,
+): Point {
+  const rects = [...nodes.values()];
+  const points = [...routes.values()].flat();
+  return {
+    x: Math.max(...rects.map((rect) => rect.x + rect.width), ...points.map(({ x }) => x)) + BESIDE_GAP,
+    y: Math.min(...rects.map((rect) => rect.y), ...points.map(({ y }) => y)),
   };
 }
 

@@ -12,8 +12,8 @@ beside the conversation.
 - The **Board** button above the conversation opens the session's board in a
   pane beside the conversation, where you can also add, rename, annotate and
   remove its nodes, and connect, label and remove its arrows, yourself, and
-  comment on them to ask the agent about them, and delete a board you no
-  longer need from its tab.
+  comment on them to ask the agent about them, add, rename, reorder and
+  remove its lanes, and delete a board you no longer need from its tab.
 - A board can group its nodes into lanes, drawn as columns side by side: who
   does each step, say, or which system.
 - Delta lays the board out itself: the file holds the nodes, edges, lanes,
@@ -136,14 +136,10 @@ lane that has no node, never through a node.
 
 A board may mix nodes in lanes with nodes in none. The lanes then stand
 together as one block, and the other nodes are placed around it, in the
-direction of the arrows. A band is part of the drawing's empty space: clicking,
-double-clicking and dragging on it act as they do outside the lanes.
-
-The pane has no way to add or change lanes, or to move a node to another lane:
-ask the agent. A node you add in the pane is in no lane, wherever you
-double-click and also when you add it after a node in a lane, so it is drawn
-outside the block. When a lane is removed, its band goes at once and its nodes
-stay on the board, in no lane.
+direction of the arrows, or to its left when no arrow joins them to it. But for
+the strip at its top with the lane's name, a band is part of the drawing's
+empty space: clicking and dragging on it act as they do outside the lanes. How
+to change the lanes is under [Editing lanes](#editing-lanes).
 
 ## Editing nodes
 
@@ -151,17 +147,20 @@ You can change a board's nodes right on the drawing.
 
 - **Select** a node by clicking it. It is outlined, and a small toolbar
   appears just above it (below it when there is no room above) with **+**
-  (Add after), **Note**, the thread icon (Threads) and **×** (Remove), each
+  (Add after), **Note**, on a board with lanes the lane button (Lane, see
+  [Editing lanes](#editing-lanes)), the thread icon (Threads) and **×** (Remove), each
   icon named by its tooltip. Click empty space or press Escape to clear the
   selection. A node the pane cuts off is brought into view when you select
   or edit it.
 - **Add after** adds a node joined by a new arrow from the selected one and
   opens a name input on it. The add-node tool (a rounded square with a
   small **+**) in the column of drawing tools at the drawing's top left, or
-  a double-click on empty space, adds a node joined to nothing. The column
-  is apart from the zoom controls at the bottom left, and is shown whenever
-  the board can be edited, even when it has no nodes. The new node is
-  drawn dashed until you confirm its name with Enter or by leaving the input;
+  a double-click on empty space, adds a node joined to nothing. A node added
+  after another goes in the same lane as it, and one added by a double-click
+  inside a lane's band in that lane; any other goes in no lane. The
+  drawing tools are apart from the zoom controls at the bottom left, and are
+  shown whenever the board can be edited, even when it has no nodes. The new
+  node is drawn dashed until you confirm its name with Enter or by leaving the input;
   Escape, or an empty name, drops it. Nothing is written until you confirm.
 - **Rename** a node by a double-click on it, or Enter on the selected node:
   either turns its label into an input in place. Enter, or leaving the
@@ -208,6 +207,31 @@ Arrows are edited on the drawing the same way, with the same keys.
 - **Remove**, or Delete or Backspace on the selected arrow, removes it at
   once, without asking.
 
+## Editing lanes
+
+Lanes are edited on the drawing too, with the same keys.
+
+- **Add** a lane with the add-lane tool (a column with a small **+**), under
+  the add-node tool. A new column appears at the right end with a name input in
+  its header. As with a new node, Enter or leaving the input adds the lane, and
+  Escape, or an empty name, drops it.
+- **Select** a lane by clicking its header, the strip at the top of the column
+  with the name. A toolbar appears by it with **←** (Move left), **→** (Move right)
+  and **×** (Remove). Selecting a lane clears a selected node or arrow, and the
+  other way round.
+- **Rename** a lane by a double-click on its header, or Enter on the selected
+  lane; the input works as a node's name does.
+- **Move left** and **Move right** swap the lane with its neighbour. Move left is
+  disabled on the first lane, and Move right on the last.
+- **Remove**, or Delete or Backspace on the selected lane, removes it at once,
+  without asking. Its nodes stay on the board, in no lane.
+- **Move a node to another lane** with the lane button in the node's toolbar: it
+  opens a menu of the board's lanes and **No lane**, with the node's own
+  checked. Choose with a click, or with the arrow keys and Enter; Escape closes
+  the menu. A board without lanes has no such button.
+
+Nodes and lanes cannot be dragged.
+
 ## Undo and redo
 
 Ctrl+Z (Cmd+Z on a Mac) undoes your last edit of the board shown, and
@@ -215,8 +239,10 @@ Ctrl+Shift+Z (Cmd+Shift+Z) or Ctrl+Y redoes it. A removed node comes back
 with its name, its note, its lane and every arrow it took with it;
 a renamed node, a changed note, a relabelled arrow or a retitled board gets
 its old text back;
-an added node or arrow is removed again. A node or arrow that comes back
-keeps the id it had, so the agent can still name it by the id it read
+an added node, arrow or lane is removed again; a renamed or moved lane gets its
+name and place back, a node moved to another lane goes back to the one it was
+in, and a removed lane comes back in its place with its nodes in it. What comes
+back keeps the id it had, so the agent can still name it by the id it read
 before. An undo or redo is written to the board file at once, like any other
 edit, and a new edit clears what you could redo.
 

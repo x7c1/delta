@@ -1,4 +1,5 @@
 import type { Board } from '@delta/wire-gen';
+import { isNode } from './items';
 import type { Point } from './layout';
 import type { PlacedBoard } from './useBoardLayout';
 
@@ -35,7 +36,7 @@ export function connectTargetAt(placed: PlacedBoard, from: string, point: Point)
       const live: Board = {
         ...placed.board,
         nodes: placed.board.nodes.filter(
-          (node) => node.id !== placed.draft && !removing.nodes.has(node.id),
+          (node) => !isNode(placed.draft, node.id) && !removing.nodes.has(node.id),
         ),
         edges: placed.board.edges.filter((edge) => !removing.edges.has(edge.id)),
       };

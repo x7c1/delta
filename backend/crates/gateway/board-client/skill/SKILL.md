@@ -18,8 +18,8 @@ change boards only with the `delta-board` command.
 - Never edit a `.board.json` file directly, not even to fix it: run
   `delta-board`, which checks every change and keeps the file valid.
 - Ids are minted by delta and stable: a lane, node or edge keeps its id until
-  it is removed, and a node or edge the user removes and brings back with an
-  undo returns under the same id. Read them from the command's output (`added
+  it is removed, and one the user removes and brings back with an undo
+  returns under the same id. Read them from the command's output (`added
   node <id>`) or from `delta-board show`, and use them in later commands.
   `--id <id>` on `add-lane`, `add-node` and `add-edge` gives an id of your
   choice instead.

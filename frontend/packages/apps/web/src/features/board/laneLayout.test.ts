@@ -151,6 +151,34 @@ describe('the layout of a board with lanes', () => {
     expect(faults(outside, sizes, await layout(outside, sizes, null))).toEqual([]);
   });
 
+  it('keeps everything in place when a lane is added or gets a longer name', async () => {
+    const loose = ['a', 'b', 'c', 'd'];
+    const edges = ['a>b', 'a>c', 'c>d', 'd>a'];
+    const named = (lanes: string[], nodes: string[], name: string) => {
+      const board = lanedBoard([...lanes, 'last'], nodes, edges);
+      board.lanes[lanes.length].label = name;
+      return board;
+    };
+    for (const [lanes, nodes] of [
+      [[], loose],
+      [['one'], loose],
+      [['one'], [...loose, 'one/e', 'last/f']],
+    ]) {
+      const short = named(lanes, nodes, 'x');
+      const long = named(lanes, nodes, 'a much longer name than before');
+      const before = await layout(short, lanedSizes(short), null);
+      const after = await layout(long, lanedSizes(long), before);
+
+      expect(faults(long, lanedSizes(long), after)).toEqual([]);
+      for (const id of [...loose, ...lanes]) {
+        const placed = (of: BoardLayout) => of.nodes.get(id) ?? of.lanes.get(id);
+        expect(placed(after), id).toMatchObject({ x: placed(before)?.x, y: placed(before)?.y });
+      }
+      expect(after.lanes.get('last')?.x).toBe(before.lanes.get('last')?.x);
+      expect(after.lanes.get('last')?.y).toBe(before.lanes.get('last')?.y);
+    }
+  });
+
   it('routes an edge from a node in a lane to itself round it', async () => {
     const board = lanedBoard(['one'], ['one/a', 'one/b'], ['a>b', 'a>a:again']);
     const sizes = lanedSizes(board);

@@ -8,6 +8,13 @@ import { EMPTY_HISTORY, historyEntry, recordEdit, type BoardHistory } from './hi
 import { notePersonRevision } from './personRevisions';
 
 /**
+ * An edit's operations, or a function that makes them from the board. It is
+ * called just before the edit is posted, once the edits asked for earlier have
+ * been answered, so it sees what they changed.
+ */
+export type BoardEditOps = BoardOp[] | ((board: Board) => BoardOp[]);
+
+/**
  * The one way the pane writes a session's boards: a person's edits, and the
  * undoing and redoing of them (see `history`).
  */
@@ -15,9 +22,10 @@ export interface BoardWriter {
   /**
    * Post `ops` to the board at `path` as a person's edit. Once it is applied
    * it is that board's last edit to undo, and nothing is left to redo;
-   * `onRefused` runs when it is refused.
+   * `onRefused` runs when it is refused. Nothing is posted when there is no
+   * operation.
    */
-  edit: (path: string, ops: BoardOp[], onRefused?: () => void) => void;
+  edit: (path: string, ops: BoardEditOps, onRefused?: () => void) => void;
   /** Undo the person's last edit of the board at `path`, if there is one. */
   undo: (path: string) => void;
   /** Redo the person's last undone edit of the board at `path`, if any. */
@@ -117,9 +125,14 @@ export function useBoardWriter(sessionId: SessionId, report: WriteReport): Board
       });
 
     return {
-      edit: (path: string, ops: BoardOp[], onRefused?: () => void) =>
+      edit: (path: string, asked: BoardEditOps, onRefused?: () => void) =>
         enqueue(async () => {
           const before = boardAt(path);
+          const ops =
+            typeof asked !== 'function' ? asked : before === undefined ? [] : asked(before);
+          if (ops.length === 0) {
+            return;
+          }
           const answer = await post(path, ops, 'change the board');
           if (answer === undefined) {
             onRefused?.();

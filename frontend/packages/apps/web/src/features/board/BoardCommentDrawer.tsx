@@ -5,9 +5,8 @@ import { ResizeHandle } from '../workspace/ResizeHandle';
 import { CrossIcon, ThreadIcon } from './BoardIcons';
 import { CommentReply } from './CommentReply';
 import { CommentThreadView, type Notified } from './CommentThreadView';
-import { isAbout, itemKey, itemName } from './comments';
+import { isAbout, itemKey, itemName, type CommentItem } from './comments';
 import type { CommentReveal } from './useBoardComments';
-import type { BoardItem } from './useBoardEditor';
 
 /**
  * The least height the reader can give the drawer, px: its heading, its input
@@ -53,7 +52,7 @@ export function BoardCommentDrawer({
   sessionId: SessionId;
   path: string;
   board: Board;
-  item: BoardItem;
+  item: CommentItem;
   /** Every thread of the board, in the server's order. */
   threads: readonly SessionCommentThreadEntry[];
   /** What the drawer was last opened on, with the comment asked for, if any. */

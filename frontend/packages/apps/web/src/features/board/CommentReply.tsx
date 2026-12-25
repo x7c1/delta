@@ -8,8 +8,7 @@ import type { AgentNotice } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { SendButton } from '../composer/SendButton';
 import { FLOATING_CARD_CLASS } from '../transcript/floatingCard';
-import { noticeText } from './comments';
-import type { BoardItem } from './useBoardEditor';
+import { noticeText, type CommentItem } from './comments';
 
 /**
  * What the input says over itself after a send that went wrong: that the
@@ -48,7 +47,7 @@ export function CommentReply({
 }: {
   sessionId: SessionId;
   path: string;
-  item: BoardItem;
+  item: CommentItem;
   threadId: string | null;
   /** Whether the input takes the focus when it appears. */
   focus: boolean;

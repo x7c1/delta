@@ -39,6 +39,68 @@ describe('Menu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
+  it('moves the focus with the arrows, Home and End, round the ends', () => {
+    render(
+      <Menu
+        label="Session actions"
+        items={['One', 'Two', 'Three'].map((label) => ({ label, onSelect: vi.fn() }))}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Session actions' }));
+    const press = (key: string) => {
+      fireEvent.keyDown(document.activeElement as Element, { key });
+      return document.activeElement?.textContent;
+    };
+
+    expect(document.activeElement).toHaveTextContent('One');
+    expect(press('ArrowDown')).toBe('Two');
+    expect(press('End')).toBe('Three');
+    expect(press('ArrowDown')).toBe('One');
+    expect(press('ArrowUp')).toBe('Three');
+    expect(press('Home')).toBe('One');
+  });
+
+  it('keeps an Escape pressed in the panel from what is around it', () => {
+    const onKeyDown = vi.fn();
+    render(
+      <div onKeyDown={onKeyDown}>
+        <Menu label="Session actions" items={[{ label: 'Close', onSelect: vi.fn() }]} />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Session actions' }));
+
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Close' }), { key: 'Escape' });
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(onKeyDown).not.toHaveBeenCalled();
+  });
+
+  it('offers a choice under its own icon, the current one checked and focused', () => {
+    const item = (label: string, checked: boolean) => ({ label, checked, onSelect: vi.fn() });
+    const placePanel = vi.fn(() => ({ left: 7 }));
+    render(
+      <Menu
+        label="Lane"
+        title="Lane"
+        icon={<svg data-testid="icon" />}
+        placePanel={placePanel}
+        items={[item('One', false), item('Two', true)]}
+      />,
+    );
+    const trigger = screen.getByRole('button', { name: 'Lane' });
+    expect(trigger).toContainElement(screen.getByTestId('icon'));
+    expect(trigger).toHaveAttribute('title', 'Lane');
+
+    fireEvent.click(trigger);
+
+    const [one, two] = screen.getAllByRole('menuitemradio');
+    expect(one).toHaveAttribute('aria-checked', 'false');
+    expect(two).toHaveAttribute('aria-checked', 'true');
+    expect(two).toHaveFocus();
+    expect(placePanel).toHaveBeenCalledWith(screen.getByRole('menu'), trigger);
+    expect(screen.getByRole('menu')).toHaveStyle({ left: '7px' });
+  });
+
   it('closes on click outside', () => {
     render(
       <div>

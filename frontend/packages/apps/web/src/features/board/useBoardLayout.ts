@@ -3,7 +3,8 @@ import type { SessionId } from '@delta/model';
 import type { Board } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import type { BoardChanges } from './changes';
-import { withDraft, type BoardDraft } from './draft';
+import { draftItem, withDraft, type BoardDraft } from './draft';
+import type { BoardItem } from './items';
 import {
   fetchKeptLayout,
   forgetPendingLayoutSaves,
@@ -39,10 +40,10 @@ export interface PlacedBoard {
   /** The revision of the newest version. */
   revision: string;
   /**
-   * The id of the draft node drawn on `board` (see `withDraft`), or `null`
+   * The node or lane drawn on `board` as a draft (see `withDraft`), or `null`
    * when none is.
    */
-  draft: string | null;
+  draft: BoardItem | null;
   /**
    * The nodes and edges of `board` that the newest version removed and that
    * stay where they were for a moment (see `Removals`).
@@ -147,10 +148,10 @@ export function useBoardLayout(
     const taken = removals.current.removals.take(board, previous?.board ?? null);
     const removing = taken.removing;
     const merged = withDraft(taken.board, draft);
-    const draftId = merged === taken.board || draft === null ? null : draft.node.id;
+    const drawn = merged === taken.board || draft === null ? null : draftItem(draft);
     // Neither what is being removed nor the draft is kept across reloads.
     const unkept =
-      draftId === null ? removing.nodes : new Set([...removing.nodes, draftId]);
+      drawn?.kind === 'node' ? new Set([...removing.nodes, drawn.id]) : removing.nodes;
     let cancelled = false;
     const measure = createTextMeasurer(fontFamily);
     const measured = new Map(
@@ -196,7 +197,7 @@ export function useBoardLayout(
         const placed: PlacedBoard = {
           board: merged,
           revision,
-          draft: draftId,
+          draft: drawn,
           removing,
           measured,
           layout: result,
