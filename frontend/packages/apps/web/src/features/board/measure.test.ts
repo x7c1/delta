@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_TEXT_WIDTH, measureNode, NOTE_FONT, wrapNote, type TextMeasurer } from './measure';
+import {
+  MAX_TEXT_WIDTH,
+  measureLaneName,
+  measureNode,
+  NOTE_FONT,
+  wrapNote,
+  type TextMeasurer,
+} from './measure';
 
 /** Every character is 10 px wide. */
 const measure: TextMeasurer = (text) => text.length * 10;
@@ -18,6 +25,14 @@ describe('wrapNote', () => {
     // One fits a line, two do not.
     const word = 'x'.repeat(MAX_TEXT_WIDTH / 10 - 1);
     expect(wrapNote(`a\n${word} ${word}\nb`, measure)).toEqual(['a', word, word, 'b']);
+  });
+});
+
+describe('measureLaneName', () => {
+  it('is as wide as the name, up to the width a node’s text may take', () => {
+    expect(measureLaneName('Shop', measure).width).toBeGreaterThanOrEqual(40);
+    expect(measureLaneName('Shop', measure).width).toBeLessThan(45);
+    expect(measureLaneName('x'.repeat(200), measure).width).toBe(MAX_TEXT_WIDTH);
   });
 });
 

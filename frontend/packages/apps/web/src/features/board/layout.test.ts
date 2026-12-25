@@ -12,6 +12,7 @@ import {
   previousFromKept,
   setLayoutEngineFactory,
   type BoardLayout,
+  type BoardSizes,
   type LayoutEngine,
   type Point,
   type Rect,
@@ -33,13 +34,20 @@ function board(ids: string[], edges: string[]): Board {
   };
 }
 
-function sizes(subject: Board): Map<string, Size> {
-  return new Map(
-    subject.nodes.map((node, index) => [
-      node.id,
-      // Varied widths, so placement is not trivially symmetric.
-      { width: 80 + (index % 3) * 30, height: 36 },
-    ]),
+/** `nodes` as the sizes of a board with no labels and no lanes. */
+function nodeSizes(nodes: Map<string, Size>): BoardSizes {
+  return { nodes, edgeLabels: new Map(), laneNames: new Map() };
+}
+
+function sizes(subject: Board): BoardSizes {
+  return nodeSizes(
+    new Map(
+      subject.nodes.map((node, index) => [
+        node.id,
+        // Varied widths, so placement is not trivially symmetric.
+        { width: 80 + (index % 3) * 30, height: 36 },
+      ]),
+    ),
   );
 }
 
@@ -73,7 +81,7 @@ describe('layout', () => {
     for (const node of subject.nodes) {
       const rect = result.nodes.get(node.id);
       expect(rect, node.id).toBeDefined();
-      expect(rect).toMatchObject(measured.get(node.id) ?? {});
+      expect(rect).toMatchObject(measured.nodes.get(node.id) ?? {});
     }
     for (const edge of subject.edges) {
       const route = result.edges.get(edge.id) ?? [];
@@ -146,6 +154,7 @@ describe('layout', () => {
         [...first.nodes].map(([id, rect]) => [id, { ...rect, x: rect.x + 40, y: rect.y + 24 }]),
       ),
       edges: new Map(),
+      lanes: new Map(),
     };
 
     const second = await layout(GROWN_DIAMOND, sizes(GROWN_DIAMOND), previous);
@@ -222,8 +231,10 @@ describe('straightening edge jogs', () => {
     // ELK leaves `n2>n4` (`e-1`) with a jog of 1 px here.
     const subject = board(['n0', 'n1', 'n2', 'n3', 'n4'], ['n2>n3', 'n2>n4', 'n3>n4']);
     const widths = [80, 120, 110, 70, 150];
-    const measured = new Map(
-      subject.nodes.map((node, index) => [node.id, { width: widths[index], height: 36 }]),
+    const measured = nodeSizes(
+      new Map(
+        subject.nodes.map((node, index) => [node.id, { width: widths[index], height: 36 }]),
+      ),
     );
 
     const raw = await elkLayout(subject, measured, null);
@@ -434,6 +445,7 @@ describe('drawingBounds', () => {
           ],
         ],
       ]),
+      lanes: new Map(),
     };
     const labels = placeLabels(placed.edges, new Map([['e', { width: 60, height: 16 }]]));
     // The loop's vertical run, x = 20 from y 60 to 180, is the longest piece (the runs out and back are 100).
@@ -449,13 +461,14 @@ describe('drawingBounds', () => {
     const placed: BoardLayout = {
       nodes: new Map([['a', { x: 10, y: 20, width: 30, height: 40 }]]),
       edges: new Map(),
+      lanes: new Map(),
     };
 
     expect(drawingBounds(placed, new Map())).toEqual({ x: 10, y: 20, width: 30, height: 40 });
   });
 
   it('is null for an empty board', () => {
-    expect(drawingBounds({ nodes: new Map(), edges: new Map() }, new Map())).toBeNull();
+    expect(drawingBounds({ nodes: new Map(), edges: new Map(), lanes: new Map() }, new Map())).toBeNull();
   });
 });
 

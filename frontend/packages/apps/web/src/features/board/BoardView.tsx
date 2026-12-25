@@ -11,13 +11,14 @@ import { EdgeToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
 import { boardChanges, type BoardChanges } from './changes';
 import { FIT_VIEW } from './fitView';
 import { KeepViewport } from './KeepViewport';
+import { LaneBands } from './LaneBands';
 import type { BoardViewport } from './keptViews';
 import { itemKey, NO_THREADS_BADGE, type CommentBadge } from './comments';
 import type { CommentReveal } from './useBoardComments';
 import { connectTargetAt } from './connect';
 import { ConnectionTarget } from './ConnectionTarget';
 import { EditActionsContext } from './editActions';
-import { anyNodeMoved, type Rect } from './layout';
+import { anyNodeMoved, type Point, type Rect } from './layout';
 import { MAX_TEXT_WIDTH } from './measure';
 import { isEdge, isNode, type BoardEditor, type BoardItem } from './useBoardEditor';
 import type { PlacedBoard } from './useBoardLayout';
@@ -38,7 +39,7 @@ const BOUNDS_NODE_ID = '\u0000bounds';
 
 /**
  * An invisible node spanning the whole drawing. React Flow fits nodes only,
- * and an edge route or label can lie outside every node, so this node is what
+ * and an edge route, a label or a lane can lie outside every node, so this node is what
  * makes the first view and the fit control show all of it. It cannot be
  * selected, focused, dragged or clicked — a click on it is a click on the
  * empty space under it — is hidden from assistive technology,
@@ -143,6 +144,13 @@ function badgeOf(comments: DrawnComments, item: BoardItem): CommentBadge | null 
     : null;
 }
 
+/** Whether `point` of the drawing of `placed` lies on a lane's band. */
+function isOnLane({ layout }: PlacedBoard, { x, y }: Point): boolean {
+  return [...layout.lanes.values()].some(
+    (lane) => x >= lane.x && x <= lane.x + lane.width && y >= lane.y && y <= lane.y + lane.height,
+  );
+}
+
 /** How much more than its node a note input needs in view, px. */
 const NOTE_EDITOR_EXTRA = { width: MAX_TEXT_WIDTH, height: 110 };
 const NO_EXTRA = { width: 0, height: 0 };
@@ -151,6 +159,8 @@ const NO_EXTRA = { width: 0, height: 0 };
  * One laid-out board: React Flow with every node at its layout rectangle and
  * every edge along its route. Nodes cannot be dragged; the reader pans and
  * zooms, and hovering an edge or its label highlights that edge.
+ *
+ * The board's lanes are drawn as bands behind both (see `LaneBands`).
  *
  * The person edits nodes and edges on the drawing itself, through `editor`.
  * Clicking a node selects it and shows a toolbar of its actions just above it;
@@ -337,15 +347,18 @@ export function BoardView({
     () =>
       placed.board.edges.map((edge): RouteFlowEdge => {
         const removing = placed.removing.edges.has(edge.id);
+        const points = placed.layout.edges.get(edge.id) ?? [];
+        const labelBox = placed.labels.get(edge.id);
         return {
           id: edge.id,
           type: 'route',
           source: edge.from,
           target: edge.to,
           data: {
-            points: placed.layout.edges.get(edge.id) ?? [],
+            points,
             label: edge.label,
-            labelBox: placed.labels.get(edge.id),
+            labelBox,
+            onLane: points.length > 1 && isOnLane(placed, labelCentre(points, labelBox)),
             changed: !removing && marked.edges.has(edge.id),
             removing,
             selected: !removing && isEdge(selected, edge.id),
@@ -555,6 +568,7 @@ export function BoardView({
           )}
           <Controls showInteractive={false} fitViewOptions={FIT_VIEW} />
           <DrawingTools tools={tools} />
+          <LaneBands placed={placed} />
           <ConnectionTarget placed={placed} />
           {selectedNode !== null && selectedRect !== undefined && toolbarShown && !posting && (
             <NodeToolbar

@@ -66,6 +66,7 @@ function placedBoard(labels: string[], width: number): PlacedBoard {
           ],
         ],
       ]),
+      lanes: new Map(),
     },
     labels: new Map(),
     bounds: { x: -10, y: -10, width: width + 20, height: labels.length * 100 },
