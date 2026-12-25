@@ -510,9 +510,13 @@
 /* The drawing's editing tools (see DrawingTools): a column at the top left,
  * over the nodes, edges, badges and the selected item's toolbar, so it stays
  * usable when one of them comes near. Its buttons are React Flow's controls
- * buttons in colour, but larger and apart from each other; only they take the
- * pointer, so the column's margin and the gaps stay the drawing's. */
+ * buttons, but larger, apart from each other, and in the colours of the
+ * selected item's toolbar, whose icons stand out more from their background;
+ * only they take the pointer, so the column's margin and the gaps stay the
+ * drawing's. */
 .delta-board .delta-board-tools {
+  --xy-controls-button-background-color: rgb(var(--delta-color-surface));
+  --xy-controls-button-color: rgb(var(--delta-color-fg));
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -530,14 +534,14 @@
 }
 
 /* The board's icons are stroked, where React Flow fills its controls'. Here
- * they nearly fill the button, in a finer stroke than elsewhere: React Flow
- * caps a control's icon at 12px, and a stroked icon already draws inside its
- * own margin, so a capped icon is too small to read. */
+ * they nearly fill the button, in a slightly finer stroke than elsewhere:
+ * React Flow caps a control's icon at 12px, and a stroked icon already draws
+ * inside its own margin, so a capped icon is too small to read. */
 .delta-board .delta-board-tool svg {
   fill: none;
   max-width: 30px;
   max-height: 30px;
-  stroke-width: 1.25;
+  stroke-width: 1.6;
 }
 
 /* What a new version removed, kept where it was for a moment before the board
