@@ -227,6 +227,22 @@ test('a person adds two lanes and moves a node into one of them', async ({ page 
 
   const node = page.getByTestId('board-node').filter({ hasText: 'delta-server' });
   await node.click();
+  // The lane button, a menu's, lines up with the plain buttons beside it.
+  const buttons = await page
+    .getByTestId('board-node-toolbar')
+    .getByRole('button')
+    .evaluateAll((all) =>
+      all.map((button) => {
+        const box = button.getBoundingClientRect();
+        const icon = button.querySelector('svg')!.getBoundingClientRect();
+        const middle = icon.y + icon.height / 2 - box.y - box.height / 2;
+        return { top: box.y, width: box.width, height: box.height, iconOff: Math.round(middle) };
+      }),
+    );
+  expect(buttons).toHaveLength(5);
+  for (const button of buttons) {
+    expect(button).toEqual({ ...buttons[0], iconOff: 0 });
+  }
   await page.getByRole('button', { name: 'Lane', exact: true }).click();
   await page.getByRole('menuitemradio', { name: 'Delta' }).click();
 
