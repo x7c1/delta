@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { SessionId } from '@delta/model';
 import { useNavStore } from '../../store/navStore';
-import type { BoardItem } from './useBoardEditor';
+import type { BoardItem } from './items';
 import { chooseBoard } from './useSessionBoard';
 
 /** One comment: its thread, and its place in it from 0. */
@@ -10,7 +10,7 @@ export interface CommentPlace {
   index: number;
 }
 
-/** A node or edge whose threads something outside the board pane asked for. */
+/** What on a board, whose threads something outside the board pane asked for. */
 export interface CommentsRequest {
   sessionId: SessionId;
   path: string;
@@ -31,7 +31,8 @@ export const useCommentsRequestStore = create<{
 /**
  * Open the board pane of `sessionId`, the focused session, on the board at
  * `path`, with the comment drawer open on `item` and `item` in view, scrolled
- * to `comment` when given. A node or edge no longer on the board leaves the board shown with no drawer.
+ * to `comment` when given. What is no longer on the
+ * board leaves the board shown with no drawer.
  */
 export function openBoardComments(
   sessionId: SessionId,

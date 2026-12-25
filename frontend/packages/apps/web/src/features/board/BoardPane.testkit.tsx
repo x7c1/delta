@@ -24,10 +24,12 @@ export function board(id: string, title: string, labels: string[]): Board {
   return {
     id,
     title,
+    lanes: [],
     nodes: labels.map((label, index) => ({
       id: `n${index}`,
       label,
       note: index === 0 ? `about ${label}` : null,
+      lane: null,
     })),
     edges: labels.slice(1).map((_, index) => ({
       id: `e${index}`,
@@ -68,7 +70,11 @@ export async function warmUpLayout(): Promise<void> {
   const warm = board('warm-up', 'Warm-up', ['a', 'b']);
   await layout(
     warm,
-    new Map(warm.nodes.map((node) => [node.id, { width: 40, height: 20 }])),
+    {
+      nodes: new Map(warm.nodes.map((node) => [node.id, { width: 40, height: 20 }])),
+      edgeLabels: new Map(),
+      laneNames: new Map(),
+    },
     null,
   );
 }

@@ -3,9 +3,11 @@
 ## Overview
 
 A board is a diagram of boxes (nodes) and arrows (edges) that the user and an
-agent both edit, saved as a `.board.json` file in the user's repository. The
-board API is how an agent reads and changes the boards in its session's working
-directory. It is a surface of its own, beside the browser's `/api/*`:
+agent both edit, saved as a `.board.json` file in the user's repository
+([The board file](#the-board-file)). Its nodes may be grouped into columns
+(lanes). The board API is how an agent reads and changes the boards in its
+session's working directory. It is a surface of its own, beside the browser's
+`/api/*`:
 
 - It takes a **board token** — a credential minted per session — instead of
   the per-run bearer token, so an agent can change boards and nothing else.
@@ -15,7 +17,7 @@ directory. It is a surface of its own, beside the browser's `/api/*`:
 - Six endpoints for boards — list them, create one, read one, apply a batch
   of operations to one, read what a person changed on one since the
   session last looked, and delete one — and four for the
-  [comment threads](#comment-threads) on a board's nodes and edges.
+  [comment threads](#comment-threads) on a board's nodes, edges and lanes.
 - Reading a board, and applying operations to one, answers the file's
   **revision**, a digest of its bytes, so a reader can tell versions of a
   board apart whoever wrote them.
@@ -78,6 +80,45 @@ It must:
 A path that breaks a rule is refused with `400`, `code` `board_path_invalid`,
 and `kind` naming the rule, before any file is opened or created.
 
+## The board file
+
+A board is a JSON file that holds only meaning, never a position. Delta writes
+it in one layout, with one lane, node or edge per line, so a diff shows only
+what changed:
+
+```json
+{
+  "delta-board": 1,
+  "id": "b-3f9a1c2d",
+  "title": "Orders",
+  "lanes": [
+    {"id": "shop", "label": "Shop"},
+    {"id": "l-52b09e1f", "label": "Warehouse"}
+  ],
+  "nodes": [
+    {"id": "order", "label": "Order", "note": "paid online", "lane": "shop"},
+    {"id": "pack", "label": "Pack", "lane": "l-52b09e1f"}
+  ],
+  "edges": [
+    {"id": "e-7c21a0b4", "from": "order", "to": "pack", "label": "starts"}
+  ]
+}
+```
+
+- `"delta-board"` is the format version.
+- An id is lowercase letters, digits and hyphens, starts with a letter or
+  digit, and is at most 64 bytes. Lane ids are unique among the lanes, node
+  ids among the nodes and edge ids among the edges.
+- The title and every label are one line and not blank. A `note` may span
+  lines.
+- `lanes` are the columns that group the nodes, in order from left to right:
+  a lane's place in the list is its place on the board. The key is left out
+  when the board has no lanes.
+- A node may belong to one lane, named by `lane`, which must be a lane of the
+  board. An edge belongs to none.
+- A node's `note` and `lane` and an edge's `label` are left out when there is
+  none.
+
 ## Errors
 
 A failure carries the server's error shape — a readable `error` and a stable
@@ -99,7 +140,7 @@ A failure carries the server's error shape — a readable `error` and a stable
 | `401` | — | No live board token (no body). |
 | `404` | `board_not_found` | No regular file is at the path. |
 | `404` | `session_not_found` | A [browser endpoint](#browser-endpoints) named a session that does not exist. |
-| `404` | `thread_not_found` | The board has no such [comment thread](#comment-threads), or the thread's node or edge is not on the board now. |
+| `404` | `thread_not_found` | The board has no such [comment thread](#comment-threads), or the thread's target is not on the board now. |
 | `409` | `board_exists` | A board is created where a file already is. |
 | `422` | `board_unreadable` | The file is not a board this server reads. Never written. |
 | `422` | `board_invalid` | A new board breaks a rule of the model (an empty title). |
@@ -115,8 +156,9 @@ written by a newer Delta), `unknown_key`, `malformed` (a key missing, given
 twice, or of the wrong type) and `invalid_board` (the content breaks a board
 rule).
 
-The `kind` of a refused board is one of `invalid_id`, `duplicate_node`,
-`duplicate_edge`, `empty_text`, `line_break`, `dangling_edge`,
+The `kind` of a refused board or batch is one of `invalid_id`,
+`duplicate_lane`, `duplicate_node`, `duplicate_edge`, `empty_text`,
+`line_break`, `dangling_lane`, `dangling_edge`, `unknown_lane`,
 `unknown_node`, `unknown_edge` and `mint_exhausted`.
 
 The `kind` of a refused comment is `unknown_node` or `unknown_edge` (a thread
@@ -186,9 +228,10 @@ file.
     "board": {
       "id": "b-3f9a1c2d",
       "title": "Orders",
+      "lanes": [{ "id": "shop", "label": "Shop" }],
       "nodes": [
-        { "id": "customer", "label": "Customer", "note": "buys books" },
-        { "id": "order", "label": "Order", "note": null }
+        { "id": "customer", "label": "Customer", "note": "buys books", "lane": null },
+        { "id": "order", "label": "Order", "note": null, "lane": "shop" }
       ],
       "edges": [{ "id": "e-7c21a0b4", "from": "customer", "to": "order", "label": null }]
     },
@@ -213,8 +256,8 @@ file.
 ### `POST /board/board/ops`
 
 Applies a batch of operations to the board at `?path=<board path>`, in order
-and atomically, and writes the file. A later operation may name a node an
-earlier one added, so give such a node an explicit `id`.
+and atomically, and writes the file. A later operation may name a lane or
+node an earlier one added, so give such a lane or node an explicit `id`.
 
 ```json
 {
@@ -230,13 +273,19 @@ The operations:
 
 | Operation | Does |
 |---|---|
-| `{"op": "add-node", "id"?, "label", "note"?}` | Appends a node; with no `id`, one is minted (`n-<token>`). |
-| `{"op": "set-node", "id", "label"?, "note"?}` | Changes a node. A missing field is left; `"note": null` clears the note. |
+| `{"op": "add-lane", "id"?, "label", "before"?}` | Adds a lane in front of the lane `before`, or at the right end when it is missing; with no `id`, one is minted (`l-<token>`). |
+| `{"op": "set-lane", "id", "label"?, "before"?}` | Changes a lane's label and/or moves it in front of the lane `before`. A missing field is left; `"before": null` moves it to the right end, and `before` naming the lane itself leaves it where it is. |
+| `{"op": "remove-lane", "id"}` | Removes a lane. Its nodes stay on the board, in no lane. |
+| `{"op": "add-node", "id"?, "label", "note"?, "lane"?}` | Appends a node, in the lane `lane` when given; with no `id`, one is minted (`n-<token>`). |
+| `{"op": "set-node", "id", "label"?, "note"?, "lane"?}` | Changes a node. A missing field is left; `"note": null` clears the note, and `"lane": null` takes the node out of its lane. |
 | `{"op": "remove-node", "id"}` | Removes a node and every edge touching it. |
 | `{"op": "add-edge", "id"?, "from", "to", "label"?}` | Appends an edge; with no `id`, one is minted (`e-<token>`). A given id must be free, as for `add-node`; the board pane gives one to bring back an edge it removed. |
 | `{"op": "set-edge", "id", "from"?, "to"?, "label"?}` | Moves an edge's ends and/or changes its label; the edge keeps its id. A missing field is left; `"label": null` clears the label. A new end must be a node on the board (`unknown_node` otherwise). |
 | `{"op": "remove-edge", "id"}` | Removes an edge. |
 | `{"op": "set-board", "title"}` | Changes the board's title, which follows the rules of a title (not empty after trimming, no line break). The board's `id` and its file's path stay as they are. |
+
+A lane that an operation names and the board does not have is refused with
+`unknown_lane`, and an `add-lane` with an id in use with `duplicate_lane`.
 
 An unknown operation or field is refused (plain-text `422` from the
 framework), so a misspelled field is never silently dropped.
@@ -246,7 +295,7 @@ framework), so a misspelled field is never silently dropped.
 
   ```json
   {
-    "board": { "id": "b-3f9a1c2d", "title": "Orders", "nodes": ["…"], "edges": ["…"] },
+    "board": { "id": "b-3f9a1c2d", "title": "Orders", "lanes": [], "nodes": ["…"], "edges": ["…"] },
     "applied": [
       { "kind": "node-added", "id": "customer" },
       { "kind": "node-added", "id": "order" },
@@ -256,9 +305,10 @@ framework), so a misspelled field is never silently dropped.
   }
   ```
 
-  The other results are `node-set`, `edge-set`, `edge-removed`,
-  `node-removed`, which also lists the `edges` the removal took, and
-  `board-set`, whose `id` is the board's own.
+  The other results are `lane-added`, `lane-set`, `lane-removed`, which also
+  lists the `nodes` that were in the lane and are in none now, `node-set`,
+  `edge-set`, `edge-removed`, `node-removed`, which also lists the `edges` the
+  removal took, and `board-set`, whose `id` is the board's own.
 - **404** — no board at the path.
 - **422** — the file cannot be read as a board (`board_unreadable`; a board of
   another format version is never rewritten), or an operation was refused
@@ -308,7 +358,8 @@ author, so the next call answers only what came after.
         "op": { "kind": "node-set",
                 "node": { "id": "n-1a2b", "label": "API server" },
                 "renamed_from": "API",
-                "note": { "change": "kept" } } },
+                "note": { "change": "kept" },
+                "lane": { "change": "kept" } } },
       { "author": "person", "recorded_at": "2026-12-19T09:31:00Z",
         "op": { "kind": "node-removed",
                 "node": { "id": "n-3c4d", "label": "Cache" },
@@ -326,8 +377,11 @@ author, so the next call answers only what came after.
 
   | `kind` | Fields |
   |---|---|
-  | `node-added` | `node` (`id`, `label`), `note` |
-  | `node-set` | `node` with the label after; `renamed_from`, the label before when it changed; `note`: `{"change": "kept"}`, `{"change": "set", "text"}` or `{"change": "cleared"}` |
+  | `lane-added` | `lane` (`id`, `label`); `before`, the lane it was put in front of (`null` at the right end) |
+  | `lane-set` | `lane` with the label after; `renamed_from`, the label before when it changed; `moved`: `{"change": "kept"}`, `{"change": "before", "lane"}` or `{"change": "to-right-end"}` |
+  | `lane-removed` | `lane`, and the `nodes` it left in no lane |
+  | `node-added` | `node` (`id`, `label`), `note`, and `lane`, the lane it was added in (`null` when none) |
+  | `node-set` | `node` with the label after; `renamed_from`, the label before when it changed; `note`: `{"change": "kept"}`, `{"change": "set", "text"}` or `{"change": "cleared"}`; `lane`: `{"change": "kept"}` or `{"change": "moved", "from", "to"}`, each a lane or `null` for none |
   | `node-removed` | `node`, and the `edges` the removal took |
   | `edge-added` | `edge`: `id`, `from` and `to` (each `id`, `label`), `label` |
   | `edge-set` | `edge` with its ends and label after (`null` when cleared), `old_label` (the label before; the same as `edge.label` when it was left), `old_from` and `old_to` (the end before, `id` and `label`, when that end moved; `null` when it stayed) |
@@ -342,19 +396,19 @@ author, so the next call answers only what came after.
 ## Comment threads
 
 A comment thread is a conversation between a person and the agent about one
-node or one edge of a board. Threads are kept in the server's database, not
+node, edge or lane of a board. Threads are kept in the server's database, not
 in the board file:
 
 - A thread belongs to a board by the board's own `id`, like the
-  [recorded changes](#recorded-changes), and names its target by kind (`node`
-  or `edge`) and id. Its id is minted: `t-` and eight hex digits.
+  [recorded changes](#recorded-changes), and names its target by kind (`node`,
+  `edge` or `lane`) and id. Its id is minted: `t-` and eight hex digits.
 - Each comment has its author (`agent` or `person`), the session it was
   written from, its body and when it was written. A body is not empty after
   trimming, at most 4000 characters, and may span lines. Comments are kept
   when the session that wrote them is deleted.
-- A thread is not deleted when its node or edge leaves the board: the same
+- A thread is not deleted when its target leaves the board: the same
   board can differ between worktrees and branches. Every read checks the
-  target against the board as read now: a thread whose node or edge is not on
+  target against the board as read now: a thread whose target is not on
   the board is left out of the listing and answered `404` (`thread_not_found`)
   when read or replied to, and shows again once the board has that id again.
 - A thread **awaits the agent's reply** when its newest comment is a
@@ -378,7 +432,7 @@ The threads of the board at `?path=<board path>` whose target the board has
 now: those awaiting the agent's reply first, then, within each group, the one
 written in most recently first.
 
-- **200** — each thread with its target as the board names it now (a node's
+- **200** — each thread with its target as the board names it now (a node's or a lane's
   `label`; an edge's ends with their labels, and its own label), how many
   comments it has, and who wrote last and when:
 
@@ -396,7 +450,11 @@ written in most recently first.
                               "to": { "id": "n-q", "label": "Queue" },
                               "label": "enqueues" } },
         "comments": 1, "last_author": "agent",
-        "last_written_at": "2026-12-20T02:00:00Z", "awaiting_reply": false }
+        "last_written_at": "2026-12-20T02:00:00Z", "awaiting_reply": false },
+      { "id": "t-5a6b7c8d",
+        "target": { "kind": "lane", "lane": { "id": "l-3c4d", "label": "Backend" } },
+        "comments": 1, "last_author": "agent",
+        "last_written_at": "2026-12-20T01:00:00Z", "awaiting_reply": false }
     ]
   }
   ```
@@ -405,7 +463,7 @@ written in most recently first.
 
 ### `POST /board/board/threads`
 
-Starts a thread on a node or edge of the board at `?path=<board path>` with
+Starts a thread on a node, edge or lane of the board at `?path=<board path>` with
 the agent's first comment:
 
 ```json
@@ -415,8 +473,8 @@ the agent's first comment:
 - **200** — the thread, as [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
   answers it.
 - **404** — no board at the path.
-- **422** — `comment_refused` with `kind` `unknown_node` or `unknown_edge`
-  when the board has no such node or edge, or `empty_body` /
+- **422** — `comment_refused` with `kind` `unknown_node`, `unknown_edge`
+  or `unknown_lane` when the board has no such node, edge or lane, or `empty_body` /
   `body_too_long`; `board_unreadable` when the file cannot be read as a
   board; an unknown field is refused by the framework.
 
@@ -551,7 +609,7 @@ The [comment threads](#comment-threads) of the board at
 `?path=<board path>`, as the agent's `/board/board/threads…` endpoints hold
 them — the same code, the same bodies and the same refusals — but written as
 `person`, recorded with the session the path names. A request with a thread
-whose node or edge is not on the board is `404` (`thread_not_found`).
+whose target is not on the board is `404` (`thread_not_found`).
 
 - `GET /api/sessions/{id}/board/threads` — the listing of
   [`GET /board/board/threads`](#get-boardboardthreads), in the same order,

@@ -2,55 +2,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SessionId } from '@delta/model';
 import type { Board, BoardOp } from '@delta/wire-gen';
 import { canConnect } from './connect';
-import { mintNodeId, type BoardDraft } from './draft';
-import { useBoardWriter } from './useBoardWriter';
-
-/** A node or an edge of the board, by its id. */
-export interface BoardItem {
-  kind: 'node' | 'edge';
-  id: string;
-}
-
-/** A node's text open in an input: its label or its note. */
-export interface NodeEdit {
-  kind: 'label' | 'note';
-  /** The node's id. */
-  id: string;
-}
-
-/** The text open in an input: a node's, or an edge's label. */
-export type BoardEdit = NodeEdit | { kind: 'edge-label'; /** The edge's id. */ id: string };
-
-/** The node or edge whose text `edit` is. */
-export function editedItem(edit: BoardEdit): BoardItem {
-  return { kind: edit.kind === 'edge-label' ? 'edge' : 'node', id: edit.id };
-}
-
-/** Whether `item` is the node `id`. */
-export function isNode(item: BoardItem | null, id: string): boolean {
-  return item?.kind === 'node' && item.id === id;
-}
-
-/** Whether `item` is the edge `id`. */
-export function isEdge(item: BoardItem | null, id: string): boolean {
-  return item?.kind === 'edge' && item.id === id;
-}
+import { confirmed, draftItem, isWritten, mintId, type BoardDraft } from './draft';
+import { editedItem, labelEdit, sameItem, type BoardEdit, type BoardItem } from './items';
+import { useBoardWriter, type BoardEditOps } from './useBoardWriter';
 
 /**
- * The person's editing of the board the pane shows: the node or edge
- * selected, the input open, the node being added, and why the last change was
- * refused.
+ * The person's editing of the board the pane shows: the node, edge or
+ * lane selected, the input open, the node or lane being added, and why the
+ * last change was refused.
  */
 export interface BoardEditor {
-  /** The selected node or edge, or `null`. */
+  /** The selected node, edge or lane, or `null`. */
   selected: BoardItem | null;
-  /** The input open on a node or an edge, or `null`. */
+  /** The input open on a node, an edge or a lane, or `null`. */
   editing: BoardEdit | null;
-  /** The node being added, until the board holds it; or `null`. */
+  /** The node or lane being added, until the board holds it; or `null`. */
   draft: BoardDraft | null;
   /** Why the last change was refused, until the next one; or `null`. */
   error: string | null;
-  /** Select a node or an edge, or clear the selection with `null`. */
+  /** Select a node, an edge or a lane, or clear the selection with `null`. */
   select: (item: BoardItem | null) => void;
   /** Select what `edit` names and open the input for its text. */
   startEdit: (edit: BoardEdit) => void;
@@ -61,19 +31,31 @@ export interface BoardEditor {
    */
   finishEdit: (value: string | null) => void;
   /**
-   * Start adding a node, joined by an edge from the node `from` or, with
-   * `null`, unconnected: a draft with its name input open.
+   * Start adding an unconnected node, in the lane `lane` or, with `null`, in
+   * none: a draft with its name input open.
    */
-  addNode: (from: string | null) => void;
-  /** Remove the node `id` and its edges. */
-  removeNode: (id: string) => void;
+  addNode: (lane: string | null) => void;
+  /**
+   * Start adding a node joined by an edge from the node `from`, in the same
+   * lane as it: a draft with its name input open.
+   */
+  addNodeAfter: (from: string) => void;
+  /** Start adding a lane at the right end: a draft with its name input open. */
+  addLane: () => void;
+  /**
+   * Remove `item` from the board: a node with its edges, or a lane, whose
+   * nodes stay on the board in no lane.
+   */
+  remove: (item: BoardItem) => void;
+  /** Put the node `id` in the lane `lane`, or with `null` in none. */
+  setNodeLane: (id: string, lane: string | null) => void;
+  /** Swap the lane `id` with its neighbour to the left or the right, if any. */
+  moveLane: (id: string, direction: 'left' | 'right') => void;
   /**
    * Add an edge from the node `from` to the node `to`; nothing when they are
    * the same node, or an edge already runs from `from` to `to`.
    */
   connect: (from: string, to: string) => void;
-  /** Remove the edge `id`. */
-  removeEdge: (id: string) => void;
   /**
    * Change the title of the board at `path`, one of the session's boards,
    * as an edit to undo like any other.
@@ -109,8 +91,8 @@ function initialState(key: string): EditorState {
  * undo; a refused batch, or a refused undo or redo, says why in `error`.
  *
  * A draft is drawn on the board but not written until its name is confirmed;
- * it lasts until the board holds its node, or until the batch adding it is
- * refused. State that names a node or an edge the board no longer has (the
+ * it lasts until the board holds it, or until the batch adding it is
+ * refused. State that names a node, an edge or a lane the board no longer has (the
  * agent removed it) is dropped.
  */
 export function useBoardEditor(
@@ -134,11 +116,10 @@ export function useBoardEditor(
   }, []);
 
   const has = (item: BoardItem | null) => item !== null && holds(board, state.draft, item);
-  const draftWritten =
-    state.draft !== null && (board?.nodes.some((node) => node.id === state.draft?.node.id) ?? false);
+  const draftWritten = state.draft !== null && board !== undefined && isWritten(board, state.draft);
 
-  // A written draft is the board's node now, and a selection or input on a
-  // node or edge the board no longer has is dropped.
+  // A written draft is the board's own now, and a selection or input on
+  // something the board no longer has is dropped.
   const stale =
     draftWritten ||
     (state.selected !== null && !has(state.selected)) ||
@@ -149,8 +130,9 @@ export function useBoardEditor(
     }
     update((current) => {
       const now = latest.current.board;
-      const written = now?.nodes.some((node) => node.id === current.draft?.node.id) ?? false;
-      const draft = current.draft !== null && !written ? current.draft : null;
+      const written =
+        current.draft !== null && now !== undefined && isWritten(now, current.draft);
+      const draft = written ? null : current.draft;
       const kept = (item: BoardItem | null) => item !== null && holds(now, draft, item);
       return {
         ...current,
@@ -169,7 +151,7 @@ export function useBoardEditor(
 
   const actions = useMemo(() => {
     // Post `ops` to the board shown as the person's edit.
-    const post = (ops: BoardOp[], onRefused?: () => void) => {
+    const post = (ops: BoardEditOps, onRefused?: () => void) => {
       const target = latest.current.path;
       if (target !== null) {
         writer.edit(target, ops, onRefused);
@@ -184,6 +166,7 @@ export function useBoardEditor(
     };
     const nodeOf = (id: string) => latest.current.board?.nodes.find((node) => node.id === id);
     const edgeOf = (id: string) => latest.current.board?.edges.find((edge) => edge.id === id);
+    const laneOf = (id: string) => latest.current.board?.lanes.find((lane) => lane.id === id);
     // Drop the selection and the input when they are on `item`.
     const forget = (item: BoardItem) =>
       update((current) => ({
@@ -195,7 +178,7 @@ export function useBoardEditor(
             : current.editing,
       }));
 
-    // The text of a node or an edge that is on the board, confirmed as
+    // The text of a node, an edge or a lane that is on the board, confirmed as
     // `value` (`null`: cancelled).
     const finishText = (editing: BoardEdit, value: string | null) => {
       if (value === null) {
@@ -207,6 +190,13 @@ export function useBoardEditor(
         const label = text === '' ? null : text;
         if (edge !== undefined && label !== edge.label) {
           post([{ op: 'set-edge', id: edge.id, label }]);
+        }
+        return;
+      }
+      if (editing.kind === 'lane-name') {
+        const lane = laneOf(editing.id);
+        if (lane !== undefined && text !== '' && text !== lane.label) {
+          post([{ op: 'set-lane', id: lane.id, label: text }]);
         }
         return;
       }
@@ -226,6 +216,36 @@ export function useBoardEditor(
       }
     };
 
+    // The operations that add `draft`. A node goes in no lane when the board no
+    // longer has its lane, and gets no edge when the node before it is gone.
+    const opsAdding = (draft: BoardDraft): BoardOp[] => {
+      if (draft.kind === 'lane') {
+        return [{ op: 'add-lane', id: draft.lane.id, label: draft.lane.label }];
+      }
+      const { id, label, lane } = draft.node;
+      const inLane = lane !== null && laneOf(lane) !== undefined;
+      const ops: BoardOp[] = [{ op: 'add-node', id, label, ...(inLane ? { lane } : {}) }];
+      if (draft.from !== null && nodeOf(draft.from) !== undefined) {
+        ops.push({ op: 'add-edge', from: draft.from, to: id });
+      }
+      return ops;
+    };
+    // Start adding what `make` gives for the board shown, unless the draft
+    // before it is still being written.
+    const startDraft = (make: (board: Board) => BoardDraft) => {
+      const { board: current, state: now } = latest.current;
+      if (current === undefined || now.draft?.posting === true) {
+        return;
+      }
+      const draft = make(current);
+      const item = draftItem(draft);
+      update((state) => ({ ...state, draft, selected: item, editing: labelEdit(item) }));
+    };
+    const nodeDraft = (board: Board, from: string | null, lane: string | null): BoardDraft => {
+      const id = mintId('n', (taken) => board.nodes.some((node) => node.id === taken));
+      return { kind: 'node', node: { id, label: '', note: null, lane }, from, posting: false };
+    };
+
     return {
       select: (item: BoardItem | null) =>
         update((current) =>
@@ -239,70 +259,71 @@ export function useBoardEditor(
           return;
         }
         update((current) => ({ ...current, editing: null }));
-        if (draft === null || editing.kind !== 'label' || editing.id !== draft.node.id) {
+        if (draft === null || !sameItem(editedItem(editing), draftItem(draft))) {
           finishText(editing, value);
           return;
         }
-        const text = value?.trim() ?? '';
-        if (text === '' || draft.posting) {
-          if (!draft.posting) {
-            update((current) => ({
-              ...current,
-              draft: null,
-              selected: draft.from === null ? null : { kind: 'node', id: draft.from },
-            }));
-          }
+        if (draft.posting) {
           return;
         }
-        const id = draft.node.id;
-        update((current) => ({
-          ...current,
-          draft: { ...draft, node: { ...draft.node, label: text }, posting: true },
-        }));
-        const ops: BoardOp[] = [{ op: 'add-node', id, label: text }];
-        if (draft.from !== null && nodeOf(draft.from) !== undefined) {
-          ops.push({ op: 'add-edge', from: draft.from, to: id });
-        }
-        post(ops, () =>
+        const text = value?.trim() ?? '';
+        if (text === '') {
+          const from = draft.kind === 'node' ? draft.from : null;
           update((current) => ({
             ...current,
-            draft: current.draft?.node.id === id ? null : current.draft,
-            selected: isNode(current.selected, id) ? null : current.selected,
+            draft: null,
+            selected: from === null ? null : { kind: 'node', id: from },
+          }));
+          return;
+        }
+        const posted = confirmed(draft, text);
+        const item = draftItem(posted);
+        update((current) => ({ ...current, draft: posted }));
+        post(opsAdding(posted), () =>
+          update((current) => ({
+            ...current,
+            draft:
+              current.draft !== null && sameItem(draftItem(current.draft), item)
+                ? null
+                : current.draft,
+            selected: sameItem(current.selected, item) ? null : current.selected,
           })),
         );
       },
-      addNode: (from: string | null) => {
-        const { board: current, state: now } = latest.current;
-        if (current === undefined || now.draft?.posting === true) {
+      addNode: (lane: string | null) => startDraft((board) => nodeDraft(board, null, lane)),
+      addNodeAfter: (from: string) =>
+        startDraft((board) => nodeDraft(board, from, nodeOf(from)?.lane ?? null)),
+      addLane: () =>
+        startDraft((board) => {
+          const id = mintId('l', (taken) => board.lanes.some((lane) => lane.id === taken));
+          return { kind: 'lane', lane: { id, label: '' }, posting: false };
+        }),
+      remove: (item: BoardItem) => {
+        if (!holds(latest.current.board, null, item)) {
           return;
         }
-        const id = mintNodeId((taken) => current.nodes.some((node) => node.id === taken));
-        update((state) => ({
-          ...state,
-          draft: { node: { id, label: '', note: null }, from, posting: false },
-          selected: { kind: 'node', id },
-          editing: { kind: 'label', id },
-        }));
+        forget(item);
+        post([removal(item)]);
       },
-      removeNode: (id: string) => {
-        if (nodeOf(id) === undefined) {
-          return;
-        }
-        forget({ kind: 'node', id });
-        post([{ op: 'remove-node', id }]);
-      },
+      setNodeLane: (id: string, lane: string | null) =>
+        post((board) => {
+          const node = board.nodes.find((candidate) => candidate.id === id);
+          return node === undefined || node.lane === lane ? [] : [{ op: 'set-node', id, lane }];
+        }),
+      moveLane: (id: string, direction: 'left' | 'right') =>
+        post(({ lanes }) => {
+          const at = lanes.findIndex((lane) => lane.id === id);
+          if (at === -1 || at === (direction === 'left' ? 0 : lanes.length - 1)) {
+            return [];
+          }
+          const before = direction === 'left' ? lanes[at - 1].id : (lanes[at + 2]?.id ?? null);
+          return [{ op: 'set-lane', id, before }];
+        }),
       connect: (from: string, to: string) => {
         const current = latest.current.board;
         if (current !== undefined && canConnect(current, from, to)) {
           post([{ op: 'add-edge', from, to }]);
         }
-      },
-      removeEdge: (id: string) => {
-        if (edgeOf(id) === undefined) {
-          return;
-        }
-        forget({ kind: 'edge', id });
-        post([{ op: 'remove-edge', id }]);
       },
       retitle: (path: string, title: string) => writer.edit(path, [{ op: 'set-board', title }]),
       undo: onShown(writer.undo),
@@ -320,15 +341,30 @@ export function useBoardEditor(
   };
 }
 
-/** Whether `a` and `b` are the same node or edge, or both nothing. */
-function sameItem(a: BoardItem | null, b: BoardItem | null): boolean {
-  return a === b || (a !== null && b !== null && a.kind === b.kind && a.id === b.id);
+/** The operation that removes `item`. */
+function removal({ kind, id }: BoardItem): BoardOp {
+  switch (kind) {
+    case 'node':
+      return { op: 'remove-node', id };
+    case 'edge':
+      return { op: 'remove-edge', id };
+    case 'lane':
+      return { op: 'remove-lane', id };
+  }
 }
 
-/** Whether `board`, or `draft` for a node, has `item`. */
+/** Whether `board`, or `draft`, has `item`. */
 function holds(board: Board | undefined, draft: BoardDraft | null, item: BoardItem): boolean {
-  if (item.kind === 'edge') {
-    return board?.edges.some((edge) => edge.id === item.id) ?? false;
+  if (draft !== null && sameItem(draftItem(draft), item)) {
+    return true;
   }
-  return (board?.nodes.some((node) => node.id === item.id) ?? false) || draft?.node.id === item.id;
+  const isIt = ({ id }: { id: string }) => id === item.id;
+  switch (item.kind) {
+    case 'node':
+      return board?.nodes.some(isIt) ?? false;
+    case 'edge':
+      return board?.edges.some(isIt) ?? false;
+    case 'lane':
+      return board?.lanes.some(isIt) ?? false;
+  }
 }

@@ -1,6 +1,6 @@
 use delta_wire::board_api::{
-    WireBoardChange, WireBoardChangeOp, WireBoardChangesResponse, WireEdgeMention, WireNodeMention,
-    WireNoteChange,
+    WireBoardChange, WireBoardChangeOp, WireBoardChangesResponse, WireEdgeMention, WireLaneChange,
+    WireLaneMention, WireLaneMove, WireNodeMention, WireNoteChange,
 };
 use delta_wire::WireBoardChangeAuthor;
 
@@ -37,8 +37,35 @@ fn change_line(change: &WireBoardChange) -> String {
 
 fn what_it_did(op: &WireBoardChangeOp) -> String {
     match op {
-        WireBoardChangeOp::NodeAdded { node, note } => {
+        WireBoardChangeOp::LaneAdded { lane, before } => {
+            let mut line = format!("added lane {}", lane_text(lane));
+            if let Some(before) = before {
+                line.push_str(&format!(" before lane {:?}", before.label));
+            }
+            line
+        }
+        WireBoardChangeOp::LaneSet {
+            lane,
+            renamed_from,
+            moved,
+        } => lane_set_text(lane, renamed_from.as_deref(), moved),
+        WireBoardChangeOp::LaneRemoved { lane, nodes } => {
+            let mut line = format!("removed lane {}", lane_text(lane));
+            if !nodes.is_empty() {
+                let noun = if nodes.len() == 1 { "node" } else { "nodes" };
+                let nodes: Vec<String> = nodes.iter().map(node_text).collect();
+                line.push_str(&format!(
+                    " (leaving {noun} {} in no lane)",
+                    nodes.join(", ")
+                ));
+            }
+            line
+        }
+        WireBoardChangeOp::NodeAdded { node, note, lane } => {
             let mut line = format!("added node {}", node_text(node));
+            if let Some(lane) = lane {
+                line.push_str(&format!(" in lane {:?}", lane.label));
+            }
             if let Some(note) = note {
                 line.push_str(&format!(" with note {note:?}"));
             }
@@ -48,28 +75,8 @@ fn what_it_did(op: &WireBoardChangeOp) -> String {
             node,
             renamed_from,
             note,
-        } => match (renamed_from, note) {
-            (Some(old), note) => {
-                let mut line = format!("renamed node {} {old:?} -> {:?}", node.id, node.label);
-                match note {
-                    WireNoteChange::Kept => {}
-                    WireNoteChange::Set { text } => {
-                        line.push_str(&format!(" and set its note to {text:?}"))
-                    }
-                    WireNoteChange::Cleared => line.push_str(" and cleared its note"),
-                }
-                line
-            }
-            (None, WireNoteChange::Set { text }) => {
-                format!("set the note of node {} to {text:?}", node_text(node))
-            }
-            (None, WireNoteChange::Cleared) => {
-                format!("cleared the note of node {}", node_text(node))
-            }
-            (None, WireNoteChange::Kept) => {
-                format!("set node {} without changing it", node_text(node))
-            }
-        },
+            lane,
+        } => node_set_text(node, renamed_from.as_deref(), note, lane),
         WireBoardChangeOp::NodeRemoved { node, edges } => {
             let mut line = format!("removed node {}", node_text(node));
             if !edges.is_empty() {
@@ -123,6 +130,79 @@ fn what_it_did(op: &WireBoardChangeOp) -> String {
             None => format!("set the board's title {title:?} without changing it"),
         },
     }
+}
+
+/// What a change of a lane did, as one sentence.
+fn lane_set_text(
+    lane: &WireLaneMention,
+    renamed_from: Option<&str>,
+    moved: &WireLaneMove,
+) -> String {
+    let place = match moved {
+        WireLaneMove::Kept => None,
+        WireLaneMove::Before { lane } => Some(format!("before lane {:?}", lane.label)),
+        WireLaneMove::ToRightEnd => Some("to the right end".to_owned()),
+    };
+    match (renamed_from, place) {
+        (Some(old), None) => format!("renamed lane {} {old:?} -> {:?}", lane.id, lane.label),
+        (Some(old), Some(place)) => format!(
+            "renamed lane {} {old:?} -> {:?} and moved it {place}",
+            lane.id, lane.label
+        ),
+        (None, Some(place)) => format!("moved lane {} {place}", lane_text(lane)),
+        (None, None) => format!("set lane {} without changing it", lane_text(lane)),
+    }
+}
+
+/// What a change of a node did, as one sentence: the first thing that changed
+/// names the node, and the others follow it as "it".
+fn node_set_text(
+    node: &WireNodeMention,
+    renamed_from: Option<&str>,
+    note: &WireNoteChange,
+    lane: &WireLaneChange,
+) -> String {
+    let mut clauses = Vec::new();
+    if let Some(old) = renamed_from {
+        clauses.push(format!(
+            "renamed node {} {old:?} -> {:?}",
+            node.id, node.label
+        ));
+    }
+    let named = |clauses: &[String]| match clauses {
+        [] => format!("node {}", node_text(node)),
+        _ => "it".to_owned(),
+    };
+    if let WireLaneChange::Moved { from, to } = lane {
+        let way = match (from, to) {
+            (Some(from), Some(to)) => {
+                format!("from lane {:?} to lane {:?}", from.label, to.label)
+            }
+            (Some(from), None) => format!("out of lane {:?}", from.label),
+            (None, Some(to)) => format!("to lane {:?}", to.label),
+            (None, None) => "from no lane to no lane".to_owned(),
+        };
+        clauses.push(format!("moved {} {way}", named(&clauses)));
+    }
+    let whose_note = match clauses.as_slice() {
+        [] => format!("the note of node {}", node_text(node)),
+        _ => "its note".to_owned(),
+    };
+    match note {
+        WireNoteChange::Kept => {}
+        WireNoteChange::Set { text } => clauses.push(format!("set {whose_note} to {text:?}")),
+        WireNoteChange::Cleared => clauses.push(format!("cleared {whose_note}")),
+    }
+    match clauses.split_last() {
+        None => format!("set node {} without changing it", node_text(node)),
+        Some((only, [])) => only.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// `<id> "<label>"`.
+pub(super) fn lane_text(lane: &WireLaneMention) -> String {
+    format!("{} {:?}", lane.id, lane.label)
 }
 
 /// `<id> "<label>"`.
@@ -210,15 +290,18 @@ mod tests {
             person(WireBoardChangeOp::NodeAdded {
                 node: node("n-1a2b", "API"),
                 note: None,
+                lane: None,
             }),
             person(WireBoardChangeOp::NodeAdded {
                 node: node("n-9", "Queue"),
                 note: Some("jobs\nand events".into()),
+                lane: None,
             }),
             person(WireBoardChangeOp::NodeSet {
                 node: api.clone(),
                 renamed_from: Some("API".into()),
                 note: WireNoteChange::Kept,
+                lane: WireLaneChange::Kept,
             }),
             person(WireBoardChangeOp::NodeSet {
                 node: api.clone(),
@@ -226,6 +309,7 @@ mod tests {
                 note: WireNoteChange::Set {
                     text: "public".into(),
                 },
+                lane: WireLaneChange::Kept,
             }),
             person(WireBoardChangeOp::NodeSet {
                 node: api.clone(),
@@ -233,16 +317,19 @@ mod tests {
                 note: WireNoteChange::Set {
                     text: "public".into(),
                 },
+                lane: WireLaneChange::Kept,
             }),
             person(WireBoardChangeOp::NodeSet {
                 node: api.clone(),
                 renamed_from: None,
                 note: WireNoteChange::Cleared,
+                lane: WireLaneChange::Kept,
             }),
             person(WireBoardChangeOp::NodeSet {
                 node: api,
                 renamed_from: None,
                 note: WireNoteChange::Kept,
+                lane: WireLaneChange::Kept,
             }),
             person(WireBoardChangeOp::NodeRemoved {
                 node: node("n-3c4d", "Cache"),
@@ -329,6 +416,109 @@ mod tests {
     }
 
     #[test]
+    fn each_lane_operation_reads_without_the_board() {
+        let lane = |id: &str, label: &str| WireLaneMention {
+            id: id.into(),
+            label: label.into(),
+        };
+        let set = |renamed_from: Option<&str>, moved| {
+            person(WireBoardChangeOp::LaneSet {
+                lane: lane("l-1", "Shop"),
+                renamed_from: renamed_from.map(Into::into),
+                moved,
+            })
+        };
+        let before_depot = || WireLaneMove::Before {
+            lane: lane("l-2", "Depot"),
+        };
+        let removed = |nodes| {
+            person(WireBoardChangeOp::LaneRemoved {
+                lane: lane("l-1", "Shop"),
+                nodes,
+            })
+        };
+        let changes = vec![
+            person(WireBoardChangeOp::LaneAdded {
+                lane: lane("l-1", "Shop"),
+                before: None,
+            }),
+            person(WireBoardChangeOp::LaneAdded {
+                lane: lane("l-1", "Shop"),
+                before: Some(lane("l-2", "Depot")),
+            }),
+            set(Some("Store"), WireLaneMove::Kept),
+            set(None, before_depot()),
+            set(None, WireLaneMove::ToRightEnd),
+            set(Some("Store"), before_depot()),
+            set(None, WireLaneMove::Kept),
+            removed(vec![]),
+            removed(vec![node("n-1", "Pack")]),
+            removed(vec![node("n-1", "Pack"), node("n-2", "Ship")]),
+        ];
+        assert_eq!(
+            text_of(changes),
+            "person  added lane l-1 \"Shop\"\n\
+             person  added lane l-1 \"Shop\" before lane \"Depot\"\n\
+             person  renamed lane l-1 \"Store\" -> \"Shop\"\n\
+             person  moved lane l-1 \"Shop\" before lane \"Depot\"\n\
+             person  moved lane l-1 \"Shop\" to the right end\n\
+             person  renamed lane l-1 \"Store\" -> \"Shop\" and moved it before lane \"Depot\"\n\
+             person  set lane l-1 \"Shop\" without changing it\n\
+             person  removed lane l-1 \"Shop\"\n\
+             person  removed lane l-1 \"Shop\" (leaving node n-1 \"Pack\" in no lane)\n\
+             person  removed lane l-1 \"Shop\" (leaving nodes n-1 \"Pack\", n-2 \"Ship\" in no lane)\n"
+        );
+    }
+
+    #[test]
+    fn a_nodes_change_of_lane_reads_as_one_line_with_its_other_changes() {
+        let lane = |label: &str| {
+            Some(WireLaneMention {
+                id: "l-1".into(),
+                label: label.into(),
+            })
+        };
+        let set = |renamed_from: Option<&str>, note, from, to| {
+            person(WireBoardChangeOp::NodeSet {
+                node: node("n-1a2b", "Pack"),
+                renamed_from: renamed_from.map(Into::into),
+                note,
+                lane: WireLaneChange::Moved { from, to },
+            })
+        };
+        let changes = vec![
+            person(WireBoardChangeOp::NodeAdded {
+                node: node("n-1a2b", "Pack"),
+                note: Some("boxes".into()),
+                lane: lane("Shop"),
+            }),
+            set(None, WireNoteChange::Kept, lane("Shop"), lane("Warehouse")),
+            set(None, WireNoteChange::Kept, None, lane("Shop")),
+            set(None, WireNoteChange::Kept, lane("Shop"), None),
+            set(None, WireNoteChange::Cleared, lane("Shop"), None),
+            set(Some("Wrap"), WireNoteChange::Kept, None, lane("Shop")),
+            set(
+                Some("Wrap"),
+                WireNoteChange::Set {
+                    text: "boxes".into(),
+                },
+                lane("Shop"),
+                lane("Warehouse"),
+            ),
+        ];
+        assert_eq!(
+            text_of(changes),
+            "person  added node n-1a2b \"Pack\" in lane \"Shop\" with note \"boxes\"\n\
+             person  moved node n-1a2b \"Pack\" from lane \"Shop\" to lane \"Warehouse\"\n\
+             person  moved node n-1a2b \"Pack\" to lane \"Shop\"\n\
+             person  moved node n-1a2b \"Pack\" out of lane \"Shop\"\n\
+             person  moved node n-1a2b \"Pack\" out of lane \"Shop\" and cleared its note\n\
+             person  renamed node n-1a2b \"Wrap\" -> \"Pack\" and moved it to lane \"Shop\"\n\
+             person  renamed node n-1a2b \"Wrap\" -> \"Pack\", moved it from lane \"Shop\" to lane \"Warehouse\" and set its note to \"boxes\"\n"
+        );
+    }
+
+    #[test]
     fn a_moved_edge_reads_with_its_old_and_new_ends() {
         let changes = vec![
             person(WireBoardChangeOp::EdgeSet {
@@ -366,11 +556,13 @@ mod tests {
                 WireBoardChangeOp::NodeAdded {
                     node: node("n-1", "Mine"),
                     note: None,
+                    lane: None,
                 },
             ),
             person(WireBoardChangeOp::NodeAdded {
                 node: node("n-2", "Theirs"),
                 note: None,
+                lane: None,
             }),
         ];
         assert_eq!(

@@ -1,6 +1,6 @@
 use delta_wire::board_api::{WireCommentAuthor, WireCommentTarget, WireCommentThread};
 
-use super::changes_text::{edge_text, node_text};
+use super::changes_text::{edge_text, lane_text, node_text};
 use super::NOTE_INDENT;
 
 /// `thread <board> <thread-id>`: the thread's id and what it is about, how
@@ -82,11 +82,12 @@ fn excerpt(body: &str) -> String {
     }
 }
 
-/// `node <id> "<label>"` or `edge <id> "<from>" -> "<to>" ["<label>"]`.
+/// `node <id> "<label>"`, `lane <id> "<label>"` or `edge <id> "<from>" -> "<to>" ["<label>"]`.
 pub(super) fn target_text(target: &WireCommentTarget) -> String {
     match target {
         WireCommentTarget::Node { node } => format!("node {}", node_text(node)),
         WireCommentTarget::Edge { edge } => format!("edge {}", edge_text(edge)),
+        WireCommentTarget::Lane { lane } => format!("lane {}", lane_text(lane)),
     }
 }
 

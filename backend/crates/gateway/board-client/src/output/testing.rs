@@ -1,6 +1,6 @@
 //! Test helpers shared by the output submodules.
 
-use delta_wire::board_api::{WireBoard, WireBoardEdge, WireBoardNode};
+use delta_wire::board_api::{WireBoard, WireBoardEdge, WireBoardLane, WireBoardNode};
 
 /// A board with a noted node, an edge with a label and one without.
 pub(super) fn board() -> WireBoard {
@@ -8,6 +8,7 @@ pub(super) fn board() -> WireBoard {
         id: id.into(),
         label: label.into(),
         note: note.map(Into::into),
+        lane: None,
     };
     let edge = |id: &str, from: &str, to: &str, label: Option<&str>| WireBoardEdge {
         id: id.into(),
@@ -18,6 +19,7 @@ pub(super) fn board() -> WireBoard {
     WireBoard {
         id: "b-1".into(),
         title: "Orders".into(),
+        lanes: vec![],
         nodes: vec![
             node("customer", "Customer", Some("buys books\nonline")),
             node("order", "Order", None),
@@ -28,4 +30,17 @@ pub(super) fn board() -> WireBoard {
             edge("e-2", "order", "book", None),
         ],
     }
+}
+
+/// [`board`] with two lanes, a node in each and one in none.
+pub(super) fn board_with_lanes() -> WireBoard {
+    let lane = |id: &str, label: &str| WireBoardLane {
+        id: id.into(),
+        label: label.into(),
+    };
+    let mut board = board();
+    board.lanes = vec![lane("shop", "Shop"), lane("buyer", "Buyer")];
+    board.nodes[0].lane = Some("buyer".into());
+    board.nodes[1].lane = Some("shop".into());
+    board
 }

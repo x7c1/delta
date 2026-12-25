@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BoardEntry } from '@delta/wire-gen';
-import { cn } from '@delta/ui-kit';
-import { CrossIcon } from './BoardIcons';
+import { cn, CrossIcon } from '@delta/ui-kit';
 import { InlineText } from './InlineText';
 
 /**
@@ -186,7 +185,7 @@ export function BoardTabs({
                 // On a disc of its own: bare, it reads as a letter of the name.
                 className="absolute -right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-fg/15 text-fg transition-colors hover:bg-danger/20 hover:text-danger"
               >
-                <CrossIcon className="size-3" />
+                <CrossIcon size={12} />
               </button>
             )}
           </div>

@@ -1,4 +1,4 @@
-//! The comment threads on a board's nodes and edges, as the agent lists,
+//! The comment threads on a board's nodes, edges and lanes, as the agent lists,
 //! starts, reads and replies to them (`/board/board/threads…`), and the count
 //! of threads awaiting a reply on `GET /board/board`.
 
@@ -226,11 +226,45 @@ async fn a_thread_whose_target_left_the_board_is_left_out() {
 }
 
 #[tokio::test]
+async fn a_thread_about_a_lane_is_named_by_it_and_goes_and_comes_back_with_it() {
+    let board = Commented::new().await;
+    let ops = |op: serde_json::Value| {
+        let body = serde_json::json!({ "ops": [op] });
+        let board = &board;
+        async move {
+            let (status, body) = board
+                .request("POST", "/board/board/ops?path=a.board.json", Some(body))
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+    };
+    let add = serde_json::json!({ "op": "add-lane", "id": "backend", "label": "Backend" });
+    ops(add.clone()).await;
+
+    let (status, started) = board.start("lane", "backend", "Who owns this?").await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let target =
+        serde_json::json!({ "kind": "lane", "lane": { "id": "backend", "label": "Backend" } });
+    assert_eq!(started["target"], target);
+    let id = started["id"].as_str().unwrap();
+    board.person_replies(id, "The API team.").await;
+    let listing = board.list().await;
+    assert_eq!(listed_ids(&listing), vec![id]);
+    assert_eq!(listing["threads"][0]["target"], target);
+
+    ops(serde_json::json!({ "op": "remove-lane", "id": "backend" })).await;
+    assert!(listed_ids(&board.list().await).is_empty());
+    ops(add).await;
+    assert_eq!(listed_ids(&board.list().await), vec![id]);
+}
+
+#[tokio::test]
 async fn a_target_not_on_the_board_is_refused() {
     let board = Commented::new().await;
     for (kind, id, rule) in [
         ("node", "nope", "unknown_node"),
         ("edge", "api", "unknown_edge"),
+        ("lane", "api", "unknown_lane"),
     ] {
         let (status, body) = board.start(kind, id, "x").await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");

@@ -1,9 +1,9 @@
 import type { SessionId } from '@delta/model';
-import type { BoardItem } from './useBoardEditor';
+import type { BoardItem } from './items';
 
 /**
  * How the reader left each board: where they had panned and zoomed to, the
- * node or edge the comment drawer was open on, and its height. Kept per session and board
+ * item the comment drawer was open on, and its height. Kept per session and board
  * path, for coming back to a board from another tab, reopening the pane, or
  * reloading the page.
  *
@@ -132,7 +132,8 @@ function itemFrom(value: unknown): BoardItem | null {
   if (!isObject(value) || typeof value.id !== 'string') {
     return null;
   }
-  return value.kind === 'node' || value.kind === 'edge' ? { kind: value.kind, id: value.id } : null;
+  const { kind, id } = value;
+  return kind === 'node' || kind === 'edge' || kind === 'lane' ? { kind, id } : null;
 }
 
 /** Write what is pending and read the stored views again, as a reload would. For tests. */

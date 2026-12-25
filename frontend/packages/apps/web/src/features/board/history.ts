@@ -1,11 +1,11 @@
-import type { Board, BoardApplied, BoardEdge, BoardOp } from '@delta/wire-gen';
+import type { Board, BoardApplied, BoardEdge, BoardLane, BoardOp } from '@delta/wire-gen';
 
 /**
  * The person's undo and redo history of one board (see `useBoardWriter`):
  * the edits they confirmed in the pane, each as the batch that was applied
  * and the batch that reverses it. The agent's changes are never in it.
  *
- * A node or edge that comes back — an undone removal, a redone addition — is
+ * A lane, node or edge that comes back — an undone removal, a redone addition — is
  * added under the id it had, so every entry keeps naming it as it is, and the
  * agent, which may have read that id, still finds it.
  */
@@ -32,13 +32,20 @@ export const KEPT_EDITS = 100;
  * (what each operation did, in order). The forward batch is `ops` with the
  * ids the answer gave them; the reverse batch undoes them in reverse order:
  *
- * - an added node or edge is removed;
+ * - an added lane, node or edge is removed;
  * - a renamed node, a changed note, a changed edge label and a moved edge end
  *   go back to what `before` had;
+ * - a renamed or moved lane gets its label and place back, and a node whose
+ *   lane changed goes back to the lane it was in;
+ * - a removed lane comes back with its id, label and place, and the nodes it
+ *   held go back into it;
  * - a removed edge comes back with its id, ends and label;
- * - a removed node comes back with its id, label and note, and every edge it
+ * - a removed node comes back with its id, label, note and lane, and every edge it
  *   took comes back with its id, ends and label;
  * - a changed board title goes back to the title `before` had.
+ *
+ * Lanes are followed through the batch rather than read from `before`: a
+ * reverse operation may name only a lane that is on the board when it runs.
  */
 export function historyEntry(
   before: Board,
@@ -61,6 +68,19 @@ export function historyEntry(
     }
     return edge;
   };
+  let lanes: BoardLane[] = [...before.lanes];
+  const laneOf = new Map(before.nodes.map((node) => [node.id, node.lane]));
+  const laneAt = (id: string) => {
+    const at = lanes.findIndex((candidate) => candidate.id === id);
+    if (at === -1) {
+      throw new Error(`the board has no lane ${id} at this point of the edit`);
+    }
+    return at;
+  };
+  /** Put `lane` in front of the lane `next`, or at the right end. */
+  const place = (lane: BoardLane, next: string | null) => {
+    lanes.splice(next === null ? lanes.length : laneAt(next), 0, lane);
+  };
   ops.forEach((op, index) => {
     const done = applied[index];
     const id = done?.id;
@@ -68,8 +88,49 @@ export function historyEntry(
       throw new Error(`the answer says nothing of operation ${index}`);
     }
     switch (op.op) {
+      case 'add-lane':
+        forward.push({ ...op, id });
+        reverse.push([{ op: 'remove-lane', id }]);
+        place({ id, label: op.label }, op.before ?? null);
+        break;
+      case 'set-lane': {
+        forward.push(op);
+        const at = laneAt(op.id);
+        const lane = lanes[at];
+        reverse.push([
+          {
+            op: 'set-lane',
+            id: op.id,
+            ...(op.label === undefined ? {} : { label: lane.label }),
+            ...(op.before === undefined ? {} : { before: lanes[at + 1]?.id ?? null }),
+          },
+        ]);
+        lanes[at] = { ...lane, label: op.label ?? lane.label };
+        if (op.before !== undefined && op.before !== op.id) {
+          const [moved] = lanes.splice(at, 1);
+          place(moved, op.before);
+        }
+        break;
+      }
+      case 'remove-lane': {
+        forward.push(op);
+        const at = laneAt(op.id);
+        const { label } = lanes[at];
+        const next = lanes[at + 1]?.id;
+        const left = done.kind === 'lane-removed' ? done.nodes : [];
+        reverse.push([
+          { op: 'add-lane', id: op.id, label, ...(next === undefined ? {} : { before: next }) },
+          ...left.map((node): BoardOp => ({ op: 'set-node', id: node, lane: op.id })),
+        ]);
+        lanes = lanes.filter((lane) => lane.id !== op.id);
+        for (const node of left) {
+          laneOf.set(node, null);
+        }
+        break;
+      }
       case 'add-node':
         forward.push({ ...op, id });
+        laneOf.set(id, op.lane ?? null);
         reverse.push([{ op: 'remove-node', id }]);
         break;
       case 'set-node': {
@@ -81,13 +142,18 @@ export function historyEntry(
             id: op.id,
             ...(op.label === undefined ? {} : { label: node.label }),
             ...(op.note === undefined ? {} : { note: node.note }),
+            ...(op.lane === undefined ? {} : { lane: laneOf.get(op.id) ?? null }),
           },
         ]);
+        if (op.lane !== undefined) {
+          laneOf.set(op.id, op.lane);
+        }
         break;
       }
       case 'remove-node': {
         forward.push(op);
         const node = nodeOf(op.id);
+        const lane = laneOf.get(op.id) ?? null;
         const taken = done.kind === 'node-removed' ? done.edges : [];
         reverse.push([
           {
@@ -95,6 +161,7 @@ export function historyEntry(
             id: node.id,
             label: node.label,
             ...(node.note === null ? {} : { note: node.note }),
+            ...(lane === null ? {} : { lane }),
           },
           ...taken.map((edgeId) => addEdge(edgeOf(edgeId))),
         ]);

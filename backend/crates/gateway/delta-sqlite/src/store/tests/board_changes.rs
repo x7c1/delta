@@ -15,6 +15,7 @@ fn added(label: &str) -> OpDescription {
             label: label.to_owned(),
         },
         note: None,
+        lane: None,
     }
 }
 

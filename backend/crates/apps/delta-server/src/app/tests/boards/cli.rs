@@ -193,6 +193,126 @@ async fn the_command_creates_and_changes_a_board() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_command_changes_a_boards_lanes_and_which_nodes_are_in_them() {
+    let served = Served::start().await;
+    board_file_at(served.workdir(), "a.board.json", "b-a", "Plan");
+    let workdir = served.workdir().to_owned();
+    // The lanes from left to right, and each node with its lane, on disk.
+    let on_disk = || {
+        let board = board_file::read(workdir.join("a.board.json")).unwrap();
+        let lanes: Vec<String> = board
+            .lanes
+            .iter()
+            .map(|lane| format!("{} {}", lane.id.as_str(), lane.label))
+            .collect();
+        let nodes: Vec<String> = board
+            .nodes
+            .iter()
+            .map(|node| {
+                let lane = node.lane.as_ref().map_or("-", |lane| lane.as_str());
+                format!("{} {lane}", node.id.as_str())
+            })
+            .collect();
+        (lanes.join(", "), nodes.join(", "))
+    };
+    let steps: &[(&[&'static str], &str, &str, &str)] = &[
+        (
+            &["add-lane", "--label", "Depot", "--id", "depot"],
+            "added lane depot\n",
+            "depot Depot",
+            "",
+        ),
+        (
+            &[
+                "add-lane", "--label", "Shop", "--id", "shop", "--before", "depot",
+            ],
+            "added lane shop\n",
+            "shop Shop, depot Depot",
+            "",
+        ),
+        (
+            &[
+                "add-node", "--label", "Pack", "--id", "pack", "--lane", "shop",
+            ],
+            "added node pack\n",
+            "shop Shop, depot Depot",
+            "pack shop",
+        ),
+        (
+            &["add-node", "--label", "Bill", "--id", "bill"],
+            "added node bill\n",
+            "shop Shop, depot Depot",
+            "pack shop, bill -",
+        ),
+        (
+            &["set-node", "bill", "--lane", "shop"],
+            "changed node bill\n",
+            "shop Shop, depot Depot",
+            "pack shop, bill shop",
+        ),
+        (
+            &["set-node", "bill", "--no-lane"],
+            "changed node bill\n",
+            "shop Shop, depot Depot",
+            "pack shop, bill -",
+        ),
+        (
+            &["set-lane", "shop", "--label", "Store", "--last"],
+            "changed lane shop\n",
+            "depot Depot, shop Store",
+            "pack shop, bill -",
+        ),
+        (
+            &["set-lane", "shop", "--before", "depot"],
+            "changed lane shop\n",
+            "shop Store, depot Depot",
+            "pack shop, bill -",
+        ),
+    ];
+    let run = |args: &[&'static str]| {
+        let mut args = args.to_vec();
+        args.insert(1, "a.board.json");
+        let (served, workdir) = (&served, &workdir);
+        async move {
+            let (code, stdout, stderr) = served.run(workdir, &args, "").await;
+            assert_eq!(code, 0, "{args:?}: {stderr}");
+            stdout
+        }
+    };
+    for (args, printed, lanes, nodes) in steps {
+        assert_eq!(run(args).await, *printed, "{args:?}");
+        assert_eq!(
+            on_disk(),
+            (lanes.to_string(), nodes.to_string()),
+            "{args:?}"
+        );
+    }
+
+    assert_eq!(
+        run(&["show"]).await,
+        "board b-a  Plan\n\
+         lanes:\n\
+         shop  Store\n\
+         depot  Depot\n\
+         nodes:\n\
+         pack  Pack  [lane shop]\n\
+         bill  Bill\n\
+         edges:\n"
+    );
+    assert_eq!(
+        run(&["show", "pack"]).await,
+        "pack  Pack  [lane shop (Store)]\nedges:\n"
+    );
+
+    assert_eq!(run(&["rm-lane", "depot"]).await, "removed lane depot\n");
+    assert_eq!(
+        run(&["rm-lane", "shop"]).await,
+        "removed lane shop, leaving in no lane: pack\n"
+    );
+    assert_eq!(on_disk(), (String::new(), "pack -, bill -".to_owned()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_command_reports_a_refused_batch_and_a_revoked_token() {
     let served = Served::start().await;
     board_file_at(served.workdir(), "a.board.json", "b-a", "A");

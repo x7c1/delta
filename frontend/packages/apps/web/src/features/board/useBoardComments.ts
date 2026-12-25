@@ -4,11 +4,11 @@ import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { commentBadges, itemName, type CommentBadge } from './comments';
+import type { BoardItem } from './items';
 import { keepView, keptView } from './keptViews';
 import { useCommentsRequestStore, type CommentPlace } from './openBoardComments';
-import type { BoardItem } from './useBoardEditor';
 
-/** A node or edge to bring into view; each new object brings it again. */
+/** A node, edge or lane to bring into view; each new object brings it again. */
 export interface CommentReveal {
   item: BoardItem;
   /** The comment on it to scroll the drawer to, if one was asked for. */
@@ -21,15 +21,15 @@ export interface CommentReveal {
 export interface BoardComments {
   /** The board's threads, in the server's order; empty while none are read. */
   threads: SessionCommentThreadEntry[];
-  /** The badge of each node and edge with threads, by `itemKey`. */
+  /** The badge of each item with threads, by `itemKey`. */
   badges: ReadonlyMap<string, CommentBadge>;
-  /** The node or edge the drawer is open on, while the board has it; or `null`. */
+  /** What the drawer is open on, while the board has it; or `null`. */
   shown: BoardItem | null;
-  /** What to bring into view: the node or edge the drawer was last opened on. */
+  /** What to bring into view: what the drawer was last opened on. */
   reveal: CommentReveal | null;
   /** Whether the drawer is open as the reader left it on an earlier visit. */
   restored: boolean;
-  /** Open the drawer on a node or an edge. */
+  /** Open the drawer on a node, an edge or a lane. */
   open: (item: BoardItem) => void;
   /** Close the drawer. */
   close: () => void;
@@ -52,11 +52,11 @@ interface DrawerState {
 
 /**
  * The comment threads of the board at `path` in `sessionId`, whose newest
- * version is `board`, with their badges, and which node or edge the comment
+ * version is `board`, with their badges, and what the comment
  * drawer is open on. The threads are read through TanStack Query and refetch
  * on the `board_comments_changed` event naming the board (see
  * `applySessionEvent`), so a comment written by the agent or in another pane
- * appears without a reload. The drawer closes by itself when its node or edge
+ * appears without a reload. The drawer closes by itself when what it is about
  * leaves the board. Each board starts with it as the reader left it there (see
  * `keptViews`). A request made
  * outside the pane (`openBoardComments`) for this board opens it too.

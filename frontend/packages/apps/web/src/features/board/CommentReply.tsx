@@ -8,8 +8,8 @@ import type { AgentNotice } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { SendButton } from '../composer/SendButton';
 import { FLOATING_CARD_CLASS } from '../transcript/floatingCard';
-import { noticeText } from './comments';
-import type { BoardItem } from './useBoardEditor';
+import { noticeText, refusalText } from './comments';
+import type { BoardItem } from './items';
 
 /**
  * What the input says over itself after a send that went wrong: that the
@@ -90,7 +90,7 @@ export function CommentReply({
           onNotified(id, comments.length - 1, noticeText(agent_notice));
         }
       },
-      onError: (error: Error) => setOutcome({ kind: 'refused', text: error.message }),
+      onError: (error: Error) => setOutcome({ kind: 'refused', text: refusalText(error, item) }),
     };
     if (target === null) {
       start.mutate({ path, target: { kind: item.kind, id: item.id }, body }, handlers);

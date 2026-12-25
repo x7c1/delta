@@ -38,7 +38,7 @@ pub(crate) enum Command {
     Comments {
         board: String,
     },
-    /// `comment`: start a thread on the node or edge `target`, of the kind
+    /// `comment`: start a thread on the node, edge or lane `target`, of the kind
     /// given, or of the kind the board has with that id when `kind` is
     /// `None`.
     Comment {
@@ -64,8 +64,9 @@ pub(crate) enum Command {
     Remove {
         board: String,
     },
-    /// A command that sends one operation: `set-board`, `add-node`,
-    /// `set-node`, `rm-node`, `add-edge`, `set-edge` and `rm-edge`.
+    /// A command that sends one operation: `set-board`, `add-lane`,
+    /// `set-lane`, `rm-lane`, `add-node`, `set-node`, `rm-node`, `add-edge`,
+    /// `set-edge` and `rm-edge`.
     Change {
         board: String,
         op: WireBoardOp,

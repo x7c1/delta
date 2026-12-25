@@ -183,6 +183,94 @@ fn the_v6_step_renames_the_send_hold_marker_and_carries_its_values_over() {
 }
 
 #[test]
+fn the_v18_step_lets_a_thread_be_about_a_lane_and_keeps_every_thread_and_comment() {
+    assert_step_admits_target_kind(18, "lane");
+}
+
+#[test]
+fn the_v19_step_lets_a_thread_be_about_a_new_kind_and_keeps_every_thread_and_comment() {
+    assert_step_admits_target_kind(19, "group");
+}
+
+/// The step to `version` keeps every thread and comment as it was, and lets a
+/// thread be about a thing of `kind`, which the version before it refuses.
+fn assert_step_admits_target_kind(version: u32, kind: &str) {
+    let conn = Connection::open_in_memory().unwrap();
+    // As the store opens it: with foreign keys enforced, dropping the threads
+    // table deletes the comments of the threads in it.
+    conn.pragma_update(None, "foreign_keys", true).unwrap();
+    let steps = registry();
+    migrate(&conn, &steps, 0, version - 1, None).unwrap();
+    conn.execute_batch(
+        "INSERT INTO board_thread (id, board_id, target_kind, target_id, started_at, person_read_seq)
+         VALUES ('t-1', 'b-1', 'node', 'api', '2026-01-01T00:00:00Z', 2),
+                ('t-2', 'b-1', 'edge', 'e-1', '2026-01-01T00:00:00Z', NULL);
+         INSERT INTO board_comment (seq, thread_id, author, session_id, body, written_at)
+         VALUES (1, 't-1', 'agent',  'sess-1', 'a', '2026-01-01T00:00:00Z'),
+                (2, 't-1', 'person', 'sess-1', 'b', '2026-01-02T00:00:00Z'),
+                (3, 't-2', 'agent',  'sess-1', 'c', '2026-01-03T00:00:00Z'),
+                (9, 't-2', 'agent',  'sess-1', 'd', '2026-01-04T00:00:00Z');
+         DELETE FROM board_comment WHERE seq = 9;",
+    )
+    .unwrap();
+    let dump = |conn: &Connection| -> Vec<String> {
+        let mut rows = Vec::new();
+        for sql in [
+            "SELECT id || '|' || board_id || '|' || target_kind || '|' || target_id || '|' ||
+                    started_at || '|' || ifnull(person_read_seq, '-')
+             FROM board_thread ORDER BY id",
+            "SELECT seq || '|' || thread_id || '|' || author || '|' || session_id || '|' ||
+                    body || '|' || written_at
+             FROM board_comment ORDER BY seq",
+        ] {
+            let mut read = conn.prepare(sql).unwrap();
+            let found = read.query_map([], |row| row.get::<_, String>(0)).unwrap();
+            rows.extend(found.map(Result::unwrap));
+        }
+        rows
+    };
+    let start_thread = |conn: &Connection| {
+        conn.execute(
+            "INSERT INTO board_thread (id, board_id, target_kind, target_id, started_at)
+             VALUES ('t-3', 'b-1', ?1, 'x', '2026-01-05T00:00:00Z')",
+            [kind],
+        )
+    };
+    assert!(start_thread(&conn).is_err());
+    let before = dump(&conn);
+    assert_eq!(before.len(), 5);
+
+    migrate(&conn, &steps, version - 1, version, None).unwrap();
+
+    assert_eq!(dump(&conn), before);
+    start_thread(&conn).expect("the step admits the kind");
+    conn.execute_batch(
+        "INSERT INTO board_comment (thread_id, author, session_id, body, written_at)
+         VALUES ('t-3', 'person', 'sess-1', 'e', '2026-01-05T00:00:00Z');",
+    )
+    .unwrap();
+    let next: i64 = conn
+        .query_row("SELECT max(seq) FROM board_comment", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(next, 10, "a deleted comment's seq is not handed out again");
+
+    // The comments still belong to their threads.
+    conn.execute("DELETE FROM board_thread WHERE id = 't-1'", [])
+        .unwrap();
+    let left: i64 = conn
+        .query_row("SELECT count(*) FROM board_comment", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(left, 2);
+    assert!(conn
+        .execute(
+            "INSERT INTO board_comment (thread_id, author, session_id, body, written_at)
+             VALUES ('t-none', 'person', 'sess-1', 'f', '2026-01-05T00:00:00Z')",
+            [],
+        )
+        .is_err());
+}
+
+#[test]
 fn the_v8_step_adds_the_thread_recency_column_and_backfills_it_from_existing_messages() {
     // The real registry: a database built to v7 has threads and messages but no
     // per-thread recency column, and the pending v8 step has to add the column

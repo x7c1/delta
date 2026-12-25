@@ -1,5 +1,5 @@
 //! The `board_thread` and `board_comment` tables: the comment threads a
-//! person and the agent hold about one node or one edge of a board.
+//! person and the agent hold about one node, edge or lane of a board.
 //!
 //! `board_thread` holds one row per thread, keyed by its minted id and, like
 //! `board_change`, belonging to a board by the board's own id (the `id` in
@@ -15,6 +15,11 @@
 //! **Column notes.**
 //!
 //! - `board_thread.id` is `t-` and a minted token, unique across boards.
+//! - `board_thread.target_kind` is what kind of thing `target_id` names on the
+//!   board, as the store writes `CommentTarget`. Unlike other value domains it
+//!   is not pinned with a `CHECK`: boards gain kinds of things to talk about,
+//!   and SQLite can only change a `CHECK` by rebuilding both tables. A reader
+//!   leaves out a thread of a kind it does not know.
 //! - `board_comment.seq` orders the comments: of one thread, and across
 //!   threads for "written in most recently". `AUTOINCREMENT` keeps a deleted
 //!   comment's `seq` from being handed out again.
@@ -30,8 +35,55 @@
 
 use super::Step;
 
-/// The comment tables' history: created at v15, and what the person has read
-/// of each thread at v16.
+/// Builds `board_thread` again with `$target_kind` as its `target_kind` column,
+/// since SQLite cannot change a `CHECK`, and `board_comment` with it: dropping a
+/// table deletes its rows first, which would cascade to the comments of every
+/// thread. The comments are therefore copied to a table that refers to the new
+/// threads, and the old comments dropped before the old threads. Renaming the
+/// new threads takes the reference along. The comments keep their `seq`, and the
+/// highest one ever handed out is carried over.
+macro_rules! rebuild_with_target_kind {
+    ($target_kind:literal) => {
+        concat!(
+            "\
+CREATE TABLE board_thread_rebuilt (
+  id              TEXT PRIMARY KEY CHECK (id LIKE 't-%'),
+  board_id        TEXT NOT NULL,
+  ",
+            $target_kind,
+            ",
+  target_id       TEXT NOT NULL,
+  started_at      TEXT NOT NULL,
+  person_read_seq INTEGER
+) STRICT;
+INSERT INTO board_thread_rebuilt (id, board_id, target_kind, target_id, started_at, person_read_seq)
+  SELECT id, board_id, target_kind, target_id, started_at, person_read_seq FROM board_thread;
+CREATE TABLE board_comment_rebuilt (
+  seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread_id  TEXT NOT NULL REFERENCES board_thread_rebuilt(id) ON DELETE CASCADE,
+  author     TEXT NOT NULL CHECK (author IN ('agent', 'person')),
+  session_id TEXT NOT NULL,
+  body       TEXT NOT NULL CHECK (length(body) > 0),
+  written_at TEXT NOT NULL
+) STRICT;
+INSERT INTO board_comment_rebuilt (seq, thread_id, author, session_id, body, written_at)
+  SELECT seq, thread_id, author, session_id, body, written_at FROM board_comment;
+DELETE FROM sqlite_sequence WHERE name = 'board_comment_rebuilt';
+INSERT INTO sqlite_sequence (name, seq)
+  SELECT 'board_comment_rebuilt', seq FROM sqlite_sequence WHERE name = 'board_comment';
+DROP TABLE board_comment;
+DROP TABLE board_thread;
+ALTER TABLE board_thread_rebuilt RENAME TO board_thread;
+ALTER TABLE board_comment_rebuilt RENAME TO board_comment;
+CREATE INDEX ix_board_thread_board ON board_thread (board_id);
+CREATE INDEX ix_board_comment_thread ON board_comment (thread_id, seq);"
+        )
+    };
+}
+
+/// The comment tables' history: created at v15, what the person has read of
+/// each thread at v16, threads about a lane at v18, and no fixed set of kinds
+/// from v19.
 pub(super) const STEPS: &[Step] = &[
     Step::additive(
         15,
@@ -61,5 +113,18 @@ CREATE INDEX IF NOT EXISTS ix_board_comment_thread ON board_comment (thread_id, 
     Step::additive(
         16,
         "ALTER TABLE board_thread ADD COLUMN person_read_seq INTEGER;",
+    ),
+    // v18: a thread may be about a lane.
+    Step::destructive(
+        18,
+        rebuild_with_target_kind!(
+            "target_kind TEXT NOT NULL CHECK (target_kind IN ('node', 'edge', 'lane'))"
+        ),
+    ),
+    // v19: the kinds are the model's to name, so that a new one needs no
+    // rebuild.
+    Step::destructive(
+        19,
+        rebuild_with_target_kind!("target_kind TEXT NOT NULL CHECK (length(target_kind) > 0)"),
     ),
 ];

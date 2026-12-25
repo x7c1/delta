@@ -11,12 +11,13 @@ import type { RateLimitWindow, SessionListItem } from '@delta/wire-gen';
 import {
   Button,
   cn,
+  type DotTone,
   Meter,
   Panel,
+  PlusIcon,
   ProviderName,
   Spinner,
   StatusDot,
-  type DotTone,
 } from '@delta/ui-kit';
 import {
   useLatestReleaseQuery,
@@ -95,30 +96,6 @@ const CONNECTION_LABEL: Record<ConnectionStatus, string> = {
   open: 'Connected',
   closed: 'Disconnected',
 };
-
-/**
- * Plus glyph marking the "New session" header action so it reads as an
- * affordance to create something. Decorative — always `aria-hidden`, so the
- * button's accessible name stays its "New session" label. This file is the
- * only user.
- */
-function PlusIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <line x1="12" y1="5" x2="12" y2="19" />
-      <line x1="5" y1="12" x2="19" y2="12" />
-    </svg>
-  );
-}
 
 /**
  * One account-wide rate-limit row in the footer: a label derived from the
@@ -453,7 +430,7 @@ export function NavigatorPane({
               resetNewSessionLaunchOptions();
             }}
           >
-            <PlusIcon className="h-3.5 w-3.5" />
+            <PlusIcon size={14} />
             New session
           </Button>
         </div>

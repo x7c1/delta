@@ -1,6 +1,7 @@
 //! The comment threads on boards and their comments.
 
 use rusqlite::{params, OptionalExtension, Transaction};
+use tracing::debug;
 
 use delta_model::{BoardId, CommentAuthor, CommentTarget, CommentThreadId};
 use delta_usecase::{CommentThreadRead, CommentThreadSummary, NewComment, StoredComment};
@@ -36,19 +37,22 @@ fn target_columns(target: &CommentTarget) -> (&'static str, &str) {
     match target {
         CommentTarget::Node(id) => ("node", id.as_str()),
         CommentTarget::Edge(id) => ("edge", id.as_str()),
+        CommentTarget::Lane(id) => ("lane", id.as_str()),
     }
 }
 
-/// A target read back from `board_thread`. The column's `CHECK` admits only
-/// the two kinds.
-fn target_of(kind: &str, id: String) -> Result<CommentTarget, Error> {
+/// A target read back from `board_thread`, or `None` when it is of a kind this
+/// build does not know: the column admits any, so that a new kind needs no
+/// migration, and a newer build may have written one here.
+fn target_of(kind: &str, id: String) -> Option<CommentTarget> {
     match kind {
-        "node" => Ok(CommentTarget::Node(id.into())),
-        "edge" => Ok(CommentTarget::Edge(id.into())),
-        other => Err(Error::Decode(delta_model::Error::InvalidVariant {
-            kind: "comment target kind",
-            value: other.to_owned(),
-        })),
+        "node" => Some(CommentTarget::Node(id.into())),
+        "edge" => Some(CommentTarget::Edge(id.into())),
+        "lane" => Some(CommentTarget::Lane(id.into())),
+        other => {
+            debug!(kind = other, "left out a comment thread of an unknown kind");
+            None
+        }
     }
 }
 
@@ -180,9 +184,12 @@ impl SqliteStore {
         for (id, kind, target_id, started_at, comments, last_author, last_written_at, unread) in
             rows
         {
+            let Some(target) = target_of(&kind, target_id) else {
+                continue;
+            };
             threads.push(CommentThreadSummary {
                 id: id.into(),
-                target: target_of(&kind, target_id)?,
+                target,
                 started_at,
                 comments: u32::try_from(comments).unwrap_or(u32::MAX),
                 last_author: author_of(&last_author)?,
@@ -217,6 +224,9 @@ impl SqliteStore {
         let Some((kind, target_id, started_at)) = thread else {
             return Ok(None);
         };
+        let Some(target) = target_of(&kind, target_id) else {
+            return Ok(None);
+        };
         let mut stmt = conn
             .prepare(
                 "SELECT author, session_id, body, written_at FROM board_comment
@@ -246,7 +256,7 @@ impl SqliteStore {
         }
         Ok(Some(CommentThreadRead {
             id: thread_id.clone(),
-            target: target_of(&kind, target_id)?,
+            target,
             started_at,
             comments,
         }))

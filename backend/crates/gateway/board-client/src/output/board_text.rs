@@ -4,13 +4,20 @@ use super::{push_label, push_node, Notices};
 
 /// `show <board>`: the id and title, then how many changes the user made
 /// that the agent has not read and how many comment threads await its reply
-/// (when there are any), then the nodes with their notes, then the edges.
+/// (when there are any), then the lanes from left to right (when there are
+/// any), then the nodes with their lanes and notes, then the edges.
 pub(crate) fn board_text(board: &WireBoard, notices: Notices) -> String {
     let mut text = format!("board {}  {}\n", board.id, board.title);
     text.push_str(&notices.lines());
+    if !board.lanes.is_empty() {
+        text.push_str("lanes:\n");
+        for lane in &board.lanes {
+            text.push_str(&format!("{}  {}\n", lane.id, lane.label));
+        }
+    }
     text.push_str("nodes:\n");
     for node in &board.nodes {
-        push_node(&mut text, &node.id, &node.label, node.note.as_deref());
+        push_node(&mut text, node, node.lane.as_deref());
     }
     text.push_str("edges:\n");
     for edge in &board.edges {
@@ -24,7 +31,7 @@ pub(crate) fn board_text(board: &WireBoard, notices: Notices) -> String {
 mod tests {
     use delta_wire::board_api::FIRST_READ_BOARD_CHANGES;
 
-    use super::super::testing::board;
+    use super::super::testing::{board, board_with_lanes};
     use super::*;
 
     #[test]
@@ -37,6 +44,26 @@ mod tests {
              \x20   buys books\n\
              \x20   online\n\
              order  Order\n\
+             book  Book\n\
+             edges:\n\
+             e-1  customer -> order  places\n\
+             e-2  order -> book\n"
+        );
+    }
+
+    #[test]
+    fn a_board_with_lanes_lists_them_in_order_and_each_nodes_lane() {
+        assert_eq!(
+            board_text(&board_with_lanes(), Notices::default()),
+            "board b-1  Orders\n\
+             lanes:\n\
+             shop  Shop\n\
+             buyer  Buyer\n\
+             nodes:\n\
+             customer  Customer  [lane buyer]\n\
+             \x20   buys books\n\
+             \x20   online\n\
+             order  Order  [lane shop]\n\
              book  Book\n\
              edges:\n\
              e-1  customer -> order  places\n\

@@ -27,6 +27,13 @@ const INNER_HTML_SINK = {
     'Assigning innerHTML parses a string as markup. Use textContent, or build nodes with the DOM API.',
 };
 
+// Every icon is drawn in ui-kit's `Icon`, which alone decides the sizes and the
+// line thicknesses icons come in; an `<svg>` of its own would bring others.
+const OWN_SVG = {
+  selector: 'JSXOpeningElement[name.name="svg"]',
+  message: "Draw an icon in ui-kit's Icon, which sets its size and line, not in an <svg> of its own.",
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -42,6 +49,19 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        DANGEROUS_JSX_PROP,
+        DANGEROUS_JSX_PROP_IN_OBJECT,
+        INNER_HTML_SINK,
+        OWN_SVG,
+      ],
+    },
+  },
+  {
+    // Where that one `<svg>` is.
+    files: ['**/ui-kit/src/Icon.tsx'],
     rules: {
       'no-restricted-syntax': [
         'error',

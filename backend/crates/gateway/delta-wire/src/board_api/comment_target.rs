@@ -4,17 +4,18 @@ use delta_model::CommentTargetMention;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{WireEdgeMention, WireNodeMention};
+use super::{WireEdgeMention, WireLaneMention, WireNodeMention};
 
 /// What a comment thread is about, internally tagged by `kind`: the node
-/// with its label, or the edge with its ends and its label, as the board
-/// has them now. Wire twin of the domain [`CommentTargetMention`].
+/// or the lane with its label, or the edge with its ends and its label, as the
+/// board has them now. Wire twin of the domain [`CommentTargetMention`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(rename = "CommentTarget")]
 pub enum WireCommentTarget {
     Node { node: WireNodeMention },
     Edge { edge: WireEdgeMention },
+    Lane { lane: WireLaneMention },
 }
 
 impl From<&CommentTargetMention> for WireCommentTarget {
@@ -22,6 +23,7 @@ impl From<&CommentTargetMention> for WireCommentTarget {
         match target {
             CommentTargetMention::Node(node) => WireCommentTarget::Node { node: node.into() },
             CommentTargetMention::Edge(edge) => WireCommentTarget::Edge { edge: edge.into() },
+            CommentTargetMention::Lane(lane) => WireCommentTarget::Lane { lane: lane.into() },
         }
     }
 }

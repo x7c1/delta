@@ -12,10 +12,12 @@ beside the conversation.
 - The **Board** button above the conversation opens the session's board in a
   pane beside the conversation, where you can also add, rename, annotate and
   remove its nodes, and connect, label and remove its arrows, yourself, and
-  comment on them to ask the agent about them, and delete a board you no
-  longer need from its tab.
-- Delta lays the board out itself: the file holds the nodes, edges, labels and
-  notes, never a position.
+  comment on them to ask the agent about them, add, rename, reorder and
+  remove its lanes, and delete a board you no longer need from its tab.
+- A board can group its nodes into lanes, drawn as columns side by side: who
+  does each step, say, or which system.
+- Delta lays the board out itself: the file holds the nodes, edges, lanes,
+  labels and notes, never a position.
 - The pane keeps up with the file: a change the agent makes appears at once,
   and a change made outside Delta appears within a few seconds.
 
@@ -23,7 +25,9 @@ beside the conversation.
 
 A board has a title, nodes and edges. A node has a label and, optionally, a
 note, shown under the label in smaller, muted type with its line breaks. An edge is an arrow from
-one node to another, optionally labelled. The file is plain JSON in the
+one node to another, optionally labelled. A board may also have an ordered
+list of lanes, and each node may belong to one of them. A lane says whom or
+what its nodes belong to: a person, a team, a system, a category. The file is plain JSON in the
 session's working directory, so it is committed, diffed and reviewed like any
 other file. Its format and the rules it follows are in the
 [board API guide](api/boards.md).
@@ -110,23 +114,56 @@ comment drawer if it was open, and its height, for each board: they are as you l
 you come back from another tab, reopen the pane or reload the page. If the
 view you left no longer shows any of the board, it is fitted again.
 
+### Reading a board with lanes
+
+Each lane is a column, in the board's order from left to right: a quiet band
+behind the nodes with the lane's name in the middle of its top. A little space
+separates two lanes, so they can be told apart on a drawing zoomed out. A column
+is as wide as its nodes need, with room for the arrows that run down beside
+them, and widens to fit its lane's name, up to a limit; a longer name is cut
+short. The lane's nodes stand inside it, so read across to see who or what a
+node belongs to, and down to follow the steps.
+
+- A node stands one step below the lowest of the nodes in lanes that have an
+  arrow to it. An arrow that leads back to an earlier step, as "try again"
+  does, goes up instead and moves nothing.
+- Nodes of one lane on the same step stand side by side, and the lane widens.
+  They keep the board's order unless another makes fewer arrows cross.
+- Nodes with no arrow to or from another node in a lane are stacked down their
+  lane, in the board's order, below the lane's steps, so a board can use lanes
+  just to sort its nodes into categories.
+- A lane with no nodes still has its column.
+
+The arrows run between the rows and between the lanes, or down a stretch of a
+lane that has no node, never through a node.
+
+A board may mix nodes in lanes with nodes in none. The lanes then stand
+together as one block, and the other nodes are placed around it, in the
+direction of the arrows, or to its left when no arrow joins them to it. But for
+the strip at its top with the lane's name, a band is part of the drawing's
+empty space: clicking and dragging on it act as they do outside the lanes. How
+to change the lanes is under [Editing lanes](#editing-lanes).
+
 ## Editing nodes
 
 You can change a board's nodes right on the drawing.
 
 - **Select** a node by clicking it. It is outlined, and a small toolbar
   appears just above it (below it when there is no room above) with **+**
-  (Add after), **Note**, the thread icon (Threads) and **×** (Remove), each
+  (Add after), **Note**, on a board with lanes the lane button (Lane, see
+  [Editing lanes](#editing-lanes)), the thread icon (Threads) and **×** (Remove), each
   icon named by its tooltip. Click empty space or press Escape to clear the
   selection. A node the pane cuts off is brought into view when you select
   or edit it.
 - **Add after** adds a node joined by a new arrow from the selected one and
-  opens a name input on it. The add-node tool (a rounded square with a
-  small **+**) in the column of drawing tools at the drawing's top left, or
-  a double-click on empty space, adds a node joined to nothing. The column
-  is apart from the zoom controls at the bottom left, and is shown whenever
-  the board can be edited, even when it has no nodes. The new node is
-  drawn dashed until you confirm its name with Enter or by leaving the input;
+  opens a name input on it. The add-node tool (a box with a small
+  **+** beside it) in the column of drawing tools at the drawing's top left, or
+  a double-click on empty space, adds a node joined to nothing. A node added
+  after another goes in the same lane as it, and one added by a double-click
+  inside a lane's band in that lane; any other goes in no lane. The
+  drawing tools are apart from the zoom controls at the bottom left, and are
+  shown whenever the board can be edited, even when it has no nodes. The new
+  node is drawn dashed until you confirm its name with Enter or by leaving the input;
   Escape, or an empty name, drops it. Nothing is written until you confirm.
 - **Rename** a node by a double-click on it, or Enter on the selected node:
   either turns its label into an input in place. Enter, or leaving the
@@ -173,15 +210,42 @@ Arrows are edited on the drawing the same way, with the same keys.
 - **Remove**, or Delete or Backspace on the selected arrow, removes it at
   once, without asking.
 
+## Editing lanes
+
+Lanes are edited on the drawing too, with the same keys.
+
+- **Add** a lane with the add-lane tool (a column with a small **+**), under
+  the add-node tool. A new column appears at the right end with a name input in
+  its header. As with a new node, Enter or leaving the input adds the lane, and
+  Escape, or an empty name, drops it.
+- **Select** a lane by clicking its header, the strip at the top of the column
+  with the name. A toolbar appears by it with **←** (Move left), **→** (Move
+  right), the thread icon (Threads) and **×** (Remove). Selecting a lane clears
+  a selected node or arrow, and the other way round.
+- **Rename** a lane by a double-click on its header, or Enter on the selected
+  lane; the input works as a node's name does.
+- **Move left** and **Move right** swap the lane with its neighbour. Move left is
+  disabled on the first lane, and Move right on the last.
+- **Remove**, or Delete or Backspace on the selected lane, removes it at once,
+  without asking. Its nodes stay on the board, in no lane.
+- **Move a node to another lane** with the lane button in the node's toolbar: it
+  opens a menu of the board's lanes and **No lane**, with the node's own
+  checked. Choose with a click, or with the arrow keys and Enter; Escape closes
+  the menu. A board without lanes has no such button.
+
+Nodes and lanes cannot be dragged.
+
 ## Undo and redo
 
 Ctrl+Z (Cmd+Z on a Mac) undoes your last edit of the board shown, and
 Ctrl+Shift+Z (Cmd+Shift+Z) or Ctrl+Y redoes it. A removed node comes back
-with its name, its note and every arrow it took with it;
+with its name, its note, its lane and every arrow it took with it;
 a renamed node, a changed note, a relabelled arrow or a retitled board gets
 its old text back;
-an added node or arrow is removed again. A node or arrow that comes back
-keeps the id it had, so the agent can still name it by the id it read
+an added node, arrow or lane is removed again; a renamed or moved lane gets its
+name and place back, a node moved to another lane goes back to the one it was
+in, and a removed lane comes back in its place with its nodes in it. What comes
+back keeps the id it had, so the agent can still name it by the id it read
 before. An undo or redo is written to the board file at once, like any other
 edit, and a new edit clears what you could redo.
 
@@ -197,43 +261,44 @@ typing instead.
 
 ## Commenting on the board
 
-A comment thread is a conversation between you and the agent about one node
-or arrow of a board, kept by Delta beside the board rather than in the
-conversation, so the question stays attached to what it is about.
+A comment thread is a conversation between you and the agent about one
+node, arrow or lane of a board, kept by Delta beside the board rather than in
+the conversation, so the question stays attached to what it is about.
 
-A node with comment threads shows a small badge with a thread icon at its
-top right; an arrow shows it beside its label, or at its middle when it has
-none. The badge's tooltip says how many comments there are. The badge is filled in the accent colour when a
-thread holds a reply from the agent you have not read, and outlined in the accent colour when a thread awaits
-the agent's reply. New comments, the agent's or those written in another
-window, appear while you watch, without a reload.
+A node with comment threads shows a small badge with a thread icon at its top
+right, and so does a lane; an arrow shows it beside its label, or at its middle
+when it has none. The badge's tooltip says how many comments there are. The
+badge is filled in the accent colour when a thread holds a reply from the agent
+you have not read, and outlined in the accent colour when a thread awaits the
+agent's reply. New comments, the agent's or those written in another window,
+appear while you watch, without a reload.
 
-To read or write comments, select the node or arrow and press the thread
+To read or write comments, select the node, arrow or lane and press the thread
 icon in its toolbar, or click its badge. A drawer opens at the bottom of the
-board column, under the drawing — which stays in view, with the node or
-arrow selected — rather than over it, since the drawing moves when the agent
-changes the board. If the drawer would leave the node or arrow out of view, the
-drawing moves just enough to show it, also as the drawer grows, until you move
-the drawing yourself. Drag the drawer's top edge to give it another height,
-to leave more room for the drawing on a small screen, say: the board keeps that
-height for all its nodes and arrows. Double-click the edge to have the drawer
-fit its comments again. The badge of the node or arrow the drawer is open on is
-drawn larger, in a ring; one with no thread yet shows that badge while the
-drawer is open on it, so you can see what you are writing about. Selecting
-another node or arrow leaves the drawer where it is: the selection outline
-shows what the toolbar acts on, the ringed badge what the drawer is about.
-The drawer names the node or arrow beside the thread icon and shows its threads,
+board column, under the drawing — which stays in view — rather than over it,
+since the drawing moves when the agent changes the board. If the drawer would
+leave the node, arrow or lane's name out of view, the drawing moves just enough
+to show it, also as the drawer grows, until you move the drawing yourself. Drag
+the drawer's top edge to give it another height, to leave more room for the
+drawing on a small screen, say: the board keeps that height whatever the drawer
+is open on. Double-click the edge to have the drawer fit its comments again.
+The badge of what the drawer is open on is drawn larger, in a ring; one with no
+thread yet shows that badge while the drawer is open on it, so you can see what
+you are writing about. Selecting another node, arrow or lane leaves the drawer
+where it is: the selection outline shows what the toolbar acts on, the ringed
+badge what the drawer is about.
+The drawer names what it is about beside the thread icon and shows its threads,
 each comment oldest first and marked as yours or the agent's. Opening a
 thread marks it read. Write in the input at the bottom: its send
 button or Ctrl+Enter (Cmd+Enter on a Mac) sends and Enter starts a new line,
 as in the composer.
-On a node or arrow with no thread yet, it starts one; otherwise it replies
+Where there is no thread yet, it starts one; otherwise it replies
 in the thread, and when there are several, **Reply here** chooses which.
 After sending, the drawer says whether the agent was notified, or that it
 was not and why. Escape, in the drawer or on the drawing, or its `×` button
 closes the drawer. The keys you type in the
 drawer stay there: Ctrl+Z undoes your typing, not an edit of the board, and
-Delete never removes the selected node or arrow.
+Delete never removes what is selected on the drawing.
 
 When you start a thread or reply in one, Delta tells the agent at once, so
 you do not have to send a message as well. It sends the session a one-line
@@ -253,9 +318,9 @@ comments are not announced.
 
 Each comment the agent writes on a board appears in the conversation as a link
 with the thread icon and the start of the comment, under the command that
-wrote it. Click it to open the board on that node or arrow, brought into view
+wrote it. Click it to open the board on what it is about, brought into view
 with its threads in the drawer, scrolled to that comment, which is marked in
-the accent colour for about a second. If the node or arrow is no longer on the
+the accent colour for about a second. If that is no longer on the
 board, only the board opens.
 
 ## When the board changes
@@ -276,7 +341,7 @@ next change; the browser console says which board it gave up on. A board shown
 for the first time has no picture to keep, so the pane waits for its layout.
 
 Once they are in place, the nodes and arrows the change added or changed —
-a new or renamed node, a node with a new note, a new arrow, or an arrow with a
+a new or renamed node, a node with a new note or in another lane, a new arrow, or an arrow with a
 new label or that now joins other nodes — are marked in the accent colour for
 about three seconds, then the mark fades (with reduced motion it just goes).
 Only a change the agent made, or one made outside Delta, is marked: your own

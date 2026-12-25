@@ -30,7 +30,7 @@ pub struct WireCommentThread {
 }
 
 impl WireCommentThread {
-    /// `thread`, its target named as `target` (the board's node or edge now).
+    /// `thread`, its target named as `target` (as the board has it now).
     pub fn of(thread: &CommentThreadRead, target: &CommentTargetMention) -> Self {
         WireCommentThread {
             id: thread.id.as_str().to_owned(),

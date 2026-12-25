@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMockBoardOps } from '@delta/api-mocks';
+import { applyMockBoardOps, type MintMockBoardId } from '@delta/api-mocks';
 import type { Board, BoardOp } from '@delta/wire-gen';
 import {
   KEPT_EDITS,
@@ -11,15 +11,21 @@ import {
 
 /**
  * a ("about a") → b ("leads to"), b → c, c → a: three nodes, three edges, so
- * removing `b` takes two edges with it.
+ * removing `b` takes two edges with it. `a` and `b` are in the middle one of
+ * three lanes, `c` in none.
  */
 const BEFORE: Board = {
   id: 'b-1',
   title: 'Flow',
+  lanes: [
+    { id: 'shop', label: 'Shop' },
+    { id: 'depot', label: 'Depot' },
+    { id: 'road', label: 'Road' },
+  ],
   nodes: [
-    { id: 'a', label: 'A', note: 'about a' },
-    { id: 'b', label: 'B', note: 'about b' },
-    { id: 'c', label: 'C', note: null },
+    { id: 'a', label: 'A', note: 'about a', lane: 'depot' },
+    { id: 'b', label: 'B', note: 'about b', lane: 'depot' },
+    { id: 'c', label: 'C', note: null, lane: null },
   ],
   edges: [
     { id: 'e-ab', from: 'a', to: 'b', label: 'leads to' },
@@ -29,17 +35,18 @@ const BEFORE: Board = {
 };
 
 /** A minting function as the server's: `n-1`, `e-2`, … */
-function minter() {
+function minter(): MintMockBoardId {
   let minted = 0;
-  return (prefix: 'n' | 'e') => {
+  return (prefix) => {
     minted += 1;
     return `${prefix}-${minted}`;
   };
 }
 
-/** The board's nodes by id, and its edges by their ends and labels. */
+/** The board's lanes in order, its nodes by id, and its edges by their ends and labels. */
 function shape(board: Board) {
   return {
+    lanes: board.lanes,
     nodes: [...board.nodes].sort((a, b) => a.id.localeCompare(b.id)),
     edges: board.edges.map(({ from, to, label }) => `${from}->${to}:${label ?? ''}`).sort(),
   };
@@ -77,6 +84,46 @@ describe('historyEntry', () => {
     ['moves both edge ends and the label', [{ op: 'set-edge', id: 'e-ab', from: 'b', to: 'c', label: 'x' }]],
     ['removes an edge', [{ op: 'remove-edge', id: 'e-ab' }]],
     ['removes a node with its edges and note', [{ op: 'remove-node', id: 'b' }]],
+    ['adds a lane at the right end', [{ op: 'add-lane', label: 'Bank' }]],
+    ['adds a lane before another', [{ op: 'add-lane', label: 'Bank', before: 'depot' }]],
+    [
+      'adds a lane and a node in it',
+      [
+        { op: 'add-lane', id: 'bank', label: 'Bank' },
+        { op: 'add-node', id: 'pay', label: 'Pay', lane: 'bank' },
+      ],
+    ],
+    ['renames a lane', [{ op: 'set-lane', id: 'depot', label: 'Warehouse' }]],
+    ['moves a lane leftwards', [{ op: 'set-lane', id: 'road', before: 'shop' }]],
+    ['moves a lane rightwards', [{ op: 'set-lane', id: 'shop', before: 'road' }]],
+    ['moves a lane to the right end', [{ op: 'set-lane', id: 'shop', before: null }]],
+    ['renames and moves a lane', [{ op: 'set-lane', id: 'depot', label: 'D', before: 'shop' }]],
+    ['removes a lane with nodes in it', [{ op: 'remove-lane', id: 'depot' }]],
+    ['removes the rightmost lane', [{ op: 'remove-lane', id: 'road' }]],
+    ['puts a node in a lane', [{ op: 'set-node', id: 'c', lane: 'road' }]],
+    ['moves a node to another lane', [{ op: 'set-node', id: 'a', label: 'X', lane: 'shop' }]],
+    ['takes a node out of its lane', [{ op: 'set-node', id: 'a', lane: null }]],
+    [
+      'removes neighbouring lanes, left first',
+      [
+        { op: 'remove-lane', id: 'shop' },
+        { op: 'remove-lane', id: 'depot' },
+      ],
+    ],
+    [
+      'removes neighbouring lanes, right first',
+      [
+        { op: 'remove-lane', id: 'depot' },
+        { op: 'remove-lane', id: 'shop' },
+      ],
+    ],
+    [
+      'removes a lane, then a node that was in it',
+      [
+        { op: 'remove-lane', id: 'depot' },
+        { op: 'remove-node', id: 'b' },
+      ],
+    ],
   ];
 
   it.each(edits)('reverses an edit that %s, ids included', (_, ops) => {
@@ -132,7 +179,7 @@ describe('historyEntry', () => {
   it('brings a removed node back with its edges under their old ids', () => {
     const { entry, undone } = editAndUndo([{ op: 'remove-node', id: 'b' }]);
     expect(entry.reverse).toEqual([
-      { op: 'add-node', id: 'b', label: 'B', note: 'about b' },
+      { op: 'add-node', id: 'b', label: 'B', note: 'about b', lane: 'depot' },
       { op: 'add-edge', id: 'e-ab', from: 'a', to: 'b', label: 'leads to' },
       { op: 'add-edge', id: 'e-bc', from: 'b', to: 'c' },
     ]);
@@ -141,6 +188,16 @@ describe('historyEntry', () => {
       { kind: 'edge-added', id: 'e-ab' },
       { kind: 'edge-added', id: 'e-bc' },
     ]);
+  });
+
+  it('brings a removed lane back in its place, with its nodes in it', () => {
+    const { entry, undone } = editAndUndo([{ op: 'remove-lane', id: 'depot' }]);
+    expect(entry.reverse).toEqual([
+      { op: 'add-lane', id: 'depot', label: 'Depot', before: 'road' },
+      { op: 'set-node', id: 'a', lane: 'depot' },
+      { op: 'set-node', id: 'b', lane: 'depot' },
+    ]);
+    expect(undone.board).toEqual(BEFORE);
   });
 
   it('gives a changed title back on undo, and the new one on redo', () => {

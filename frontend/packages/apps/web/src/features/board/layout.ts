@@ -5,6 +5,10 @@ import Elk, {
   type LayoutOptions,
 } from 'elkjs/lib/elk-api.js';
 import type { Point, Rect, Size } from './geometry';
+import type { Graph, GraphNode, PlacedGraph } from './graph';
+import type { BoardSizes } from './laneGrid';
+import { layoutWithLanes } from './laneLayout';
+import { pieceLength, segmentsOf, unshared, type Piece } from './pieces';
 import { straightenJogs } from './straighten';
 
 /**
@@ -13,18 +17,24 @@ import { straightenJogs } from './straighten';
  * imports `elkjs` (a test checks it), besides `elkWorker.ts`, the Web Worker
  * ELK runs in. The pane draws what `layout` returns as it is, so swapping the
  * algorithm means changing this file and `straighten.ts`, which corrects the
- * routes ELK returns.
+ * routes ELK returns. A board with lanes is laid out by `laneLayout.ts`, which
+ * has this file run ELK on the part of the board that is in no lane.
  */
 
 export type { Point, Rect, Size } from './geometry';
 
+export type { BoardSizes } from './laneGrid';
+
 /**
- * Where everything on a board goes: a rectangle per node id, and per edge id
- * the polyline its route follows, from its source node to its target.
+ * Where everything on a board goes: a rectangle per node id, per edge id the
+ * polyline its route follows, from its source node to its target, and per lane
+ * id its band, which holds the lane's nodes. The bands do not overlap, and
+ * stand in the board's order from left to right.
  */
 export interface BoardLayout {
   nodes: ReadonlyMap<string, Rect>;
   edges: ReadonlyMap<string, readonly Point[]>;
+  lanes: ReadonlyMap<string, Rect>;
 }
 
 /**
@@ -33,13 +43,13 @@ export interface BoardLayout {
  * does with `previous`, or the shape {@link keptLayout} writes, changes: a
  * kept layout under another name is then ignored rather than misread.
  */
-export const LAYOUT_ENGINE = 'elk-layered/2';
+export const LAYOUT_ENGINE = 'elk-layered-lanes/1';
 
 /**
  * What is kept of a layout across reloads: only what the next run reads from
  * `previous` — each node's rectangle, which places the new picture where the
- * reader last saw the board (see {@link layout}). Edge routes are recomputed
- * every run, so they are not kept.
+ * reader last saw the board (see {@link layout}). Edge routes and lanes are
+ * recomputed every run, so they are not kept.
  */
 export interface KeptLayout {
   nodes: Record<string, Rect>;
@@ -71,8 +81,8 @@ export function previousFromKept(
     const { x, y, width, height } = rect;
     nodes.set(id, { x, y, width, height });
   }
-  // `layout` reads no edge of `previous`.
-  return { nodes, edges: new Map() };
+  // `layout` reads no edge or lane of `previous`.
+  return { nodes, edges: new Map(), lanes: new Map() };
 }
 
 /** Whether `a` and `b` differ by less than half a pixel on every side. */
@@ -120,7 +130,7 @@ export function anyNodeMoved(previous: BoardLayout, next: BoardLayout): boolean 
   return false;
 }
 
-/** `placed` without the nodes `ids` names; its edges as they are. */
+/** `placed` without the nodes `ids` names; its edges and lanes as they are. */
 export function withoutNodes(
   placed: BoardLayout,
   ids: ReadonlySet<string>,
@@ -129,8 +139,8 @@ export function withoutNodes(
     return placed;
   }
   return {
+    ...placed,
     nodes: new Map([...placed.nodes].filter(([id]) => !ids.has(id))),
-    edges: placed.edges,
   };
 }
 
@@ -163,7 +173,7 @@ const BASE_OPTIONS: LayoutOptions = {
   'elk.spacing.nodeNode': '32',
   'elk.spacing.edgeNode': '16',
   // Wide enough for an edge label drawn at the middle of a route between two
-  // layers: labels are not part of the layout.
+  // layers: ELK is not given the labels.
   'elk.layered.spacing.nodeNodeBetweenLayers': '56',
   'elk.layered.spacing.edgeNodeBetweenLayers': '16',
 };
@@ -341,8 +351,13 @@ function stopEngine(engine: RunningEngine): void {
 }
 
 /**
- * Lay `board` out. `sizes` gives each node's size as it renders; `previous`
- * is the last layout of the same board, or `null` for none.
+ * Lay `board` out. `sizes` gives the size of each part as it renders;
+ * `previous` is the last layout of the same board, or `null` for none.
+ *
+ * A board with no lanes is laid out by ELK. Every route then has the small
+ * jogs at its ends straightened (see {@link straightenJogs}); node positions
+ * stay as ELK gave them. A board with lanes has the nodes in them on a grid,
+ * and ELK lays out the rest around it (see {@link layoutWithLanes}).
  *
  * Every run lays the board out from scratch, so that each edit gets routes
  * chosen afresh rather than ones that degrade edit by edit, and a board that
@@ -353,21 +368,26 @@ function stopEngine(engine: RunningEngine): void {
  * and a new node on the left would otherwise push everything right. The pane
  * animates the nodes that still moved.
  *
- * Every route then has the small jogs at its ends straightened (see
- * {@link straightenJogs}). Node positions stay as ELK gave them.
- *
  * With `options.timeLimit`, the run gives up after {@link LAYOUT_TIMEOUT_MS}
  * (see {@link LayoutRunOptions}).
  */
 export async function layout(
   board: Board,
-  sizes: ReadonlyMap<string, Size>,
+  sizes: BoardSizes,
   previous: BoardLayout | null,
   options: LayoutRunOptions = {},
 ): Promise<BoardLayout> {
+  if (board.lanes.length > 0) {
+    // A size missing from `sizes` is an error, as it is without lanes.
+    board.nodes.forEach((node) => sizeOf(sizes, node.id));
+    const placed = await layoutWithLanes(board, sizes, (graph, label) =>
+      placeGraph(graph, options, label === null ? {} : labelRoom(label)),
+    );
+    return shiftedOnto(previous, placed);
+  }
   const placed = await elkLayout(board, sizes, previous, options);
   return {
-    nodes: placed.nodes,
+    ...placed,
     edges: straightenJogs(
       placed.nodes,
       placed.edges,
@@ -379,33 +399,48 @@ export async function layout(
 }
 
 /**
- * {@link layout} as ELK gives it, before the routes are straightened.
- * Exported for tests.
+ * {@link layout} of a board with no lanes as ELK gives it, before the routes
+ * are straightened. Exported for tests.
  */
 export async function elkLayout(
   board: Board,
-  sizes: ReadonlyMap<string, Size>,
+  sizes: BoardSizes,
   previous: BoardLayout | null,
   options: LayoutRunOptions = {},
 ): Promise<BoardLayout> {
   // In the board's order: ELK's layered algorithm is deterministic for a
   // given input, so an unedited board is laid out the same way every time.
-  const graph: ElkNode = {
-    id: 'root',
-    layoutOptions: BASE_OPTIONS,
-    children: board.nodes.map((node) => ({
-      id: node.id,
-      ...sizeOf(sizes, node.id),
-    })),
-    edges: board.edges.map(
-      (edge): ElkExtendedEdge => ({
-        id: edge.id,
-        sources: [edge.from],
-        targets: [edge.to],
-      }),
-    ),
-  };
-  const laidOut = await runElk(graph, options.timeLimit ?? false);
+  const placed = await placeGraph(
+    {
+      nodes: board.nodes.map((node) => ({ id: node.id, ...sizeOf(sizes, node.id) })),
+      edges: board.edges,
+    },
+    options,
+  );
+  return shiftedOnto(previous, { ...placed, lanes: new Map() });
+}
+
+/** Lay `graph` out with ELK, under `BASE_OPTIONS` with `overrides` over them. */
+async function placeGraph(
+  graph: Graph,
+  { timeLimit = false }: LayoutRunOptions,
+  overrides: LayoutOptions = {},
+): Promise<PlacedGraph> {
+  const laidOut = await runElk(
+    {
+      id: 'root',
+      layoutOptions: { ...BASE_OPTIONS, ...overrides },
+      children: graph.nodes.map(elkNode),
+      edges: graph.edges.map(
+        (edge): ElkExtendedEdge => ({
+          id: edge.id,
+          sources: [edge.from],
+          targets: [edge.to],
+        }),
+      ),
+    },
+    timeLimit,
+  );
 
   const nodes = new Map<string, Rect>();
   for (const child of laidOut.children ?? []) {
@@ -427,12 +462,55 @@ export async function elkLayout(
       ]),
     );
   }
-  const shift = previous === null ? { x: 0, y: 0 } : anchorShift(nodes, previous);
-  return translate({ nodes, edges }, shift);
+  return { nodes, edges };
 }
 
-function sizeOf(sizes: ReadonlyMap<string, Size>, id: string): Size {
-  const size = sizes.get(id);
+function elkNode({ id, width, height, ports }: GraphNode): ElkNode {
+  if (ports === undefined) {
+    return { id, width, height };
+  }
+  return {
+    id,
+    width,
+    height,
+    layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
+    ports: ports.map((port) => ({
+      id: port.id,
+      x: port.x,
+      y: port.side === 'top' ? 0 : height,
+      width: 0,
+      height: 0,
+      layoutOptions: { 'elk.port.side': port.side === 'top' ? 'NORTH' : 'SOUTH' },
+    })),
+  };
+}
+
+/**
+ * The spacing that keeps a label as large as `label`, wherever on a route it
+ * goes, off the nodes: half its width beside a line down, and its height
+ * between a node and a line across.
+ */
+function labelRoom(label: Size): LayoutOptions {
+  const atLeast = (option: string, needed: number) => ({
+    [option]: String(Math.max(Number(BASE_OPTIONS[option]), Math.ceil(needed))),
+  });
+  const beside = label.width / 2 + 8;
+  return {
+    ...atLeast('elk.spacing.nodeNode', beside),
+    ...atLeast('elk.spacing.edgeNode', beside),
+    ...atLeast('elk.layered.spacing.edgeNodeBetweenLayers', label.height + 4),
+    // Between parts of the board that no edge joins; ELK's own default is 20.
+    'elk.spacing.componentComponent': String(Math.max(32, Math.ceil(beside))),
+  };
+}
+
+/** `placed` where the reader last saw the board (see {@link layout}). */
+function shiftedOnto(previous: BoardLayout | null, placed: BoardLayout): BoardLayout {
+  return previous === null ? placed : translate(placed, anchorShift(placed.nodes, previous));
+}
+
+function sizeOf(sizes: BoardSizes, id: string): Size {
+  const size = sizes.nodes.get(id);
   if (size === undefined) {
     throw new Error(`no measured size for board node ${id}`);
   }
@@ -471,19 +549,10 @@ function median(values: number[]): number {
     : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-/** How far apart two parallel segments may lie and still count as one line, px. */
-const SHARED_TOLERANCE = 1;
-
 /** The least space between two edge labels' boxes, px. */
 const LABEL_GAP = 2;
 /** How far apart the places tried for a label along a piece lie, px. */
 const LABEL_STEP = 4;
-
-/** A straight run of a route: its two ends. */
-interface Piece {
-  from: Point;
-  to: Point;
-}
 
 /**
  * Where each edge label goes: per labelled edge id (those in `labelSizes`),
@@ -492,13 +561,13 @@ interface Piece {
  * label there could belong to any of them.
  *
  * Every segment of the route loses the parts that lie on a segment of another
- * route (parallel, within {@link SHARED_TOLERANCE}, and overlapping). Of the
- * straight pieces left, the label goes at the middle of the longest one long
- * enough for the label along it (its width on a horizontal piece, its height
- * on a vertical one), or of the longest one when none is. When the whole
- * route is shared, it goes at the middle of the last segment, the one
- * entering the target. Labels stay outside ELK's layout, which only leaves
- * room for them between layers (see `BASE_OPTIONS`).
+ * route (see {@link unshared}). Of the straight pieces left, the label goes at
+ * the middle of the longest one long enough for the label along it (its width
+ * on a horizontal piece, its height on a vertical one), or of the longest one
+ * when none is. When the whole route is shared, it goes at the middle of the
+ * last segment, the one entering the target. The layout only leaves room for
+ * labels: a fixed space between layers without lanes (see `BASE_OPTIONS`), and
+ * with lanes as much as the board's labels need (see {@link layoutWithLanes}).
  *
  * Labels are placed one by one, and none goes where it would overlap one
  * placed before it (within {@link LABEL_GAP}): when its place above is taken,
@@ -595,18 +664,6 @@ function near(a: Rect, b: Rect): boolean {
   );
 }
 
-/** The non-empty segments of a polyline, in route order. */
-function segmentsOf(points: readonly Point[]): Piece[] {
-  return points
-    .slice(1)
-    .map((to, index) => ({ from: points[index], to }))
-    .filter((piece) => pieceLength(piece) > 0);
-}
-
-function pieceLength({ from, to }: Piece): number {
-  return Math.hypot(to.x - from.x, to.y - from.y);
-}
-
 /** How much of `piece` a label of `size` takes up along it. */
 function along({ from, to }: Piece, size: Size): number {
   return Math.abs(to.x - from.x) >= Math.abs(to.y - from.y)
@@ -624,58 +681,9 @@ function longest(pieces: readonly Piece[]): Piece | undefined {
 }
 
 /**
- * What is left of `segment` once every part that lies on one of `others` is
- * taken away. Only horizontal and vertical segments (all an orthogonal route
- * has) can be shared; any other segment is kept whole.
- */
-function unshared(segment: Piece, others: readonly Piece[]): Piece[] {
-  const horizontal = segment.from.y === segment.to.y;
-  if (!horizontal && segment.from.x !== segment.to.x) {
-    return [segment];
-  }
-  // Positions along the segment's axis, and the fixed coordinate across it.
-  const axis = (point: Point) => (horizontal ? point.x : point.y);
-  const across = (point: Point) => (horizontal ? point.y : point.x);
-  const at = (value: number): Point =>
-    horizontal
-      ? { x: value, y: segment.from.y }
-      : { x: segment.from.x, y: value };
-  let free: [number, number][] = [
-    [
-      Math.min(axis(segment.from), axis(segment.to)),
-      Math.max(axis(segment.from), axis(segment.to)),
-    ],
-  ];
-  for (const other of others) {
-    const parallel = horizontal
-      ? other.from.y === other.to.y
-      : other.from.x === other.to.x;
-    if (
-      !parallel ||
-      Math.abs(across(other.from) - across(segment.from)) > SHARED_TOLERANCE
-    ) {
-      continue;
-    }
-    const low = Math.min(axis(other.from), axis(other.to));
-    const high = Math.max(axis(other.from), axis(other.to));
-    free = free.flatMap(([start, end]): [number, number][] =>
-      high <= start || low >= end
-        ? [[start, end]]
-        : [
-            ...(low > start ? [[start, low] as [number, number]] : []),
-            ...(high < end ? [[high, end] as [number, number]] : []),
-          ],
-    );
-  }
-  return free
-    .filter(([start, end]) => end - start > SHARED_TOLERANCE)
-    .map(([start, end]) => ({ from: at(start), to: at(end) }));
-}
-
-/**
  * The rectangle the whole drawing of `placed` covers: every node, every point
- * of every edge route, and every edge label's box (`labels`, by edge id, as
- * {@link placeLabels} gives them). ELK's orthogonal routes can leave the
+ * of every edge route, every lane's band, and every edge label's box (`labels`,
+ * by edge id, as {@link placeLabels} gives them). ELK's orthogonal routes can leave the
  * nodes' bounding box, so fitting only the nodes can cut an edge off. `null`
  * for an empty board.
  */
@@ -683,7 +691,11 @@ export function drawingBounds(
   placed: BoardLayout,
   labels: ReadonlyMap<string, Rect>,
 ): Rect | null {
-  const rects: Rect[] = [...placed.nodes.values(), ...labels.values()];
+  const rects: Rect[] = [
+    ...placed.nodes.values(),
+    ...placed.lanes.values(),
+    ...labels.values(),
+  ];
   for (const points of placed.edges.values()) {
     rects.push(...points.map((point) => ({ ...point, width: 0, height: 0 })));
   }
@@ -697,18 +709,18 @@ export function drawingBounds(
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-function translate(
-  { nodes, edges }: { nodes: Map<string, Rect>; edges: Map<string, Point[]> },
-  shift: Point,
-): BoardLayout {
+function translate(placed: BoardLayout, shift: Point): BoardLayout {
   if (shift.x === 0 && shift.y === 0) {
-    return { nodes, edges };
+    return placed;
   }
-  const move = (point: Point): Point => ({ x: point.x + shift.x, y: point.y + shift.y });
+  const move = <T extends Point>(item: T): T => ({
+    ...item,
+    x: item.x + shift.x,
+    y: item.y + shift.y,
+  });
   return {
-    nodes: new Map(
-      [...nodes].map(([id, rect]) => [id, { ...rect, ...move(rect) }]),
-    ),
-    edges: new Map([...edges].map(([id, points]) => [id, points.map(move)])),
+    nodes: new Map([...placed.nodes].map(([id, rect]) => [id, move(rect)])),
+    edges: new Map([...placed.edges].map(([id, points]) => [id, points.map(move)])),
+    lanes: new Map([...placed.lanes].map(([id, lane]) => [id, move(lane)])),
   };
 }

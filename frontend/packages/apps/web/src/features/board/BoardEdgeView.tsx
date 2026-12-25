@@ -42,6 +42,11 @@ export type RouteEdgeData = {
   label: string | null;
   /** Where the label's box goes; `undefined` when the edge has no label. */
   labelBox: Rect | undefined;
+  /**
+   * Whether its label, or its middle when it has none, lies on a lane's band
+   * or between two, whose colour then breaks the line under the label (see board.css).
+   */
+  onLane: boolean;
   /** Whether the edge is marked as just added or changed. */
   changed: boolean;
   /** Whether the edge is being removed (see `Removals`). */
@@ -174,6 +179,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
     : data.changed
       ? ' delta-board-changed'
       : '';
+  const ground = data.onLane ? ' delta-board-on-lane' : '';
   const hover = data.removing
     ? {}
     : {
@@ -195,7 +201,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
       };
   return (
     <>
-      <g {...hover}>
+      <g {...hover} className={ground.trim() || undefined}>
         <BaseEdge
           id={id}
           path={path}
@@ -242,7 +248,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
       {data.editing && !data.removing ? (
         <EdgeLabelRenderer>
           <div
-            className="delta-board-edge-input absolute"
+            className={`delta-board-edge-input absolute${ground}`}
             data-testid="board-edge-label-editor"
             style={centredOn(labelCentre(data.points, box))}
           >
@@ -276,7 +282,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
               data-selected={selected || undefined}
               data-threads-open={threadsOpen || undefined}
               aria-hidden={data.removing || undefined}
-              className={`delta-board-edge-label nodrag nopan absolute whitespace-pre rounded-xs text-fg-muted${look}${highlighted ? ' delta-board-hovered' : ''}${lightlyMarked ? ' delta-board-selected' : ''}${joined === null ? '' : ` delta-board-joined-${joined}`}${threadsOpen ? ' delta-board-threads-open' : ''}`}
+              className={`delta-board-edge-label nodrag nopan absolute whitespace-pre rounded-xs text-fg-muted${ground}${look}${highlighted ? ' delta-board-hovered' : ''}${lightlyMarked ? ' delta-board-selected' : ''}${joined === null ? '' : ` delta-board-joined-${joined}`}${threadsOpen ? ' delta-board-threads-open' : ''}`}
               style={{
                 ...lineStyle(NOTE_FONT),
                 padding: `0 ${EDGE_LABEL_PADDING_X}px`,

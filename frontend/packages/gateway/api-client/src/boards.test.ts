@@ -11,7 +11,8 @@ const BOARD: BoardResponse = {
   board: {
     id: 'b-1',
     title: 'Orders',
-    nodes: [{ id: 'a', label: 'A', note: null }],
+    lanes: [],
+    nodes: [{ id: 'a', label: 'A', note: null, lane: null }],
     edges: [],
   },
   revision: 'r1',
@@ -93,9 +94,10 @@ const APPLIED: BoardOpsResponse = {
   board: {
     id: 'b-1',
     title: 'Orders',
+    lanes: [],
     nodes: [
-      { id: 'a', label: 'A', note: null },
-      { id: 'b', label: 'B', note: null },
+      { id: 'a', label: 'A', note: null, lane: null },
+      { id: 'b', label: 'B', note: null, lane: null },
     ],
     edges: [],
   },
@@ -206,7 +208,7 @@ describe('changing a session’s board', () => {
         path: 'a.board.json',
         ops: [{ op: 'remove-node', id: 'ghost' }],
       }),
-    ).rejects.toMatchObject({ status: 422 });
+    ).rejects.toMatchObject({ status: 422, kind: 'unknown_node' });
     expect(queryClient.getQueryData(boardKey)).toBe(BOARD);
   });
 });

@@ -213,16 +213,18 @@ fn execute(
     }
 }
 
-/// Whether `id` names a node or an edge of `board`. An id the board has for
-/// neither is taken as a node's, for the server to refuse as unknown; one it
-/// has for both must be told apart with `--node` or `--edge`.
+/// Whether `id` names a node, an edge or a lane of `board`. An id the board
+/// has for none is taken as a node's, for the server to refuse as unknown; one
+/// it has for several must be told apart with `--node`, `--edge` or `--lane`.
 fn target_kind(board: &WireBoard, id: &str) -> Result<WireCommentTargetKind, BoardCliError> {
     let is_node = board.nodes.iter().any(|node| node.id == id);
     let is_edge = board.edges.iter().any(|edge| edge.id == id);
-    match (is_node, is_edge) {
-        (true, true) => Err(BoardCliError::AmbiguousTarget { id: id.to_owned() }),
-        (false, true) => Ok(WireCommentTargetKind::Edge),
-        _ => Ok(WireCommentTargetKind::Node),
+    let is_lane = board.lanes.iter().any(|lane| lane.id == id);
+    match (is_node, is_edge, is_lane) {
+        (false, true, false) => Ok(WireCommentTargetKind::Edge),
+        (false, false, true) => Ok(WireCommentTargetKind::Lane),
+        (_, false, false) => Ok(WireCommentTargetKind::Node),
+        _ => Err(BoardCliError::AmbiguousTarget { id: id.to_owned() }),
     }
 }
 
@@ -268,7 +270,7 @@ mod tests {
             stderr,
             "delta-board: --note and --no-note conflict\n\
              usage: delta-board set-node <board> <node-id> [--label <text>] \
-             [--note <text> | --no-note]\n"
+             [--note <text> | --no-note] [--lane <lane-id> | --no-lane]\n"
         );
         let (code, _, stderr) = run_outside_a_session(&["set-edge", "a.board.json", "e-1"]);
         assert_eq!(code, 2);

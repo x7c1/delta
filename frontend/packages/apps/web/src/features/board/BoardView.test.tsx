@@ -37,7 +37,8 @@ function placedBoard(labels: string[], width: number): PlacedBoard {
   const board: Board = {
     id: 'board',
     title: 'Board',
-    nodes: labels.map((label, index) => ({ id: `n${index}`, label, note: null })),
+    lanes: [],
+    nodes: labels.map((label, index) => ({ id: `n${index}`, label, note: null, lane: null })),
     edges: [{ id: 'e0', from: 'n0', to: 'n1', label: null }],
   };
   const rects = new Map<string, Rect>(
@@ -65,6 +66,7 @@ function placedBoard(labels: string[], width: number): PlacedBoard {
           ],
         ],
       ]),
+      lanes: new Map(),
     },
     labels: new Map(),
     bounds: { x: -10, y: -10, width: width + 20, height: labels.length * 100 },
@@ -81,9 +83,12 @@ const IDLE_EDITOR: BoardEditor = {
   startEdit: () => {},
   finishEdit: () => {},
   addNode: () => {},
-  removeNode: () => {},
+  addNodeAfter: () => {},
+  addLane: () => {},
+  setNodeLane: () => {},
+  moveLane: () => {},
+  remove: () => {},
   connect: () => {},
-  removeEdge: () => {},
   retitle: () => {},
   undo: () => {},
   redo: () => {},

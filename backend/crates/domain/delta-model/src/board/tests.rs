@@ -34,6 +34,7 @@ fn node(id: &str, label: &str) -> Node {
         id: id.into(),
         label: label.to_owned(),
         note: None,
+        lane: None,
     }
 }
 
@@ -51,6 +52,7 @@ fn sample() -> Board {
     Board {
         id: "b-1".into(),
         title: "Sample".to_owned(),
+        lanes: vec![],
         nodes: vec![node("a", "A"), node("b", "B"), node("c", "C")],
         edges: vec![
             edge("e-ab", "a", "b"),
@@ -65,6 +67,7 @@ fn add_node(id: Option<&str>, label: &str) -> BoardOp {
         id: id.map(NodeId::from),
         label: label.to_owned(),
         note: None,
+        lane: None,
     }
 }
 
@@ -224,6 +227,7 @@ fn add_node_with_a_given_id() {
                 id: Some("d".into()),
                 label: "D".to_owned(),
                 note: Some("about d".to_owned()),
+                lane: None,
             }],
             &mut ScriptedMint::new(&[]),
         )
@@ -235,6 +239,7 @@ fn add_node_with_a_given_id() {
             id: "d".into(),
             label: "D".to_owned(),
             note: Some("about d".to_owned()),
+            lane: None,
         })
     );
     board.validate().unwrap();
@@ -323,11 +328,13 @@ fn set_node_changes_label_and_note() {
             id: "a".into(),
             label: Some("Alpha".to_owned()),
             note: Some(Some("first".to_owned())),
+            lane: None,
         },
         BoardOp::SetNode {
             id: "b".into(),
             label: None,
             note: Some(Some("second".to_owned())),
+            lane: None,
         },
     ];
     let (board, applied) = sample().apply(&ops, &mut ScriptedMint::new(&[])).unwrap();
@@ -349,6 +356,7 @@ fn set_node_changes_label_and_note() {
                 id: "a".into(),
                 label: None,
                 note: Some(None),
+                lane: None,
             }],
             &mut ScriptedMint::new(&[]),
         )
@@ -680,6 +688,7 @@ fn empty_or_multi_line_labels_fail() {
         id: "a".into(),
         label: Some("two\r\nlines".to_owned()),
         note: None,
+        lane: None,
     }]);
     assert!(
         matches!(
@@ -736,6 +745,7 @@ fn operations_on_a_missing_id_fail() {
         id: "zz".into(),
         label: Some("Z".to_owned()),
         note: None,
+        lane: None,
     }]);
     assert_unknown_node(&cause, "zz");
 

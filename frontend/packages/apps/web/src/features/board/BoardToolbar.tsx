@@ -1,19 +1,26 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useReactFlow, useViewportStore, type Viewport } from '@xyflow/react';
-import { CrossIcon, PencilIcon, PlusIcon, ThreadIcon } from './BoardIcons';
-import type { Rect } from './layout';
+import type { BoardLane } from '@delta/wire-gen';
+import { CrossIcon, PlusIcon } from '@delta/ui-kit';
+import { ArrowLeftIcon, ArrowRightIcon, PencilIcon, ThreadIcon } from './BoardIcons';
+import { LaneMenu } from './LaneMenu';
+import type { Rect, Size } from './layout';
 
 /** The toolbar's distance from what it acts on, and the least from the pane's edge, px. */
 const TOOLBAR_GAP = 8;
 const PANE_MARGIN = 6;
 
-const BUTTON = 'rounded-sm p-1 hover:bg-surface-elevated-hover';
-const DANGER_BUTTON = `${BUTTON} text-danger hover:bg-danger/10`;
+const BUTTON =
+  'rounded-sm p-1 enabled:hover:bg-surface-elevated-hover disabled:cursor-not-allowed disabled:opacity-40';
+const DANGER_BUTTON = `${BUTTON} text-danger enabled:hover:bg-danger/10`;
 
 /**
  * A small toolbar just above `rect` — below it when there is no room above —
  * centred on it, in screen pixels (it does not scale with the zoom) and never
- * outside the pane. Rendered inside React Flow, whose viewport it follows.
+ * outside the pane nor under the drawing's tools at the top left (see
+ * `DrawingTools`). When it is taken away while it has the focus, the drawing
+ * takes the focus, so that its keys still work. Rendered inside React Flow,
+ * whose viewport it follows.
  */
 function FloatingToolbar({
   rect,
@@ -33,29 +40,42 @@ function FloatingToolbar({
   const paneHeight = useViewportStore((state) => state.height);
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  // The corner of the pane the drawing's tools take, from its top left.
+  const [tools, setTools] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const element = ref.current;
     if (element === null) {
       return;
     }
-    const width = element.offsetWidth;
-    const height = element.offsetHeight;
-    setSize((current) =>
-      current.width === width && current.height === height ? current : { width, height },
-    );
+    const keep = (width: number, height: number) => (current: Size) =>
+      current.width === width && current.height === height ? current : { width, height };
+    setSize(keep(element.offsetWidth, element.offsetHeight));
+    const column = element.closest('.react-flow')?.querySelector<HTMLElement>('.delta-board-tools');
+    if (column) {
+      setTools(
+        keep(column.offsetLeft + column.offsetWidth, column.offsetTop + column.offsetHeight),
+      );
+    }
   });
+  useLayoutEffect(() => {
+    const element = ref.current;
+    return () => {
+      if (element?.contains(document.activeElement)) {
+        element.closest<HTMLElement>('.delta-board')?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
 
   const top = rect.y * zoom + y;
   const bottom = (rect.y + rect.height) * zoom + y;
   const above = top - TOOLBAR_GAP - size.height >= PANE_MARGIN;
-  const left = clamp(
-    (rect.x + rect.width / 2) * zoom + x - size.width / 2,
-    paneWidth - PANE_MARGIN - size.width,
-  );
   const placedTop = clamp(
     above ? top - TOOLBAR_GAP - size.height : bottom + TOOLBAR_GAP,
     paneHeight - PANE_MARGIN - size.height,
   );
+  const centred = (rect.x + rect.width / 2) * zoom + x - size.width / 2;
+  const besideTools = placedTop < tools.height + PANE_MARGIN ? tools.width + PANE_MARGIN : 0;
+  const left = clamp(Math.max(centred, besideTools), paneWidth - PANE_MARGIN - size.width);
 
   return (
     <div
@@ -76,12 +96,14 @@ function FloatingToolbar({
 function ToolbarButton({
   label,
   danger = false,
+  disabled = false,
   onClick,
   children,
 }: {
   /** Its accessible name and tooltip; also its text when it has no icon. */
   label: string;
   danger?: boolean;
+  disabled?: boolean;
   onClick: () => void;
   children?: ReactNode;
 }) {
@@ -90,6 +112,7 @@ function ToolbarButton({
       type="button"
       aria-label={children === undefined ? undefined : label}
       title={label}
+      disabled={disabled}
       className={`inline-flex items-center justify-center ${danger ? DANGER_BUTTON : BUTTON}`}
       onClick={onClick}
     >
@@ -98,14 +121,14 @@ function ToolbarButton({
   );
 }
 
-/** An icon of a toolbar, 20px: a little smaller than a comment badge. */
-const ICON = 'h-5 w-5';
+/** The size of a toolbar's icons: a little smaller than a comment badge. */
+const ICON_SIZE = 20;
 
-/** The thread button: opens the comment drawer on the node or edge. */
+/** The thread button: opens the comment drawer on what is selected. */
 function ThreadsButton({ onClick }: { onClick: () => void }) {
   return (
     <ToolbarButton label="Threads" onClick={onClick}>
-      <ThreadIcon className={ICON} />
+      <ThreadIcon size={ICON_SIZE} />
     </ToolbarButton>
   );
 }
@@ -114,38 +137,51 @@ function ThreadsButton({ onClick }: { onClick: () => void }) {
 function RemoveButton({ onClick }: { onClick: () => void }) {
   return (
     <ToolbarButton label="Remove" danger onClick={onClick}>
-      <CrossIcon className={ICON} />
+      <CrossIcon size={ICON_SIZE} />
     </ToolbarButton>
   );
 }
 
 /**
  * The actions on the selected node, in a toolbar just above it: add a node
- * after it, its note (a pencil), its threads (the badge's icon), and remove it. Renaming
- * is by double-click or Enter, so it has no button.
+ * after it, its note (a pencil), its lane on a board that has any (see
+ * `LaneMenu`), its threads (the badge's icon), and remove it. Renaming is by
+ * double-click or Enter, so it has no button.
  */
 export function NodeToolbar({
   rect,
+  lanes,
+  lane,
   onAddAfter,
   onNote,
+  onLane,
   onThreads,
   onRemove,
 }: {
   /** The node's rectangle, in flow coordinates. */
   rect: Rect;
+  /** The board's lanes, in order. */
+  lanes: readonly BoardLane[];
+  /** The node's lane, or `null` when it is in none. */
+  lane: string | null;
   onAddAfter: () => void;
   onNote: () => void;
+  /** Put the node in a lane, or with `null` in none. */
+  onLane: (lane: string | null) => void;
   onThreads: () => void;
   onRemove: () => void;
 }) {
   return (
     <FloatingToolbar rect={rect} label="Node actions" testId="board-node-toolbar">
       <ToolbarButton label="Add after" onClick={onAddAfter}>
-        <PlusIcon className={ICON} />
+        <PlusIcon size={ICON_SIZE} />
       </ToolbarButton>
       <ToolbarButton label="Note" onClick={onNote}>
-        <PencilIcon className={ICON} />
+        <PencilIcon size={ICON_SIZE} />
       </ToolbarButton>
+      {lanes.length > 0 && (
+        <LaneMenu node={rect} lanes={lanes} current={lane} onChoose={onLane} />
+      )}
       <ThreadsButton onClick={onThreads} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
@@ -169,6 +205,43 @@ export function EdgeToolbar({
 }) {
   return (
     <FloatingToolbar rect={at} label="Arrow actions" testId="board-edge-toolbar">
+      <ThreadsButton onClick={onThreads} />
+      <RemoveButton onClick={onRemove} />
+    </FloatingToolbar>
+  );
+}
+
+/**
+ * The actions on the selected lane, in a toolbar just above its name: move it
+ * one place to the left or the right, its threads, and remove it. Renaming is
+ * by double-click or Enter, so it has no button.
+ */
+export function LaneToolbar({
+  rect,
+  first,
+  last,
+  onMove,
+  onThreads,
+  onRemove,
+}: {
+  /** The rectangle of the lane's name, in flow coordinates. */
+  rect: Rect;
+  /** Whether it is the first lane, which cannot move left. */
+  first: boolean;
+  /** Whether it is the last lane, which cannot move right. */
+  last: boolean;
+  onMove: (direction: 'left' | 'right') => void;
+  onThreads: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <FloatingToolbar rect={rect} label="Lane actions" testId="board-lane-toolbar">
+      <ToolbarButton label="Move left" disabled={first} onClick={() => onMove('left')}>
+        <ArrowLeftIcon size={ICON_SIZE} />
+      </ToolbarButton>
+      <ToolbarButton label="Move right" disabled={last} onClick={() => onMove('right')}>
+        <ArrowRightIcon size={ICON_SIZE} />
+      </ToolbarButton>
       <ThreadsButton onClick={onThreads} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
@@ -203,11 +276,11 @@ const NUDGE_MS = 200;
 const CENTRE_MS = 300;
 
 /**
- * Bring `rect` into view whenever `target` changes to a node it is the
- * rectangle of. At a readable zoom, a node cut off by the pane's edge is moved
+ * Bring `rect` into view whenever `target`, the node, edge or lane it
+ * is the rectangle of, changes. At a readable zoom, one cut off by the pane's edge is moved
  * just within it, no further, so the drawing does not jump; one already
- * within the pane stays put. Below a readable zoom, it is centred at one,
- * unless `keepZoom`. `extra` widens and lengthens what must be in view (an
+ * within the pane stays put. Below a readable zoom, it is centred and zoomed
+ * in on, unless `keepZoom`. `extra` widens and lengthens what must be in view (an
  * input opened under the node). Rendered inside React Flow. Waits while the
  * pane has no size yet.
  *

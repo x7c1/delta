@@ -4,7 +4,7 @@
 //! Each command's text is a function in a submodule of its own; the lines
 //! they share are built here.
 
-use delta_wire::board_api::FIRST_READ_BOARD_CHANGES;
+use delta_wire::board_api::{WireBoardNode, FIRST_READ_BOARD_CHANGES};
 
 mod applied_text;
 pub(crate) use applied_text::applied_text;
@@ -39,10 +39,16 @@ mod testing;
 /// The indent of a note under its node.
 const NOTE_INDENT: &str = "    ";
 
-/// `<id>  <label>`, and each line of the note indented below it.
-fn push_node(text: &mut String, id: &str, label: &str, note: Option<&str>) {
-    text.push_str(&format!("{id}  {label}\n"));
-    if let Some(note) = note {
+/// `<id>  <label>`, then `  [lane <lane>]` when the node is in a lane, and
+/// each line of the note indented below it. `lane` is how the caller names
+/// the node's lane.
+fn push_node(text: &mut String, node: &WireBoardNode, lane: Option<&str>) {
+    text.push_str(&format!("{}  {}", node.id, node.label));
+    if let Some(lane) = lane {
+        text.push_str(&format!("  [lane {lane}]"));
+    }
+    text.push('\n');
+    if let Some(note) = &node.note {
         for line in note.lines() {
             text.push_str(NOTE_INDENT);
             text.push_str(line);

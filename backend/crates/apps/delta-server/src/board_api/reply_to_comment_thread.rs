@@ -18,7 +18,7 @@ use super::BoardApiError;
 /// `board_comments_changed`.
 ///
 /// Refused as reading the thread is (`404`) when the board at `path` has no
-/// such thread or its node or edge is not on the board now, and as starting
+/// such thread or its target is not on the board now, and as starting
 /// one is (`422`) when the body is empty or too long.
 pub(crate) async fn reply_to_comment_thread(
     State(state): State<AppState>,

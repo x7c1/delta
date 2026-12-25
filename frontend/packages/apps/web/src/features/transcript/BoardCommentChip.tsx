@@ -6,7 +6,7 @@ import type { BoardCommentMark } from './boardCommentMarks';
 
 /**
  * A comment the agent wrote on a board, in the conversation: the start of it,
- * which opens the board pane on the node or edge it is about, with its
+ * which opens the board pane on what it is about, with its
  * threads scrolled to the comment, when clicked.
  */
 export function BoardCommentChip({
@@ -29,7 +29,7 @@ export function BoardCommentChip({
         )
       }
     >
-      <ThreadIcon className="h-3.5 w-3.5 shrink-0" />
+      <ThreadIcon size={14} />
       <span className="min-w-0 truncate">{mark.excerpt}</span>
     </Chip>
   );

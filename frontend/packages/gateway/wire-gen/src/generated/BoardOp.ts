@@ -3,12 +3,23 @@
 /**
  * One change to a board, internally tagged by `op`:
  *
- * - `{"op": "add-node", "id"?, "label", "note"?}` appends a node. With no
- *   `id`, one is minted (`n-<token>`); give one when a later operation of
- *   the same batch must name the node.
- * - `{"op": "set-node", "id", "label"?, "note"?}` changes a node's label
- *   and/or note. A missing field is left as it is; `"note": null` clears the
- *   note.
+ * - `{"op": "add-lane", "id"?, "label", "before"?}` adds a lane in front of
+ *   the lane `before`, or at the right end when it is missing. With no `id`,
+ *   one is minted (`l-<token>`); give one when a later operation of the same
+ *   batch must name the lane.
+ * - `{"op": "set-lane", "id", "label"?, "before"?}` changes a lane's label
+ *   and/or moves it in front of the lane `before`. A missing field is left
+ *   as it is; `"before": null` moves the lane to the right end.
+ * - `{"op": "remove-lane", "id"}` removes a lane. Its nodes stay on the
+ *   board, in no lane.
+ * - `{"op": "add-node", "id"?, "label", "note"?, "lane"?}` appends a node,
+ *   in the lane `lane` when given. With no `id`, one is minted
+ *   (`n-<token>`); give one when a later operation of the same batch must
+ *   name the node.
+ * - `{"op": "set-node", "id", "label"?, "note"?, "lane"?}` changes a node's
+ *   label, note and/or lane. A missing field is left as it is; `"note":
+ *   null` clears the note, and `"lane": null` takes the node out of its
+ *   lane.
  * - `{"op": "remove-node", "id"}` removes a node and every edge touching it.
  * - `{"op": "add-edge", "id"?, "from", "to", "label"?}` appends an edge.
  *   With no `id`, one is minted (`e-<token>`); give one to bring an edge
@@ -25,15 +36,26 @@
  *
  * It serializes to the same form, with an absent field left out, so a client
  * sends exactly what it means: a `set-node` with no `note` leaves the note,
- * one with `"note": null` clears it, and likewise for a `set-edge`'s `label`.
+ * one with `"note": null` clears it, and likewise for its `lane`, a
+ * `set-lane`'s `before` and a `set-edge`'s `label`.
  *
  * Wire twin of the domain [`BoardOp`].
  */
-export type BoardOp = { "op": "add-node", id?: string, label: string, note?: string, } | { "op": "set-node", id: string, label?: string, 
+export type BoardOp = { "op": "add-lane", id?: string, label: string, before?: string, } | { "op": "set-lane", id: string, label?: string, 
+/**
+ * Missing: leave the lane where it is. `null`: move it to the right
+ * end. A string: move it in front of that lane.
+ */
+before?: string | null, } | { "op": "remove-lane", id: string, } | { "op": "add-node", id?: string, label: string, note?: string, lane?: string, } | { "op": "set-node", id: string, label?: string, 
 /**
  * Missing: leave the note. `null`: clear it. A string: replace it.
  */
-note?: string | null, } | { "op": "remove-node", id: string, } | { "op": "add-edge", id?: string, from: string, to: string, label?: string, } | { "op": "set-edge", id: string, from?: string, to?: string, 
+note?: string | null, 
+/**
+ * Missing: leave the lane. `null`: take the node out of its lane. A
+ * string: move it to that lane.
+ */
+lane?: string | null, } | { "op": "remove-node", id: string, } | { "op": "add-edge", id?: string, from: string, to: string, label?: string, } | { "op": "set-edge", id: string, from?: string, to?: string, 
 /**
  * Missing: leave the label. `null`: clear it. A string: replace it.
  */

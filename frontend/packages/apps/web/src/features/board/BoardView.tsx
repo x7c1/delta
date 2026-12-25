@@ -1,30 +1,48 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Controls, Position, ReactFlow, type Node } from '@xyflow/react';
+import {
+  Position,
+  ReactFlow,
+  type Node,
+  type ReactFlowInstance,
+} from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './board.css';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { labelCentre, RouteEdgeView, type RouteFlowEdge } from './BoardEdgeView';
 import { BoardNodeView, type BoardFlowNode } from './BoardNodeView';
-import { AddNodeIcon } from './BoardIcons';
+import { AddLaneIcon, AddNodeIcon } from './BoardIcons';
 import { DrawingTools, type DrawingTool } from './DrawingTools';
-import { EdgeToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
+import { EdgeToolbar, LaneToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
 import { boardChanges, type BoardChanges } from './changes';
 import { FIT_VIEW } from './fitView';
 import { KeepViewport } from './KeepViewport';
+import { LANE_GAP } from './laneGrid';
+import { LaneBands, laneInputRect, laneNameRect } from './LaneBands';
 import type { BoardViewport } from './keptViews';
-import { itemKey, NO_THREADS_BADGE, type CommentBadge } from './comments';
+import {
+  itemKey,
+  NO_THREADS_BADGE,
+  type CommentBadge,
+} from './comments';
 import type { CommentReveal } from './useBoardComments';
 import { connectTargetAt } from './connect';
 import { ConnectionTarget } from './ConnectionTarget';
+import { draftItem } from './draft';
 import { EditActionsContext } from './editActions';
-import { anyNodeMoved, type Rect } from './layout';
+import { isEdge, isLane, isNode, labelEdit, sameItem, type BoardItem } from './items';
+import { anyNodeMoved, type Point, type Rect } from './layout';
 import { MAX_TEXT_WIDTH } from './measure';
-import { isEdge, isNode, type BoardEditor, type BoardItem } from './useBoardEditor';
+import type { BoardEditor } from './useBoardEditor';
 import type { PlacedBoard } from './useBoardLayout';
 import { useChangeMarks, type PendingMark } from './useChangeMarks';
+import { ZoomControls } from './ZoomControls';
 
 /** How long nodes take to move to a new layout, ms (matches board.css). */
 const MOVE_MS = 250;
+
+/** How far the drawing zooms out and in. */
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 2;
 
 type BoundsFlowNode = Node<Record<string, never>, 'bounds'>;
 
@@ -38,7 +56,7 @@ const BOUNDS_NODE_ID = '\u0000bounds';
 
 /**
  * An invisible node spanning the whole drawing. React Flow fits nodes only,
- * and an edge route or label can lie outside every node, so this node is what
+ * and an edge route, a label or a lane can lie outside every node, so this node is what
  * makes the first view and the fit control show all of it. It cannot be
  * selected, focused, dragged or clicked — a click on it is a click on the
  * empty space under it — is hidden from assistive technology,
@@ -103,25 +121,25 @@ export function isTextField(target: EventTarget): boolean {
   );
 }
 
-/** `changes` without the node `id` (a draft, which is never marked). */
-function withoutNode(changes: BoardChanges, id: string | null): BoardChanges {
-  if (id === null || !changes.nodes.has(id)) {
+/** `changes` without `draft`, if it is a node (a draft is never marked). */
+function withoutDraft(changes: BoardChanges, draft: BoardItem | null): BoardChanges {
+  if (draft?.kind !== 'node' || !changes.nodes.has(draft.id)) {
     return changes;
   }
   const nodes = new Set(changes.nodes);
-  nodes.delete(id);
+  nodes.delete(draft.id);
   return { ...changes, nodes };
 }
 
 /** What the drawing shows of the board's comments, and how it opens them. */
 export interface DrawnComments {
-  /** The badge of each node and edge with threads, by `itemKey`. */
+  /** The badge of each item with threads, by `itemKey`. */
   badges: ReadonlyMap<string, CommentBadge>;
-  /** The node or edge the comment drawer is open on, or `null`. */
+  /** What the comment drawer is open on, or `null`. */
   shown: BoardItem | null;
-  /** The node or edge to bring into view with the drawer, or `null`. */
+  /** What to bring into view with the drawer, or `null`. */
   reveal: CommentReveal | null;
-  /** Open the comment drawer on a node or an edge. */
+  /** Open the comment drawer on a node, an edge or a lane. */
   open: (item: BoardItem) => void;
   /** Close the comment drawer. */
   close: () => void;
@@ -138,9 +156,25 @@ function badgeOf(comments: DrawnComments, item: BoardItem): CommentBadge | null 
     return badge;
   }
   const shown = comments.shown;
-  return shown !== null && shown.kind === item.kind && shown.id === item.id
-    ? NO_THREADS_BADGE
-    : null;
+  return shown !== null && sameItem(shown, item) ? NO_THREADS_BADGE : null;
+}
+
+/** The id of the lane whose band `point` of the drawing of `placed` lies on, or `null`. */
+function laneAt({ layout }: PlacedBoard, { x, y }: Point): string | null {
+  for (const [id, lane] of layout.lanes) {
+    if (x >= lane.x && x <= lane.x + lane.width && y >= lane.y && y <= lane.y + lane.height) {
+      return id;
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether `point` of the drawing of `placed` lies on a lane's band or in the
+ * gap between two, where most of a label centred on it covers the bands.
+ */
+function amongLanes(placed: PlacedBoard, { x, y }: Point): boolean {
+  return [x - LANE_GAP / 2, x + LANE_GAP / 2].some((beside) => laneAt(placed, { x: beside, y }) !== null);
 }
 
 /** How much more than its node a note input needs in view, px. */
@@ -152,23 +186,29 @@ const NO_EXTRA = { width: 0, height: 0 };
  * every edge along its route. Nodes cannot be dragged; the reader pans and
  * zooms, and hovering an edge or its label highlights that edge.
  *
- * The person edits nodes and edges on the drawing itself, through `editor`.
+ * The board's lanes are drawn as bands behind both (see `LaneBands`).
+ *
+ * The person edits nodes, edges and lanes on the drawing itself, through `editor`.
  * Clicking a node selects it and shows a toolbar of its actions just above it;
  * double-clicking it, or Enter, renames it in place; Delete or Backspace
  * removes it; and double-clicking empty space, or the add-node tool in the
  * column of editing tools at the top left (see `DrawingTools`), adds an
- * unconnected node. The pane draws a board only when it can be edited, so the
+ * unconnected node, in the lane whose band was double-clicked, if any. The pane draws a board only when it can be edited, so the
  * tools are always shown with it.
  * Dragging the handle at a node's bottom to another node connects the two:
  * the line follows the pointer, and the node a drop would join is outlined
  * (see `ConnectionTarget`). Clicking an edge (along a wide band around its
  * route) or its label selects the edge and shows its toolbar by the label, or
  * by the middle of the route when it has none; double-clicking it, or Enter,
- * opens its label in place, even when it has none yet; Delete or Backspace removes it. One node or edge
+ * opens its label in place, even when it has none yet; Delete or Backspace removes it.
+ * Clicking a lane's header selects the lane and shows its toolbar by its name;
+ * the same double-click and keys rename and remove it, and the add-lane tool
+ * adds one at the right end. One node, edge or lane
  * is selected at a time; clicking empty space or Escape clears the selection.
  * The keys act only while focus is in the drawing, which clicking it gives,
- * and never while it is in an input. A node the pane cuts off is brought into
- * view when it is selected or edited. The toolbars hide while an input is
+ * and never while it is in an input. A node, or a lane's name, the pane cuts off
+ * is brought into view when it is selected or edited, and so are a selected
+ * node that goes to another lane and the name of a selected lane that moves. The toolbars hide while an input is
  * open and while nodes glide.
  *
  * Mounted once per board (the pane keys it by session and path), so the view
@@ -189,10 +229,10 @@ const NO_EXTRA = { width: 0, height: 0 };
  * (Delta's visual-effects setting governs decorative painting, not motion, so
  * it does not apply here.)
  *
- * Nodes and edges with comment threads show a badge (`comments.badges`); the
- * node and edge toolbars' thread button, or a badge, opens the comment drawer
+ * What has comment threads shows a badge (`comments.badges`); the
+ * toolbars' thread button, or a badge, opens the comment drawer
  * on it (`comments.open`); its badge, clicked again, closes it
- * (`comments.close`). The node or edge the drawer is open on
+ * (`comments.close`). What the drawer is open on
  * (`comments.shown`) is marked by its badge, drawn in the foreground colour
  * and shown even while it has no thread, to start one. The drawer's target is
  * kept apart from the selection, so the drawer can stay on one item while the
@@ -246,7 +286,7 @@ export function BoardView({
     if (placed.revision !== shown.revision && !writtenByPerson(placed.revision)) {
       // Marked once the nodes have arrived, so the mark is where they are.
       setPendingMark({
-        changes: withoutNode(boardChanges(shown.board, placed.board), placed.draft),
+        changes: withoutDraft(boardChanges(shown.board, placed.board), placed.draft),
         delayMs: moves ? MOVE_MS : 0,
       });
     }
@@ -262,6 +302,7 @@ export function BoardView({
 
   const { selected, editing } = editor;
   const drawing = useRef<HTMLDivElement>(null);
+  const flow = useRef<ReactFlowInstance<BoardFlowNode | BoundsFlowNode, RouteFlowEdge>>(null);
   // An input that closes takes the focus with it: the drawing takes it back,
   // unless the person has moved it elsewhere (leaving a note field confirms).
   const editingOpen = editing !== null;
@@ -275,7 +316,9 @@ export function BoardView({
     }
   }, [editingOpen]);
 
-  const editingNode = editing !== null && editing.kind !== 'edge-label' ? editing : null;
+  const editingNode =
+    editing !== null && (editing.kind === 'label' || editing.kind === 'note') ? editing : null;
+  const editingLane = editing?.kind === 'lane-name' ? editing.id : null;
   const nodes = useMemo(
     (): (BoardFlowNode | BoundsFlowNode)[] => [
       ...placed.board.nodes.flatMap((node): BoardFlowNode[] => {
@@ -320,7 +363,7 @@ export function BoardView({
               removing,
               selected: isSelected,
               hovered: !removing && node.id === hoveredNode,
-              draft: node.id === placed.draft,
+              draft: isNode(placed.draft, node.id),
               editing: isEditing ? editingNode.kind : null,
               comments: badgeOf(comments, { kind: 'node', id: node.id }),
               commentsOpen,
@@ -337,15 +380,18 @@ export function BoardView({
     () =>
       placed.board.edges.map((edge): RouteFlowEdge => {
         const removing = placed.removing.edges.has(edge.id);
+        const points = placed.layout.edges.get(edge.id) ?? [];
+        const labelBox = placed.labels.get(edge.id);
         return {
           id: edge.id,
           type: 'route',
           source: edge.from,
           target: edge.to,
           data: {
-            points: placed.layout.edges.get(edge.id) ?? [],
+            points,
             label: edge.label,
-            labelBox: placed.labels.get(edge.id),
+            labelBox,
+            onLane: points.length > 1 && amongLanes(placed, labelCentre(points, labelBox)),
             changed: !removing && marked.edges.has(edge.id),
             removing,
             selected: !removing && isEdge(selected, edge.id),
@@ -375,7 +421,10 @@ export function BoardView({
   const selectedRect = liveNode(selectedNode);
   const focus = editingNode?.id ?? selectedNode;
   const focusRect = liveNode(focus);
-  const posting = editor.draft?.posting === true && editor.draft.node.id === selectedNode;
+  // Whether the selection is the draft while it is being written: nothing can
+  // be done to it until the board holds it.
+  const posting =
+    editor.draft?.posting === true && sameItem(selected, draftItem(editor.draft));
   // Where the selected edge's toolbar goes: over its label's box, or over the
   // middle of its route when it has none; while it is on the board and not
   // being removed.
@@ -388,14 +437,32 @@ export function BoardView({
     return placed.labels.get(id) ?? { ...labelCentre(points, undefined), width: 0, height: 0 };
   };
   const edgeAnchor = selectedEdge === null ? undefined : liveEdgeAnchor(selectedEdge);
+  // The lanes on the board, without a draft one, and where the selected lane's
+  // name is.
+  const lanes = placed.board.lanes.filter((lane) => !isLane(placed.draft, lane.id));
+  const laneOf = (id: string) => placed.board.nodes.find((node) => node.id === id)?.lane ?? null;
+  const selectedLane = selected?.kind === 'lane' ? selected.id : null;
+  const laneRect = selectedLane === null ? undefined : placed.layout.lanes.get(selectedLane);
+  const laneName = laneRect && laneNameRect(laneRect);
+  const laneInput = laneRect === undefined ? undefined : laneInputRect(laneRect);
+  const lanePlace = placed.board.lanes.findIndex((lane) => lane.id === selectedLane);
+  /** Where the part of `item` to keep in view is now: a lane's is its name. */
+  const liveRect = ({ kind, id }: BoardItem): Rect | undefined => {
+    if (kind === 'node') {
+      return liveNode(id);
+    }
+    if (kind === 'edge') {
+      return liveEdgeAnchor(id);
+    }
+    const lane = placed.layout.lanes.get(id);
+    return lane && laneNameRect(lane);
+  };
   // What the drawer was last opened on, to bring into view beside it.
   const revealed = comments.reveal?.item;
   const revealedRect =
     revealed === undefined
       ? undefined
-      : revealed.kind === 'node'
-        ? liveNode(revealed.id)
-        : liveEdgeAnchor(revealed.id);
+      : liveRect(revealed);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (isTextField(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
@@ -405,23 +472,17 @@ export function BoardView({
     const rename =
       event.key === 'Enter' &&
       !(event.target instanceof HTMLElement && event.target.tagName === 'BUTTON');
+    // Only what is still drawn is acted on.
+    const drawn = selectedRect ?? edgeAnchor ?? laneName;
     if (event.key === 'Escape') {
       editor.select(null);
-    } else if (selectedEdge !== null && edgeAnchor !== undefined && (remove || rename)) {
+    } else if (selected !== null && drawn !== undefined && !posting && (remove || rename)) {
       event.preventDefault();
       if (remove) {
-        editor.removeEdge(selectedEdge);
+        editor.remove(selected);
       } else {
-        editor.startEdit({ kind: 'edge-label', id: selectedEdge });
+        editor.startEdit(labelEdit(selected));
       }
-    } else if (selectedNode === null || selectedRect === undefined || posting) {
-      return;
-    } else if (remove) {
-      event.preventDefault();
-      editor.removeNode(selectedNode);
-    } else if (rename) {
-      event.preventDefault();
-      editor.startEdit({ kind: 'label', id: selectedNode });
     }
   };
 
@@ -435,16 +496,15 @@ export function BoardView({
     }),
     [editor.finishEdit, editor.select, editor.startEdit, comments.open, comments.close],
   );
-  // The toolbars go with the selection; the keys stay with the drawing.
-  const keepFocus = () => drawing.current?.focus({ preventScroll: true });
   const toolbarShown = editing === null && !moving;
   const tools: DrawingTool[] = [
     {
       id: 'add-node',
       label: 'Add a node (or double-click empty space)',
-      icon: <AddNodeIcon />,
+      icon: <AddNodeIcon size={30} />,
       onClick: () => editor.addNode(null),
     },
+    { id: 'add-lane', label: 'Add a lane', icon: <AddLaneIcon size={30} />, onClick: editor.addLane },
   ];
 
   return (
@@ -473,7 +533,8 @@ export function BoardView({
             event.target instanceof Element &&
             event.target.classList.contains('react-flow__pane')
           ) {
-            editor.addNode(null);
+            const at = flow.current?.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+            editor.addNode(at === undefined ? null : laneAt(placed, at));
           }
         }}
       >
@@ -485,8 +546,8 @@ export function BoardView({
           fitView={startAt === null}
           defaultViewport={startAt ?? undefined}
           fitViewOptions={FIT_VIEW}
-          minZoom={0.1}
-          maxZoom={2}
+          minZoom={MIN_ZOOM}
+          maxZoom={MAX_ZOOM}
           nodesDraggable={false}
           // Connecting is by dragging a handle only, and adds the edge
           // through the editor (`onConnectEnd`), never by itself.
@@ -543,7 +604,10 @@ export function BoardView({
             }
           }}
           onPaneClick={() => editor.select(null)}
-          onInit={() => setReady(true)}
+          onInit={(instance) => {
+            flow.current = instance;
+            setReady(true);
+          }}
           proOptions={{ hideAttribution: true }}
         >
           {ready && onViewport !== undefined && placed.bounds !== null && (
@@ -553,22 +617,29 @@ export function BoardView({
               onChange={onViewport}
             />
           )}
-          <Controls showInteractive={false} fitViewOptions={FIT_VIEW} />
+          <ZoomControls minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
           <DrawingTools tools={tools} />
+          <LaneBands
+            placed={placed}
+            selected={selected}
+            editing={editingLane}
+            commentsShown={comments.shown}
+            badgeOf={(id) => badgeOf(comments, { kind: 'lane', id })}
+          />
           <ConnectionTarget placed={placed} />
           {selectedNode !== null && selectedRect !== undefined && toolbarShown && !posting && (
             <NodeToolbar
               rect={selectedRect}
-              onAddAfter={() => editor.addNode(selectedNode)}
+              lanes={lanes}
+              lane={laneOf(selectedNode)}
+              onAddAfter={() => editor.addNodeAfter(selectedNode)}
               onNote={() => editor.startEdit({ kind: 'note', id: selectedNode })}
+              onLane={(lane) => editor.setNodeLane(selectedNode, lane)}
               onThreads={() => {
                 comments.open({ kind: 'node', id: selectedNode });
                 editor.select(null);
               }}
-              onRemove={() => {
-                keepFocus();
-                editor.removeNode(selectedNode);
-              }}
+              onRemove={() => editor.remove({ kind: 'node', id: selectedNode })}
             />
           )}
           {selectedEdge !== null && edgeAnchor !== undefined && toolbarShown && (
@@ -578,17 +649,49 @@ export function BoardView({
                 comments.open({ kind: 'edge', id: selectedEdge });
                 editor.select(null);
               }}
-              onRemove={() => {
-                keepFocus();
-                editor.removeEdge(selectedEdge);
+              onRemove={() => editor.remove({ kind: 'edge', id: selectedEdge })}
+            />
+          )}
+          {selectedLane !== null && laneName !== undefined && toolbarShown && !posting && (
+            <LaneToolbar
+              rect={laneName}
+              first={lanes[0]?.id === selectedLane}
+              last={lanes.at(-1)?.id === selectedLane}
+              onMove={(direction) => {
+                // The button may be disabled once the lane has moved.
+                drawing.current?.focus({ preventScroll: true });
+                editor.moveLane(selectedLane, direction);
               }}
+              onThreads={() => {
+                comments.open({ kind: 'lane', id: selectedLane });
+                editor.select(null);
+              }}
+              onRemove={() => editor.remove({ kind: 'lane', id: selectedLane })}
             />
           )}
           {focus !== null && focusRect !== undefined && (
             <RevealNode
-              target={`${editingNode?.kind ?? 'selected'}\u0000${focus}`}
+              // Its lane too, so a node that goes to another lane is followed.
+              target={[editingNode?.kind ?? 'selected', focus, laneOf(focus)].join('\u0000')}
               rect={focusRect}
               extra={editingNode?.kind === 'note' ? NOTE_EDITOR_EXTRA : NO_EXTRA}
+            />
+          )}
+          {selectedLane !== null && laneInput !== undefined && (
+            <RevealNode
+              // Its place among the lanes and its width too, so a lane that
+              // moves is followed, and a new name is shown whole.
+              target={[
+                editingLane === null ? 'selected' : 'name',
+                selectedLane,
+                lanePlace,
+                laneInput.width,
+              ].join('\u0000')}
+              rect={laneInput}
+              extra={NO_EXTRA}
+              // Zooming in on a selected lane would hide the lanes it is moved
+              // among; only a name being typed must be large enough to read.
+              keepZoom={editingLane === null}
             />
           )}
           {ready && comments.reveal !== null && revealedRect !== undefined && (

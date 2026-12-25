@@ -13,7 +13,7 @@ export interface DrawingTool {
 
 /**
  * The drawing's editing tools, a column of icon buttons floating at its top
- * left, apart from React Flow's `Controls` (zoom and fit, at the bottom left).
+ * left, apart from the zoom controls at the bottom left (see `ZoomControls`).
  * Its size, stacking and pointer handling are in board.css.
  */
 export function DrawingTools({ tools }: { tools: DrawingTool[] }) {

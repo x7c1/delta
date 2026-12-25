@@ -4,7 +4,9 @@ use delta_model::OpDescription;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{WireEdgeMention, WireNodeMention, WireNoteChange};
+use super::{
+    WireEdgeMention, WireLaneChange, WireLaneMention, WireLaneMove, WireNodeMention, WireNoteChange,
+};
 
 /// What one recorded operation did, internally tagged by `kind`, told with
 /// the labels and notes as they stood when it ran, so that it reads without
@@ -13,10 +15,28 @@ use super::{WireEdgeMention, WireNodeMention, WireNoteChange};
 #[serde(tag = "kind", rename_all = "kebab-case")]
 #[ts(rename = "BoardChangeOp")]
 pub enum WireBoardChangeOp {
-    /// A node was added with this label and note.
+    /// A lane was added, in front of `before` or at the right end when `null`.
+    LaneAdded {
+        lane: WireLaneMention,
+        before: Option<WireLaneMention>,
+    },
+    /// A lane was changed: `lane` has the label after the change,
+    /// `renamed_from` the label before it when the label changed.
+    LaneSet {
+        lane: WireLaneMention,
+        renamed_from: Option<String>,
+        moved: WireLaneMove,
+    },
+    /// A lane was removed; `nodes` were in it and are in no lane now.
+    LaneRemoved {
+        lane: WireLaneMention,
+        nodes: Vec<WireNodeMention>,
+    },
+    /// A node was added with this label and note, in this lane.
     NodeAdded {
         node: WireNodeMention,
         note: Option<String>,
+        lane: Option<WireLaneMention>,
     },
     /// A node was changed: `node` has the label after the change,
     /// `renamed_from` the label before it when the label changed.
@@ -24,6 +44,7 @@ pub enum WireBoardChangeOp {
         node: WireNodeMention,
         renamed_from: Option<String>,
         note: WireNoteChange,
+        lane: WireLaneChange,
     },
     /// A node was removed, with the edges that went with it.
     NodeRemoved {
@@ -55,18 +76,38 @@ pub enum WireBoardChangeOp {
 impl From<&OpDescription> for WireBoardChangeOp {
     fn from(op: &OpDescription) -> Self {
         match op {
-            OpDescription::NodeAdded { node, note } => WireBoardChangeOp::NodeAdded {
+            OpDescription::LaneAdded { lane, before } => WireBoardChangeOp::LaneAdded {
+                lane: lane.into(),
+                before: before.as_ref().map(WireLaneMention::from),
+            },
+            OpDescription::LaneSet {
+                lane,
+                renamed_from,
+                moved,
+            } => WireBoardChangeOp::LaneSet {
+                lane: lane.into(),
+                renamed_from: renamed_from.clone(),
+                moved: moved.into(),
+            },
+            OpDescription::LaneRemoved { lane, nodes } => WireBoardChangeOp::LaneRemoved {
+                lane: lane.into(),
+                nodes: nodes.iter().map(WireNodeMention::from).collect(),
+            },
+            OpDescription::NodeAdded { node, note, lane } => WireBoardChangeOp::NodeAdded {
                 node: node.into(),
                 note: note.clone(),
+                lane: lane.as_ref().map(WireLaneMention::from),
             },
             OpDescription::NodeSet {
                 node,
                 renamed_from,
                 note,
+                lane,
             } => WireBoardChangeOp::NodeSet {
                 node: node.into(),
                 renamed_from: renamed_from.clone(),
                 note: note.into(),
+                lane: lane.into(),
             },
             OpDescription::NodeRemoved { node, edges } => WireBoardChangeOp::NodeRemoved {
                 node: node.into(),
@@ -100,7 +141,7 @@ impl From<&OpDescription> for WireBoardChangeOp {
 
 #[cfg(test)]
 mod tests {
-    use delta_model::{NodeMention, NoteChange};
+    use delta_model::{LaneChange, LaneMention, LaneMove, NodeMention, NoteChange};
 
     use super::*;
 
@@ -113,6 +154,7 @@ mod tests {
             },
             renamed_from: Some("API".into()),
             note: NoteChange::Set("public".into()),
+            lane: LaneChange::Kept,
         };
         assert_eq!(
             serde_json::to_value(WireBoardChangeOp::from(&op)).unwrap(),
@@ -121,7 +163,69 @@ mod tests {
                 "node": { "id": "n-1", "label": "API server" },
                 "renamed_from": "API",
                 "note": { "change": "set", "text": "public" },
+                "lane": { "change": "kept" },
             }),
         );
+    }
+
+    #[test]
+    fn a_change_of_lane_serializes_with_both_lanes() {
+        let op = OpDescription::NodeSet {
+            node: NodeMention {
+                id: "n-1".into(),
+                label: "Pack".into(),
+            },
+            renamed_from: None,
+            note: NoteChange::Kept,
+            lane: LaneChange::Moved {
+                from: None,
+                to: Some(LaneMention {
+                    id: "shop".into(),
+                    label: "Shop".into(),
+                }),
+            },
+        };
+        assert_eq!(
+            serde_json::to_value(WireBoardChangeOp::from(&op)).unwrap()["lane"],
+            serde_json::json!({
+                "change": "moved",
+                "from": null,
+                "to": { "id": "shop", "label": "Shop" },
+            }),
+        );
+    }
+
+    #[test]
+    fn a_lane_change_serializes_with_its_new_place() {
+        let mention = |id: &str, label: &str| LaneMention {
+            id: id.into(),
+            label: label.into(),
+        };
+        for (moved, json) in [
+            (LaneMove::Kept, serde_json::json!({ "change": "kept" })),
+            (
+                LaneMove::Before(mention("shop", "Shop")),
+                serde_json::json!({ "change": "before", "lane": { "id": "shop", "label": "Shop" } }),
+            ),
+            (
+                LaneMove::ToRightEnd,
+                serde_json::json!({ "change": "to-right-end" }),
+            ),
+        ] {
+            let op = OpDescription::LaneSet {
+                lane: mention("l-1", "Depot"),
+                renamed_from: None,
+                moved,
+            };
+            assert_eq!(
+                serde_json::to_value(WireBoardChangeOp::from(&op)).unwrap(),
+                serde_json::json!({
+                    "kind": "lane-set",
+                    "lane": { "id": "l-1", "label": "Depot" },
+                    "renamed_from": null,
+                    "moved": json,
+                }),
+            );
+        }
     }
 }

@@ -8,15 +8,99 @@
 .delta-board {
   --xy-background-color: rgb(var(--delta-color-surface-sunken));
   --xy-edge-stroke: rgb(var(--delta-color-fg-subtle));
-  --xy-controls-button-background-color: rgb(var(--delta-color-surface-elevated));
+  /* The controls and the drawing tools have the colours of the selected item's
+   * toolbar, so they stand out from the drawing and the lanes' bands. Their
+   * shadow is stronger than that toolbar's, which hardly shows in the dark
+   * theme and has a border beside it. */
+  --xy-controls-button-background-color: rgb(var(--delta-color-surface));
   --xy-controls-button-background-color-hover: rgb(var(--delta-color-surface-elevated-hover));
-  --xy-controls-button-color: rgb(var(--delta-color-fg-muted));
+  --xy-controls-button-color: rgb(var(--delta-color-fg));
   --xy-controls-button-color-hover: rgb(var(--delta-color-fg));
   --xy-controls-button-border-color: rgb(var(--delta-color-border));
-  --xy-controls-box-shadow: none;
+  --xy-controls-box-shadow: 0 1px 3px rgb(0 0 0 / 0.25), 0 3px 8px rgb(0 0 0 / 0.2);
   /* The line that follows the pointer while connecting two nodes. */
   --xy-connectionline-stroke: rgb(var(--delta-color-accent));
   --xy-connectionline-stroke-width: 2;
+}
+
+/* A lane's band: a shade of the drawing's own background, so what is drawn on
+ * it reads as it does beside it, with a faint line round it. The drawing shows
+ * between two bands (see LANE_GAP in laneGrid.ts), since the line fades when
+ * the drawing is zoomed out. Its z-index
+ * puts it behind the edges and the nodes, and but for its header it takes no
+ * pointer (inline, see LaneBands), so a click on it is one on the drawing's
+ * empty space. */
+.delta-board {
+  --delta-board-lane-color: color-mix(
+    in srgb,
+    rgb(var(--delta-color-surface)) 35%,
+    rgb(var(--delta-color-surface-sunken))
+  );
+}
+
+.delta-board .delta-board-lane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  box-sizing: border-box;
+  background: var(--delta-board-lane-color);
+  box-shadow: inset 0 0 0 0.5px rgb(var(--delta-color-border-strong) / 0.5);
+}
+
+/* A lane being added, not written yet: dashed in the accent colour, as a draft
+ * node is. */
+.delta-board .delta-board-lane.delta-board-draft {
+  outline: 1px dashed rgb(var(--delta-color-accent));
+  outline-offset: -1px;
+}
+
+/* The strip at a lane's top with its name, which selects the lane. Selected or
+ * under the pointer, it is marked as a node is. */
+.delta-board .delta-board-lane-header {
+  position: relative;
+  cursor: pointer;
+}
+
+.delta-board .delta-board-lane-header.delta-board-selected,
+.delta-board .delta-board-lane-header:hover {
+  outline: 1px solid rgb(var(--delta-color-accent) / 0.6);
+  outline-offset: -1px;
+}
+
+/* The lane the comment drawer is open on, marked as a node is. */
+.delta-board .delta-board-lane-header.delta-board-threads-open {
+  outline: 2px solid rgb(var(--delta-color-accent));
+  outline-offset: -2px;
+}
+
+/* While the name is edited, its input's border is the only frame. */
+.delta-board .delta-board-lane-header.delta-board-editing {
+  outline: none;
+}
+
+/* A lane's name open in an input, on the plane of the bands and over them. */
+.delta-board .delta-board-lane-editor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+}
+
+/* Filled in the band's colour, since the input may be wider than its band. */
+.delta-board .delta-board-inline.delta-board-inline-lane {
+  background: var(--delta-board-lane-color);
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  text-align: center;
+}
+
+/* The parts of an edge that cover its line with the background colour, such as
+ * its label, use the band's colour where they lie on a band or
+ * between two. */
+.delta-board .delta-board-on-lane {
+  --xy-background-color: var(--delta-board-lane-color);
 }
 
 .delta-board .delta-board-edge {
@@ -75,6 +159,12 @@
  * whose new routes only fit the new places, are hidden until they arrive. */
 .delta-board--moving .react-flow__node {
   transition: transform 250ms ease-in-out;
+}
+
+.delta-board--moving .delta-board-lane {
+  transition-property: transform, width, height;
+  transition-duration: 250ms;
+  transition-timing-function: ease-in-out;
 }
 
 .delta-board--moving .react-flow__edges,
@@ -284,24 +374,17 @@
   text-box: trim-both cap alphabetic;
 }
 
-/* An input in place of the text it edits. */
+/* An input in place of the text it edits. It only hints at its extent, with a
+ * faint border on the background of what it is in: the text it replaces is
+ * already where the person looks. */
 .delta-board .delta-board-inline {
   font-family: inherit;
   color: rgb(var(--delta-color-fg));
-  background: rgb(var(--delta-color-surface));
-  border: 1px solid rgb(var(--delta-color-accent));
-  border-radius: 3px;
-  outline: 2px solid rgb(var(--delta-color-accent) / 0.25);
-  padding: 0 4px;
-}
-
-/* Inside a node the box already frames the text, so its inputs only hint at
- * their extent: a faint border, on the box's own background. */
-.delta-board .delta-board-inline-label,
-.delta-board .delta-board-inline-note {
   background: transparent;
-  border-color: rgb(var(--delta-color-accent) / 0.4);
+  border: 1px solid rgb(var(--delta-color-accent) / 0.4);
+  border-radius: 3px;
   outline: none;
+  padding: 0 4px;
 }
 
 /* A node's name takes the label's place inside the box, in the label's type
@@ -362,7 +445,7 @@
   background: var(--xy-background-color);
 }
 
-/* A node's or edge's comment badge (see CommentBadge): it takes clicks, which
+/* A node's, edge's or lane's comment badge (see CommentBadge): it takes clicks, which
  * open the comment drawer, even where React Flow's label layer takes none, and
  * sits over the edges and labels around it. */
 .delta-board .delta-board-comment-badge {
@@ -397,12 +480,10 @@
 /* A thread icon drawn as a filled bubble, in the colours its container sets
  * (--thread-fill, --thread-edge and --thread-lines): the comment badges, and
  * the comment drawer's heading. Not scoped to .delta-board, since the drawer
- * sits outside the drawing. Its lines are in the toolbars' stroke weight, so
- * they hold their own among the drawing's lines and boxes, and the bubble's
- * outline is thinner, so the filled bubble does not read as framed. */
+ * sits outside the drawing. The bubble's outline is
+ * thinner than its lines, so the filled bubble does not read as framed. */
 .delta-board-thread-icon {
   color: var(--thread-lines, currentColor);
-  stroke-width: 2;
 }
 
 .delta-board-thread-icon [data-part='bubble'] {
@@ -421,39 +502,50 @@
   --thread-lines: rgb(var(--delta-color-surface));
 }
 
-/* The selected node's or edge's toolbar, over the drawing and its controls. */
+/* The selected node's, edge's or lane's toolbar, over the drawing and its controls. */
 .delta-board .delta-board-toolbar {
   z-index: 10;
+}
+
+/* While its menu is open, over the drawing's tools too, which the menu may
+ * reach. */
+.delta-board .delta-board-toolbar:has([role='menu']) {
+  z-index: 12;
 }
 
 /* The drawing's editing tools (see DrawingTools): a column at the top left,
  * over the nodes, edges, badges and the selected item's toolbar, so it stays
  * usable when one of them comes near. Its buttons are React Flow's controls
- * buttons in size and border; only they take the pointer, so the column's
- * margin and any gap stay the drawing's. */
+ * buttons, but larger and apart from each other; only they take the pointer,
+ * so the column's margin and the gaps stay the drawing's. */
 .delta-board .delta-board-tools {
   display: flex;
   flex-direction: column;
+  gap: 6px;
   z-index: 11;
   pointer-events: none;
 }
 
 .delta-board .delta-board-tool {
   pointer-events: auto;
+  width: 36px;
+  height: 36px;
   padding: 0;
+  border: 0;
   border-radius: 6px;
+  box-shadow: var(--xy-controls-box-shadow);
 }
 
-/* The board's icons are stroked, where React Flow fills its controls'. Here
- * they fill the whole button, in a finer stroke than elsewhere: React Flow
- * caps a control's icon at 12px, and a stroked icon already draws inside its
- * own margin, so the capped icon was too small to read. The button's rounded
- * corners follow the icon's square. */
-.delta-board .delta-board-tool svg {
+/* React Flow fills the icons of its controls and caps them at 12px. Ours are
+ * stroked, at the size and in the line the app's icons have (see `Icon`). */
+.delta-board .react-flow__controls-button svg {
   fill: none;
-  max-width: 26px;
-  max-height: 26px;
-  stroke-width: 1.25;
+  max-width: none;
+  max-height: none;
+}
+
+.delta-board .react-flow__controls-button:disabled svg {
+  opacity: 0.4;
 }
 
 /* What a new version removed, kept where it was for a moment before the board

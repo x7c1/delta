@@ -348,7 +348,7 @@ export function TranscriptSelectionToolbar({
           aria-keyshortcuts={shortcutsEnabled ? 'Q' : undefined}
           onClick={() => quote(selection.text)}
         >
-          <QuoteIcon className="size-4 text-fg-muted" />
+          <QuoteIcon size={16} className="text-fg-muted" />
           Quote
         </Button>
       )}
@@ -359,7 +359,7 @@ export function TranscriptSelectionToolbar({
         aria-keyshortcuts={shortcutsEnabled ? 'B' : undefined}
         onClick={() => thread(selection)}
       >
-        <StartThreadIcon className="size-4 text-fg-muted" />
+        <StartThreadIcon size={16} className="text-fg-muted" />
         Thread
       </Button>
     </div>

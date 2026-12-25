@@ -73,12 +73,12 @@ pub(crate) enum BoardApiError {
         board: BoardId,
         source: delta_usecase::Error,
     },
-    /// A comment thread was to be started on a node or edge the board does
+    /// A comment thread was to be started on a node, edge or lane the board does
     /// not have (`422`); nothing was written.
     CommentTarget(BoardError),
     /// A comment's body is empty or too long (`422`); nothing was written.
     CommentBody(CommentBodyError),
-    /// The board has no such comment thread, or the thread's node or edge is
+    /// The board has no such comment thread, or the thread's target is
     /// not on the board now (`404`).
     ThreadNotFound {
         thread: CommentThreadId,
@@ -302,11 +302,14 @@ impl IntoResponse for BoardApiError {
 fn board_rule(err: &BoardError) -> &'static str {
     match err {
         BoardError::InvalidId { .. } => "invalid_id",
+        BoardError::DuplicateLane { .. } => "duplicate_lane",
         BoardError::DuplicateNode { .. } => "duplicate_node",
         BoardError::DuplicateEdge { .. } => "duplicate_edge",
         BoardError::EmptyText { .. } => "empty_text",
         BoardError::LineBreak { .. } => "line_break",
         BoardError::DanglingEdge { .. } => "dangling_edge",
+        BoardError::DanglingLane { .. } => "dangling_lane",
+        BoardError::UnknownLane { .. } => "unknown_lane",
         BoardError::UnknownNode { .. } => "unknown_node",
         BoardError::UnknownEdge { .. } => "unknown_edge",
         BoardError::MintExhausted { .. } => "mint_exhausted",

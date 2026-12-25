@@ -25,7 +25,7 @@ pub(crate) struct CommentThreadQuery {
 /// comment this session's agent wrote in it on, oldest first, with how many
 /// were left out before it; every comment with `all=true`, or when the agent
 /// has written none. Nothing is recorded, so reading again answers the same. `404` when the board at `path` has no such
-/// thread, or the thread's node or edge is not on the board now.
+/// thread, or the thread's target is not on the board now.
 pub(crate) async fn get_comment_thread(
     State(state): State<AppState>,
     Extension(session): Extension<BoardSession>,

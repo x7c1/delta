@@ -8,9 +8,8 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
-import { Button } from '@delta/ui-kit';
+import { Button, CheckIcon, CrossIcon } from '@delta/ui-kit';
 import { copyOutcome, useCopy } from '../../hooks/useCopy';
-import { CheckIcon, CrossIcon } from '../board/BoardIcons';
 import { isPathLike } from '../open-path/pathLike';
 import { useOpenPath } from '../open-path/useOpenPath';
 import { FLOATING_MENU_CLASS, FLOATING_MENU_ITEM_CLASS } from './floatingCard';
@@ -228,7 +227,7 @@ function CodeCopyButton({
           className={FLOATING_MENU_ITEM_CLASS}
           onClick={open}
         >
-          <OpenIcon className="size-4 text-fg-muted" />
+          <OpenIcon size={16} className="text-fg-muted" />
           Open
         </Button>
       )}
@@ -243,11 +242,11 @@ function CodeCopyButton({
         onClick={() => copy((target.code.textContent ?? '').replace(/\n$/, ''))}
       >
         {state === 'copied' ? (
-          <CheckIcon className="size-4 text-success" />
+          <CheckIcon size={16} className="text-success" />
         ) : state === 'failed' ? (
-          <CrossIcon className="size-4 text-danger" />
+          <CrossIcon size={16} className="text-danger" />
         ) : (
-          <CopyIcon className="size-4 text-fg-muted" />
+          <CopyIcon size={16} className="text-fg-muted" />
         )}
         {state === 'copied' ? 'Copied' : state === 'failed' ? 'Failed' : 'Copy'}
       </Button>

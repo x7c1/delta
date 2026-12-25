@@ -1,18 +1,31 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react';
 import { cn } from './cn';
+import { Icon, type IconProps } from './Icon';
+import { CheckIcon } from './icons';
 
 export type MenuItemTone = 'default' | 'danger';
 
 export interface MenuItem {
   /** Visible, accessible label for the item. */
   label: string;
+  /** Tells apart items that may share a label; defaults to `label`. */
+  id?: string;
+  /**
+   * Given on the items of a menu that is a choice: whether this one is the
+   * current choice, which is drawn checked and takes the focus on open.
+   */
+  checked?: boolean;
   /** Invoked when the item is selected; the menu then closes. */
   onSelect: () => void;
   /** `danger` styles destructive actions; defaults to `default`. */
@@ -35,6 +48,17 @@ export interface MenuProps {
    * contract.
    */
   triggerClassName?: string;
+  /** The trigger's glyph; defaults to the kebab. */
+  icon?: ReactNode;
+  /** The trigger's tooltip. */
+  title?: string;
+  /**
+   * Where the open panel goes, instead of right-aligned below the trigger: its
+   * style, relative to the trigger's box. Called with the panel and the trigger
+   * when the menu opens, and again when the function changes while it is open.
+   * The panel may still have the style of an earlier call.
+   */
+  placePanel?: (panel: HTMLElement, trigger: HTMLElement) => CSSProperties;
   /**
    * Notified whenever the panel opens or closes. Lets an enclosing row react to
    * the open state — e.g. lift its stacking order so the dropdown is not painted
@@ -61,7 +85,16 @@ export interface MenuProps {
  */
 const HOVER_CLOSE_DELAY_MS = 150;
 
-const ITEM_TONE_CLASSES: Record<MenuItemTone, string> = {
+/** An item's own look, and what the pointer or the focus adds to it. */
+interface ItemTone {
+  text: string;
+  /** Under the pointer. */
+  hover: string;
+  /** Reached with the keys: the same as under the pointer. */
+  focus: string;
+}
+
+const ITEM_TONES: Record<MenuItemTone, ItemTone> = {
   // The default item text uses `text-fg`: slate-700 (the original literal)
   // sat between fg-muted (slate-600) and fg (slate-900); fg matches the
   // "interactive content" convention used by Button. The hover background
@@ -71,33 +104,39 @@ const ITEM_TONE_CLASSES: Record<MenuItemTone, string> = {
   // danger row uses `text-danger` (rose-600 vs the original red-600 — one
   // hue step but the same intent) with a low-alpha wash of the same token
   // for the hover, matching the Chip/Badge soft-tone pattern.
-  default: 'text-fg hover:bg-surface-elevated-hover',
-  danger: 'text-danger hover:bg-danger/10',
+  default: {
+    text: 'text-fg',
+    hover: 'hover:bg-surface-elevated-hover',
+    focus: 'focus-visible:bg-surface-elevated-hover',
+  },
+  danger: {
+    text: 'text-danger',
+    hover: 'hover:bg-danger/10',
+    focus: 'focus-visible:bg-danger/10',
+  },
 };
 
-/** A vertical three-dot ("kebab") glyph drawn as an inline SVG. */
-function KebabIcon() {
+/** Three dots, one above the other ("kebab"): opens a menu. */
+function KebabIcon(props: IconProps) {
   return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <circle cx="8" cy="3" r="1.5" />
-      <circle cx="8" cy="8" r="1.5" />
-      <circle cx="8" cy="13" r="1.5" />
-    </svg>
+    <Icon {...props} name="kebab">
+      <g fill="currentColor" stroke="none">
+        <circle cx="12" cy="4.5" r="2.25" />
+        <circle cx="12" cy="12" r="2.25" />
+        <circle cx="12" cy="19.5" r="2.25" />
+      </g>
+    </Icon>
   );
 }
 
 /**
- * A small, reusable kebab dropdown menu. The trigger is a three-dot button;
- * clicking it toggles a right-aligned panel rendered below the trigger (or,
- * with {@link MenuProps.openOnHover}, hovering it opens the panel).
+ * A small, reusable dropdown menu. The trigger is a three-dot (kebab) button
+ * unless given another {@link MenuProps.icon}; clicking it toggles a panel (or,
+ * with {@link MenuProps.openOnHover}, hovering it opens the panel),
+ * right-aligned below the trigger unless {@link MenuProps.placePanel} is given.
  * Click-outside and Escape close the panel, and selecting an item runs its
- * `onSelect` then closes. The trigger stops click propagation so it never
+ * `onSelect` then closes. The up and down arrows, Home and End move the focus
+ * between the items. The trigger stops click propagation so it never
  * activates an enclosing row's handler. When disabled (explicitly or because
  * no items are enabled) the trigger is greyed and never opens a panel.
  */
@@ -107,6 +146,9 @@ export function Menu({
   disabled = false,
   className,
   triggerClassName,
+  icon,
+  title,
+  placePanel,
   onOpenChange,
   openOnHover = false,
 }: MenuProps) {
@@ -126,7 +168,11 @@ export function Menu({
   );
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const firstItemRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [panelStyle, setPanelStyle] = useState<CSSProperties>();
+  // Whether the keys moved last, rather than the pointer. The item under a
+  // resting pointer is not marked then, so only one item ever is.
+  const [byKeys, setByKeys] = useState(false);
 
   const isDisabled = disabled || items.length === 0;
 
@@ -155,6 +201,14 @@ export function Menu({
     onOpenChange?.(open);
   }, [open, onOpenChange]);
 
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const trigger = triggerRef.current;
+    if (open && placePanel !== undefined && panel !== null && trigger !== null) {
+      setPanelStyle(placePanel(panel, trigger));
+    }
+  }, [open, placePanel]);
+
   // Move focus into the panel on open; restore it to the trigger on close.
   //
   // Only *restore* focus when this panel moved it in — never on the initial
@@ -168,7 +222,11 @@ export function Menu({
   useEffect(() => {
     if (open) {
       if (!openedByHover.current) {
-        firstItemRef.current?.focus();
+        const panel = panelRef.current;
+        (
+          panel?.querySelector<HTMLElement>('[aria-checked="true"]') ??
+          panel?.querySelector<HTMLElement>('button')
+        )?.focus();
         movedFocus.current = true;
       }
     } else if (movedFocus.current) {
@@ -253,6 +311,41 @@ export function Menu({
     [close],
   );
 
+  // Keys pressed inside the open panel are the menu's: the ones it acts on do
+  // not reach what is around it. (Escape pressed elsewhere is the document
+  // listener's, above.)
+  const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      close();
+      return;
+    }
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>('button')];
+    const at = buttons.findIndex((button) => button === document.activeElement);
+    const targets: Record<string, number> = {
+      ArrowDown: (at + 1) % buttons.length,
+      ArrowUp: at <= 0 ? buttons.length - 1 : at - 1,
+      Home: 0,
+      End: buttons.length - 1,
+    };
+    if (event.key in targets) {
+      event.preventDefault();
+      event.stopPropagation();
+      setByKeys(true);
+      buttons[targets[event.key]]?.focus();
+    }
+  };
+
+  // The pointer takes the mark over from the keys, and the focus with it, so
+  // the keys go on from the item it is on. A panel opened by hovering has no
+  // focus to move.
+  const handleItemPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    setByKeys(false);
+    if (panelRef.current?.contains(document.activeElement)) {
+      event.currentTarget.focus({ preventScroll: true });
+    }
+  };
+
   return (
     <div
       ref={containerRef}
@@ -267,6 +360,7 @@ export function Menu({
         ref={triggerRef}
         type="button"
         aria-label={label}
+        title={title}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={isDisabled}
@@ -283,11 +377,12 @@ export function Menu({
           triggerClassName,
         )}
       >
-        <KebabIcon />
+        {icon ?? <KebabIcon size={16} />}
       </button>
 
       {open && (
         <div
+          ref={panelRef}
           role="menu"
           aria-label={label}
           // The popover panel uses `bg-surface-elevated` (light = slate-50)
@@ -297,29 +392,49 @@ export function Menu({
           // shift from white to slate-50 is imperceptible at the panel's
           // actual size.
           className="absolute right-0 top-full z-10 mt-1 min-w-32 overflow-hidden rounded-sm border border-border-default bg-surface-elevated py-1 shadow-md"
+          style={panelStyle}
+          onKeyDown={handlePanelKeyDown}
         >
-          {items.map((item, index) => (
-            <button
-              key={item.label}
-              ref={index === 0 ? firstItemRef : undefined}
-              type="button"
-              role="menuitem"
-              onClick={(event) => {
-                event.stopPropagation();
-                handleSelect(item);
-              }}
-              className={cn(
-                // `whitespace-nowrap` keeps each label on a single line; without
-                // it a label longer than the panel's `min-w-32` (e.g. `Copy
-                // session ID`) wrapped to a second line. The panel itself has no
-                // max width, so it now grows to fit the longest label naturally.
-                'block w-full whitespace-nowrap px-3 py-1.5 text-left text-secondary transition-colors',
-                ITEM_TONE_CLASSES[item.tone ?? 'default'],
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
+          {items.map((item) => {
+            const tone = ITEM_TONES[item.tone ?? 'default'];
+            return (
+              <button
+                key={item.id ?? item.label}
+                type="button"
+                role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                aria-checked={item.checked}
+                title={item.checked === undefined ? undefined : item.label}
+                onPointerMove={handleItemPointerMove}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  handleSelect(item);
+                }}
+                className={cn(
+                  // `whitespace-nowrap` keeps each label on a single line; without
+                  // it a label longer than the panel's `min-w-32` (e.g. `Copy
+                  // session ID`) wrapped to a second line. The panel itself has no
+                  // max width, so it now grows to fit the longest label naturally.
+                  'block w-full whitespace-nowrap px-3 py-1.5 text-left text-secondary transition-colors',
+                  // The background marks the focus; the outline shows only where
+                  // the system replaces the colours (forced colours).
+                  'focus-visible:outline-hidden',
+                  tone.text,
+                  tone.focus,
+                  !byKeys && tone.hover,
+                )}
+              >
+                {item.checked === undefined ? (
+                  item.label
+                ) : (
+                  <span className="flex items-center gap-2">
+                    {/* The others keep the mark's room, empty. */}
+                    <CheckIcon size={16} className={item.checked ? undefined : 'invisible'} />
+                    <span className="min-w-0 truncate">{item.label}</span>
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

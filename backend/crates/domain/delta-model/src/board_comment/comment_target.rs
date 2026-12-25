@@ -1,25 +1,29 @@
 //! What a comment thread is about.
 
-use crate::board::{Board, BoardError, BoardIndex, EdgeId, EdgeMention, NodeId, NodeMention};
+use crate::board::{
+    Board, BoardError, BoardIndex, EdgeId, EdgeMention, LaneId, LaneMention, NodeId, NodeMention,
+};
 
-/// The node or edge of a board a comment thread is about.
+/// The node, edge or lane of a board a comment thread is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommentTarget {
     Node(NodeId),
     Edge(EdgeId),
+    Lane(LaneId),
 }
 
-/// A thread's target as `board` has it now: the node with its label, or the
-/// edge with its ends and its label.
+/// A thread's target as `board` has it now: the node or the lane with its
+/// label, or the edge with its ends and its label.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommentTargetMention {
     Node(NodeMention),
     Edge(EdgeMention),
+    Lane(LaneMention),
 }
 
 impl CommentTarget {
     /// The target as `board` has it now, or `None` when the board has no such
-    /// node or edge.
+    /// node, edge or lane.
     pub fn mention(&self, board: &Board) -> Option<CommentTargetMention> {
         match self {
             CommentTarget::Node(id) => board
@@ -28,6 +32,9 @@ impl CommentTarget {
             CommentTarget::Edge(id) => board
                 .edge(id)
                 .map(|edge| CommentTargetMention::Edge(board.mention_edge(edge))),
+            CommentTarget::Lane(id) => board
+                .lane(id)
+                .map(|lane| CommentTargetMention::Lane(LaneMention::of(lane))),
         }
     }
 
@@ -41,15 +48,19 @@ impl CommentTarget {
             CommentTarget::Edge(id) => index
                 .edge(id)
                 .map(|edge| CommentTargetMention::Edge(index.mention_edge(edge))),
+            CommentTarget::Lane(id) => index
+                .lane(id)
+                .map(|lane| CommentTargetMention::Lane(LaneMention::of(lane))),
         }
     }
 
     /// The target as `board` has it now, or the error an operation naming a
-    /// missing node or edge is refused with.
+    /// missing node, edge or lane is refused with.
     pub fn mention_on(&self, board: &Board) -> Result<CommentTargetMention, BoardError> {
         self.mention(board).ok_or_else(|| match self {
             CommentTarget::Node(id) => BoardError::UnknownNode { id: id.clone() },
             CommentTarget::Edge(id) => BoardError::UnknownEdge { id: id.clone() },
+            CommentTarget::Lane(id) => BoardError::UnknownLane { id: id.clone() },
         })
     }
 }
@@ -57,17 +68,22 @@ impl CommentTarget {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{Edge, Node};
+    use crate::board::{Edge, Lane, Node};
 
     fn board() -> Board {
         let node = |id: &str, label: &str| Node {
             id: id.into(),
             label: label.to_owned(),
             note: None,
+            lane: None,
         };
         Board {
             id: "b-1".into(),
             title: "Orders".to_owned(),
+            lanes: vec![Lane {
+                id: "backend".into(),
+                label: "Backend".to_owned(),
+            }],
             nodes: vec![node("api", "API"), node("q", "Queue")],
             edges: vec![Edge {
                 id: "e-1".into(),
@@ -86,6 +102,13 @@ mod tests {
             Some(CommentTargetMention::Node(NodeMention {
                 id: "q".into(),
                 label: "Queue".to_owned(),
+            }))
+        );
+        assert_eq!(
+            CommentTarget::Lane("backend".into()).mention(&board),
+            Some(CommentTargetMention::Lane(LaneMention {
+                id: "backend".into(),
+                label: "Backend".to_owned(),
             }))
         );
         let Some(CommentTargetMention::Edge(edge)) =
@@ -117,6 +140,8 @@ mod tests {
             CommentTarget::Edge("missing".into()),
             CommentTarget::Node("e-1".into()),
             CommentTarget::Edge("api".into()),
+            CommentTarget::Lane("backend".into()),
+            CommentTarget::Lane("api".into()),
         ];
         for target in &targets {
             assert_eq!(
@@ -153,6 +178,10 @@ mod tests {
         assert!(matches!(
             CommentTarget::Edge("api".into()).mention_on(&board),
             Err(BoardError::UnknownEdge { .. })
+        ));
+        assert!(matches!(
+            CommentTarget::Lane("api".into()).mention_on(&board),
+            Err(BoardError::UnknownLane { .. })
         ));
     }
 }

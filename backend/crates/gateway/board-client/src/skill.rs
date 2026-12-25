@@ -11,18 +11,40 @@ pub const SKILL: &str = include_str!("../skill/SKILL.md");
 
 #[cfg(test)]
 mod tests {
+    use delta_wire::board_api::WireBoardOpsRequest;
+
     use super::*;
-    use crate::command::COMMANDS;
+    use crate::command::{CommandUsage, COMMANDS};
 
     #[test]
-    fn the_skill_names_itself_and_lists_every_command() {
+    fn the_skill_names_itself_and_lists_every_command_and_no_other() {
         assert!(SKILL.starts_with("---\nname: board\n"), "{SKILL}");
-        for command in COMMANDS {
-            assert!(
-                SKILL.contains(&format!("`{}`", command.synopsis())),
-                "the skill lists `{}`",
-                command.synopsis()
-            );
+        let commands = SKILL
+            .split_once("\n## Commands\n")
+            .and_then(|(_, rest)| rest.split_once("\n## "))
+            .expect("the skill has a section of commands")
+            .0;
+        let listed: Vec<&str> = commands
+            .split("\n- `")
+            .skip(1)
+            .filter_map(|entry| entry.split('`').next())
+            .collect();
+        let synopses: Vec<String> = COMMANDS.iter().map(CommandUsage::synopsis).collect();
+        assert_eq!(listed, synopses);
+    }
+
+    #[test]
+    fn every_batch_the_skill_shows_is_one_apply_takes() {
+        let batches: Vec<&str> = SKILL
+            .split("<<'EOF'\n")
+            .skip(1)
+            .filter_map(|rest| rest.split("\nEOF\n").next())
+            .collect();
+        assert!(!batches.is_empty());
+        for batch in batches {
+            if let Err(err) = serde_json::from_str::<WireBoardOpsRequest>(batch) {
+                panic!("{err}: {batch}");
+            }
         }
     }
 

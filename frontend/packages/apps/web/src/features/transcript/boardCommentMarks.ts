@@ -1,12 +1,12 @@
 import type { ToolResultBlock, ToolUseBlock } from '@delta/wire-gen';
-import type { BoardItem } from '../board/useBoardEditor';
+import type { BoardItem } from '../board/items';
 
 /** A comment the agent wrote on a board, as the conversation links to it. */
 export interface BoardCommentMark {
   threadId: string;
   /** The board's path from the session's working directory. */
   path: string;
-  /** The node or edge the comment is about. */
+  /** What the comment is about. */
   item: BoardItem;
   /**
    * The comment's place in the thread, from 0; `null` when the output does not
@@ -22,7 +22,7 @@ export interface BoardCommentMark {
  * backend's `replied_text` and `started_text` (`comment_thread_text.rs`).
  */
 const WRITTEN =
-  /^(?:replied in|started) thread (\S+) on (node|edge) (\S+) .*\nboard: (.+)\ncomment(?: (\d+))?: (.+)$/gm;
+  /^(?:replied in|started) thread (\S+) on (node|edge|lane) (\S+) .*\nboard: (.+)\ncomment(?: (\d+))?: (.+)$/gm;
 
 /** The text of a tool result, whose content is a string or a list of blocks. */
 function resultText(content: unknown): string {
@@ -69,7 +69,7 @@ export function boardCommentMarks(
     ([, threadId = '', kind, id = '', path = '', place, excerpt = '']) => ({
       threadId,
       path,
-      item: { kind: kind === 'edge' ? 'edge' : 'node', id },
+      item: { kind: kind as BoardItem['kind'], id },
       index: place === undefined ? null : Number(place) - 1,
       excerpt,
     }),

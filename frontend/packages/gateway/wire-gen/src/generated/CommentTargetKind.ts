@@ -3,4 +3,4 @@
 /**
  * Which kind of thing a comment thread is about.
  */
-export type CommentTargetKind = "node" | "edge";
+export type CommentTargetKind = "node" | "edge" | "lane";

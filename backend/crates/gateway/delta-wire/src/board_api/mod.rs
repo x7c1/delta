@@ -19,7 +19,7 @@
 //! and writes responses, and the agent's command (`board-client`) does the
 //! reverse with the same types, so the two cannot drift.
 //!
-//! The comment threads on a board's nodes and edges are read and written
+//! The comment threads on a board's nodes, edges and lanes are read and written
 //! through the same surface (`/board/board/threads…`), and by the browser
 //! under `/api/sessions/{id}/board/threads…` with the same shapes, besides
 //! its listing, which also says what the person has not read, and the answer
@@ -46,6 +46,8 @@ mod board_entry;
 pub use board_entry::WireBoardEntry;
 mod board_error_body;
 pub use board_error_body::WireBoardErrorBody;
+mod board_lane;
+pub use board_lane::WireBoardLane;
 mod board_list_response;
 pub use board_list_response::WireBoardListResponse;
 mod board_node;
@@ -82,6 +84,12 @@ mod create_board_request;
 pub use create_board_request::WireCreateBoardRequest;
 mod edge_mention;
 pub use edge_mention::WireEdgeMention;
+mod lane_change;
+pub use lane_change::WireLaneChange;
+mod lane_mention;
+pub use lane_mention::WireLaneMention;
+mod lane_move;
+pub use lane_move::WireLaneMove;
 mod node_mention;
 pub use node_mention::WireNodeMention;
 mod note_change;

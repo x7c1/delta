@@ -3,11 +3,12 @@
 ## Overview
 
 `delta-board` is the command an agent runs to read and change the boards —
-diagrams of nodes and edges saved as `.board.json` files — in its session's
-working directory. It is a thin client of the [board API](api/boards.md): each
-command is one request with the session's board token, and the output is plain
-text an agent reads, with every id visible. What the user sees of a board, in
-the pane beside the conversation, is in [boards.md](boards.md).
+diagrams of nodes, optionally grouped into lanes, and edges, saved as
+`.board.json` files — in its session's working directory. It is a thin client
+of the [board API](api/boards.md): each command is one request with the
+session's board token, and the output is plain text an agent reads, with every
+id visible. What the user sees of a board, in the pane beside the conversation,
+is in [boards.md](boards.md).
 
 - It is part of the server binary: `delta-server board …`, and in a desktop
   install `delta-desktop board …`, since the desktop app runs the server in its
@@ -101,13 +102,16 @@ delta-board create <board> --title <text>
 delta-board show <board> [<node-id>]
 delta-board changes <board> [--all]
 delta-board comments <board>
-delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]
+delta-board comment <board> <node-edge-or-lane-id> --body <text> [--node | --edge | --lane]
 delta-board thread <board> <thread-id> [--all]
 delta-board reply <board> <thread-id> --body <text>
 delta-board set-board <board> --title <text>
 delta-board rm-board <board>
-delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
-delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
+delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>]
+delta-board set-lane <board> <lane-id> [--label <text>] [--before <lane-id> | --last]
+delta-board rm-lane <board> <lane-id>
+delta-board add-node <board> --label <text> [--id <id>] [--note <text>] [--lane <lane-id>]
+delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note] [--lane <lane-id> | --no-lane]
 delta-board rm-node <board> <node-id>
 delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]
 delta-board set-edge <board> <edge-id> [--label <text> | --no-label] [--from <id>] [--to <id>]
@@ -164,6 +168,25 @@ edges:
 e-7c21a0b4  customer -> order  places
 ```
 
+On a board with [lanes](boards.md#reading-a-board-with-lanes), a `lanes:`
+section comes before the nodes, one `<id>  <label>` per line, from left to
+right, and the line of a node in a lane ends with that lane's id:
+
+```console
+$ delta-board show docs/fulfilment.board.json
+board b-52b09e1f  Fulfilment
+lanes:
+shop  Shop
+depot  Depot
+nodes:
+order  Order  [lane shop]
+    paid online
+pack  Pack  [lane depot]
+invoice  Invoice
+edges:
+e-1f2e3d4c  order -> pack  starts
+```
+
 With a node id, that node and each edge touching it, with the direction, the
 id and label of the node at its other end, and the edge's label:
 
@@ -172,6 +195,15 @@ $ delta-board show docs/orders.board.json order
 order  Order
 edges:
 e-7c21a0b4  <- customer (Customer)  places
+```
+
+A node in a lane is printed with the lane's id and label:
+
+```console
+$ delta-board show docs/fulfilment.board.json pack
+pack  Pack  [lane depot (Depot)]
+edges:
+e-1f2e3d4c  <- order (Order)  starts
 ```
 
 When the user changed the board since the agent last ran
@@ -214,8 +246,14 @@ The lines are:
 
 | Operation | Line |
 |---|---|
-| node added | `added node <id> "<label>"`, with ` with note "<note>"` when it has one |
-| node renamed | `renamed node <id> "<old>" -> "<new>"`, with ` and set its note to "<note>"` or ` and cleared its note` |
+| lane added | `added lane <id> "<label>"`, with ` before lane "<label>"` when it was not put at the right end |
+| lane renamed | `renamed lane <id> "<old>" -> "<new>"`, with ` and moved it before lane "<label>"` or ` and moved it to the right end` when it moved too |
+| lane moved | `moved lane <id> "<label>" before lane "<label>"`, `moved lane <id> "<label>" to the right end` |
+| lane set to what it was | `set lane <id> "<label>" without changing it` |
+| lane removed | `removed lane <id> "<label>"`, with ` (leaving nodes <id> "<label>", <id> "<label>" in no lane)` for the nodes that were in it |
+| node added | `added node <id> "<label>"`, with ` in lane "<label>"` when it is in one, then ` with note "<note>"` when it has one |
+| node renamed | `renamed node <id> "<old>" -> "<new>"` |
+| node's lane changed | `moved node <id> "<label>" from lane "<old>" to lane "<new>"`, `moved node <id> "<label>" to lane "<new>"` when it was in none, `moved node <id> "<label>" out of lane "<old>"` when it is in none now |
 | note changed | `set the note of node <id> "<label>" to "<note>"`, `cleared the note of node <id> "<label>"` |
 | node set to what it was | `set node <id> "<label>" without changing it` |
 | node removed | `removed node <id> "<label>"`, with ` (and edges <id> to "<label>", <id> from "<label>")` for the edges it took (`to itself` for a self-loop) |
@@ -227,6 +265,10 @@ The lines are:
 | edge removed | `removed edge <id> "<from>" -> "<to>"`, with ` "<label>"` when it had one |
 | board retitled | `retitled the board "<old>" -> "<new>"` |
 | board title set to what it was | `set the board's title "<title>" without changing it` |
+
+A change of several things about one node is one line, in the order name, lane,
+note, where the later ones say `it` and `its note`:
+`renamed node <id> "<old>" -> "<new>", moved it to lane "<label>" and set its note to "<note>"`.
 
 Text is quoted with `"` and `\` escapes, so a note's line break reads `\n`.
 The line starts with `person` for the user's change; with `--all`, the
@@ -241,9 +283,9 @@ changed by a `git checkout` is not listed, though `show` prints it as it is.
 
 ### `comments`, `comment`, `thread`, `reply`
 
-The [comment threads](api/boards.md#comment-threads) on the board's nodes and
-edges: conversations between the user and the agent about one node or edge,
-kept beside the board.
+The [comment threads](api/boards.md#comment-threads) on the board's nodes,
+edges and lanes: conversations between the user and the agent about one of
+them, kept beside the board.
 
 ```console
 $ delta-board comments docs/orders.board.json
@@ -268,11 +310,11 @@ comment 1: Sync or async?
 ```
 
 - `comments` lists one thread per line: its id, its target as the board has
-  it now (`node <id> "<label>"`, or `edge <id> "<from>" -> "<to>"` with
+  it now (`node <id> "<label>"`, `lane <id> "<label>"`, or `edge <id> "<from>" -> "<to>"` with
   ` "<label>"` when it has one), how many comments it has and who wrote last
   (`person` or `you`) and when. Threads awaiting the agent's reply — the
   user wrote last — come first and end with `, awaiting your reply`. A thread
-  whose node or edge is no longer on the board is not listed. With none it
+  whose target is no longer on the board is not listed. With none it
   prints `no comment threads on this board`.
 - `thread` prints the thread's id and target, then each comment, oldest
   first: who wrote it and when, then its text indented, line by line; then
@@ -283,9 +325,9 @@ comment 1: Sync or async?
   target when there are older ones; `--all` prints every comment. A thread the
   agent has not written in, in this session, is printed whole. No reading
   position is kept: the same command prints the same until someone writes.
-- `comment` starts a thread on a node or edge with the first comment. The
-  command reads the board to tell whether the id is a node's or an edge's;
-  `--node` or `--edge` says which, and is needed when both have the id. An id
+- `comment` starts a thread on a node, edge or lane with the first comment. The
+  command reads the board to tell which of them has the id; `--node`, `--edge`
+  or `--lane` says which, and is needed when more than one has it. An id
   the board does not have is refused by the server (`no node has id …`).
 - `reply` adds a comment to the end of a thread.
 - Both `comment` and `reply` print the thread, then the board's path from the
@@ -325,6 +367,24 @@ A path with no board file is refused with `no board at …: no file is there`,
 and one that does not end in `.board.json` with the path rule it breaks;
 nothing is removed either way.
 
+### `add-lane`, `set-lane`, `rm-lane`
+
+```console
+$ delta-board add-lane docs/fulfilment.board.json --label Buyer --before shop
+added lane l-9a8b7c6d
+$ delta-board set-lane docs/fulfilment.board.json l-9a8b7c6d --label Customer --last
+changed lane l-9a8b7c6d
+$ delta-board rm-lane docs/fulfilment.board.json depot
+removed lane depot, leaving in no lane: pack
+```
+
+`add-lane` mints an id unless `--id` gives one, and puts the lane at the right
+end unless `--before` names the lane to put it in front of. `set-lane` changes
+the label (`--label`), moves the lane in front of another (`--before`), or
+moves it to the right end (`--last`); it needs at least one of them, and
+`--before` with `--last` is a usage error. `rm-lane` keeps the lane's nodes on
+the board, in no lane, and names them when there are any.
+
 ### `add-node`, `set-node`, `rm-node`
 
 ```console
@@ -336,10 +396,12 @@ $ delta-board rm-node docs/orders.board.json customer
 removed node customer and edges e-7c21a0b4
 ```
 
-`add-node` mints an id unless `--id` gives one. `set-node` changes the label,
-the note (`--note`), or clears the note (`--no-note`); it needs at least one
-of them, and `--note` with `--no-note` is a usage error. `rm-node` also
-removes every edge touching the node.
+`add-node` mints an id unless `--id` gives one, and puts the node in no lane
+unless `--lane` names one. `set-node` changes the label (`--label`), changes
+the note (`--note`) or clears it (`--no-note`), and moves the node to a lane
+(`--lane`) or takes it out of its lane (`--no-lane`). It needs at least one of
+them, and `--note` with `--no-note`, or `--lane` with `--no-lane`, is a usage
+error. `rm-node` also removes every edge touching the node.
 
 ### `add-edge`, `set-edge`, `rm-edge`
 
@@ -366,18 +428,20 @@ its id.
 Reads a batch from stdin in the form the API takes, `{"ops": [ … ]}` (the
 operations are listed under
 [`POST /board/board/ops`](api/boards.md#post-boardboardops)), and sends it as
-one request: many changes in one call, applied atomically. Give a node an
-explicit `id` when a later operation of the batch names it.
+one request: many changes in one call, applied atomically. Give a lane or a
+node an explicit `id` when a later operation of the batch names it.
 
 ```console
 $ delta-board apply docs/orders.board.json <<'EOF'
 {"ops": [
   {"op": "add-node", "id": "customer", "label": "Customer"},
-  {"op": "add-node", "id": "order", "label": "Order"},
+  {"op": "add-lane", "id": "shop", "label": "Shop"},
+  {"op": "add-node", "id": "order", "label": "Order", "lane": "shop"},
   {"op": "add-edge", "from": "customer", "to": "order", "label": "places"}
 ]}
 EOF
 added node customer
+added lane shop
 added node order
 added edge e-7c21a0b4
 ```
@@ -389,8 +453,10 @@ added edge e-7c21a0b4
 ## Output
 
 Every change prints one line per applied operation, in the order of the
-batch, naming the id it gave or changed: `added node <id>`, `changed node
-<id>`, `removed node <id>` (with ` and edges <ids>` when edges went with it),
+batch, naming the id it gave or changed: `added lane <id>`, `changed lane
+<id>`, `removed lane <id>` (with `, leaving in no lane: <ids>` when it had
+nodes), `added node <id>`, `changed node <id>`, `removed node <id>` (with
+` and edges <ids>` when edges went with it),
 `added edge <id>`, `changed edge <id>`, `removed edge <id>` and
 `changed the title of board <id>` (with the board's own id). This is how
 the agent learns the ids delta minted.
