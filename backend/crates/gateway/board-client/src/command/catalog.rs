@@ -215,6 +215,7 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
                 label: given.required(usage, "--label")?,
                 id: given.values.remove("--id"),
                 note: given.values.remove("--note"),
+                lane: None,
             };
             Ok(Command::Change { board, op })
         },
@@ -247,7 +248,12 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
             }
             Ok(Command::Change {
                 board,
-                op: WireBoardOp::SetNode { id, label, note },
+                op: WireBoardOp::SetNode {
+                    id,
+                    label,
+                    note,
+                    lane: None,
+                },
             })
         },
     },

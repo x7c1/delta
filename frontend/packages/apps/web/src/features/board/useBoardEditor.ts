@@ -279,7 +279,7 @@ export function useBoardEditor(
         const id = mintNodeId((taken) => current.nodes.some((node) => node.id === taken));
         update((state) => ({
           ...state,
-          draft: { node: { id, label: '', note: null }, from, posting: false },
+          draft: { node: { id, label: '', note: null, lane: null }, from, posting: false },
           selected: { kind: 'node', id },
           editing: { kind: 'label', id },
         }));

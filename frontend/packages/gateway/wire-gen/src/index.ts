@@ -113,6 +113,7 @@ export type { ErasedItems } from './generated/ErasedItems';
 // `/api/sessions/{id}/boards` and `/api/sessions/{id}/board` answer, shared
 // with the agent's board API (`/board/*`).
 export type { Board } from './generated/Board';
+export type { BoardLane } from './generated/BoardLane';
 export type { BoardNode } from './generated/BoardNode';
 export type { BoardEdge } from './generated/BoardEdge';
 export type { BoardEntry } from './generated/BoardEntry';

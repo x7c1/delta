@@ -6,6 +6,17 @@ pub(crate) fn applied_text(applied: &[WireBoardApplied]) -> String {
     let mut text = String::new();
     for applied in applied {
         let line = match applied {
+            WireBoardApplied::LaneAdded { id } => format!("added lane {id}"),
+            WireBoardApplied::LaneSet { id } => format!("changed lane {id}"),
+            WireBoardApplied::LaneRemoved { id, nodes } if nodes.is_empty() => {
+                format!("removed lane {id}")
+            }
+            WireBoardApplied::LaneRemoved { id, nodes } => {
+                format!(
+                    "removed lane {id}, leaving in no lane: {}",
+                    nodes.join(", ")
+                )
+            }
             WireBoardApplied::NodeAdded { id } => format!("added node {id}"),
             WireBoardApplied::NodeSet { id } => format!("changed node {id}"),
             WireBoardApplied::NodeRemoved { id, edges } if edges.is_empty() => {
@@ -32,6 +43,16 @@ mod tests {
     #[test]
     fn each_applied_operation_names_its_id() {
         let applied = [
+            WireBoardApplied::LaneAdded { id: "l-1".into() },
+            WireBoardApplied::LaneSet { id: "l-1".into() },
+            WireBoardApplied::LaneRemoved {
+                id: "l-1".into(),
+                nodes: vec!["a".into(), "b".into()],
+            },
+            WireBoardApplied::LaneRemoved {
+                id: "l-2".into(),
+                nodes: vec![],
+            },
             WireBoardApplied::NodeAdded { id: "n-1".into() },
             WireBoardApplied::NodeSet { id: "a".into() },
             WireBoardApplied::NodeRemoved {
@@ -49,7 +70,11 @@ mod tests {
         ];
         assert_eq!(
             applied_text(&applied),
-            "added node n-1\n\
+            "added lane l-1\n\
+             changed lane l-1\n\
+             removed lane l-1, leaving in no lane: a, b\n\
+             removed lane l-2\n\
+             added node n-1\n\
              changed node a\n\
              removed node a and edges e-1, e-2\n\
              removed node b\n\

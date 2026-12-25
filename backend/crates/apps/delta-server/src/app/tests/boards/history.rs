@@ -143,6 +143,7 @@ async fn changes_through_either_endpoint_are_recorded_with_their_author() {
             "node": { "id": "api", "label": "API server" },
             "renamed_from": "API",
             "note": { "change": "kept" },
+            "lane": { "change": "kept" },
         })
     );
 }

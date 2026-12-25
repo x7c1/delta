@@ -1,7 +1,8 @@
 //! The board: a diagram of boxes (nodes) and arrows (edges) that the user and
 //! the agent both edit.
 //!
-//! A board holds only meaning — which nodes exist and what connects to what.
+//! A board holds only meaning — which nodes exist, what connects to what, and
+//! which lane (column) a node belongs to.
 //! It holds no coordinates: Delta decides where things go on screen. A board
 //! lives as a file in the user's repository (its format belongs to the
 //! `board-file` gateway crate), so it can be reopened in a later session.
@@ -12,6 +13,7 @@ mod applied;
 pub use applied::Applied;
 
 mod apply;
+mod apply_lane;
 
 mod board_error;
 pub use board_error::BoardError;
@@ -40,6 +42,21 @@ pub use id_kind::IdKind;
 mod id_mint;
 pub use id_mint::IdMint;
 
+mod lane;
+pub use lane::Lane;
+
+mod lane_change;
+pub use lane_change::LaneChange;
+
+mod lane_id;
+pub use lane_id::LaneId;
+
+mod lane_mention;
+pub use lane_mention::LaneMention;
+
+mod lane_move;
+pub use lane_move::LaneMove;
+
 mod node;
 pub use node::Node;
 
@@ -65,20 +82,24 @@ pub use validate::MAX_BOARD_ID_BYTES;
 mod tests;
 #[cfg(test)]
 mod tests_described;
+#[cfg(test)]
+mod tests_lanes;
 
-/// A diagram of nodes and edges.
+/// A diagram of nodes and edges, its nodes optionally grouped into lanes.
 ///
 /// A valid board — what [`Board::new`] and [`Board::apply`] return, and what
 /// [`Board::validate`] accepts — obeys these rules:
 ///
 /// - Every id matches `[a-z0-9][a-z0-9-]*` and is at most
-///   [`MAX_BOARD_ID_BYTES`] bytes long. Node ids are unique among nodes, edge
-///   ids among edges.
+///   [`MAX_BOARD_ID_BYTES`] bytes long. Lane ids are unique among lanes, node
+///   ids among nodes, edge ids among edges.
 /// - The title and every label are not empty after trimming and contain no
 ///   line break. A note may span lines. Text is stored as given, untrimmed.
+/// - A node's `lane`, when it has one, names an existing lane.
 /// - Every edge's `from` and `to` name an existing node. Self-loops and
 ///   several edges between the same pair of nodes are allowed.
 ///
+/// `lanes` is the order the lanes stand in, left to right; it may be empty.
 /// `nodes` and `edges` keep insertion order. The board file is written in
 /// that order, so a git diff of a board shows only the lines added and
 /// removed.
@@ -86,6 +107,7 @@ mod tests_described;
 pub struct Board {
     pub id: BoardId,
     pub title: String,
+    pub lanes: Vec<Lane>,
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
 }
@@ -96,11 +118,17 @@ impl Board {
         let board = Board {
             id,
             title,
+            lanes: Vec::new(),
             nodes: Vec::new(),
             edges: Vec::new(),
         };
         board.validate()?;
         Ok(board)
+    }
+
+    /// The lane with this id, if any.
+    pub fn lane(&self, id: &LaneId) -> Option<&Lane> {
+        self.lanes.iter().find(|lane| &lane.id == id)
     }
 
     /// The node with this id, if any.

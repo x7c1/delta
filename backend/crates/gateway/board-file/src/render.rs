@@ -1,41 +1,53 @@
 //! Writing a board as the text of a board file.
 
-use delta_model::{Board, Edge, Node};
+use delta_model::{Board, Edge, Lane, Node};
 use serde_json::Value;
 
 use crate::parse::{FORMAT_VERSION, VERSION_KEY};
 
 /// The text of the board file for `board`, in the one layout Delta writes:
-/// two-space indent, one node or edge per line in board order, keys in a
-/// fixed order, `note` and an edge's `label` omitted when absent, non-ASCII
-/// written as is, and a trailing newline. An empty list is written as `[]`.
+/// two-space indent, one lane, node or edge per line in board order, keys in a
+/// fixed order, a node's `note` and `lane` and an edge's `label` omitted when
+/// absent, non-ASCII written as is, and a trailing newline. An empty list of
+/// nodes or edges is written as `[]`; `lanes` is omitted when empty.
 pub fn render(board: &Board) -> String {
-    let lines: Vec<String> = board.nodes.iter().map(node_line).collect();
-    let nodes = list("nodes", &lines);
-    let lines: Vec<String> = board.edges.iter().map(edge_line).collect();
-    let edges = list("edges", &lines);
-    format!(
-        "{{\n  {}: {FORMAT_VERSION},\n  \"id\": {},\n  \"title\": {},\n{nodes},\n{edges}\n}}\n",
-        quote(VERSION_KEY),
-        quote(board.id.as_str()),
-        quote(&board.title),
-    )
+    let mut entries = vec![
+        format!("  {}: {FORMAT_VERSION}", quote(VERSION_KEY)),
+        format!("  \"id\": {}", quote(board.id.as_str())),
+        format!("  \"title\": {}", quote(&board.title)),
+    ];
+    if !board.lanes.is_empty() {
+        entries.push(list("lanes", &board.lanes, lane_line));
+    }
+    entries.push(list("nodes", &board.nodes, node_line));
+    entries.push(list("edges", &board.edges, edge_line));
+    format!("{{\n{}\n}}\n", entries.join(",\n"))
 }
 
 /// `"key": [` with one item per line, or `"key": []`, without a trailing
 /// comma or newline.
-fn list(key: &str, items: &[String]) -> String {
+fn list<T>(key: &str, items: &[T], line: impl Fn(&T) -> String) -> String {
     if items.is_empty() {
         return format!("  \"{key}\": []");
     }
-    let body: Vec<String> = items.iter().map(|item| format!("    {item}")).collect();
+    let body: Vec<String> = items
+        .iter()
+        .map(|item| format!("    {}", line(item)))
+        .collect();
     format!("  \"{key}\": [\n{}\n  ]", body.join(",\n"))
+}
+
+fn lane_line(lane: &Lane) -> String {
+    object_line(&[("id", lane.id.as_str()), ("label", &lane.label)])
 }
 
 fn node_line(node: &Node) -> String {
     let mut fields = vec![("id", node.id.as_str()), ("label", &node.label)];
     if let Some(note) = &node.note {
         fields.push(("note", note));
+    }
+    if let Some(lane) = &node.lane {
+        fields.push(("lane", lane.as_str()));
     }
     object_line(&fields)
 }

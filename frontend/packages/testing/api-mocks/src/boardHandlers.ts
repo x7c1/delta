@@ -9,7 +9,7 @@ import type {
   SaveBoardLayoutRequest,
 } from '@delta/wire-gen';
 import { mockBoardRevision } from './boardFixtures';
-import { MockBoardOpsRefused, applyMockBoardOps } from './boardOps';
+import { MockBoardOpsRefused, applyMockBoardOps, type MintMockBoardId } from './boardOps';
 import type { HandlerContext } from './handlerContext';
 
 /**
@@ -62,7 +62,7 @@ export function boardHandlers({
   const sessionExists = (id: string) =>
     store.sessions.some((entry) => entry.session.id === id);
   let minted = 0;
-  const mint = (prefix: 'n' | 'e') => {
+  const mint: MintMockBoardId = (prefix) => {
     minted += 1;
     return `${prefix}-mock${minted.toString(16).padStart(4, '0')}`;
   };

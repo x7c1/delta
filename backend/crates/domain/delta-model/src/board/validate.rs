@@ -18,6 +18,17 @@ impl Board {
         check_id(self.id.as_str(), IdKind::Board)?;
         check_line(&self.title, || TextField::Title)?;
 
+        let mut lane_ids = HashSet::with_capacity(self.lanes.len());
+        for lane in &self.lanes {
+            check_id(lane.id.as_str(), IdKind::Lane)?;
+            if !lane_ids.insert(&lane.id) {
+                return Err(BoardError::DuplicateLane {
+                    id: lane.id.clone(),
+                });
+            }
+            check_line(&lane.label, || TextField::LaneLabel(lane.id.clone()))?;
+        }
+
         let mut node_ids = HashSet::with_capacity(self.nodes.len());
         for node in &self.nodes {
             check_id(node.id.as_str(), IdKind::Node)?;
@@ -27,6 +38,14 @@ impl Board {
                 });
             }
             check_line(&node.label, || TextField::NodeLabel(node.id.clone()))?;
+            if let Some(lane) = &node.lane {
+                if !lane_ids.contains(lane) {
+                    return Err(BoardError::DanglingLane {
+                        node: node.id.clone(),
+                        lane: lane.clone(),
+                    });
+                }
+            }
         }
 
         let mut edge_ids = HashSet::with_capacity(self.edges.len());

@@ -184,6 +184,7 @@ fn add_node() {
             id: None,
             label: "Order".into(),
             note: None,
+            lane: None,
         }
     );
     assert_eq!(
@@ -201,6 +202,7 @@ fn add_node() {
             id: Some("order".into()),
             label: "Order".into(),
             note: Some("-- a note --".into()),
+            lane: None,
         }
     );
     assert_usage_error(&["add-node", "a.board.json"], Some("add-node"));
@@ -219,6 +221,7 @@ fn set_node() {
             id: "order".into(),
             label: Some("Order".into()),
             note: None,
+            lane: None,
         }
     );
     assert_eq!(
@@ -227,6 +230,7 @@ fn set_node() {
             id: "order".into(),
             label: None,
             note: Some(Some("n".into())),
+            lane: None,
         }
     );
     assert_eq!(
@@ -235,6 +239,7 @@ fn set_node() {
             id: "order".into(),
             label: None,
             note: Some(None),
+            lane: None,
         }
     );
     // Neither a label nor a note option.

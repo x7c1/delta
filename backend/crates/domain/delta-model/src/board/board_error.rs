@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::{EdgeId, IdKind, NodeId, TextField};
+use super::{EdgeId, IdKind, LaneId, NodeId, TextField};
 
 /// A rule of the board broken, by a board read from somewhere or by an
 /// operation applied to one.
@@ -12,6 +12,8 @@ pub enum BoardError {
     /// [`super::MAX_BOARD_ID_BYTES`] bytes. Also raised when an [`super::IdMint`]
     /// returns a token that does not make a valid id.
     InvalidId { kind: IdKind, id: String },
+    /// Two lanes share an id.
+    DuplicateLane { id: LaneId },
     /// Two nodes share an id.
     DuplicateNode { id: NodeId },
     /// Two edges share an id.
@@ -22,6 +24,10 @@ pub enum BoardError {
     LineBreak { field: TextField },
     /// An edge in the board names a node the board does not have.
     DanglingEdge { edge: EdgeId, node: NodeId },
+    /// A node in the board names a lane the board does not have.
+    DanglingLane { node: NodeId, lane: LaneId },
+    /// An operation names a lane the board does not have.
+    UnknownLane { id: LaneId },
     /// An operation names a node the board does not have.
     UnknownNode { id: NodeId },
     /// An operation names an edge the board does not have.
@@ -47,6 +53,9 @@ impl fmt::Display for BoardError {
                  hyphens, starts with a letter or digit, and is at most {} bytes",
                 super::MAX_BOARD_ID_BYTES
             ),
+            BoardError::DuplicateLane { id } => {
+                write!(f, "lane id {:?} is used twice", id.as_str())
+            }
             BoardError::DuplicateNode { id } => {
                 write!(f, "node id {:?} is used twice", id.as_str())
             }
@@ -63,6 +72,15 @@ impl fmt::Display for BoardError {
                     node.as_str()
                 )
             }
+            BoardError::DanglingLane { node, lane } => {
+                write!(
+                    f,
+                    "node {:?} names lane {:?}, which does not exist",
+                    node.as_str(),
+                    lane.as_str()
+                )
+            }
+            BoardError::UnknownLane { id } => write!(f, "no lane has id {:?}", id.as_str()),
             BoardError::UnknownNode { id } => write!(f, "no node has id {:?}", id.as_str()),
             BoardError::UnknownEdge { id } => write!(f, "no edge has id {:?}", id.as_str()),
             BoardError::MintExhausted { kind, attempts } => write!(

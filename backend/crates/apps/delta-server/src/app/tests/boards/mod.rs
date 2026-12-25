@@ -16,6 +16,7 @@ mod credential;
 mod deleting;
 mod events;
 mod history;
+mod lanes;
 mod listing;
 mod paths;
 mod session_credentials;

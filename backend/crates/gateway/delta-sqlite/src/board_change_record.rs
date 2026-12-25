@@ -1,6 +1,8 @@
 //! The stored form of a recorded board operation (`board_change.op`).
 
-use delta_model::{EdgeMention, NodeMention, NoteChange, OpDescription};
+use delta_model::{
+    EdgeMention, LaneChange, LaneMention, LaneMove, NodeMention, NoteChange, OpDescription,
+};
 use serde::{Deserialize, Serialize};
 
 /// One recorded operation as persisted in the `board_change.op` column.
@@ -11,14 +13,34 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum OpRecord {
+    LaneAdded {
+        lane: LaneRecord,
+        before: Option<LaneRecord>,
+    },
+    LaneSet {
+        lane: LaneRecord,
+        renamed_from: Option<String>,
+        moved: LaneMoveRecord,
+    },
+    LaneRemoved {
+        lane: LaneRecord,
+        nodes: Vec<NodeRecord>,
+    },
     NodeAdded {
         node: NodeRecord,
         note: Option<String>,
+        /// Absent when the node was added to no lane, and in records written
+        /// before boards had lanes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lane: Option<LaneRecord>,
     },
     NodeSet {
         node: NodeRecord,
         renamed_from: Option<String>,
         note: NoteRecord,
+        /// Absent in records written before boards had lanes.
+        #[serde(default)]
+        lane: LaneChangeRecord,
     },
     NodeRemoved {
         node: NodeRecord,
@@ -46,6 +68,31 @@ enum OpRecord {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+struct LaneRecord {
+    id: String,
+    label: String,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(tag = "change", rename_all = "snake_case")]
+enum LaneChangeRecord {
+    #[default]
+    Kept,
+    Moved {
+        from: Option<LaneRecord>,
+        to: Option<LaneRecord>,
+    },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "change", rename_all = "snake_case")]
+enum LaneMoveRecord {
+    Kept,
+    Before { lane: LaneRecord },
+    ToRightEnd,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 struct NodeRecord {
     id: String,
     label: String,
@@ -65,6 +112,68 @@ enum NoteRecord {
     Kept,
     Set { text: String },
     Cleared,
+}
+
+impl From<&LaneMention> for LaneRecord {
+    fn from(lane: &LaneMention) -> Self {
+        LaneRecord {
+            id: lane.id.0.clone(),
+            label: lane.label.clone(),
+        }
+    }
+}
+
+impl From<LaneRecord> for LaneMention {
+    fn from(record: LaneRecord) -> Self {
+        LaneMention {
+            id: record.id.into(),
+            label: record.label,
+        }
+    }
+}
+
+impl From<&LaneChange> for LaneChangeRecord {
+    fn from(lane: &LaneChange) -> Self {
+        match lane {
+            LaneChange::Kept => LaneChangeRecord::Kept,
+            LaneChange::Moved { from, to } => LaneChangeRecord::Moved {
+                from: from.as_ref().map(LaneRecord::from),
+                to: to.as_ref().map(LaneRecord::from),
+            },
+        }
+    }
+}
+
+impl From<LaneChangeRecord> for LaneChange {
+    fn from(record: LaneChangeRecord) -> Self {
+        match record {
+            LaneChangeRecord::Kept => LaneChange::Kept,
+            LaneChangeRecord::Moved { from, to } => LaneChange::Moved {
+                from: from.map(LaneMention::from),
+                to: to.map(LaneMention::from),
+            },
+        }
+    }
+}
+
+impl From<&LaneMove> for LaneMoveRecord {
+    fn from(moved: &LaneMove) -> Self {
+        match moved {
+            LaneMove::Kept => LaneMoveRecord::Kept,
+            LaneMove::Before(lane) => LaneMoveRecord::Before { lane: lane.into() },
+            LaneMove::ToRightEnd => LaneMoveRecord::ToRightEnd,
+        }
+    }
+}
+
+impl From<LaneMoveRecord> for LaneMove {
+    fn from(record: LaneMoveRecord) -> Self {
+        match record {
+            LaneMoveRecord::Kept => LaneMove::Kept,
+            LaneMoveRecord::Before { lane } => LaneMove::Before(lane.into()),
+            LaneMoveRecord::ToRightEnd => LaneMove::ToRightEnd,
+        }
+    }
 }
 
 impl From<&NodeMention> for NodeRecord {
@@ -130,18 +239,38 @@ impl From<NoteRecord> for NoteChange {
 impl From<&OpDescription> for OpRecord {
     fn from(op: &OpDescription) -> Self {
         match op {
-            OpDescription::NodeAdded { node, note } => OpRecord::NodeAdded {
+            OpDescription::LaneAdded { lane, before } => OpRecord::LaneAdded {
+                lane: lane.into(),
+                before: before.as_ref().map(LaneRecord::from),
+            },
+            OpDescription::LaneSet {
+                lane,
+                renamed_from,
+                moved,
+            } => OpRecord::LaneSet {
+                lane: lane.into(),
+                renamed_from: renamed_from.clone(),
+                moved: moved.into(),
+            },
+            OpDescription::LaneRemoved { lane, nodes } => OpRecord::LaneRemoved {
+                lane: lane.into(),
+                nodes: nodes.iter().map(NodeRecord::from).collect(),
+            },
+            OpDescription::NodeAdded { node, note, lane } => OpRecord::NodeAdded {
                 node: node.into(),
                 note: note.clone(),
+                lane: lane.as_ref().map(LaneRecord::from),
             },
             OpDescription::NodeSet {
                 node,
                 renamed_from,
                 note,
+                lane,
             } => OpRecord::NodeSet {
                 node: node.into(),
                 renamed_from: renamed_from.clone(),
                 note: note.into(),
+                lane: lane.into(),
             },
             OpDescription::NodeRemoved { node, edges } => OpRecord::NodeRemoved {
                 node: node.into(),
@@ -174,18 +303,38 @@ impl From<&OpDescription> for OpRecord {
 impl From<OpRecord> for OpDescription {
     fn from(record: OpRecord) -> Self {
         match record {
-            OpRecord::NodeAdded { node, note } => OpDescription::NodeAdded {
+            OpRecord::LaneAdded { lane, before } => OpDescription::LaneAdded {
+                lane: lane.into(),
+                before: before.map(LaneMention::from),
+            },
+            OpRecord::LaneSet {
+                lane,
+                renamed_from,
+                moved,
+            } => OpDescription::LaneSet {
+                lane: lane.into(),
+                renamed_from,
+                moved: moved.into(),
+            },
+            OpRecord::LaneRemoved { lane, nodes } => OpDescription::LaneRemoved {
+                lane: lane.into(),
+                nodes: nodes.into_iter().map(NodeMention::from).collect(),
+            },
+            OpRecord::NodeAdded { node, note, lane } => OpDescription::NodeAdded {
                 node: node.into(),
                 note,
+                lane: lane.map(LaneMention::from),
             },
             OpRecord::NodeSet {
                 node,
                 renamed_from,
                 note,
+                lane,
             } => OpDescription::NodeSet {
                 node: node.into(),
                 renamed_from,
                 note: note.into(),
+                lane: lane.into(),
             },
             OpRecord::NodeRemoved { node, edges } => OpDescription::NodeRemoved {
                 node: node.into(),
@@ -266,6 +415,7 @@ mod tests {
                 },
                 renamed_from: Some("Old".into()),
                 note,
+                lane: LaneChange::Kept,
             };
             assert_eq!(decode_op(&encode_op(&op).unwrap()).unwrap(), op);
         }
@@ -315,5 +465,87 @@ mod tests {
         let json = encode_op(&op).unwrap();
         assert!(json.starts_with(r#"{"kind":"board_set","#), "{json}");
         assert_eq!(decode_op(&json).unwrap(), op);
+    }
+
+    fn lane(id: &str, label: &str) -> LaneMention {
+        LaneMention {
+            id: id.into(),
+            label: label.into(),
+        }
+    }
+
+    #[test]
+    fn each_lane_operation_round_trips() {
+        let set = |moved| OpDescription::LaneSet {
+            lane: lane("shop", "Shop"),
+            renamed_from: Some("Store".into()),
+            moved,
+        };
+        for op in [
+            OpDescription::LaneAdded {
+                lane: lane("shop", "Shop"),
+                before: Some(lane("depot", "Depot")),
+            },
+            OpDescription::LaneAdded {
+                lane: lane("shop", "Shop"),
+                before: None,
+            },
+            set(LaneMove::Kept),
+            set(LaneMove::Before(lane("depot", "Depot"))),
+            set(LaneMove::ToRightEnd),
+            OpDescription::LaneRemoved {
+                lane: lane("shop", "Shop"),
+                nodes: vec![mention("a", "Pack")],
+            },
+        ] {
+            assert_eq!(decode_op(&encode_op(&op).unwrap()).unwrap(), op);
+        }
+    }
+
+    #[test]
+    fn a_nodes_lane_and_its_change_round_trip() {
+        for op in [
+            OpDescription::NodeAdded {
+                node: mention("a", "Pack"),
+                note: None,
+                lane: Some(lane("shop", "Shop")),
+            },
+            OpDescription::NodeSet {
+                node: mention("a", "Pack"),
+                renamed_from: None,
+                note: NoteChange::Kept,
+                lane: LaneChange::Moved {
+                    from: Some(lane("shop", "Shop")),
+                    to: None,
+                },
+            },
+        ] {
+            assert_eq!(decode_op(&encode_op(&op).unwrap()).unwrap(), op);
+        }
+    }
+
+    #[test]
+    fn node_records_written_before_boards_had_lanes_still_read() {
+        let node = r#""node":{"id":"a","label":"A"}"#;
+        assert_eq!(
+            decode_op(&format!(r#"{{"kind":"node_added",{node},"note":null}}"#)).unwrap(),
+            OpDescription::NodeAdded {
+                node: mention("a", "A"),
+                note: None,
+                lane: None,
+            }
+        );
+        assert_eq!(
+            decode_op(&format!(
+                r#"{{"kind":"node_set",{node},"renamed_from":"B","note":{{"change":"kept"}}}}"#
+            ))
+            .unwrap(),
+            OpDescription::NodeSet {
+                node: mention("a", "A"),
+                renamed_from: Some("B".into()),
+                note: NoteChange::Kept,
+                lane: LaneChange::Kept,
+            }
+        );
     }
 }

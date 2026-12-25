@@ -244,7 +244,8 @@ describe('BoardPane undo and redo', () => {
     const byAgent: Board = {
       id: 'b-1',
       title: 'Flow',
-      nodes: [{ id: 'n1', label: 'Finish', note: null }],
+      lanes: [],
+      nodes: [{ id: 'n1', label: 'Finish', note: null, lane: null }],
       edges: [],
     };
     mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: byAgent }]);
@@ -279,9 +280,10 @@ describe('BoardPane undo and redo', () => {
     const byAgent: Board = {
       id: 'b-1',
       title: 'Flow',
+      lanes: [],
       nodes: [
-        { id: 'n0', label: 'Start', note: 'about Start' },
-        { id: 'n1', label: 'Finish', note: null },
+        { id: 'n0', label: 'Start', note: 'about Start', lane: null },
+        { id: 'n1', label: 'Finish', note: null, lane: null },
       ],
       edges: [{ id: 'e0', from: 'n1', to: 'n0', label: 'returns' }],
     };
