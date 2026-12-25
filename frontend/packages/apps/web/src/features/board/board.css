@@ -535,14 +535,15 @@
 }
 
 /* The board's icons are stroked, where React Flow fills its controls'. Here
- * they nearly fill the button, in a slightly finer stroke than elsewhere:
- * React Flow caps a control's icon at 12px, and a stroked icon already draws
- * inside its own margin, so a capped icon is too small to read. */
+ * they nearly fill the button: React Flow caps a control's icon at 12px, and a
+ * stroked icon already draws inside its own margin, so a capped icon is too
+ * small to read. At 30px this stroke is as heavy as the zoom controls' lines,
+ * about 1.6px. */
 .delta-board .delta-board-tool svg {
   fill: none;
   max-width: 30px;
   max-height: 30px;
-  stroke-width: 1.6;
+  stroke-width: 1.25;
 }
 
 /* What a new version removed, kept where it was for a moment before the board
