@@ -219,9 +219,9 @@ Lanes are edited on the drawing too, with the same keys.
   its header. As with a new node, Enter or leaving the input adds the lane, and
   Escape, or an empty name, drops it.
 - **Select** a lane by clicking its header, the strip at the top of the column
-  with the name. A toolbar appears by it with **←** (Move left), **→** (Move right)
-  and **×** (Remove). Selecting a lane clears a selected node or arrow, and the
-  other way round.
+  with the name. A toolbar appears by it with **←** (Move left), **→** (Move
+  right), the thread icon (Threads) and **×** (Remove). Selecting a lane clears
+  a selected node or arrow, and the other way round.
 - **Rename** a lane by a double-click on its header, or Enter on the selected
   lane; the input works as a node's name does.
 - **Move left** and **Move right** swap the lane with its neighbour. Move left is
@@ -261,43 +261,44 @@ typing instead.
 
 ## Commenting on the board
 
-A comment thread is a conversation between you and the agent about one node
-or arrow of a board, kept by Delta beside the board rather than in the
-conversation, so the question stays attached to what it is about.
+A comment thread is a conversation between you and the agent about one
+node, arrow or lane of a board, kept by Delta beside the board rather than in
+the conversation, so the question stays attached to what it is about.
 
-A node with comment threads shows a small badge with a thread icon at its
-top right; an arrow shows it beside its label, or at its middle when it has
-none. The badge's tooltip says how many comments there are. The badge is filled in the accent colour when a
-thread holds a reply from the agent you have not read, and outlined in the accent colour when a thread awaits
-the agent's reply. New comments, the agent's or those written in another
-window, appear while you watch, without a reload.
+A node with comment threads shows a small badge with a thread icon at its top
+right, and so does a lane; an arrow shows it beside its label, or at its middle
+when it has none. The badge's tooltip says how many comments there are. The
+badge is filled in the accent colour when a thread holds a reply from the agent
+you have not read, and outlined in the accent colour when a thread awaits the
+agent's reply. New comments, the agent's or those written in another window,
+appear while you watch, without a reload.
 
-To read or write comments, select the node or arrow and press the thread
+To read or write comments, select the node, arrow or lane and press the thread
 icon in its toolbar, or click its badge. A drawer opens at the bottom of the
-board column, under the drawing — which stays in view, with the node or
-arrow selected — rather than over it, since the drawing moves when the agent
-changes the board. If the drawer would leave the node or arrow out of view, the
-drawing moves just enough to show it, also as the drawer grows, until you move
-the drawing yourself. Drag the drawer's top edge to give it another height,
-to leave more room for the drawing on a small screen, say: the board keeps that
-height for all its nodes and arrows. Double-click the edge to have the drawer
-fit its comments again. The badge of the node or arrow the drawer is open on is
-drawn larger, in a ring; one with no thread yet shows that badge while the
-drawer is open on it, so you can see what you are writing about. Selecting
-another node or arrow leaves the drawer where it is: the selection outline
-shows what the toolbar acts on, the ringed badge what the drawer is about.
-The drawer names the node or arrow beside the thread icon and shows its threads,
+board column, under the drawing — which stays in view — rather than over it,
+since the drawing moves when the agent changes the board. If the drawer would
+leave the node, arrow or lane's name out of view, the drawing moves just enough
+to show it, also as the drawer grows, until you move the drawing yourself. Drag
+the drawer's top edge to give it another height, to leave more room for the
+drawing on a small screen, say: the board keeps that height whatever the drawer
+is open on. Double-click the edge to have the drawer fit its comments again.
+The badge of what the drawer is open on is drawn larger, in a ring; one with no
+thread yet shows that badge while the drawer is open on it, so you can see what
+you are writing about. Selecting another node, arrow or lane leaves the drawer
+where it is: the selection outline shows what the toolbar acts on, the ringed
+badge what the drawer is about.
+The drawer names what it is about beside the thread icon and shows its threads,
 each comment oldest first and marked as yours or the agent's. Opening a
 thread marks it read. Write in the input at the bottom: its send
 button or Ctrl+Enter (Cmd+Enter on a Mac) sends and Enter starts a new line,
 as in the composer.
-On a node or arrow with no thread yet, it starts one; otherwise it replies
+Where there is no thread yet, it starts one; otherwise it replies
 in the thread, and when there are several, **Reply here** chooses which.
 After sending, the drawer says whether the agent was notified, or that it
 was not and why. Escape, in the drawer or on the drawing, or its `×` button
 closes the drawer. The keys you type in the
 drawer stay there: Ctrl+Z undoes your typing, not an edit of the board, and
-Delete never removes the selected node or arrow.
+Delete never removes what is selected on the drawing.
 
 When you start a thread or reply in one, Delta tells the agent at once, so
 you do not have to send a message as well. It sends the session a one-line
@@ -317,9 +318,9 @@ comments are not announced.
 
 Each comment the agent writes on a board appears in the conversation as a link
 with the thread icon and the start of the comment, under the command that
-wrote it. Click it to open the board on that node or arrow, brought into view
+wrote it. Click it to open the board on what it is about, brought into view
 with its threads in the drawer, scrolled to that comment, which is marked in
-the accent colour for about a second. If the node or arrow is no longer on the
+the accent colour for about a second. If that is no longer on the
 board, only the board opens.
 
 ## When the board changes

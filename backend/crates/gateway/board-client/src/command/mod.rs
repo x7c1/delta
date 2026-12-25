@@ -38,7 +38,7 @@ pub(crate) enum Command {
     Comments {
         board: String,
     },
-    /// `comment`: start a thread on the node or edge `target`, of the kind
+    /// `comment`: start a thread on the node, edge or lane `target`, of the kind
     /// given, or of the kind the board has with that id when `kind` is
     /// `None`.
     Comment {

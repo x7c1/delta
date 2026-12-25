@@ -1,10 +1,10 @@
-//! A lane as a recorded operation on a board names it.
+//! A lane as a recorded operation or a comment thread names it.
 
 use delta_model::LaneMention;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// A lane as a recorded operation names it.
+/// A lane as a recorded operation or a comment thread names it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "LaneMention")]
 pub struct WireLaneMention {

@@ -102,7 +102,7 @@ delta-board create <board> --title <text>
 delta-board show <board> [<node-id>]
 delta-board changes <board> [--all]
 delta-board comments <board>
-delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]
+delta-board comment <board> <node-edge-or-lane-id> --body <text> [--node | --edge | --lane]
 delta-board thread <board> <thread-id> [--all]
 delta-board reply <board> <thread-id> --body <text>
 delta-board set-board <board> --title <text>
@@ -283,9 +283,9 @@ changed by a `git checkout` is not listed, though `show` prints it as it is.
 
 ### `comments`, `comment`, `thread`, `reply`
 
-The [comment threads](api/boards.md#comment-threads) on the board's nodes and
-edges: conversations between the user and the agent about one node or edge,
-kept beside the board.
+The [comment threads](api/boards.md#comment-threads) on the board's nodes,
+edges and lanes: conversations between the user and the agent about one of
+them, kept beside the board.
 
 ```console
 $ delta-board comments docs/orders.board.json
@@ -310,11 +310,11 @@ comment 1: Sync or async?
 ```
 
 - `comments` lists one thread per line: its id, its target as the board has
-  it now (`node <id> "<label>"`, or `edge <id> "<from>" -> "<to>"` with
+  it now (`node <id> "<label>"`, `lane <id> "<label>"`, or `edge <id> "<from>" -> "<to>"` with
   ` "<label>"` when it has one), how many comments it has and who wrote last
   (`person` or `you`) and when. Threads awaiting the agent's reply — the
   user wrote last — come first and end with `, awaiting your reply`. A thread
-  whose node or edge is no longer on the board is not listed. With none it
+  whose target is no longer on the board is not listed. With none it
   prints `no comment threads on this board`.
 - `thread` prints the thread's id and target, then each comment, oldest
   first: who wrote it and when, then its text indented, line by line; then
@@ -325,9 +325,9 @@ comment 1: Sync or async?
   target when there are older ones; `--all` prints every comment. A thread the
   agent has not written in, in this session, is printed whole. No reading
   position is kept: the same command prints the same until someone writes.
-- `comment` starts a thread on a node or edge with the first comment. The
-  command reads the board to tell whether the id is a node's or an edge's;
-  `--node` or `--edge` says which, and is needed when both have the id. An id
+- `comment` starts a thread on a node, edge or lane with the first comment. The
+  command reads the board to tell which of them has the id; `--node`, `--edge`
+  or `--lane` says which, and is needed when more than one has it. An id
   the board does not have is refused by the server (`no node has id …`).
 - `reply` adds a comment to the end of a thread.
 - Both `comment` and `reply` print the thread, then the board's path from the

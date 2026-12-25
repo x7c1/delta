@@ -18,7 +18,7 @@ pub struct WireSessionCommentThreadEntry {
 }
 
 impl WireSessionCommentThreadEntry {
-    /// `thread`, its target named as `target` (the board's node or edge now).
+    /// `thread`, its target named as `target` (as the board has it now).
     pub fn of(thread: &CommentThreadSummary, target: &CommentTargetMention) -> Self {
         WireSessionCommentThreadEntry {
             entry: WireCommentThreadEntry::of(thread, target),

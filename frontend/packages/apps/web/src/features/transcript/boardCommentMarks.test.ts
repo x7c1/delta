@@ -45,6 +45,14 @@ describe('boardCommentMarks', () => {
     ]);
   });
 
+  it('reads a comment about a lane', () => {
+    const [mark] = boardCommentMarks(
+      use('delta-board comment …'),
+      result(STARTED.replace(/edge e-1 .*/, 'lane backend "Backend"')),
+    );
+    expect(mark.item).toEqual({ kind: 'lane', id: 'backend' });
+  });
+
   it('reads a result given as text blocks', () => {
     expect(
       boardCommentMarks(use('delta-board reply …'), result([{ type: 'text', text: REPLIED }])),

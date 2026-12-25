@@ -124,7 +124,7 @@ function ToolbarButton({
 /** The size of a toolbar's icons: a little smaller than a comment badge. */
 const ICON_SIZE = 20;
 
-/** The thread button: opens the comment drawer on the node or edge. */
+/** The thread button: opens the comment drawer on what is selected. */
 function ThreadsButton({ onClick }: { onClick: () => void }) {
   return (
     <ToolbarButton label="Threads" onClick={onClick}>
@@ -213,14 +213,15 @@ export function EdgeToolbar({
 
 /**
  * The actions on the selected lane, in a toolbar just above its name: move it
- * one place to the left or the right, and remove it. Renaming is by
- * double-click or Enter, so it has no button.
+ * one place to the left or the right, its threads, and remove it. Renaming is
+ * by double-click or Enter, so it has no button.
  */
 export function LaneToolbar({
   rect,
   first,
   last,
   onMove,
+  onThreads,
   onRemove,
 }: {
   /** The rectangle of the lane's name, in flow coordinates. */
@@ -230,6 +231,7 @@ export function LaneToolbar({
   /** Whether it is the last lane, which cannot move right. */
   last: boolean;
   onMove: (direction: 'left' | 'right') => void;
+  onThreads: () => void;
   onRemove: () => void;
 }) {
   return (
@@ -240,6 +242,7 @@ export function LaneToolbar({
       <ToolbarButton label="Move right" disabled={last} onClick={() => onMove('right')}>
         <ArrowRightIcon size={ICON_SIZE} />
       </ToolbarButton>
+      <ThreadsButton onClick={onThreads} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
   );

@@ -10,8 +10,8 @@ export type MockBoardFile =
   | { path: string; unreadable: { kind: string; error: string } };
 
 /**
- * One comment thread on a board, as the server's store keeps it: the node or
- * edge it is about by kind and id, its comments oldest first, and how many of
+ * One comment thread on a board, as the server's store keeps it: the node,
+ * edge or lane it is about by kind and id, its comments oldest first, and how many of
  * them the person has read. A thread is unread for the person while it holds
  * an agent's comment past `personRead`.
  */

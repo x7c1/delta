@@ -270,6 +270,8 @@ async fn a_session_written_before_a_later_step_stays_a_claude_row() {
 /// duplicate column, a table that already exists).
 fn downgrade_sql(version: u32) -> String {
     let mut sql = String::new();
+    // v18 rebuilt the comment tables to let a thread be about a lane. It has
+    // nothing to undo: rebuilding the rebuilt tables gives them again.
     // v17 added the boards Delta created.
     if version < 17 {
         sql.push_str("DROP TABLE created_board;\n");

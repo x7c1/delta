@@ -68,6 +68,12 @@
   outline-offset: -1px;
 }
 
+/* The lane the comment drawer is open on, marked as a node is. */
+.delta-board .delta-board-lane-header.delta-board-threads-open {
+  outline: 2px solid rgb(var(--delta-color-accent));
+  outline-offset: -2px;
+}
+
 /* While the name is edited, its input's border is the only frame. */
 .delta-board .delta-board-lane-header.delta-board-editing {
   outline: none;
@@ -439,7 +445,7 @@
   background: var(--xy-background-color);
 }
 
-/* A node's or edge's comment badge (see CommentBadge): it takes clicks, which
+/* A node's, edge's or lane's comment badge (see CommentBadge): it takes clicks, which
  * open the comment drawer, even where React Flow's label layer takes none, and
  * sits over the edges and labels around it. */
 .delta-board .delta-board-comment-badge {

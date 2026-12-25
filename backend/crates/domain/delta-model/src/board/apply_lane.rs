@@ -123,11 +123,7 @@ impl Board {
     /// The lane `id` as a description names it, or
     /// [`BoardError::UnknownLane`].
     pub(super) fn mention_lane(&self, id: &LaneId) -> Result<LaneMention, BoardError> {
-        let lane = &self.lanes[self.lane_index(id)?];
-        Ok(LaneMention {
-            id: lane.id.clone(),
-            label: lane.label.clone(),
-        })
+        Ok(LaneMention::of(&self.lanes[self.lane_index(id)?]))
     }
 
     /// Where the lane `id` is among the lanes, or [`BoardError::UnknownLane`].

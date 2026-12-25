@@ -36,15 +36,17 @@ fn target_columns(target: &CommentTarget) -> (&'static str, &str) {
     match target {
         CommentTarget::Node(id) => ("node", id.as_str()),
         CommentTarget::Edge(id) => ("edge", id.as_str()),
+        CommentTarget::Lane(id) => ("lane", id.as_str()),
     }
 }
 
 /// A target read back from `board_thread`. The column's `CHECK` admits only
-/// the two kinds.
+/// these kinds.
 fn target_of(kind: &str, id: String) -> Result<CommentTarget, Error> {
     match kind {
         "node" => Ok(CommentTarget::Node(id.into())),
         "edge" => Ok(CommentTarget::Edge(id.into())),
+        "lane" => Ok(CommentTarget::Lane(id.into())),
         other => Err(Error::Decode(delta_model::Error::InvalidVariant {
             kind: "comment target kind",
             value: other.to_owned(),

@@ -1,5 +1,5 @@
 //! The `board_thread` and `board_comment` tables: the comment threads a
-//! person and the agent hold about one node or one edge of a board.
+//! person and the agent hold about one node, edge or lane of a board.
 //!
 //! `board_thread` holds one row per thread, keyed by its minted id and, like
 //! `board_change`, belonging to a board by the board's own id (the `id` in
@@ -30,8 +30,8 @@
 
 use super::Step;
 
-/// The comment tables' history: created at v15, and what the person has read
-/// of each thread at v16.
+/// The comment tables' history: created at v15, what the person has read of
+/// each thread at v16, and threads about a lane at v18.
 pub(super) const STEPS: &[Step] = &[
     Step::additive(
         15,
@@ -61,5 +61,45 @@ CREATE INDEX IF NOT EXISTS ix_board_comment_thread ON board_comment (thread_id, 
     Step::additive(
         16,
         "ALTER TABLE board_thread ADD COLUMN person_read_seq INTEGER;",
+    ),
+    // v18: a thread may be about a lane. SQLite cannot change a `CHECK`, so
+    // `board_thread` is built again, and `board_comment` with it: dropping a
+    // table deletes its rows first, which would cascade to the comments of
+    // every thread. The comments are therefore copied to a table that refers to
+    // the new threads, and the old comments dropped before the old threads.
+    // Renaming the new threads takes the reference along. The comments keep
+    // their `seq`, and the highest one ever handed out is carried over.
+    Step::destructive(
+        18,
+        "\
+CREATE TABLE board_thread_v18 (
+  id              TEXT PRIMARY KEY CHECK (id LIKE 't-%'),
+  board_id        TEXT NOT NULL,
+  target_kind     TEXT NOT NULL CHECK (target_kind IN ('node', 'edge', 'lane')),
+  target_id       TEXT NOT NULL,
+  started_at      TEXT NOT NULL,
+  person_read_seq INTEGER
+) STRICT;
+INSERT INTO board_thread_v18 (id, board_id, target_kind, target_id, started_at, person_read_seq)
+  SELECT id, board_id, target_kind, target_id, started_at, person_read_seq FROM board_thread;
+CREATE TABLE board_comment_v18 (
+  seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread_id  TEXT NOT NULL REFERENCES board_thread_v18(id) ON DELETE CASCADE,
+  author     TEXT NOT NULL CHECK (author IN ('agent', 'person')),
+  session_id TEXT NOT NULL,
+  body       TEXT NOT NULL CHECK (length(body) > 0),
+  written_at TEXT NOT NULL
+) STRICT;
+INSERT INTO board_comment_v18 (seq, thread_id, author, session_id, body, written_at)
+  SELECT seq, thread_id, author, session_id, body, written_at FROM board_comment;
+DELETE FROM sqlite_sequence WHERE name = 'board_comment_v18';
+INSERT INTO sqlite_sequence (name, seq)
+  SELECT 'board_comment_v18', seq FROM sqlite_sequence WHERE name = 'board_comment';
+DROP TABLE board_comment;
+DROP TABLE board_thread;
+ALTER TABLE board_thread_v18 RENAME TO board_thread;
+ALTER TABLE board_comment_v18 RENAME TO board_comment;
+CREATE INDEX ix_board_thread_board ON board_thread (board_id);
+CREATE INDEX ix_board_comment_thread ON board_comment (thread_id, seq);",
     ),
 ];

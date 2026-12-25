@@ -19,7 +19,7 @@
 //! and writes responses, and the agent's command (`board-client`) does the
 //! reverse with the same types, so the two cannot drift.
 //!
-//! The comment threads on a board's nodes and edges are read and written
+//! The comment threads on a board's nodes, edges and lanes are read and written
 //! through the same surface (`/board/board/threads…`), and by the browser
 //! under `/api/sessions/{id}/board/threads…` with the same shapes, besides
 //! its listing, which also says what the person has not read, and the answer

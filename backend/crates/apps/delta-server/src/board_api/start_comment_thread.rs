@@ -12,13 +12,13 @@ use super::board_query::BoardQuery;
 use super::comment_threads::CommentThreads;
 use super::BoardApiError;
 
-/// `POST /board/board/threads?path=…` — start a thread on a node or edge of
-/// the board at `path` with the agent's first comment, answering the thread,
+/// `POST /board/board/threads?path=…` — start a thread on a node, edge or lane
+/// of the board at `path` with the agent's first comment, answering the thread,
 /// and announce it as `board_comments_changed`.
 ///
 /// A body that is empty or too long is refused (`422`, `comment_refused`), as
-/// is a node or edge the board does not have (`unknown_node` /
-/// `unknown_edge`, as an operation naming it is refused).
+/// is a node, edge or lane the board does not have (`unknown_node` /
+/// `unknown_edge` / `unknown_lane`, as an operation naming it is refused).
 pub(crate) async fn start_comment_thread(
     State(state): State<AppState>,
     Extension(session): Extension<BoardSession>,

@@ -131,7 +131,7 @@ function MarkIcon({ mark }: { mark: CommentMark }) {
  * While it awaits the agent's reply, its last comment is marked (see
  * `CommentView`): as told to the agent when `notified` names that comment.
  *
- * With `onChoose`, the thread is one of several on its node or edge, and the
+ * With `onChoose`, the thread is one of several on its item, and the
  * reply input writes in the `chosen` one: it says which, and choosing another
  * is a button in its header.
  */
