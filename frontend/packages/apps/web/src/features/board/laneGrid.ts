@@ -38,6 +38,8 @@ export interface LaneRect extends Rect {
 /** The grid laid out, its top left corner at 0, 0. */
 export interface LaneGrid extends Size {
   nodes: Map<string, Rect>;
+  /** The step each of those nodes stands on. */
+  steps: Map<string, number>;
   /** Each edge's route, or the part inside the grid of one that crosses its border. */
   edges: Map<string, Point[]>;
   /** The edges that cross the border: at which side, and how far along it. */
@@ -180,7 +182,8 @@ export function layoutGrid(board: Board, sizes: BoardSizes): LaneGrid {
       },
     ]),
   );
-  return { nodes, edges, crossings, lanes, width: x.width, height: y.height };
+  const steps = new Map([...cells.values()].map(({ id, step }) => [id, step]));
+  return { nodes, steps, edges, crossings, lanes, width: x.width, height: y.height };
 }
 
 /** The nodes of `board` that are in a lane, by id, each at its lane's centre. */
