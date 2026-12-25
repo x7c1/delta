@@ -1,13 +1,14 @@
 ---
 name: board
-description: Read and change the boards of this delta session — diagrams of boxes (nodes) and arrows (edges) saved as .board.json files — with the delta-board command. Use when the user mentions a board, a box, an arrow, or a .board.json file.
+description: Read and change the boards of this delta session — diagrams of boxes (nodes) and arrows (edges) saved as .board.json files — with the delta-board command. Use when the user mentions a board, a box, an arrow, a lane, or a .board.json file.
 ---
 
 # Boards
 
 A board is a diagram of nodes (boxes) and edges (arrows between nodes), saved
-as a `.board.json` file in this session's working directory. delta shows it to
-the user. Read and change boards only with the `delta-board` command.
+as a `.board.json` file in this session's working directory. It may group its
+nodes into lanes (columns side by side). delta shows it to the user. Read and
+change boards only with the `delta-board` command.
 
 - Before creating a board, ask the user where to save it: propose a path
   relative to the working directory, ending in `.board.json`, and the title,
@@ -16,12 +17,12 @@ the user. Read and change boards only with the `delta-board` command.
   the request already names the path, or its directory, do not ask: use it.
 - Never edit a `.board.json` file directly, not even to fix it: run
   `delta-board`, which checks every change and keeps the file valid.
-- Ids are minted by delta and stable: a node or edge keeps its id until it is
-  removed, and one the user removes and brings back with an undo returns
-  under the same id. Read them from the command's output (`added node <id>`)
-  or from `delta-board show`, and use them in later commands. `add-node --id
-  <id>` and `add-edge --id <id>` give a node or an edge an id of your choice
-  instead.
+- Ids are minted by delta and stable: a lane, node or edge keeps its id until
+  it is removed, and a node or edge the user removes and brings back with an
+  undo returns under the same id. Read them from the command's output (`added
+  node <id>`) or from `delta-board show`, and use them in later commands.
+  `--id <id>` on `add-lane`, `add-node` and `add-edge` gives an id of your
+  choice instead.
 - Do not place anything. No command takes or prints a position or a size:
   delta lays the board out.
 - `apply` batches many changes into one call, applied all or nothing. Prefer
@@ -49,8 +50,9 @@ or absolute, inside the session's working directory.
 - `delta-board create <board> --title <text>` — create an empty board; its
   directory must exist. Ask the user for the path first, unless the request
   names it (see above).
-- `delta-board show <board> [<node-id>]` — print a board's nodes and edges
-  with their ids, or one node and the edges touching it.
+- `delta-board show <board> [<node-id>]` — print a board's lanes, nodes
+  and edges with their ids, or one node and the edges touching it. A node in a
+  lane is marked `[lane <lane-id>]`.
 - `delta-board changes <board> [--all]` — print what the user changed on the
   board since you last ran it; `--all` adds your own changes.
 - `delta-board comments <board>` — list the comment threads on the board's
@@ -67,10 +69,18 @@ or absolute, inside the session's working directory.
   the user asks for that board to be deleted; never to tidy up, or to replace
   a board you would rather draw again. Its comment threads stay with delta,
   and come back if the file is restored.
-- `delta-board add-node <board> --label <text> [--id <id>] [--note <text>]` —
-  add a node.
-- `delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]`
-  — change a node's label or note.
+- `delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>]`
+  — add a lane at the right end, or to the left of the lane `--before` names.
+- `delta-board set-lane <board> <lane-id> [--label <text>] [--before <lane-id> | --last]`
+  — rename a lane, or move it to the left of another lane or, with `--last`,
+  to the right end.
+- `delta-board rm-lane <board> <lane-id>` — remove a lane. Its nodes stay on
+  the board, in no lane.
+- `delta-board add-node <board> --label <text> [--id <id>] [--note <text>] [--lane <lane-id>]`
+  — add a node, in a lane with `--lane`.
+- `delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note] [--lane <lane-id> | --no-lane]`
+  — change a node's label or note, move it to a lane, or take it out of its
+  lane.
 - `delta-board rm-node <board> <node-id>` — remove a node and every edge
   touching it.
 - `delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]`
@@ -86,8 +96,8 @@ or absolute, inside the session's working directory.
 
 ## A batch
 
-`apply` reads the operations from stdin. Give a node an explicit `id` when a
-later operation of the same batch names it:
+`apply` reads the operations from stdin. Give a lane or a node an explicit
+`id` when a later operation of the same batch names it:
 
 ```sh
 delta-board apply docs/orders.board.json <<'EOF'
@@ -99,11 +109,22 @@ delta-board apply docs/orders.board.json <<'EOF'
 EOF
 ```
 
-The other operations are `set-node` (`id`, and `label`, `note` or `"note":
-null`), `remove-node` (`id`), `set-edge` (`id`, and `from`, `to`, `label` or
-`"label": null`), `remove-edge` (`id`) and `set-board` (`title`, the board's
-new title). A refused batch changes nothing, and the error names the index of
-the failing operation.
+`add-node` also takes `lane`, the id of the node's lane. The other operations
+are:
+
+- `add-lane` — `label`, and optionally `id` and `before` (a lane's id)
+- `set-lane` — `id`, and `label`, `before` or `"before": null` (move it to the
+  right end)
+- `remove-lane` — `id`
+- `set-node` — `id`, and `label`, `note` or `"note": null`, `lane` or
+  `"lane": null` (take it out of its lane)
+- `remove-node` — `id`
+- `set-edge` — `id`, and `from`, `to`, `label` or `"label": null`
+- `remove-edge` — `id`
+- `set-board` — `title`, the board's new title
+
+A refused batch changes nothing, and the error names the index of the failing
+operation.
 
 ## A node between two nodes
 
@@ -126,6 +147,42 @@ EOF
 Do not remove and re-add an edge whose meaning continues: things attached to
 an edge, such as comments or what you read of the board earlier, find it by
 its id.
+
+## Lanes
+
+A lane is a column with a name, and its nodes stand inside it.
+
+- Use lanes when who or what each node belongs to — a person, a team, a
+  system, a phase — is the point of the diagram, such as a process handed
+  from one party to the next. Do not use them where belonging is not the
+  point, and do not add them to a board the user drew without them unless
+  they ask.
+- A node belongs to at most one lane. Lanes are drawn left to right in their
+  order, so put them in the order the work mostly flows.
+- The steps down the board come from the arrows between nodes in lanes, so
+  connect each step to the next. Do not try to say which row a node is in.
+- When the same parties go back and forth, make each party a lane and each
+  piece of work a node of its own. One node per party cannot show an order:
+  its arrows only go back and forth.
+- Removing a lane keeps its nodes.
+
+A support request, where the customer and the support team take turns:
+
+```sh
+delta-board apply docs/support.board.json <<'EOF'
+{"ops": [
+  {"op": "add-lane", "id": "customer", "label": "Customer"},
+  {"op": "add-lane", "id": "support", "label": "Support"},
+  {"op": "add-node", "id": "report", "label": "Report a problem", "lane": "customer"},
+  {"op": "add-node", "id": "ask", "label": "Ask for details", "lane": "support"},
+  {"op": "add-node", "id": "answer", "label": "Send the details", "lane": "customer"},
+  {"op": "add-node", "id": "fix", "label": "Fix the problem", "lane": "support"},
+  {"op": "add-edge", "from": "report", "to": "ask"},
+  {"op": "add-edge", "from": "ask", "to": "answer"},
+  {"op": "add-edge", "from": "answer", "to": "fix"}
+]}
+EOF
+```
 
 ## What the user changed
 

@@ -5,8 +5,9 @@ use crate::BoardCliError;
 
 /// `show <board> <node-id>`: how many changes the user made that the agent
 /// has not read and how many comment threads await its reply (when there are
-/// any), then the node with its note, then each
-/// edge touching it, with the id and label of the node at its other end.
+/// any), then the node with its lane (`[lane <id> (<label>)]`) and its note,
+/// then each edge touching it, with the id and label of the node at its other
+/// end.
 pub(crate) fn node_text(
     board: &WireBoard,
     id: &str,
@@ -18,7 +19,15 @@ pub(crate) fn node_text(
         .find(|node| node.id == id)
         .ok_or_else(|| BoardCliError::NoSuchNode { id: id.to_owned() })?;
     let mut text = notices.lines();
-    push_node(&mut text, &node.id, &node.label, node.note.as_deref());
+    let lane = node.lane.as_deref().map(|id| {
+        let label = board
+            .lanes
+            .iter()
+            .find(|lane| lane.id == id)
+            .map_or("", |lane| lane.label.as_str());
+        format!("{id} ({label})")
+    });
+    push_node(&mut text, node, lane.as_deref());
     text.push_str("edges:\n");
     let label_of = |id: &str| {
         board
@@ -47,7 +56,7 @@ pub(crate) fn node_text(
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::board;
+    use super::super::testing::{board, board_with_lanes};
     use super::*;
 
     #[test]
@@ -75,5 +84,25 @@ mod tests {
         .starts_with(
             "2 changes by the user since you last looked; run delta-board changes\norder  Order\n"
         ));
+    }
+
+    #[test]
+    fn a_node_in_a_lane_names_the_lane_with_its_label() {
+        let board = board_with_lanes();
+        assert_eq!(
+            node_text(&board, "customer", Notices::default()).unwrap(),
+            "customer  Customer  [lane buyer (Buyer)]\n\
+             \x20   buys books\n\
+             \x20   online\n\
+             edges:\n\
+             e-1  -> order (Order)  places\n"
+        );
+        // A node in no lane, on a board with lanes.
+        assert_eq!(
+            node_text(&board, "book", Notices::default()).unwrap(),
+            "book  Book\n\
+             edges:\n\
+             e-2  <- order (Order)\n"
+        );
     }
 }

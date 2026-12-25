@@ -64,8 +64,9 @@ pub(crate) enum Command {
     Remove {
         board: String,
     },
-    /// A command that sends one operation: `set-board`, `add-node`,
-    /// `set-node`, `rm-node`, `add-edge`, `set-edge` and `rm-edge`.
+    /// A command that sends one operation: `set-board`, `add-lane`,
+    /// `set-lane`, `rm-lane`, `add-node`, `set-node`, `rm-node`, `add-edge`,
+    /// `set-edge` and `rm-edge`.
     Change {
         board: String,
         op: WireBoardOp,

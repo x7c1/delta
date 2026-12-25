@@ -268,7 +268,7 @@ mod tests {
             stderr,
             "delta-board: --note and --no-note conflict\n\
              usage: delta-board set-node <board> <node-id> [--label <text>] \
-             [--note <text> | --no-note]\n"
+             [--note <text> | --no-note] [--lane <lane-id> | --no-lane]\n"
         );
         let (code, _, stderr) = run_outside_a_session(&["set-edge", "a.board.json", "e-1"]);
         assert_eq!(code, 2);
