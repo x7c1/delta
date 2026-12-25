@@ -155,7 +155,7 @@ describe('the layout of a board with lanes', () => {
     expect(rect(placed, 'b').y).toBe(stack[0].y);
   });
 
-  it('gives a lane with no nodes a column as wide as its name', async () => {
+  it('gives a lane with no nodes a band its name fits in', async () => {
     const board = lanedBoard(['full', 'a lane with nothing in it'], ['full/a'], []);
     const sizes = lanedSizes(board);
 
@@ -164,8 +164,7 @@ describe('the layout of a board with lanes', () => {
     expect(faults(board, sizes, placed)).toEqual([]);
     const name = sizes.laneNames.get('a lane with nothing in it');
     const lane = placed.lanes.get('a lane with nothing in it');
-    expect(lane?.column.width).toBe(name?.width);
-    expect(lane?.column.x).toBeGreaterThanOrEqual(lane?.x ?? Infinity);
+    expect(lane?.width).toBeGreaterThanOrEqual(name?.width ?? Infinity);
     expect(placed.lanes.get('full')?.height).toBe(lane?.height);
   });
 
@@ -230,7 +229,6 @@ describe('the layout of a board with lanes', () => {
     expect(again.nodes).toEqual(moved.nodes);
     for (const [id, lane] of first.lanes) {
       expect(again.lanes.get(id)).toMatchObject({ x: lane.x + 64, y: lane.y + 32 });
-      expect(again.lanes.get(id)?.column.x).toBe(lane.column.x + 64);
     }
   });
 

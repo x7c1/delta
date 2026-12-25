@@ -1,7 +1,7 @@
 import type { Board } from '@delta/wire-gen';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, PlacedGraph, Port } from './graph';
-import { tidy, type BoardSizes, type LaneRect } from './laneGrid';
+import { tidy, type BoardSizes } from './laneGrid';
 import { layoutUncrossedGrid } from './laneOrder';
 import { pieceLength, segmentsOf, unshared } from './pieces';
 import { straightenJogs } from './straighten';
@@ -21,7 +21,7 @@ function portId(edge: string): string {
 
 /** A board with lanes laid out: what `BoardLayout` holds, before it is shifted. */
 export interface PlacedLanes extends PlacedGraph {
-  lanes: Map<string, LaneRect>;
+  lanes: Map<string, Rect>;
 }
 
 /**
@@ -96,12 +96,7 @@ export async function layoutWithLanes(
   return {
     nodes,
     edges,
-    lanes: new Map(
-      [...grid.lanes].map(([id, lane]) => [
-        id,
-        { ...move(lane), column: { ...lane.column, x: lane.column.x + at.x } },
-      ]),
-    ),
+    lanes: new Map([...grid.lanes].map(([id, lane]) => [id, move(lane)])),
   };
 }
 

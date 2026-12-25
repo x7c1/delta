@@ -30,11 +30,6 @@ export interface BoardSizes {
   laneNames: ReadonlyMap<string, Size>;
 }
 
-/** A lane's band, and the column its nodes stand in, inside the band. */
-export interface LaneRect extends Rect {
-  column: { x: number; width: number };
-}
-
 /** The grid laid out, its top left corner at 0, 0. */
 export interface LaneGrid extends Size {
   nodes: Map<string, Rect>;
@@ -44,7 +39,8 @@ export interface LaneGrid extends Size {
   edges: Map<string, Point[]>;
   /** The edges that cross the border: at which side, and how far along it. */
   crossings: Map<string, { side: 'top' | 'bottom'; x: number }>;
-  lanes: Map<string, LaneRect>;
+  /** Each lane's band. */
+  lanes: Map<string, Rect>;
 }
 
 /** The height of the strip at a lane's top that holds its name, px. */
@@ -183,7 +179,6 @@ export function layoutGrid(board: Board, sizes: BoardSizes): LaneGrid {
         y: 0,
         width: x.bands[index].right - x.bands[index].left,
         height: y.height,
-        column: { x: x.columnLeft[index], width: columnWidths[index] },
       },
     ]),
   );
@@ -480,8 +475,6 @@ function overlap(
 /** Where everything lies across the grid. */
 interface Across {
   width: number;
-  /** The left side of each lane's column of nodes. */
-  columnLeft: number[];
   /** The two sides of each lane's band. */
   bands: { left: number; right: number }[];
   ofCell: (cell: Cell) => number;
@@ -558,7 +551,6 @@ function placeColumns(columnWidths: readonly number[], links: readonly Link[]): 
     line === undefined ? 0 : (lineX.get(line) ?? 0);
   return {
     width: x,
-    columnLeft,
     bands,
     ofCell: (cell) => centre(cell.lane) + cell.offset,
     ofLine,

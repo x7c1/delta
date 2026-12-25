@@ -117,11 +117,12 @@ view you left no longer shows any of the board, it is fitted again.
 ### Reading a board with lanes
 
 Each lane is a column, in the board's order from left to right: a quiet band
-behind the nodes with the lane's name at the top. A little space separates two
-lanes, so they can be told apart on a drawing zoomed out. A column widens to fit its
-lane's name, up to a limit; a longer name is cut short. The lane's nodes stand
-inside it, so read across to see who or what a node belongs to, and down to
-follow the steps.
+behind the nodes with the lane's name in the middle of its top. A little space
+separates two lanes, so they can be told apart on a drawing zoomed out. A column
+is as wide as its nodes need, with room for the arrows that run down beside
+them, and widens to fit its lane's name, up to a limit; a longer name is cut
+short. The lane's nodes stand inside it, so read across to see who or what a
+node belongs to, and down to follow the steps.
 
 - A node stands one step below the lowest of the nodes in lanes that have an
   arrow to it. An arrow that leads back to an earlier step, as "try again"
