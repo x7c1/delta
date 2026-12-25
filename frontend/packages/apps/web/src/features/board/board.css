@@ -20,7 +20,9 @@
 }
 
 /* A lane's band: a shade of the drawing's own background, so what is drawn on
- * it reads as it does beside it, with a line between two bands. Its z-index
+ * it reads as it does beside it, with a faint line round it. The drawing shows
+ * between two bands (see LANE_GAP in laneGrid.ts), since the line fades when
+ * the drawing is zoomed out. Its z-index
  * puts it behind the edges and the nodes, and but for its header it takes no
  * pointer (inline, see LaneBands), so a click on it is one on the drawing's
  * empty space. */
@@ -78,7 +80,8 @@
 }
 
 /* The parts of an edge that cover its line with the background colour, such as
- * its label, use the band's colour where they lie on a band. */
+ * its label, use the band's colour where they lie on a band or
+ * between two. */
 .delta-board .delta-board-on-lane {
   --xy-background-color: var(--delta-board-lane-color);
 }

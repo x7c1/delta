@@ -117,7 +117,8 @@ view you left no longer shows any of the board, it is fitted again.
 ### Reading a board with lanes
 
 Each lane is a column, in the board's order from left to right: a quiet band
-behind the nodes with the lane's name at the top. A column widens to fit its
+behind the nodes with the lane's name at the top. A little space separates two
+lanes, so they can be told apart on a drawing zoomed out. A column widens to fit its
 lane's name, up to a limit; a longer name is cut short. The lane's nodes stand
 inside it, so read across to see who or what a node belongs to, and down to
 follow the steps.

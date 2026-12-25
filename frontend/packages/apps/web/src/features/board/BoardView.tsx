@@ -17,6 +17,7 @@ import { EdgeToolbar, LaneToolbar, NodeToolbar, RevealNode } from './BoardToolba
 import { boardChanges, type BoardChanges } from './changes';
 import { FIT_VIEW } from './fitView';
 import { KeepViewport } from './KeepViewport';
+import { LANE_GAP } from './laneGrid';
 import { LaneBands, laneInputRect, laneNameRect } from './LaneBands';
 import type { BoardViewport } from './keptViews';
 import {
@@ -163,6 +164,14 @@ function laneAt({ layout }: PlacedBoard, { x, y }: Point): string | null {
     }
   }
   return null;
+}
+
+/**
+ * Whether `point` of the drawing of `placed` lies on a lane's band or in the
+ * gap between two, where most of a label centred on it covers the bands.
+ */
+function amongLanes(placed: PlacedBoard, { x, y }: Point): boolean {
+  return [x - LANE_GAP / 2, x + LANE_GAP / 2].some((beside) => laneAt(placed, { x: beside, y }) !== null);
 }
 
 /** How much more than its node a note input needs in view, px. */
@@ -379,7 +388,7 @@ export function BoardView({
             points,
             label: edge.label,
             labelBox,
-            onLane: points.length > 1 && laneAt(placed, labelCentre(points, labelBox)) !== null,
+            onLane: points.length > 1 && amongLanes(placed, labelCentre(points, labelBox)),
             changed: !removing && marked.edges.has(edge.id),
             removing,
             selected: !removing && isEdge(selected, edge.id),
