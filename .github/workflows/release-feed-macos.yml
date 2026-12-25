@@ -10,7 +10,7 @@ name: Release feed (macOS)
 # cancelled unrun. So this never runs on a pull request, and it is a workflow
 # of its own rather than a job of ci.yml: the Release workflow starts only from
 # a CI run that succeeded as a whole, so a job cancelled there would hold back
-# a release even if `all-green` did not need it. A failure here blocks nothing;
+# a release even if `ci-green` did not need it. A failure here blocks nothing;
 # look at this workflow's latest run before a release (docs/guides/release.md).
 
 on:
