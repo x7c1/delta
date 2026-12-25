@@ -8,6 +8,8 @@ import {
   type LayoutEngine,
   type Rect,
 } from './layout';
+import { layoutGrid } from './laneGrid';
+import { crossingsOf } from './laneOrder';
 import { faults, lanedBoard, lanedSizes } from './laneLayout.testkit';
 
 /**
@@ -104,6 +106,34 @@ describe('the layout of a board with lanes', () => {
     const [sorry, ship] = [rect(placed, 'sorry'), rect(placed, 'ship')];
     expect(sorry.y + sorry.height / 2).toBe(ship.y + ship.height / 2);
     expect(sorry.x + sorry.width).toBeLessThan(ship.x);
+  });
+
+  it('swaps nodes on one step of a lane where that takes a crossing away', async () => {
+    // As FLOW, but `ship`, which leads right, is written before `sorry`, which leads left.
+    const nodes = [...FLOW.nodes];
+    [nodes[2], nodes[3]] = [nodes[3], nodes[2]];
+    const board = { ...FLOW, nodes };
+    const sizes = lanedSizes(board);
+    expect(crossingsOf(layoutGrid(board, sizes).edges)).toBeGreaterThan(0);
+
+    const placed = await layout(board, sizes, null);
+
+    expect(faults(board, sizes, placed)).toEqual([]);
+    expect(crossingsOf(placed.edges)).toBe(0);
+    expect(rect(placed, 'sorry').x).toBeLessThan(rect(placed, 'ship').x);
+  });
+
+  it('keeps the board’s order of nodes on one step where no other crosses less', async () => {
+    for (const [first, last] of [
+      ['b', 'c'],
+      ['c', 'b'],
+    ]) {
+      const board = lanedBoard(['one'], ['one/a', `one/${first}`, `one/${last}`], ['a>b', 'a>c']);
+
+      const placed = await layout(board, lanedSizes(board), null);
+
+      expect(rect(placed, first).x).toBeLessThan(rect(placed, last).x);
+    }
   });
 
   it('stacks the nodes of a lane that no edge joins to another node in a lane', async () => {

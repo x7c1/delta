@@ -1,7 +1,8 @@
 import type { Board } from '@delta/wire-gen';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, PlacedGraph, Port } from './graph';
-import { layoutGrid, tidy, type BoardSizes, type LaneRect } from './laneGrid';
+import { tidy, type BoardSizes, type LaneRect } from './laneGrid';
+import { layoutUncrossedGrid } from './laneOrder';
 import { pieceLength, segmentsOf, unshared } from './pieces';
 import { straightenJogs } from './straighten';
 
@@ -25,7 +26,7 @@ export interface PlacedLanes extends PlacedGraph {
 
 /**
  * Lay out a board that has lanes. The nodes in a lane go on a grid (see
- * `layoutGrid`). The rest of the board, when there is any, is laid out by
+ * `layoutUncrossedGrid`). The rest of the board, when there is any, is laid out by
  * `placeAround`, which sees the grid as one node, with a fixed port for each
  * edge that crosses its border; the parts of such an edge inside and outside
  * the grid meet at its port. Where no edge crosses the border, the rest is laid
@@ -39,7 +40,7 @@ export async function layoutWithLanes(
   sizes: BoardSizes,
   placeAround: (graph: Graph, label: Size | null) => Promise<PlacedGraph>,
 ): Promise<PlacedLanes> {
-  const grid = layoutGrid(board, sizes);
+  const grid = layoutUncrossedGrid(board, sizes);
   const free = board.nodes.filter((node) => !grid.nodes.has(node.id));
   if (free.length === 0) {
     return grid;

@@ -126,6 +126,7 @@ follow the steps.
   arrow to it. An arrow that leads back to an earlier step, as "try again"
   does, goes up instead and moves nothing.
 - Nodes of one lane on the same step stand side by side, and the lane widens.
+  They keep the board's order unless another makes fewer arrows cross.
 - Nodes with no arrow to or from another node in a lane are stacked down their
   lane, in the board's order, below the lane's steps, so a board can use lanes
   just to sort its nodes into categories.
