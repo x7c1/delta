@@ -76,7 +76,7 @@ The title is the single source of truth for the next version; you never edit
 
 colophon cannot keep this repository's own CI off the draft release PR, so the
 workflows here skip it themselves. In `ci.yml` and `bundle.yml`, every job but
-`all-green` carries the condition
+`ci-green` carries the condition
 
 ```yaml
 if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && startsWith(github.head_ref, 'release/')) }}
@@ -86,7 +86,7 @@ and both workflows run on `ready_for_review` besides the default
 `pull_request` types, so marking the PR ready runs everything on it. When
 `release.yml` calls `bundle.yml`, the event is `release.yml`'s own
 (`workflow_run` or `workflow_dispatch`), so the condition never stops a
-release build. `all-green` accepts skipped jobs, so the required checks pass
+release build. `ci-green` accepts skipped jobs, so the required checks pass
 on the draft. Other draft PRs still run CI.
 
 ## Desktop bundles
@@ -348,10 +348,10 @@ Release events, so nothing has to be triggered by what they create. Only
 
 | Check | Workflow | Passes when |
 |---|---|---|
-| `all-green` | `ci.yml` | every CI job passed or was skipped (all are skipped on a draft release PR) |
+| `ci-green` | `ci.yml` | every CI job passed or was skipped (all are skipped on a draft release PR) |
 | `validate / release-pr` | `validate-release-pr.yml` | the title and summary are valid, or the pull request is not a release PR, or it is a draft |
 
-A new CI job goes into the `needs` of `all-green` and carries the draft
+A new CI job goes into the `needs` of `ci-green` and carries the draft
 release PR condition (see [CI on the draft](#ci-on-the-draft)); the required
 checks stay as they are.
 

@@ -19,8 +19,8 @@ jobs:
   workflow-pins:
     # The release PR opens as a draft on a `release/...` branch, and is not
     # judged until someone marks it ready for review: that is the decision to
-    # release (docs/guides/release.md). Every job but `all-green` carries this
-    # condition; `all-green` accepts the skips, so it still passes on the draft.
+    # release (docs/guides/release.md). Every job but `ci-green` carries this
+    # condition; `ci-green` accepts the skips, so it still passes on the draft.
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && startsWith(github.head_ref, 'release/')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -437,7 +437,7 @@ jobs:
   # When adding a job, add it to needs as well, with the draft release PR
   # condition of `workflow-pins`. A skipped job passes here, so this check
   # passes on a draft release PR, whose jobs are all skipped.
-  all-green:
+  ci-green:
     if: always()
     needs: [workflow-pins, audit, backend, frontend, e2e-fake]
     runs-on: ubuntu-latest
