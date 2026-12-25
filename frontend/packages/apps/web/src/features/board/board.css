@@ -9,13 +9,15 @@
   --xy-background-color: rgb(var(--delta-color-surface-sunken));
   --xy-edge-stroke: rgb(var(--delta-color-fg-subtle));
   /* The controls and the drawing tools have the colours of the selected item's
-   * toolbar, so they stand out from the drawing and the lanes' bands. */
+   * toolbar, so they stand out from the drawing and the lanes' bands. Their
+   * shadow is stronger than that toolbar's, which hardly shows in the dark
+   * theme and has a border beside it. */
   --xy-controls-button-background-color: rgb(var(--delta-color-surface));
   --xy-controls-button-background-color-hover: rgb(var(--delta-color-surface-elevated-hover));
   --xy-controls-button-color: rgb(var(--delta-color-fg));
   --xy-controls-button-color-hover: rgb(var(--delta-color-fg));
   --xy-controls-button-border-color: rgb(var(--delta-color-border));
-  --xy-controls-box-shadow: none;
+  --xy-controls-box-shadow: 0 1px 3px rgb(0 0 0 / 0.25), 0 3px 8px rgb(0 0 0 / 0.2);
   /* The line that follows the pointer while connecting two nodes. */
   --xy-connectionline-stroke: rgb(var(--delta-color-accent));
   --xy-connectionline-stroke-width: 2;
@@ -529,6 +531,7 @@
   padding: 0;
   border: 0;
   border-radius: 6px;
+  box-shadow: var(--xy-controls-box-shadow);
 }
 
 /* The board's icons are stroked, where React Flow fills its controls'. Here
