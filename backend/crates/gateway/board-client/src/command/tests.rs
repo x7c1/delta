@@ -177,6 +177,95 @@ fn rm_board() {
 }
 
 #[test]
+fn add_lane() {
+    assert_eq!(
+        change(&["add-lane", "a.board.json", "--label", "Shop"]),
+        WireBoardOp::AddLane {
+            id: None,
+            label: "Shop".into(),
+            before: None,
+        }
+    );
+    assert_eq!(
+        change(&[
+            "add-lane",
+            "a.board.json",
+            "--label",
+            "Shop",
+            "--id",
+            "shop",
+            "--before",
+            "depot",
+        ]),
+        WireBoardOp::AddLane {
+            id: Some("shop".into()),
+            label: "Shop".into(),
+            before: Some("depot".into()),
+        }
+    );
+    assert_usage_error(&["add-lane", "a.board.json"], Some("add-lane"));
+    assert_usage_error(&["add-lane", "--label", "Shop"], Some("add-lane"));
+    assert_usage_error(
+        &["add-lane", "a.board.json", "--label", "Shop", "--last"],
+        Some("add-lane"),
+    );
+}
+
+#[test]
+fn set_lane() {
+    let set_lane = |label: Option<&str>, before: Option<Option<&str>>| WireBoardOp::SetLane {
+        id: "shop".into(),
+        label: label.map(Into::into),
+        before: before.map(|before| before.map(Into::into)),
+    };
+    assert_eq!(
+        change(&["set-lane", "a.board.json", "shop", "--label", "Store"]),
+        set_lane(Some("Store"), None)
+    );
+    assert_eq!(
+        change(&["set-lane", "a.board.json", "shop", "--before", "depot"]),
+        set_lane(None, Some(Some("depot")))
+    );
+    assert_eq!(
+        change(&["set-lane", "a.board.json", "shop", "--last"]),
+        set_lane(None, Some(None))
+    );
+    assert_eq!(
+        change(&[
+            "set-lane",
+            "a.board.json",
+            "shop",
+            "--label=Store",
+            "--last"
+        ]),
+        set_lane(Some("Store"), Some(None))
+    );
+    assert_usage_error(&["set-lane", "a.board.json", "shop"], Some("set-lane"));
+    assert_usage_error(&["set-lane", "a.board.json", "--last"], Some("set-lane"));
+    assert_usage_error(
+        &[
+            "set-lane",
+            "a.board.json",
+            "shop",
+            "--before",
+            "depot",
+            "--last",
+        ],
+        Some("set-lane"),
+    );
+}
+
+#[test]
+fn rm_lane() {
+    assert_eq!(
+        change(&["rm-lane", "a.board.json", "shop"]),
+        WireBoardOp::RemoveLane { id: "shop".into() }
+    );
+    assert_usage_error(&["rm-lane", "a.board.json"], Some("rm-lane"));
+    assert_usage_error(&["rm-lane", "a.board.json", "a", "b"], Some("rm-lane"));
+}
+
+#[test]
 fn add_node() {
     assert_eq!(
         change(&["add-node", "a.board.json", "--label", "Order"]),
@@ -197,18 +286,24 @@ fn add_node() {
             "order",
             "--note",
             "-- a note --",
+            "--lane",
+            "shop",
         ]),
         WireBoardOp::AddNode {
             id: Some("order".into()),
             label: "Order".into(),
             note: Some("-- a note --".into()),
-            lane: None,
+            lane: Some("shop".into()),
         }
     );
     assert_usage_error(&["add-node", "a.board.json"], Some("add-node"));
     assert_usage_error(&["add-node", "--label", "Order"], Some("add-node"));
     assert_usage_error(
         &["add-node", "a.board.json", "--label", "A", "--no-note"],
+        Some("add-node"),
+    );
+    assert_usage_error(
+        &["add-node", "a.board.json", "--label", "A", "--no-lane"],
         Some("add-node"),
     );
 }
@@ -242,7 +337,36 @@ fn set_node() {
             lane: None,
         }
     );
-    // Neither a label nor a note option.
+    assert_eq!(
+        change(&["set-node", "a.board.json", "order", "--lane", "shop"]),
+        WireBoardOp::SetNode {
+            id: "order".into(),
+            label: None,
+            note: None,
+            lane: Some(Some("shop".into())),
+        }
+    );
+    assert_eq!(
+        change(&["set-node", "a.board.json", "order", "--no-lane"]),
+        WireBoardOp::SetNode {
+            id: "order".into(),
+            label: None,
+            note: None,
+            lane: Some(None),
+        }
+    );
+    assert_usage_error(
+        &[
+            "set-node",
+            "a.board.json",
+            "order",
+            "--lane",
+            "shop",
+            "--no-lane",
+        ],
+        Some("set-node"),
+    );
+    // No option at all.
     assert_usage_error(&["set-node", "a.board.json", "order"], Some("set-node"));
     // `--note` together with `--no-note`, in either order.
     assert_usage_error(
@@ -424,7 +548,7 @@ fn a_double_dash_ends_the_options() {
 
 #[test]
 fn no_command_takes_a_position() {
-    for name in ["add-node", "set-node", "add-edge", "create"] {
+    for name in ["add-lane", "add-node", "set-node", "add-edge", "create"] {
         assert_usage_error(&[name, "a.board.json", "--x", "1"], Some(name));
     }
 }

@@ -99,6 +99,24 @@ impl Given {
             .expect("positionals checked to hold exactly N"))
     }
 
+    /// The value of `option`, or `Some(None)` when `flag` is given in its
+    /// place, or `None` when neither is; giving both is a usage error. This is
+    /// the form of a [`WireBoardOp`](delta_wire::board_api::WireBoardOp) field
+    /// that may be missing or `null`.
+    pub(super) fn value_or_flag(
+        &mut self,
+        usage: &CommandUsage,
+        option: &'static str,
+        flag: &'static str,
+    ) -> Result<Option<Option<String>>, BoardCliError> {
+        match (self.values.remove(option), self.flags.contains(flag)) {
+            (Some(_), true) => Err(usage_error(usage, format!("{option} and {flag} conflict"))),
+            (Some(value), false) => Ok(Some(Some(value))),
+            (None, true) => Ok(Some(None)),
+            (None, false) => Ok(None),
+        }
+    }
+
     /// The value of a required option.
     pub(super) fn required(
         &mut self,

@@ -3,11 +3,12 @@
 ## Overview
 
 `delta-board` is the command an agent runs to read and change the boards —
-diagrams of nodes and edges saved as `.board.json` files — in its session's
-working directory. It is a thin client of the [board API](api/boards.md): each
-command is one request with the session's board token, and the output is plain
-text an agent reads, with every id visible. What the user sees of a board, in
-the pane beside the conversation, is in [boards.md](boards.md).
+diagrams of nodes, optionally grouped into lanes, and edges, saved as
+`.board.json` files — in its session's working directory. It is a thin client
+of the [board API](api/boards.md): each command is one request with the
+session's board token, and the output is plain text an agent reads, with every
+id visible. What the user sees of a board, in the pane beside the conversation,
+is in [boards.md](boards.md).
 
 - It is part of the server binary: `delta-server board …`, and in a desktop
   install `delta-desktop board …`, since the desktop app runs the server in its
@@ -106,8 +107,11 @@ delta-board thread <board> <thread-id> [--all]
 delta-board reply <board> <thread-id> --body <text>
 delta-board set-board <board> --title <text>
 delta-board rm-board <board>
-delta-board add-node <board> --label <text> [--id <id>] [--note <text>]
-delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note]
+delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>]
+delta-board set-lane <board> <lane-id> [--label <text>] [--before <lane-id> | --last]
+delta-board rm-lane <board> <lane-id>
+delta-board add-node <board> --label <text> [--id <id>] [--note <text>] [--lane <lane-id>]
+delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note] [--lane <lane-id> | --no-lane]
 delta-board rm-node <board> <node-id>
 delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]
 delta-board set-edge <board> <edge-id> [--label <text> | --no-label] [--from <id>] [--to <id>]
@@ -164,6 +168,25 @@ edges:
 e-7c21a0b4  customer -> order  places
 ```
 
+On a board with [lanes](boards.md#reading-a-board-with-lanes), a `lanes:`
+section comes before the nodes, one `<id>  <label>` per line, from left to
+right, and the line of a node in a lane ends with that lane's id:
+
+```console
+$ delta-board show docs/fulfilment.board.json
+board b-52b09e1f  Fulfilment
+lanes:
+shop  Shop
+depot  Depot
+nodes:
+order  Order  [lane shop]
+    paid online
+pack  Pack  [lane depot]
+invoice  Invoice
+edges:
+e-1f2e3d4c  order -> pack  starts
+```
+
 With a node id, that node and each edge touching it, with the direction, the
 id and label of the node at its other end, and the edge's label:
 
@@ -172,6 +195,15 @@ $ delta-board show docs/orders.board.json order
 order  Order
 edges:
 e-7c21a0b4  <- customer (Customer)  places
+```
+
+A node in a lane is printed with the lane's id and label:
+
+```console
+$ delta-board show docs/fulfilment.board.json pack
+pack  Pack  [lane depot (Depot)]
+edges:
+e-1f2e3d4c  <- order (Order)  starts
 ```
 
 When the user changed the board since the agent last ran
@@ -335,6 +367,24 @@ A path with no board file is refused with `no board at …: no file is there`,
 and one that does not end in `.board.json` with the path rule it breaks;
 nothing is removed either way.
 
+### `add-lane`, `set-lane`, `rm-lane`
+
+```console
+$ delta-board add-lane docs/fulfilment.board.json --label Buyer --before shop
+added lane l-9a8b7c6d
+$ delta-board set-lane docs/fulfilment.board.json l-9a8b7c6d --label Customer --last
+changed lane l-9a8b7c6d
+$ delta-board rm-lane docs/fulfilment.board.json depot
+removed lane depot, leaving in no lane: pack
+```
+
+`add-lane` mints an id unless `--id` gives one, and puts the lane at the right
+end unless `--before` names the lane to put it in front of. `set-lane` changes
+the label (`--label`), moves the lane in front of another (`--before`), or
+moves it to the right end (`--last`); it needs at least one of them, and
+`--before` with `--last` is a usage error. `rm-lane` keeps the lane's nodes on
+the board, in no lane, and names them when there are any.
+
 ### `add-node`, `set-node`, `rm-node`
 
 ```console
@@ -346,10 +396,12 @@ $ delta-board rm-node docs/orders.board.json customer
 removed node customer and edges e-7c21a0b4
 ```
 
-`add-node` mints an id unless `--id` gives one. `set-node` changes the label,
-the note (`--note`), or clears the note (`--no-note`); it needs at least one
-of them, and `--note` with `--no-note` is a usage error. `rm-node` also
-removes every edge touching the node.
+`add-node` mints an id unless `--id` gives one, and puts the node in no lane
+unless `--lane` names one. `set-node` changes the label (`--label`), changes
+the note (`--note`) or clears it (`--no-note`), and moves the node to a lane
+(`--lane`) or takes it out of its lane (`--no-lane`). It needs at least one of
+them, and `--note` with `--no-note`, or `--lane` with `--no-lane`, is a usage
+error. `rm-node` also removes every edge touching the node.
 
 ### `add-edge`, `set-edge`, `rm-edge`
 
@@ -377,11 +429,7 @@ Reads a batch from stdin in the form the API takes, `{"ops": [ … ]}` (the
 operations are listed under
 [`POST /board/board/ops`](api/boards.md#post-boardboardops)), and sends it as
 one request: many changes in one call, applied atomically. Give a lane or a
-node an explicit `id` when a later operation of the batch names it. `apply`
-takes every operation of the API, including those with no command of their own:
-`add-lane`, `set-lane` and `remove-lane`, and the `lane` of `add-node` and
-`set-node`. [`show`](#show) does not print lanes: read their ids, and which
-node is in which, from [the board file](api/boards.md#the-board-file) itself.
+node an explicit `id` when a later operation of the batch names it.
 
 ```console
 $ delta-board apply docs/orders.board.json <<'EOF'
