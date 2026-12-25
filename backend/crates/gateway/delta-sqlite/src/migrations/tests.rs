@@ -184,12 +184,23 @@ fn the_v6_step_renames_the_send_hold_marker_and_carries_its_values_over() {
 
 #[test]
 fn the_v18_step_lets_a_thread_be_about_a_lane_and_keeps_every_thread_and_comment() {
+    assert_step_admits_target_kind(18, "lane");
+}
+
+#[test]
+fn the_v19_step_lets_a_thread_be_about_a_new_kind_and_keeps_every_thread_and_comment() {
+    assert_step_admits_target_kind(19, "group");
+}
+
+/// The step to `version` keeps every thread and comment as it was, and lets a
+/// thread be about a thing of `kind`, which the version before it refuses.
+fn assert_step_admits_target_kind(version: u32, kind: &str) {
     let conn = Connection::open_in_memory().unwrap();
     // As the store opens it: with foreign keys enforced, dropping the threads
     // table deletes the comments of the threads in it.
     conn.pragma_update(None, "foreign_keys", true).unwrap();
     let steps = registry();
-    migrate(&conn, &steps, 0, 17, None).unwrap();
+    migrate(&conn, &steps, 0, version - 1, None).unwrap();
     conn.execute_batch(
         "INSERT INTO board_thread (id, board_id, target_kind, target_id, started_at, person_read_seq)
          VALUES ('t-1', 'b-1', 'node', 'api', '2026-01-01T00:00:00Z', 2),
@@ -218,19 +229,26 @@ fn the_v18_step_lets_a_thread_be_about_a_lane_and_keeps_every_thread_and_comment
         }
         rows
     };
+    let start_thread = |conn: &Connection| {
+        conn.execute(
+            "INSERT INTO board_thread (id, board_id, target_kind, target_id, started_at)
+             VALUES ('t-3', 'b-1', ?1, 'x', '2026-01-05T00:00:00Z')",
+            [kind],
+        )
+    };
+    assert!(start_thread(&conn).is_err());
     let before = dump(&conn);
     assert_eq!(before.len(), 5);
 
-    migrate(&conn, &steps, 17, 18, None).unwrap();
+    migrate(&conn, &steps, version - 1, version, None).unwrap();
 
     assert_eq!(dump(&conn), before);
+    start_thread(&conn).expect("the step admits the kind");
     conn.execute_batch(
-        "INSERT INTO board_thread (id, board_id, target_kind, target_id, started_at)
-         VALUES ('t-3', 'b-1', 'lane', 'backend', '2026-01-05T00:00:00Z');
-         INSERT INTO board_comment (thread_id, author, session_id, body, written_at)
+        "INSERT INTO board_comment (thread_id, author, session_id, body, written_at)
          VALUES ('t-3', 'person', 'sess-1', 'e', '2026-01-05T00:00:00Z');",
     )
-    .expect("a thread may be about a lane");
+    .unwrap();
     let next: i64 = conn
         .query_row("SELECT max(seq) FROM board_comment", [], |row| row.get(0))
         .unwrap();
