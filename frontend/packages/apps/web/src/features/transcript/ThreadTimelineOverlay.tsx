@@ -447,7 +447,7 @@ export function ThreadTimelineOverlay({
         aria-label="Timeline"
         className={TIMELINE_TOGGLE_BUTTON_CLASS}
       >
-        <ThreadTimelineIcon className="h-3.5 w-3.5" />
+        <ThreadTimelineIcon size={14} />
         Timeline
       </button>
     );
@@ -512,7 +512,7 @@ export function ThreadTimelineOverlay({
             aria-label="Jump to timeline start"
             className={TIMELINE_JUMP_BUTTON_CLASS}
           >
-            <SkipBackIcon className="h-3 w-3" />
+            <SkipBackIcon size={12} />
           </button>
           <button
             type="button"
@@ -522,7 +522,7 @@ export function ThreadTimelineOverlay({
             aria-label="Jump to timeline end"
             className={TIMELINE_JUMP_BUTTON_CLASS}
           >
-            <SkipForwardIcon className="h-3 w-3" />
+            <SkipForwardIcon size={12} />
           </button>
         </div>
       </div>

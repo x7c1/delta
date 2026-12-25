@@ -62,7 +62,7 @@ export function LaneMenu({
       <Menu
         label="Lane"
         title="Lane"
-        icon={<LanesIcon className="h-5 w-5" />}
+        icon={<LanesIcon size={20} />}
         className="flex"
         triggerClassName="h-7 w-7 text-fg hover:bg-surface-elevated-hover"
         placePanel={placePanel}

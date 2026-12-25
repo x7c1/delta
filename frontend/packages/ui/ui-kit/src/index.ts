@@ -1,5 +1,7 @@
 export { cn } from './cn';
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button';
+export { Icon, type IconProps, type IconSize } from './Icon';
+export { CheckIcon, CrossIcon, FolderIcon, PlusIcon } from './icons';
 export { Badge, type BadgeProps, type BadgeTone } from './Badge';
 export { type Provider, PROVIDER_DISPLAY_NAMES } from './provider';
 export { ProviderName, type ProviderNameProps } from './ProviderName';

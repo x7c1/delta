@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from 'react';
 import { cn } from './cn';
+import { Icon, type IconProps } from './Icon';
+import { CheckIcon } from './icons';
 
 export type MenuItemTone = 'default' | 'danger';
 
@@ -114,38 +116,16 @@ const ITEM_TONES: Record<MenuItemTone, ItemTone> = {
   },
 };
 
-/** A vertical three-dot ("kebab") glyph drawn as an inline SVG. */
-function KebabIcon() {
+/** Three dots, one above the other ("kebab"): opens a menu. */
+function KebabIcon(props: IconProps) {
   return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <circle cx="8" cy="3" r="1.5" />
-      <circle cx="8" cy="8" r="1.5" />
-      <circle cx="8" cy="13" r="1.5" />
-    </svg>
-  );
-}
-
-/** The mark of a menu's current choice; the others keep its room, empty. */
-function CheckGlyph({ shown }: { shown: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={cn('h-4 w-4 shrink-0', !shown && 'invisible')}
-    >
-      <path d="M5 12l5 5L19 7" />
-    </svg>
+    <Icon {...props} name="kebab">
+      <g fill="currentColor" stroke="none">
+        <circle cx="12" cy="4.5" r="2.25" />
+        <circle cx="12" cy="12" r="2.25" />
+        <circle cx="12" cy="19.5" r="2.25" />
+      </g>
+    </Icon>
   );
 }
 
@@ -397,7 +377,7 @@ export function Menu({
           triggerClassName,
         )}
       >
-        {icon ?? <KebabIcon />}
+        {icon ?? <KebabIcon size={16} />}
       </button>
 
       {open && (
@@ -447,7 +427,8 @@ export function Menu({
                   item.label
                 ) : (
                   <span className="flex items-center gap-2">
-                    <CheckGlyph shown={item.checked} />
+                    {/* The others keep the mark's room, empty. */}
+                    <CheckIcon size={16} className={item.checked ? undefined : 'invisible'} />
                     <span className="min-w-0 truncate">{item.label}</span>
                   </span>
                 )}

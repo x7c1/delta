@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
+import { CrossIcon } from '@delta/ui-kit';
 import { ResizeHandle } from '../workspace/ResizeHandle';
-import { CrossIcon, ThreadIcon } from './BoardIcons';
+import { ThreadIcon } from './BoardIcons';
 import { CommentReply } from './CommentReply';
 import { CommentThreadView, type Notified } from './CommentThreadView';
 import { isAbout, itemKey, itemName, type CommentItem } from './comments';
@@ -126,7 +127,7 @@ export function BoardCommentDrawer({
           scrolled under it are cut off a little short of the name. */}
       <header className="flex shrink-0 items-center gap-2 px-3 pt-2 pb-1">
         <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-secondary text-fg">
-          <ThreadIcon className="delta-board-thread-icon delta-board-thread-open h-5 w-5 shrink-0" />
+          <ThreadIcon size={20} className="delta-board-thread-icon delta-board-thread-open" />
           <span className="min-w-0 truncate">
             <span className="sr-only">{item.kind === 'node' ? 'Node' : 'Arrow'}</span>{' '}
             <span data-testid="board-comment-target" className="font-medium">
@@ -141,7 +142,7 @@ export function BoardCommentDrawer({
           title="Close comments (Esc)"
           className="-mr-1.5 shrink-0 rounded-sm p-1 text-fg-muted transition-colors hover:bg-surface-elevated-hover hover:text-fg"
         >
-          <CrossIcon className="h-4 w-4" />
+          <CrossIcon size={16} />
         </button>
       </header>
       <div

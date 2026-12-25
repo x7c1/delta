@@ -8,7 +8,7 @@ import {
   useSessionThreadsQuery,
 } from '@delta/api-client';
 import type { AgentProvider, ProviderCapabilities } from '@delta/wire-gen';
-import { Button, ErrorBoundary } from '@delta/ui-kit';
+import { Button, ErrorBoundary, Icon, type IconProps } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import { useSessionEvents } from '../../data/useSessionEvents';
 import { useSeedRunningFromSessionList } from '../../data/useSeedRunningFromSessionList';
@@ -40,22 +40,13 @@ import { BoardResizeHandle } from '../board/BoardResizeHandle';
  * terminal at a glance. Decorative — always `aria-hidden`, so the button's
  * accessible name stays its "Terminal" label.
  */
-function TerminalIcon({ className }: { className?: string }) {
+function TerminalIcon(props: IconProps) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
+    <Icon {...props} name="terminal">
       <rect width="18" height="18" x="3" y="3" rx="2" />
       <path d="m7 11 2-2-2-2" />
       <path d="M11 13h4" />
-    </svg>
+    </Icon>
   );
 }
 
@@ -65,21 +56,12 @@ function TerminalIcon({ className }: { className?: string }) {
  * provider whose window is its wire rather than a screen. Decorative: always
  * `aria-hidden`, so the button's accessible name stays its "Comms" label.
  */
-function CommsIcon({ className }: { className?: string }) {
+function CommsIcon(props: IconProps) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
+    <Icon {...props} name="comms">
       <path d="M4 8h13l-3-3" />
       <path d="M20 16H7l3 3" />
-    </svg>
+    </Icon>
   );
 }
 
@@ -88,22 +70,13 @@ function CommsIcon({ className }: { className?: string }) {
  * a glance. Decorative: always `aria-hidden`, so the button's accessible name
  * stays its "Board" label.
  */
-function BoardIcon({ className }: { className?: string }) {
+function BoardIcon(props: IconProps) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
+    <Icon {...props} name="board">
       <rect width="8" height="6" x="3" y="3" rx="1" />
       <rect width="8" height="6" x="13" y="15" rx="1" />
       <path d="M7 9v6a2 2 0 0 0 2 2h4" />
-    </svg>
+    </Icon>
   );
 }
 
@@ -753,7 +726,7 @@ export function WorkspaceScreen() {
       data-testid="terminal-toggle"
       className={PANE_TOGGLE_BUTTON_CLASS}
     >
-      <TerminalIcon className="h-3.5 w-3.5" />
+      <TerminalIcon size={14} />
       Terminal
     </button>
   ) : showCommsToggle ? (
@@ -763,7 +736,7 @@ export function WorkspaceScreen() {
       data-testid="comms-toggle"
       className={PANE_TOGGLE_BUTTON_CLASS}
     >
-      <CommsIcon className="h-3.5 w-3.5" />
+      <CommsIcon size={14} />
       Comms
     </button>
   ) : null;
@@ -774,7 +747,7 @@ export function WorkspaceScreen() {
       data-testid="board-toggle"
       className={PANE_TOGGLE_BUTTON_CLASS}
     >
-      <BoardIcon className="h-3.5 w-3.5" />
+      <BoardIcon size={14} />
       Board
     </button>
   ) : null;

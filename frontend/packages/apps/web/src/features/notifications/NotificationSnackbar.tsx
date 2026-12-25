@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { cn } from '@delta/ui-kit';
+import { cn, CrossIcon } from '@delta/ui-kit';
 import { useNavStore } from '../../store/navStore';
 import {
   useNotificationStore,
@@ -152,16 +152,7 @@ function NotificationItem({ notification }: { notification: AppNotification }) {
         onClick={() => dismissNotification(notification.id)}
         className="shrink-0 rounded-sm p-0.5 text-fg-subtle hover:bg-surface-sunken hover:text-fg"
       >
-        {/* Simple close glyph; inline so no icon-font dependency. */}
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 12 12"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path d="M2.5 2.5 L9.5 9.5 M9.5 2.5 L2.5 9.5" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
-        </svg>
+        <CrossIcon size={12} />
       </button>
     </div>
   );

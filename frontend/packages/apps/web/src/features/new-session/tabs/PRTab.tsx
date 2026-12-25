@@ -9,7 +9,7 @@ import {
 } from '@delta/api-client';
 import { displayBranch } from '@delta/model';
 import type { PullRequest, PullRequestsResponse } from '@delta/wire-gen';
-import { Button, Spinner, cn } from '@delta/ui-kit';
+import { Button, cn, Icon, type IconProps, Spinner } from '@delta/ui-kit';
 import { useApiClient } from '../../../data/apiContext';
 import { useComposerStore } from '../../../store/composerStore';
 import { useLiveStore } from '../../../store/liveStore';
@@ -629,7 +629,7 @@ function ClonePanel({
                 </option>
               ))}
             </select>
-            <ChevronDownIcon className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-muted" />
+            <ChevronDownIcon size={14} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-fg-muted" />
           </span>
         </label>
       )}
@@ -668,20 +668,11 @@ function ClonePanel({
   );
 }
 
-function ChevronDownIcon({ className }: { className?: string }) {
+function ChevronDownIcon(props: IconProps) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
+    <Icon {...props} name="chevron-down">
       <polyline points="6 9 12 15 18 9" />
-    </svg>
+    </Icon>
   );
 }
 

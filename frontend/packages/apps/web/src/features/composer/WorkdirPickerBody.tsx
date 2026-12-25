@@ -5,45 +5,19 @@ import {
   useRecentWorkdirsQuery,
   useWorkdirListQuery,
 } from '@delta/api-client';
-import { Button, Spinner, cn } from '@delta/ui-kit';
+import { Button, cn, FolderIcon, Icon, type IconProps, Spinner } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import { displayPath } from '../../utils/displayPath';
 
 /**
- * The folder glyph used to mark directory rows. Decorative — always
- * `aria-hidden`, so a row's accessible name stays its path text.
- */
-function FolderIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M3.75 3A1.75 1.75 0 0 0 2 4.75v3.26a3.235 3.235 0 0 1 1.75-.51h12.5c.644 0 1.245.188 1.75.51V6.75A1.75 1.75 0 0 0 16.25 5h-4.836a.25.25 0 0 1-.177-.073L9.823 3.513A1.75 1.75 0 0 0 8.586 3H3.75ZM3.75 9A1.75 1.75 0 0 0 2 10.75v4.5c0 .966.784 1.75 1.75 1.75h12.5A1.75 1.75 0 0 0 18 15.25v-4.5A1.75 1.75 0 0 0 16.25 9H3.75Z" />
-    </svg>
-  );
-}
-
-/**
  * The corner / level-up arrow glyph marking the ".." row.
  */
-function ParentDirIcon({ className }: { className?: string }) {
+function ParentDirIcon(props: IconProps) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
+    <Icon {...props} name="parent-dir">
       <polyline points="9 14 4 9 9 4" />
       <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
-    </svg>
+    </Icon>
   );
 }
 
@@ -201,7 +175,7 @@ export function WorkdirPickerBody({
                   )}
                   title={item.path}
                 >
-                  <FolderIcon className="h-4 w-4 shrink-0" />
+                  <FolderIcon size={16} />
                   <span className="truncate">
                     {displayPath(item.path, home)}
                   </span>
@@ -288,7 +262,7 @@ export function WorkdirPickerBody({
                     className="flex w-full min-w-0 items-center gap-2 rounded-sm px-2 py-1 text-left font-mono text-code text-fg hover:bg-surface-elevated-hover"
                     data-testid="workdir-parent"
                   >
-                    <ParentDirIcon className="h-4 w-4 shrink-0" />
+                    <ParentDirIcon size={16} />
                     <span>..</span>
                   </button>
                 </li>
@@ -301,7 +275,7 @@ export function WorkdirPickerBody({
                     className="flex w-full min-w-0 items-center gap-2 rounded-sm px-2 py-1 text-left font-mono text-code text-fg hover:bg-surface-elevated-hover"
                     title={entry.path}
                   >
-                    <FolderIcon className="h-4 w-4 shrink-0" />
+                    <FolderIcon size={16} />
                     <span className="truncate">{entry.name}/</span>
                   </button>
                 </li>
