@@ -144,6 +144,35 @@ async fn the_thread_written_in_most_recently_is_listed_first() {
 }
 
 #[tokio::test]
+async fn a_thread_of_an_unknown_kind_is_left_out_and_the_others_are_read() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    for thread in ["t-1", "t-2"] {
+        let target = CommentTarget::Node("n".into());
+        start(&store, "b-1", thread, target, CommentAuthor::Agent, "x").await;
+    }
+    // As a newer build would write one.
+    store
+        .conn
+        .lock()
+        .await
+        .execute(
+            "UPDATE board_thread SET target_kind = 'later' WHERE id = 't-2'",
+            [],
+        )
+        .unwrap();
+
+    let board = BoardId::from("b-1");
+    let listed = store.comment_threads(&board).await.unwrap();
+    let ids: Vec<&str> = listed.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, vec!["t-1"]);
+    let unknown = store
+        .comment_thread(&board, &CommentThreadId::from("t-2"))
+        .await
+        .unwrap();
+    assert!(unknown.is_none());
+}
+
+#[tokio::test]
 async fn threads_of_one_board_are_not_listed_or_read_for_another() {
     let store = SqliteStore::open_in_memory().unwrap();
     start(
