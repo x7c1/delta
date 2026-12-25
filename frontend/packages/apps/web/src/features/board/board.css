@@ -161,11 +161,6 @@
   transition-timing-function: ease-in-out;
 }
 
-/* The name keeps to its column while the band moves. */
-.delta-board--moving .delta-board-lane-name {
-  transition: left 250ms ease-in-out;
-}
-
 .delta-board--moving .react-flow__edges,
 .delta-board--moving .react-flow__edgelabel-renderer {
   visibility: hidden;

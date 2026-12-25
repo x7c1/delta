@@ -6,7 +6,7 @@ import Elk, {
 } from 'elkjs/lib/elk-api.js';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, GraphNode, PlacedGraph } from './graph';
-import type { BoardSizes, LaneRect } from './laneGrid';
+import type { BoardSizes } from './laneGrid';
 import { layoutWithLanes } from './laneLayout';
 import { pieceLength, segmentsOf, unshared, type Piece } from './pieces';
 import { straightenJogs } from './straighten';
@@ -23,7 +23,7 @@ import { straightenJogs } from './straighten';
 
 export type { Point, Rect, Size } from './geometry';
 
-export type { BoardSizes, LaneRect } from './laneGrid';
+export type { BoardSizes } from './laneGrid';
 
 /**
  * Where everything on a board goes: a rectangle per node id, per edge id the
@@ -34,7 +34,7 @@ export type { BoardSizes, LaneRect } from './laneGrid';
 export interface BoardLayout {
   nodes: ReadonlyMap<string, Rect>;
   edges: ReadonlyMap<string, readonly Point[]>;
-  lanes: ReadonlyMap<string, LaneRect>;
+  lanes: ReadonlyMap<string, Rect>;
 }
 
 /**
@@ -721,11 +721,6 @@ function translate(placed: BoardLayout, shift: Point): BoardLayout {
   return {
     nodes: new Map([...placed.nodes].map(([id, rect]) => [id, move(rect)])),
     edges: new Map([...placed.edges].map(([id, points]) => [id, points.map(move)])),
-    lanes: new Map(
-      [...placed.lanes].map(([id, lane]) => [
-        id,
-        { ...move(lane), column: { ...lane.column, x: lane.column.x + shift.x } },
-      ]),
-    ),
+    lanes: new Map([...placed.lanes].map(([id, lane]) => [id, move(lane)])),
   };
 }

@@ -6,25 +6,25 @@ import { EditActionsContext } from './editActions';
 import type { Rect } from './geometry';
 import { InlineText } from './InlineText';
 import { isLane, type BoardItem } from './items';
-import { LANE_HEADER, type LaneRect } from './laneGrid';
+import { LANE_HEADER } from './laneGrid';
 import { LANE_FONT, MAX_TEXT_WIDTH } from './measure';
 import type { PlacedBoard } from './useBoardLayout';
 
 /** The narrowest a lane's name input gets, px. */
 const MIN_INPUT_WIDTH = 96;
-/** How much wider than the name the input is, on either side, px. */
+/** The space between the input and the band's sides, px. */
 const INPUT_ROOM = 8;
 /** The height of a lane's name input, px. */
 const INPUT_HEIGHT = LANE_FONT.lineHeight + 4;
 
 /**
  * Where the name of the lane at `rect` is: the header's height, about the
- * middle of the lane's column, and no wider than a name gets.
+ * middle of the lane's band, and no wider than a name gets.
  */
-export function laneNameRect(rect: LaneRect): Rect {
-  const width = Math.min(rect.column.width, MAX_TEXT_WIDTH);
+export function laneNameRect(rect: Rect): Rect {
+  const width = Math.min(rect.width, MAX_TEXT_WIDTH);
   return {
-    x: rect.column.x + (rect.column.width - width) / 2,
+    x: rect.x + (rect.width - width) / 2,
     y: rect.y,
     width,
     height: LANE_HEADER,
@@ -32,13 +32,13 @@ export function laneNameRect(rect: LaneRect): Rect {
 }
 
 /**
- * Where the name of the lane at `rect` is typed: over the name, in its middle,
- * with room for the input around it. Selecting the lane brings this rectangle
- * into view too, before any input is open.
+ * Where the name of the lane at `rect` is typed: over the name, inside the band
+ * unless the band is too narrow to type in. Selecting the lane brings this
+ * rectangle into view too, before any input is open.
  */
-export function laneInputRect(rect: LaneRect): Rect {
+export function laneInputRect(rect: Rect): Rect {
   const name = laneNameRect(rect);
-  const width = Math.max(MIN_INPUT_WIDTH, name.width + 2 * INPUT_ROOM);
+  const width = Math.max(MIN_INPUT_WIDTH, Math.min(name.width, rect.width - 2 * INPUT_ROOM));
   return {
     x: name.x + (name.width - width) / 2,
     y: name.y + (name.height - INPUT_HEIGHT) / 2,
@@ -49,9 +49,10 @@ export function laneInputRect(rect: LaneRect): Rect {
 
 /**
  * The lanes of `placed`, each a quiet band behind the edges and nodes with its
- * name at the top, over the column its nodes stand in. The column is as wide as
- * the name, up to a limit (see `measureLaneName`); a longer name is cut short
- * with an ellipsis.
+ * name in the middle of its top. The middle is the band's, not that of the
+ * column its nodes stand in, which edges running down beside it push to one
+ * side. The band has room for the name, up to a limit (see `measureLaneName`);
+ * a longer name is cut short with an ellipsis.
  *
  * A band takes no pointer, so what the pointer does on one, it does on the
  * drawing's empty space. Only its header, the strip at the top with the name,
@@ -116,11 +117,10 @@ export function LaneBands({
                 {editing !== lane.id && (
                   <div
                     aria-hidden
-                    className="delta-board-lane-name absolute truncate text-center text-fg-muted"
+                    className="delta-board-lane-name absolute inset-x-0 mx-auto truncate text-center text-fg-muted"
                     style={{
                       ...lineStyle(LANE_FONT),
-                      left: rect.column.x - rect.x,
-                      width: rect.column.width,
+                      maxWidth: MAX_TEXT_WIDTH,
                       top: (LANE_HEADER - LANE_FONT.lineHeight) / 2,
                     }}
                   >
