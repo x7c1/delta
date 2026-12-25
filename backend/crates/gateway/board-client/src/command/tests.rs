@@ -601,6 +601,10 @@ fn comment() {
         parse(&["comment", "a.board.json", "x", "--node", "--body", "b"]).unwrap(),
         comment("x", Some(WireCommentTargetKind::Node), "b")
     );
+    assert_eq!(
+        parse(&["comment", "a.board.json", "x", "--lane", "--body", "b"]).unwrap(),
+        comment("x", Some(WireCommentTargetKind::Lane), "b")
+    );
     assert_usage_error(&["comment", "a.board.json", "api"], Some("comment"));
     assert_usage_error(&["comment", "a.board.json", "--body", "b"], Some("comment"));
     assert_usage_error(

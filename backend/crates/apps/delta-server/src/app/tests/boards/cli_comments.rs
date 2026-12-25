@@ -235,3 +235,40 @@ async fn a_thread_only_another_sessions_agent_wrote_in_is_read_whole() {
     assert!(read.contains("    Why?\n"), "{read}");
     assert!(!read.contains("not shown"), "{read}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_starts_a_thread_on_a_lane_and_asks_which_when_ids_are_shared() {
+    let served = Served::start().await;
+    board_file_at(served.workdir(), "a.board.json", "b-a", "Plan");
+    let workdir = served.workdir().to_owned();
+    let batch = serde_json::json!({ "ops": [
+        { "op": "add-lane", "id": "backend", "label": "Backend" },
+        { "op": "add-lane", "id": "api", "label": "API team" },
+        { "op": "add-node", "id": "api", "label": "API" },
+    ] });
+    let (code, _, stderr) = served
+        .run(&workdir, &["apply", "a.board.json"], &batch.to_string())
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+
+    let comment = |args: &'static [&'static str]| {
+        let (served, workdir) = (&served, &workdir);
+        async move {
+            let args = [&["comment", "a.board.json"], args, &["--body", "Whose?"]].concat();
+            served.run(workdir, &args, "").await
+        }
+    };
+    let (code, started, stderr) = comment(&["backend"]).await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        started.contains(" on lane backend \"Backend\"\n"),
+        "{started}"
+    );
+
+    let (code, _, stderr) = comment(&["api"]).await;
+    assert_ne!(code, 0);
+    assert!(stderr.contains("give --node, --edge or --lane"), "{stderr}");
+    let (code, started, stderr) = comment(&["api", "--lane"]).await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(started.contains(" on lane api \"API team\"\n"), "{started}");
+}

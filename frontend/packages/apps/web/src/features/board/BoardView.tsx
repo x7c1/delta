@@ -23,7 +23,6 @@ import {
   itemKey,
   NO_THREADS_BADGE,
   type CommentBadge,
-  type CommentItem,
 } from './comments';
 import type { CommentReveal } from './useBoardComments';
 import { connectTargetAt } from './connect';
@@ -134,14 +133,14 @@ function withoutDraft(changes: BoardChanges, draft: BoardItem | null): BoardChan
 
 /** What the drawing shows of the board's comments, and how it opens them. */
 export interface DrawnComments {
-  /** The badge of each node and edge with threads, by `itemKey`. */
+  /** The badge of each item with threads, by `itemKey`. */
   badges: ReadonlyMap<string, CommentBadge>;
-  /** The node or edge the comment drawer is open on, or `null`. */
-  shown: CommentItem | null;
-  /** The node or edge to bring into view with the drawer, or `null`. */
+  /** What the comment drawer is open on, or `null`. */
+  shown: BoardItem | null;
+  /** What to bring into view with the drawer, or `null`. */
   reveal: CommentReveal | null;
-  /** Open the comment drawer on a node or an edge. */
-  open: (item: CommentItem) => void;
+  /** Open the comment drawer on a node, an edge or a lane. */
+  open: (item: BoardItem) => void;
   /** Close the comment drawer. */
   close: () => void;
 }
@@ -151,7 +150,7 @@ export interface DrawnComments {
  * open on an item with none, the empty one that says what is being written
  * about; `null` otherwise.
  */
-function badgeOf(comments: DrawnComments, item: CommentItem): CommentBadge | null {
+function badgeOf(comments: DrawnComments, item: BoardItem): CommentBadge | null {
   const badge = comments.badges.get(itemKey(item));
   if (badge !== undefined) {
     return badge;
@@ -230,10 +229,10 @@ const NO_EXTRA = { width: 0, height: 0 };
  * (Delta's visual-effects setting governs decorative painting, not motion, so
  * it does not apply here.)
  *
- * Nodes and edges with comment threads show a badge (`comments.badges`); the
- * node and edge toolbars' thread button, or a badge, opens the comment drawer
+ * What has comment threads shows a badge (`comments.badges`); the
+ * toolbars' thread button, or a badge, opens the comment drawer
  * on it (`comments.open`); its badge, clicked again, closes it
- * (`comments.close`). The node or edge the drawer is open on
+ * (`comments.close`). What the drawer is open on
  * (`comments.shown`) is marked by its badge, drawn in the foreground colour
  * and shown even while it has no thread, to start one. The drawer's target is
  * kept apart from the selection, so the drawer can stay on one item while the
@@ -444,17 +443,26 @@ export function BoardView({
   const laneOf = (id: string) => placed.board.nodes.find((node) => node.id === id)?.lane ?? null;
   const selectedLane = selected?.kind === 'lane' ? selected.id : null;
   const laneRect = selectedLane === null ? undefined : placed.layout.lanes.get(selectedLane);
-  const laneName = laneRect === undefined ? undefined : laneNameRect(laneRect);
+  const laneName = laneRect && laneNameRect(laneRect);
   const laneInput = laneRect === undefined ? undefined : laneInputRect(laneRect);
   const lanePlace = placed.board.lanes.findIndex((lane) => lane.id === selectedLane);
+  /** Where the part of `item` to keep in view is now: a lane's is its name. */
+  const liveRect = ({ kind, id }: BoardItem): Rect | undefined => {
+    if (kind === 'node') {
+      return liveNode(id);
+    }
+    if (kind === 'edge') {
+      return liveEdgeAnchor(id);
+    }
+    const lane = placed.layout.lanes.get(id);
+    return lane && laneNameRect(lane);
+  };
   // What the drawer was last opened on, to bring into view beside it.
   const revealed = comments.reveal?.item;
   const revealedRect =
     revealed === undefined
       ? undefined
-      : revealed.kind === 'node'
-        ? liveNode(revealed.id)
-        : liveEdgeAnchor(revealed.id);
+      : liveRect(revealed);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (isTextField(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
@@ -611,7 +619,13 @@ export function BoardView({
           )}
           <ZoomControls minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
           <DrawingTools tools={tools} />
-          <LaneBands placed={placed} selected={selected} editing={editingLane} />
+          <LaneBands
+            placed={placed}
+            selected={selected}
+            editing={editingLane}
+            commentsShown={comments.shown}
+            badgeOf={(id) => badgeOf(comments, { kind: 'lane', id })}
+          />
           <ConnectionTarget placed={placed} />
           {selectedNode !== null && selectedRect !== undefined && toolbarShown && !posting && (
             <NodeToolbar
@@ -647,6 +661,10 @@ export function BoardView({
                 // The button may be disabled once the lane has moved.
                 drawing.current?.focus({ preventScroll: true });
                 editor.moveLane(selectedLane, direction);
+              }}
+              onThreads={() => {
+                comments.open({ kind: 'lane', id: selectedLane });
+                editor.select(null);
               }}
               onRemove={() => editor.remove({ kind: 'lane', id: selectedLane })}
             />

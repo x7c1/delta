@@ -1,6 +1,8 @@
 import { useContext } from 'react';
 import { ViewportPortal } from '@xyflow/react';
 import type { BoardLane } from '@delta/wire-gen';
+import { BADGE_SIZE, CommentBadgeButton } from './CommentBadge';
+import type { CommentBadge } from './comments';
 import { lineStyle } from './drawing';
 import { EditActionsContext } from './editActions';
 import type { Rect } from './geometry';
@@ -14,6 +16,8 @@ import type { PlacedBoard } from './useBoardLayout';
 const MIN_INPUT_WIDTH = 96;
 /** The space between the input and the band's sides, px. */
 const INPUT_ROOM = 8;
+/** How far a lane's comment badge reaches into its band, px. */
+const BADGE_INSET = 6;
 /** The height of a lane's name input, px. */
 const INPUT_HEIGHT = LANE_FONT.lineHeight + 4;
 
@@ -62,6 +66,12 @@ export function laneInputRect(rect: Rect): Rect {
  * is drawn dashed, as a draft node is, and its name cannot be opened again
  * while it is being written.
  *
+ * A lane with comment threads shows their badge (see `CommentBadgeButton`) on
+ * its top right corner. Zoomed out, the badge grows up and to the left, so it
+ * covers neither the name nor the lane to the right. While the comment drawer
+ * is open on a lane, its header is marked as a node is, and the badge is there
+ * even when the lane has no thread yet.
+ *
  * Assistive technology is told of each lane by its name. While nodes glide to
  * a new layout, the bands move with them (see board.css). Rendered inside
  * React Flow.
@@ -70,14 +80,20 @@ export function LaneBands({
   placed,
   selected,
   editing,
+  commentsShown,
+  badgeOf,
 }: {
   placed: PlacedBoard;
   /** What the person has selected, which may be a lane. */
   selected: BoardItem | null;
   /** The id of the lane whose name is open in an input, or `null`. */
   editing: string | null;
+  /** What the comment drawer is open on, or `null`. */
+  commentsShown: BoardItem | null;
+  /** The comment badge of the lane with an id, if it shows one. */
+  badgeOf: (lane: string) => CommentBadge | null;
 }) {
-  const { select, startEdit } = useContext(EditActionsContext);
+  const { select, startEdit, openComments, closeComments } = useContext(EditActionsContext);
   const editedLane = placed.board.lanes.find((lane) => lane.id === editing);
   const editedRect = editedLane && placed.layout.lanes.get(editedLane.id);
   return (
@@ -86,6 +102,8 @@ export function LaneBands({
         const rect = placed.layout.lanes.get(lane.id);
         const draft = isLane(placed.draft, lane.id);
         const isSelected = isLane(selected, lane.id);
+        const commentsOpen = isLane(commentsShown, lane.id);
+        const badge = draft ? null : badgeOf(lane.id);
         return (
           rect !== undefined && (
             <div
@@ -105,7 +123,8 @@ export function LaneBands({
               <div
                 data-testid="board-lane-header"
                 data-selected={isSelected || undefined}
-                className={`delta-board-lane-header${isSelected ? ' delta-board-selected' : ''}${editing === lane.id ? ' delta-board-editing' : ''}`}
+                data-threads-open={commentsOpen || undefined}
+                className={`delta-board-lane-header${isSelected ? ' delta-board-selected' : ''}${commentsOpen ? ' delta-board-threads-open' : ''}${editing === lane.id ? ' delta-board-editing' : ''}`}
                 style={{ height: LANE_HEADER, pointerEvents: 'auto' }}
                 onClick={() => select({ kind: 'lane', id: lane.id })}
                 onDoubleClick={() => {
@@ -128,6 +147,17 @@ export function LaneBands({
                   </div>
                 )}
               </div>
+              {badge !== null && (
+                <CommentBadgeButton
+                  badge={badge}
+                  open={commentsOpen}
+                  className="absolute"
+                  style={{ top: BADGE_INSET - BADGE_SIZE, right: 0, pointerEvents: 'auto' }}
+                  origin="bottom-right"
+                  onOpen={() => openComments({ kind: 'lane', id: lane.id })}
+                  onClose={closeComments}
+                />
+              )}
             </div>
           )
         );

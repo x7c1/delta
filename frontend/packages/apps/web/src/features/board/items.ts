@@ -4,6 +4,13 @@ export interface BoardItem {
   id: string;
 }
 
+/** What each kind of item is called to the person. */
+export const KIND_NAMES: Record<BoardItem['kind'], string> = {
+  node: 'Node',
+  edge: 'Arrow',
+  lane: 'Lane',
+};
+
 /** A node's text open in an input: its label or its note. */
 export interface NodeEdit {
   kind: 'label' | 'note';

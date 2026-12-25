@@ -236,7 +236,7 @@ describe('BoardPane editing lanes', () => {
       expect(node('order')).not.toHaveAttribute('data-selected');
       expect(screen.queryByTestId('board-node-toolbar')).not.toBeInTheDocument();
       const toolbar = screen.getByTestId('board-lane-toolbar');
-      expect(toolbarButtonNames(toolbar)).toEqual(['Move left', 'Move right', 'Remove']);
+      expect(toolbarButtonNames(toolbar)).toEqual(['Move left', 'Move right', 'Threads', 'Remove']);
       for (const button of within(toolbar).getAllByRole('button')) {
         expect(button).toHaveAttribute('title', button.getAttribute('aria-label'));
       }

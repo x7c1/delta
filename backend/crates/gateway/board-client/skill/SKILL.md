@@ -34,8 +34,8 @@ change boards only with the `delta-board` command.
   `delta-board changes <board>` to learn what they changed (see
   [What the user changed](#what-the-user-changed)). The count stops at
   `100+`: more than the 100 that the first `changes` on a board prints.
-- The user and you can talk about one node or edge in a comment thread on
-  it. When `show` prints a line such as `1 comment thread awaits your reply;
+- The user and you can talk about one node, edge or lane in a comment thread
+  on it. When `show` prints a line such as `1 comment thread awaits your reply;
   run delta-board comments`, or delta sends you a `<delta-board-notice>`
   such as `New comments on the board docs/orders.board.json. Read them with ...`,
   read and answer it (see [Comment threads](#comment-threads)).
@@ -56,10 +56,10 @@ or absolute, inside the session's working directory.
 - `delta-board changes <board> [--all]` — print what the user changed on the
   board since you last ran it; `--all` adds your own changes.
 - `delta-board comments <board>` — list the comment threads on the board's
-  nodes and edges, those awaiting your reply first.
-- `delta-board comment <board> <node-or-edge-id> --body <text> [--node | --edge]`
-  — start a comment thread on a node or edge; `--node` or `--edge` tells
-  them apart when both have the id.
+  nodes, edges and lanes, those awaiting your reply first.
+- `delta-board comment <board> <node-edge-or-lane-id> --body <text> [--node | --edge | --lane]`
+  — start a comment thread on a node, edge or lane; the flag tells them apart
+  when more than one has the id.
 - `delta-board thread <board> <thread-id> [--all]` — print a thread from your
   last comment in it on, oldest first; `--all` prints it from the start.
 - `delta-board reply <board> <thread-id> --body <text>` — reply in a thread.
@@ -212,8 +212,8 @@ person  retitled the board "Orders" -> "Checkout"
 
 ## Comment threads
 
-A comment thread is a conversation between the user and you about one node or
-one edge of a board, kept beside the board rather than in this conversation,
+A comment thread is a conversation between the user and you about one node,
+edge or lane of a board, kept beside the board rather than in this conversation,
 so that the question stays attached to the thing it is about.
 
 ```text
@@ -239,13 +239,13 @@ t-3e4f5a6b  edge e-7a8b "API" -> "Queue" "enqueues"  1 comment, last by you at 2
   read each thread awaiting your reply, and answer in those threads. One
   notice may stand for several comments.
 - Start a thread with `delta-board comment` only for a question you cannot
-  settle yourself and that is about one node or edge. Ask about anything else
+  settle yourself and that is about one node, edge or lane. Ask about anything else
   in this conversation.
 - A thread is not where a conclusion lives. When a thread settles something
   that should last, write it into the board itself — a node's note, a label —
   and do not leave it only in the thread.
-- A thread stays with its node or edge as long as the board has that id.
-  Once the node or edge is removed, its threads are no longer listed.
+- A thread stays with its node, edge or lane as long as the board has that
+  id. Once that is removed, its threads are no longer listed.
 - A comment is not blank, at most 4000 characters, and may span lines; pass
   it as one quoted `--body` argument.
 

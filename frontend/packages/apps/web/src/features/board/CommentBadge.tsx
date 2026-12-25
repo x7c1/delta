@@ -4,13 +4,18 @@ import { ThreadIcon } from './BoardIcons';
 import { badgeLabel, type CommentBadge } from './comments';
 
 /** Where on the badge each `origin` lies, as a CSS `transform-origin`. */
-const ORIGINS = { center: 'center', left: 'left center', bottom: 'center bottom' } as const;
+const ORIGINS = {
+  center: 'center',
+  left: 'left center',
+  bottom: 'center bottom',
+  'bottom-right': 'right bottom',
+} as const;
 
 /** The badge's side, in screen px: it keeps this size at every zoom. */
 export const BADGE_SIZE = 24;
 
 /**
- * The small thread icon of a node's or edge's comments, drawn on the drawing
+ * The small thread icon of a node's, edge's or lane's comments, drawn on the drawing
  * with no frame around it: the icon's bubble is the badge. Clicking it opens
  * the comment drawer on what it belongs to, or closes it when it is open
  * there. Its colours say the strongest
@@ -45,7 +50,7 @@ export function CommentBadgeButton({
   /** Where it is placed on the drawing; its `transform`, if any, is kept. */
   style?: CSSProperties;
   /** The point of it that `style` places, which stays put as it is scaled. */
-  origin?: 'center' | 'left' | 'bottom';
+  origin?: keyof typeof ORIGINS;
   onOpen: () => void;
   onClose: () => void;
 }) {

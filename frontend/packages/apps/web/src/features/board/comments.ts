@@ -4,50 +4,53 @@ import type {
   CommentTarget,
   SessionCommentThreadEntry,
 } from '@delta/wire-gen';
-import { sameItem, type BoardItem } from './items';
-
-/** What a comment thread can be about: a node or an edge, never a lane. */
-export type CommentItem = BoardItem & { kind: 'node' | 'edge' };
+import { ApiError } from '@delta/api-client';
+import { KIND_NAMES, sameItem, type BoardItem } from './items';
 
 /**
- * How a node's or edge's comment badge looks, strongest first: it holds a
+ * How an item's comment badge looks, strongest first: it holds a
  * comment by the agent the person has not read; it awaits the agent's reply;
  * or neither.
  */
 export type CommentBadgeState = 'unread' | 'awaiting' | 'read';
 
-/** The comment badge of one node or edge: how many comments, and its look. */
+/** The comment badge of one item: how many comments, and its look. */
 export interface CommentBadge {
   count: number;
   state: CommentBadgeState;
 }
 
 /**
- * The badge drawn on a node or edge with no thread while the comment drawer
+ * The badge drawn on an item with no thread while the comment drawer
  * is open on it, to start one: so the drawing says what is being written
  * about. It goes when the drawer closes.
  */
 export const NO_THREADS_BADGE: CommentBadge = { count: 0, state: 'read' };
 
-/** The key a node or edge goes by in a map of badges. */
-export function itemKey(item: CommentItem): string {
+/** The key an item goes by in a map of badges. */
+export function itemKey(item: BoardItem): string {
   return `${item.kind}\u0000${item.id}`;
 }
 
-/** The node or edge a thread is about. */
-export function targetItem(target: CommentTarget): CommentItem {
-  return target.kind === 'node'
-    ? { kind: 'node', id: target.node.id }
-    : { kind: 'edge', id: target.edge.id };
+/** The node, edge or lane a thread is about. */
+export function targetItem(target: CommentTarget): BoardItem {
+  switch (target.kind) {
+    case 'node':
+      return { kind: 'node', id: target.node.id };
+    case 'edge':
+      return { kind: 'edge', id: target.edge.id };
+    case 'lane':
+      return { kind: 'lane', id: target.lane.id };
+  }
 }
 
 /** Whether the thread `entry` is about `item`. */
-export function isAbout(entry: SessionCommentThreadEntry, item: CommentItem): boolean {
+export function isAbout(entry: SessionCommentThreadEntry, item: BoardItem): boolean {
   return sameItem(targetItem(entry.target), item);
 }
 
 /**
- * The badge of each node and edge that has threads, by {@link itemKey}: the
+ * The badge of each item that has threads, by {@link itemKey}: the
  * comments of all its threads, in the strongest state any of them is in.
  */
 export function commentBadges(
@@ -92,13 +95,16 @@ export function badgeLabel({ count, state }: CommentBadge): string {
 }
 
 /**
- * The name the comment drawer gives `item` of `board`: a node's label, or an
- * edge's ends with its label; `null` when the board does not have it.
+ * The name the comment drawer gives `item` of `board`: a node's or a lane's
+ * label, or an edge's ends with its label; `null` when the board does not have it.
  */
-export function itemName(board: Board, item: CommentItem): string | null {
+export function itemName(board: Board, item: BoardItem): string | null {
   const label = (id: string) => board.nodes.find((node) => node.id === id)?.label ?? id;
   if (item.kind === 'node') {
     return board.nodes.some((node) => node.id === item.id) ? label(item.id) : null;
+  }
+  if (item.kind === 'lane') {
+    return board.lanes.find((lane) => lane.id === item.id)?.label ?? null;
   }
   const edge = board.edges.find((entry) => entry.id === item.id);
   if (edge === undefined) {
@@ -106,6 +112,21 @@ export function itemName(board: Board, item: CommentItem): string | null {
   }
   const ends = `${label(edge.from)} → ${label(edge.to)}`;
   return edge.label === null ? ends : `${ends} (${edge.label})`;
+}
+
+/**
+ * What the drawer says when a comment on `item` was refused with `error`. An
+ * item removed while the comment was being written is said to be gone, rather
+ * than named by its id as the server's message does.
+ */
+export function refusalText(error: Error, item: BoardItem): string {
+  const gone =
+    error instanceof ApiError &&
+    (error.code === 'thread_not_found' ||
+      (error.code === 'comment_refused' && error.kind?.startsWith('unknown_')));
+  return gone
+    ? `This ${KIND_NAMES[item.kind].toLowerCase()} is no longer on the board, so your comment was not sent.`
+    : error.message;
 }
 
 /** What the drawer says after a comment was kept, from the answer's notice. */

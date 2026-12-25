@@ -1,5 +1,4 @@
 import { createContext } from 'react';
-import type { CommentItem } from './comments';
 import type { BoardEdit, BoardItem } from './items';
 
 /**
@@ -12,8 +11,8 @@ export interface EditActions {
   finishEdit: (value: string | null) => void;
   select: (item: BoardItem | null) => void;
   startEdit: (edit: BoardEdit) => void;
-  /** Open the comment drawer on a node or an edge (see `BoardCommentDrawer`). */
-  openComments: (item: CommentItem) => void;
+  /** Open the comment drawer on a node, an edge or a lane (see `BoardCommentDrawer`). */
+  openComments: (item: BoardItem) => void;
   /** Close the comment drawer. */
   closeComments: () => void;
 }

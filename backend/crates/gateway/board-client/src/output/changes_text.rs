@@ -201,7 +201,7 @@ fn node_set_text(
 }
 
 /// `<id> "<label>"`.
-fn lane_text(lane: &WireLaneMention) -> String {
+pub(super) fn lane_text(lane: &WireLaneMention) -> String {
     format!("{} {:?}", lane.id, lane.label)
 }
 

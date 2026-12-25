@@ -104,8 +104,8 @@ export class ApiTransport {
       if (response.status === 401) {
         this.onUnauthorized();
       }
-      const { message, code } = await readError(response);
-      throw new ApiError(response.status, message, code);
+      const { message, code, kind } = await readError(response);
+      throw new ApiError(response.status, message, code, kind);
     }
     return response;
   }
@@ -158,8 +158,8 @@ export class ApiTransport {
       body: JSON.stringify(body),
     });
     if (!response.ok) {
-      const { message, code: errorCode } = await readError(response);
-      throw new ApiError(response.status, message, errorCode);
+      const { message, code: errorCode, kind } = await readError(response);
+      throw new ApiError(response.status, message, errorCode, kind);
     }
     const { token } = (await response.json()) as AuthExchangeResponse;
     return token;

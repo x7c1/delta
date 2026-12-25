@@ -25,6 +25,12 @@ function mention(board: Board, target: CommentTargetRef): CommentTarget | null {
       ? null
       : { kind: 'node', node: { id: target.id, label: found } };
   }
+  if (target.kind === 'lane') {
+    const lane = board.lanes.find((entry) => entry.id === target.id);
+    return lane === undefined
+      ? null
+      : { kind: 'lane', lane: { id: lane.id, label: lane.label } };
+  }
   const edge = board.edges.find((entry) => entry.id === target.id);
   if (edge === undefined) {
     return null;
@@ -64,7 +70,7 @@ function refusedBody(body: string): 'empty_body' | 'body_too_long' | null {
  * The browser's comment-thread routes (`/api/sessions/{id}/board/threads…`),
  * over the threads the store keeps per board id (`MockStore.boardComments`)
  * and the boards in `MockStore.boardFiles`, as the server answers them: a
- * thread whose node or edge is not on the board is left out of the list and
+ * thread whose target is not on the board is left out of the list and
  * answered `404 thread_not_found`; a target the board does not have and an
  * empty or too long body are refused with `422 comment_refused`. A comment is
  * written as `person`, leaving the thread read; the list says which threads
@@ -205,7 +211,7 @@ export function boardCommentHandlers({
       const named = mention(found.board, target);
       if (named === null) {
         return refuse(
-          target.kind === 'node' ? 'unknown_node' : 'unknown_edge',
+          `unknown_${target.kind}`,
           `the board has no ${target.kind} ${target.id}`,
         );
       }

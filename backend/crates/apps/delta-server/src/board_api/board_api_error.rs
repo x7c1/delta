@@ -73,12 +73,12 @@ pub(crate) enum BoardApiError {
         board: BoardId,
         source: delta_usecase::Error,
     },
-    /// A comment thread was to be started on a node or edge the board does
+    /// A comment thread was to be started on a node, edge or lane the board does
     /// not have (`422`); nothing was written.
     CommentTarget(BoardError),
     /// A comment's body is empty or too long (`422`); nothing was written.
     CommentBody(CommentBodyError),
-    /// The board has no such comment thread, or the thread's node or edge is
+    /// The board has no such comment thread, or the thread's target is
     /// not on the board now (`404`).
     ThreadNotFound {
         thread: CommentThreadId,

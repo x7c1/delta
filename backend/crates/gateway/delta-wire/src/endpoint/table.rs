@@ -179,7 +179,7 @@ declare_endpoints! {
     ListSessionCommentThreads: GET "/api/sessions/{id}/board/threads",
         response = WireSessionCommentThreadsResponse;
 
-    /// Starts a thread on a node or edge of the board at `?path=` with a
+    /// Starts a thread on a node, edge or lane of the board at `?path=` with a
     /// person's first comment, as `StartCommentThread` does for the agent;
     /// answers the thread and whether the agent was told of the comment.
     StartSessionCommentThread: POST "/api/sessions/{id}/board/threads",
@@ -469,12 +469,12 @@ declare_endpoints! {
     /// a regular file is there.
     DeleteBoard: DELETE "/board/board";
 
-    /// The comment threads on the nodes and edges the board at `?path=` has
+    /// The comment threads on what the board at `?path=` has
     /// now, those awaiting the agent's reply first. A thread whose target is
     /// not on the board is left out, not deleted.
     ListCommentThreads: GET "/board/board/threads", response = WireCommentThreadsResponse;
 
-    /// Starts a thread on a node or edge of the board at `?path=` with the
+    /// Starts a thread on a node, edge or lane of the board at `?path=` with the
     /// agent's first comment; answers the thread. A target the board does
     /// not have is refused.
     StartCommentThread: POST "/board/board/threads",

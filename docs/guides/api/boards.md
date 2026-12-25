@@ -17,7 +17,7 @@ session's working directory. It is a surface of its own, beside the browser's
 - Six endpoints for boards — list them, create one, read one, apply a batch
   of operations to one, read what a person changed on one since the
   session last looked, and delete one — and four for the
-  [comment threads](#comment-threads) on a board's nodes and edges.
+  [comment threads](#comment-threads) on a board's nodes, edges and lanes.
 - Reading a board, and applying operations to one, answers the file's
   **revision**, a digest of its bytes, so a reader can tell versions of a
   board apart whoever wrote them.
@@ -140,7 +140,7 @@ A failure carries the server's error shape — a readable `error` and a stable
 | `401` | — | No live board token (no body). |
 | `404` | `board_not_found` | No regular file is at the path. |
 | `404` | `session_not_found` | A [browser endpoint](#browser-endpoints) named a session that does not exist. |
-| `404` | `thread_not_found` | The board has no such [comment thread](#comment-threads), or the thread's node or edge is not on the board now. |
+| `404` | `thread_not_found` | The board has no such [comment thread](#comment-threads), or the thread's target is not on the board now. |
 | `409` | `board_exists` | A board is created where a file already is. |
 | `422` | `board_unreadable` | The file is not a board this server reads. Never written. |
 | `422` | `board_invalid` | A new board breaks a rule of the model (an empty title). |
@@ -396,19 +396,19 @@ author, so the next call answers only what came after.
 ## Comment threads
 
 A comment thread is a conversation between a person and the agent about one
-node or one edge of a board. Threads are kept in the server's database, not
+node, edge or lane of a board. Threads are kept in the server's database, not
 in the board file:
 
 - A thread belongs to a board by the board's own `id`, like the
-  [recorded changes](#recorded-changes), and names its target by kind (`node`
-  or `edge`) and id. Its id is minted: `t-` and eight hex digits.
+  [recorded changes](#recorded-changes), and names its target by kind (`node`,
+  `edge` or `lane`) and id. Its id is minted: `t-` and eight hex digits.
 - Each comment has its author (`agent` or `person`), the session it was
   written from, its body and when it was written. A body is not empty after
   trimming, at most 4000 characters, and may span lines. Comments are kept
   when the session that wrote them is deleted.
-- A thread is not deleted when its node or edge leaves the board: the same
+- A thread is not deleted when its target leaves the board: the same
   board can differ between worktrees and branches. Every read checks the
-  target against the board as read now: a thread whose node or edge is not on
+  target against the board as read now: a thread whose target is not on
   the board is left out of the listing and answered `404` (`thread_not_found`)
   when read or replied to, and shows again once the board has that id again.
 - A thread **awaits the agent's reply** when its newest comment is a
@@ -432,7 +432,7 @@ The threads of the board at `?path=<board path>` whose target the board has
 now: those awaiting the agent's reply first, then, within each group, the one
 written in most recently first.
 
-- **200** — each thread with its target as the board names it now (a node's
+- **200** — each thread with its target as the board names it now (a node's or a lane's
   `label`; an edge's ends with their labels, and its own label), how many
   comments it has, and who wrote last and when:
 
@@ -450,7 +450,11 @@ written in most recently first.
                               "to": { "id": "n-q", "label": "Queue" },
                               "label": "enqueues" } },
         "comments": 1, "last_author": "agent",
-        "last_written_at": "2026-12-20T02:00:00Z", "awaiting_reply": false }
+        "last_written_at": "2026-12-20T02:00:00Z", "awaiting_reply": false },
+      { "id": "t-5a6b7c8d",
+        "target": { "kind": "lane", "lane": { "id": "l-3c4d", "label": "Backend" } },
+        "comments": 1, "last_author": "agent",
+        "last_written_at": "2026-12-20T01:00:00Z", "awaiting_reply": false }
     ]
   }
   ```
@@ -459,7 +463,7 @@ written in most recently first.
 
 ### `POST /board/board/threads`
 
-Starts a thread on a node or edge of the board at `?path=<board path>` with
+Starts a thread on a node, edge or lane of the board at `?path=<board path>` with
 the agent's first comment:
 
 ```json
@@ -469,8 +473,8 @@ the agent's first comment:
 - **200** — the thread, as [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
   answers it.
 - **404** — no board at the path.
-- **422** — `comment_refused` with `kind` `unknown_node` or `unknown_edge`
-  when the board has no such node or edge, or `empty_body` /
+- **422** — `comment_refused` with `kind` `unknown_node`, `unknown_edge`
+  or `unknown_lane` when the board has no such node, edge or lane, or `empty_body` /
   `body_too_long`; `board_unreadable` when the file cannot be read as a
   board; an unknown field is refused by the framework.
 
@@ -605,7 +609,7 @@ The [comment threads](#comment-threads) of the board at
 `?path=<board path>`, as the agent's `/board/board/threads…` endpoints hold
 them — the same code, the same bodies and the same refusals — but written as
 `person`, recorded with the session the path names. A request with a thread
-whose node or edge is not on the board is `404` (`thread_not_found`).
+whose target is not on the board is `404` (`thread_not_found`).
 
 - `GET /api/sessions/{id}/board/threads` — the listing of
   [`GET /board/board/threads`](#get-boardboardthreads), in the same order,

@@ -85,7 +85,9 @@ pub enum BoardCliError {
     UnexpectedBody { source: serde_json::Error },
     #[error("the board has no node with id {id}")]
     NoSuchNode { id: String },
-    #[error("both a node and an edge have id {id}: give --node or --edge")]
+    #[error(
+        "more than one of a node, an edge and a lane has id {id}: give --node, --edge or --lane"
+    )]
     AmbiguousTarget { id: String },
     #[error("could not write the output: {source}")]
     Output { source: std::io::Error },

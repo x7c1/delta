@@ -30,7 +30,7 @@ import { forgetBoardLayouts } from './useBoardLayout';
 import { forgetBoardChoices } from './useSessionBoard';
 
 /**
- * Commenting on a board's nodes and edges in the pane, against the mock
+ * Commenting on a board's nodes, edges and lanes in the pane, against the mock
  * backend: the badges and their states, opening and closing the comment
  * drawer, writing in it, marking threads read, the keys that stay in it, and
  * comments arriving on `board_comments_changed`.
@@ -403,6 +403,57 @@ describe('BoardPane comments', () => {
     expect(within(heading).getByText('Arrow')).toHaveClass('sr-only');
   });
 
+  it('starts a thread on a lane, whose badge then opens and closes the drawer', async () => {
+    const lanes = [
+      { id: 'front', label: 'Frontend' },
+      { id: 'back', label: 'Backend' },
+    ];
+    const flow = board(BOARD_ID, 'Flow', ['Start', 'Middle']);
+    const nodes = flow.nodes.map((entry, index) => ({ ...entry, lane: lanes[index].id }));
+    mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: { ...flow, lanes, nodes } }]);
+    mockApi.setBoardComments(BOARD_ID, []);
+    renderPane();
+    await screen.findByText('Start');
+    await drawingReady();
+    const user = userEvent.setup();
+    const lane = () => screen.getByRole('group', { name: 'Backend' });
+    const header = () => within(lane()).getByTestId('board-lane-header');
+    const badge = () => within(lane()).queryByTestId('board-comment-badge');
+
+    click(header());
+    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    expect(within(drawer()).getByRole('heading')).toHaveAccessibleName('Lane Backend');
+    expect(header()).toHaveAttribute('data-threads-open', 'true');
+    expect(header()).not.toHaveAttribute('data-selected');
+    expect(badge()).toHaveAccessibleName('No comments yet');
+
+    await user.type(commentInput(), 'Who owns this?{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(shownComments()).toEqual(['person: Who owns this?']));
+    await waitFor(() =>
+      expect(threadRequests[0]).toEqual({
+        method: 'POST',
+        route: 'threads',
+        body: { target: { kind: 'lane', id: 'back' }, body: 'Who owns this?' },
+      }),
+    );
+    await waitFor(() => expect(badge()).toHaveAttribute('data-state', 'awaiting'));
+
+    // The badge acts on the comments alone: it does not select the lane.
+    await user.click(badge() as HTMLElement);
+    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+    expect(header()).not.toHaveAttribute('data-selected');
+    expect(screen.getAllByTestId('board-comment-badge')).toHaveLength(1);
+
+    // Left open, it is open again after a reload.
+    await user.click(badge() as HTMLElement);
+    cleanup();
+    reloadKeptViews();
+    renderPane();
+    await screen.findByText('Start');
+    await drawingReady();
+    expect(within(drawer()).getByRole('heading')).toHaveAccessibleName('Lane Backend');
+  });
+
   it('opens the drawer on the selected node with Threads, and on a badge; Esc closes it', async () => {
     await showBoard();
     const user = userEvent.setup();
@@ -570,6 +621,23 @@ describe('BoardPane comments', () => {
     const outcome = await screen.findByTestId('board-comment-outcome');
     expect(outcome).toHaveTextContent('The agent was not notified: session cannot be resumed');
     expect(outcome).toHaveAttribute('data-outcome', 'not-notified');
+  });
+
+  it('says that what was commented on is gone, and keeps the text', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+    click(flowNode(node('End')));
+    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    // Removed on the server; the pane has not heard of it yet.
+    mockApi.setBoardFiles(SESSION_ID, [
+      { path: PATH, board: board(BOARD_ID, 'Flow', ['Start', 'Middle']) },
+    ]);
+    await user.type(commentInput(), 'Is this the end?{Control>}{Enter}{/Control}');
+    const outcome = await screen.findByTestId('board-comment-outcome');
+    expect(outcome).toHaveTextContent(
+      'This node is no longer on the board, so your comment was not sent.',
+    );
+    expect(commentInput()).toHaveValue('Is this the end?');
   });
 
   it('marks a thread read when it is opened', async () => {

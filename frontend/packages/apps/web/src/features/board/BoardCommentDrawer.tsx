@@ -6,7 +6,8 @@ import { ResizeHandle } from '../workspace/ResizeHandle';
 import { ThreadIcon } from './BoardIcons';
 import { CommentReply } from './CommentReply';
 import { CommentThreadView, type Notified } from './CommentThreadView';
-import { isAbout, itemKey, itemName, type CommentItem } from './comments';
+import { isAbout, itemKey, itemName } from './comments';
+import { KIND_NAMES, type BoardItem } from './items';
 import type { CommentReveal } from './useBoardComments';
 
 /**
@@ -18,10 +19,10 @@ export const MIN_DRAWER_HEIGHT = 168;
 export const MIN_DRAWING_HEIGHT = 96;
 
 /**
- * The comment drawer at the bottom of the board column, open on one node or
- * edge (`item`) of `board`: not floating over the drawing, which stays in
+ * The comment drawer at the bottom of the board column, open on one node,
+ * edge or lane (`item`) of `board`: not floating over the drawing, which stays in
  * view above it and moves when the agent changes the board. It names what it
- * is about beside the threads' icon — whether that is a node or an arrow is
+ * is about beside the threads' icon — whether that is a node, an arrow or a lane is
  * said to assistive technology only, since an arrow's name already reads
  * `A → B` — shows the threads on it in the server's order (those awaiting the
  * agent's reply first), each with its comments oldest first, and ends in an
@@ -53,7 +54,7 @@ export function BoardCommentDrawer({
   sessionId: SessionId;
   path: string;
   board: Board;
-  item: CommentItem;
+  item: BoardItem;
   /** Every thread of the board, in the server's order. */
   threads: readonly SessionCommentThreadEntry[];
   /** What the drawer was last opened on, with the comment asked for, if any. */
@@ -129,7 +130,7 @@ export function BoardCommentDrawer({
         <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-secondary text-fg">
           <ThreadIcon size={20} className="delta-board-thread-icon delta-board-thread-open" />
           <span className="min-w-0 truncate">
-            <span className="sr-only">{item.kind === 'node' ? 'Node' : 'Arrow'}</span>{' '}
+            <span className="sr-only">{KIND_NAMES[item.kind]}</span>{' '}
             <span data-testid="board-comment-target" className="font-medium">
               {name}
             </span>

@@ -4,10 +4,10 @@
 //! `/api/sessions/{id}/board/threads…` both run, differing only in how they
 //! find the session and who writes.
 //!
-//! A thread is not deleted when its node or edge leaves the board, since the
+//! A thread is not deleted when its target leaves the board, since the
 //! same board can differ between worktrees and branches; so every read checks
 //! the target against the board as read now, and leaves out a thread whose
-//! node or edge is not on it.
+//! target is not on it.
 
 use std::path::PathBuf;
 
@@ -113,11 +113,11 @@ impl CommentThreads {
         Ok(WireCommentThread::of(&thread, &target).without_earlier(earlier))
     }
 
-    /// Start a thread on `request`'s node or edge of the board at `raw_path`
+    /// Start a thread on `request`'s target on the board at `raw_path`
     /// with this caller's first comment, answering the thread.
     ///
     /// A body that is empty or too long is refused (`422`,
-    /// `comment_refused`), as is a node or edge the board does not have
+    /// `comment_refused`), as is a node, edge or lane the board does not have
     /// (`unknown_node` / `unknown_edge`, as an operation naming it is
     /// refused).
     pub(super) async fn start(
@@ -155,7 +155,7 @@ impl CommentThreads {
     /// board at `raw_path`, answering the thread.
     ///
     /// Refused as reading the thread is (`404`) when the board has no such
-    /// thread or its node or edge is not on the board now, and as starting
+    /// thread or its target is not on the board now, and as starting
     /// one is (`422`) when the body is empty or too long.
     pub(super) async fn reply(
         &self,
@@ -253,7 +253,7 @@ pub(super) async fn shown_threads(
         .await
         .map_err(|source| comment_store(board, source))?;
     // One index per listing, so that resolving every thread's target is
-    // linear in threads, nodes and edges rather than their product.
+    // linear in threads, nodes, edges and lanes rather than their product.
     let index = BoardIndex::new(board);
     let mut shown: Vec<(CommentThreadSummary, CommentTargetMention)> = threads
         .into_iter()
@@ -297,7 +297,7 @@ async fn find_thread(
         .mention(board)
         .ok_or(BoardApiError::ThreadNotFound {
             thread: thread_id,
-            detail: "its node or edge is not on the board",
+            detail: "what it is about is not on the board",
         })?;
     Ok((thread, target))
 }

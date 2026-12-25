@@ -110,7 +110,7 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     CommandUsage {
         name: "comments",
         args: "<board>",
-        summary: "list the comment threads on a board's nodes and edges, those awaiting \
+        summary: "list the comment threads on a board's nodes, edges and lanes, those awaiting \
                   your reply first",
         values: &[],
         flags: &[],
@@ -121,24 +121,29 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     },
     CommandUsage {
         name: "comment",
-        args: "<board> <node-or-edge-id> --body <text> [--node | --edge]",
-        summary: "start a comment thread on a node or edge",
+        args: "<board> <node-edge-or-lane-id> --body <text> [--node | --edge | --lane]",
+        summary: "start a comment thread on a node, edge or lane",
         values: &["--body"],
-        flags: &["--node", "--edge"],
+        flags: &["--node", "--edge", "--lane"],
         build: |given, usage| {
             let [board, target] = given.exactly(usage)?;
             let body = given.required(usage, "--body")?;
-            let kind = match (
-                given.flags.contains("--node"),
-                given.flags.contains("--edge"),
-            ) {
-                (true, true) => {
-                    return Err(usage_error(usage, "--node and --edge conflict".into()))
-                }
-                (true, false) => Some(WireCommentTargetKind::Node),
-                (false, true) => Some(WireCommentTargetKind::Edge),
-                (false, false) => None,
-            };
+            let kinds: Vec<WireCommentTargetKind> = [
+                ("--node", WireCommentTargetKind::Node),
+                ("--edge", WireCommentTargetKind::Edge),
+                ("--lane", WireCommentTargetKind::Lane),
+            ]
+            .into_iter()
+            .filter(|(flag, _)| given.flags.contains(flag))
+            .map(|(_, kind)| kind)
+            .collect();
+            if kinds.len() > 1 {
+                return Err(usage_error(
+                    usage,
+                    "--node, --edge and --lane conflict".into(),
+                ));
+            }
+            let kind = kinds.first().copied();
             Ok(Command::Comment {
                 board,
                 target,

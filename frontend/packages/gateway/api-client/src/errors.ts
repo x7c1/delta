@@ -126,6 +126,11 @@
  * app installs nothing itself on this platform, or no verified download is
  * ready), and `update_not_installed` the refusal of
  * `POST /api/latest-release/restart` (nothing is installed yet).
+ *
+ * `comment_refused` and `thread_not_found` answer a comment written on a
+ * board: the board has no such target, or the body breaks a rule
+ * ({@link ApiError.kind} says which), and the thread's target is not on the
+ * board now.
  */
 export type ApiErrorCode =
   | 'resume_unavailable'
@@ -161,7 +166,9 @@ export type ApiErrorCode =
   | 'update_unsupported'
   | 'update_install_unsupported'
   | 'update_not_ready'
-  | 'update_not_installed';
+  | 'update_not_installed'
+  | 'comment_refused'
+  | 'thread_not_found';
 
 /** An error raised when the server responds with a non-2xx status. */
 export class ApiError extends Error {
@@ -170,16 +177,19 @@ export class ApiError extends Error {
     message: string,
     /** The server's machine-readable error code, when present. */
     readonly code?: ApiErrorCode,
+    /** Which rule was broken, where a board endpoint says so (`unknown_node`, …). */
+    readonly kind?: string,
   ) {
     super(message);
     this.name = 'ApiError';
   }
 }
 
-/** The parsed error payload: a human message and an optional stable code. */
+/** The parsed error payload: a human message, and a stable code and kind if any. */
 interface ParsedError {
   message: string;
   code?: ApiErrorCode;
+  kind?: string;
 }
 
 export async function readError(response: Response): Promise<ParsedError> {
@@ -188,10 +198,11 @@ export async function readError(response: Response): Promise<ParsedError> {
     return { message: response.statusText };
   }
   try {
-    const body = JSON.parse(text) as { error?: string; code?: string };
+    const body = JSON.parse(text) as { error?: string; code?: string; kind?: string };
     return {
       message: body.error ?? text,
       code: body.code as ApiErrorCode | undefined,
+      kind: body.kind,
     };
   } catch {
     return { message: text };

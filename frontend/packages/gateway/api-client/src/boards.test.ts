@@ -208,7 +208,7 @@ describe('changing a session’s board', () => {
         path: 'a.board.json',
         ops: [{ op: 'remove-node', id: 'ghost' }],
       }),
-    ).rejects.toMatchObject({ status: 422 });
+    ).rejects.toMatchObject({ status: 422, kind: 'unknown_node' });
     expect(queryClient.getQueryData(boardKey)).toBe(BOARD);
   });
 });

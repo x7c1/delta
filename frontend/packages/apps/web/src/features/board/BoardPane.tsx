@@ -147,7 +147,7 @@ function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
  * it back. Deleting the board shown shows its right neighbour, or its left
  * one when it was the last tab.
  *
- * Under the drawing, the comment drawer opens on the node or edge whose
+ * Under the drawing, the comment drawer opens on the node, edge or lane whose
  * thread button or badge was clicked (see `BoardCommentDrawer`). A badge
  * leaves the selection as it was, so reading a thread brings up no toolbar;
  * Escape, in the drawer or on the drawing, closes it and gives the drawing
