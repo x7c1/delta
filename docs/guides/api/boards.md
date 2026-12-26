@@ -582,7 +582,9 @@ the `ETag` header as a strong entity tag (`"<revision>"`).
 A request whose `If-None-Match` names the current revision (quoted or not;
 `*` matches any) is answered **304** with no body and the same `ETag`, so
 revalidating a board that has not changed sends no board back. A request with
-any other revision, or none, gets the board.
+any other revision, or none, gets the board. The page sends the revision of the
+board it holds in memory; the browser's HTTP cache takes no part
+([HTTP caching](README.md#http-caching)).
 
 ### `POST /api/sessions/{id}/board/ops`
 

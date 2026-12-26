@@ -14,6 +14,8 @@
 use std::collections::BTreeSet;
 
 use axum::handler::Handler;
+use axum::http::{header, HeaderValue};
+use axum::response::Response;
 use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 
@@ -104,7 +106,19 @@ impl RouteBinder {
             .layer(board_auth)
             .layer(hook_auth)
             .layer(auth)
+            // Outside the guards, so that a refusal carries the header too.
+            .layer(axum::middleware::map_response(forbid_storing))
     }
+}
+
+/// Keeps an answer out of the browser's HTTP cache, which could otherwise hand
+/// the page an older build's response after an upgrade. See "HTTP caching" in
+/// `docs/guides/api/README.md`.
+async fn forbid_storing(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 /// Asserts that `mounted` is exactly the surface [`ENDPOINTS`] declares.

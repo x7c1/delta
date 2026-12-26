@@ -69,6 +69,19 @@ export class ApiTransport {
     return { ...init, headers };
   }
 
+  /**
+   * Every request goes through here, so that none reads the browser's HTTP
+   * cache. The server forbids storing as well, but that does not stop the
+   * browser reading a response it stored from an older build. See "HTTP
+   * caching" in `docs/guides/api/README.md`.
+   */
+  private fetchUncached(path: string, init?: RequestInit): Promise<Response> {
+    return this.fetchFn(`${this.baseUrl}${path}`, {
+      ...init,
+      cache: 'no-store',
+    });
+  }
+
   protected async request<T>(path: string, init?: RequestInit): Promise<T> {
     const response = await this.send(path, init);
     return (await response.json()) as T;
@@ -93,10 +106,7 @@ export class ApiTransport {
     init?: RequestInit,
     { allowNotModified = false }: { allowNotModified?: boolean } = {},
   ): Promise<Response> {
-    const response = await this.fetchFn(
-      `${this.baseUrl}${path}`,
-      this.authorized(init),
-    );
+    const response = await this.fetchUncached(path, this.authorized(init));
     if (allowNotModified && response.status === 304) {
       return response;
     }
@@ -152,7 +162,7 @@ export class ApiTransport {
    */
   async exchangeAuthCode(code: string): Promise<string> {
     const body: AuthExchangeRequest = { code };
-    const response = await this.fetchFn(`${this.baseUrl}/api/auth/exchange`, {
+    const response = await this.fetchUncached('/api/auth/exchange', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
