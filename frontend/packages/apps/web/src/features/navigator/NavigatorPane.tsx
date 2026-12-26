@@ -9,12 +9,10 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import type { SessionId } from '@delta/model';
 import type { RateLimitWindow, SessionListItem } from '@delta/wire-gen';
 import {
-  Button,
   cn,
   type DotTone,
   Meter,
   Panel,
-  PlusIcon,
   ProviderName,
   Spinner,
   StatusDot,
@@ -27,9 +25,9 @@ import {
 import { useApiClient } from '../../data/apiContext';
 import { useLiveStore } from '../../store/liveStore';
 import { NEW_SESSION_FOCUS, useNavStore } from '../../store/navStore';
-import { useComposerStore } from '../../store/composerStore';
 import { SessionNode } from './SessionNode';
 import { NavigatorToggle } from './NavigatorToggle';
+import { NewSessionButton } from './NewSessionButton';
 import { useUpdateControl } from './UpdateControl';
 import { launchesFirst } from './launchesFirst';
 import { heldOrder } from './heldOrder';
@@ -386,14 +384,7 @@ export function NavigatorPane({
   // subagent count.
   const focusedSessionId = useNavStore((state) => state.focusedSessionId);
   const rateLimitGroups = useRateLimitGroups(sessions);
-  const startNewSession = useNavStore((state) => state.startNewSession);
   const collapsed = useNavStore((state) => state.navigatorCollapsed);
-  const setNewSessionWorkdir = useComposerStore(
-    (state) => state.setNewSessionWorkdir,
-  );
-  const resetNewSessionLaunchOptions = useComposerStore(
-    (state) => state.resetNewSessionLaunchOptions,
-  );
   return (
     <Panel
       className="border-r border-border-default"
@@ -406,33 +397,13 @@ export function NavigatorPane({
       bodyClassName="scrollbar-none"
       header={
         // The header holds the toggle that collapses this list and the primary
-        // action: a "New session" CTA, styled as an outlined button (transparent with a thin border, a faint
-        // fill on hover) so it reads clearly as a button while staying lighter
-        // than a solid fill. It always (re)starts the new-session flow even when
-        // already in that state — changing focus is not enough, the new-session
-        // screen now leads with the inline 3-tab picker (PR / Repository /
-        // Directory) so no modal is opened from here. Reset any prior selection
-        // for a clean start — clearing the workdir also drops its provenance
-        // (any PR pick), and the launch options reseed. The header padding
-        // is set to `px-2` (via `headerClassName`) so the row lines up
-        // with the body's 8px content column.
+        // action. The header padding is set to `px-2` (via `headerClassName`)
+        // so the row lines up with the body's 8px content column.
         <div className="flex w-full items-center gap-2">
           {/* Collapsed, the list floats beside the rail, which has the toggle
               in this very place. */}
           {!collapsed && <NavigatorToggle />}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="min-w-0 flex-1 justify-start border border-border-strong text-fg"
-            onClick={() => {
-              startNewSession();
-              setNewSessionWorkdir(null);
-              resetNewSessionLaunchOptions();
-            }}
-          >
-            <PlusIcon size={14} />
-            New session
-          </Button>
+          <NewSessionButton />
         </div>
       }
       footer={

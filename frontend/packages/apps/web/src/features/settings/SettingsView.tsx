@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, cn, Dialog } from '@delta/ui-kit';
+import { RegionFrame } from '../../reporting/RegionFrame';
+import { RegionNotice } from '../../reporting/RegionNotice';
 import { useNavStore } from '../../store/navStore';
 import {
   type SettingsCategoryId,
@@ -153,9 +155,10 @@ export function SettingsView() {
 
   const active = categories[activeIndex >= 0 ? activeIndex : 0];
   const pane = aboutShown
-    ? { id: 'about', role: 'region', labelledBy: 'settings-about' }
+    ? { id: 'about', label: 'About', role: 'region', labelledBy: 'settings-about' }
     : {
         id: active.id,
+        label: active.label,
         role: 'tabpanel',
         labelledBy: `settings-tab-${active.id}`,
       };
@@ -256,11 +259,21 @@ export function SettingsView() {
           className="min-w-0 flex-1 overflow-y-auto scrollbar-hover"
           data-testid={`settings-panel-${pane.id}`}
         >
-          {aboutShown ? (
-            <AboutSection active={settingsOpen} />
-          ) : (
-            active.render(settingsOpen)
-          )}
+          {/* A frame of its own: the category is remembered, so one that cannot
+              be displayed must leave the rail to choose another from. */}
+          <RegionFrame
+            name="region.settings-category"
+            details={{ category: pane.id }}
+            resetKey={pane.id}
+            loading={null}
+            crashed={(crash) => <RegionNotice part={pane.label} crash={crash} />}
+          >
+            {aboutShown ? (
+              <AboutSection active={settingsOpen} />
+            ) : (
+              active.render(settingsOpen)
+            )}
+          </RegionFrame>
         </div>
       </div>
     </Dialog>

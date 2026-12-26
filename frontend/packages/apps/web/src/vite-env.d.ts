@@ -10,3 +10,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** The version string the page was built as (`page-build.ts`). */
+declare const __DELTA_PAGE_BUILD__: string;

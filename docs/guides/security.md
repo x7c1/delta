@@ -664,6 +664,22 @@ The configuration's secrets — the bearer token and the hook secret — are hel
 a type whose `Debug` prints `***` and which has no `Display`, so logging the
 configuration (`?config`) cannot print them.
 
+Two kinds of line carry the text of an error or a panic, which can come from an
+engine or a library and quote content, so what may quote it is removed before
+the line is written:
+
+- **Failures in the page**
+  ([logging](development/logging.md#failures-in-the-page)) carry an error's
+  message and stack, and short facts such as a board's path. The page leaves out
+  what may quote content: the message of a `SyntaxError` (a JSON parse that fails
+  quotes the text), the value in the engine messages known to quote one,
+  and a thrown value that is not an `Error`, which goes as its type only. The
+  server cuts every text to a length and escapes it, so that a page cannot fill
+  the log with one report or forge another line. Do not put conversation text in
+  the message of an error or in a report's details.
+- **Panics** carry the panic's message and location, without the text that the
+  standard library quotes when a string is sliced out of bounds.
+
 `trace` is outside this rule by nature: at `trace` the log records what is typed
 into a terminal and what it prints, and the payload of every frame on the live
 channels (the WebSocket library logs frame contents at `trace`). Both binaries

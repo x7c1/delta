@@ -13,6 +13,8 @@ requests the server receives.
   `log-filter` file in its data directory, otherwise `info`.
 - Every HTTP request is logged at `debug` under the `delta_server::http`
   target. `info,delta_server::http=debug` turns that log on and nothing else.
+- An [unexpected failure in the page](#failures-in-the-page) is logged under
+  `delta_server::frontend`, and a [panic](#panics) under `delta_server::panic`.
 - Dependencies that log through the `log` crate rather than `tracing` (such as
   `rustls-platform-verifier`, warning about a system certificate it cannot
   read) go through the same filter to the same outputs, under their module
@@ -123,4 +125,44 @@ file (and relaunch) to turn it off again. For the `delta-server` binary, set
 
 ```bash
 RUST_LOG=info,delta_server::http=debug make dev
+```
+
+## Failures in the page
+
+The page's console cannot be opened in the installed app, so the page also sends
+its unexpected failures to the server
+([`POST /api/failure-reports`](../api/failure-reports.md)), which writes one line
+for each, at `error` or `warn`. The default filter shows them:
+
+```text
+2026-12-26T10:20:31.512843Z ERROR delta_server::frontend: frontend failure operation="region.board-drawing" error="TypeError: Cannot read properties of null (reading 'map')" count=1 page_build="v0.8.0" server_build="v0.8.0" details="{\"path\":\"docs/a.board.json\"}" stack="at graph (http://127.0.0.1:7878/assets/BoardPane-xeWIuuJr.js:1:2345)\nat …" component_stack="at BoardPane …"
+```
+
+- `operation` and `stack` say where the failure was. `operation` is one of the
+  names in `src/reporting/failureReport.ts` of the web app; the ones that start
+  with `region.` are crashes of a part of the screen.
+- `page_build` differs from `server_build` when the page was left open, or
+  cached, across an upgrade. The positions in `stack` are those of the page's
+  build.
+- Line breaks and control characters are escaped, so a report is always one line.
+- `count` is how many times the failure happened since the last line about it.
+  The first time is logged at once; repeats within a minute are counted and
+  logged as one line when it is over.
+- A page sends at most 30 reports a minute. `operation="reporting.dropped"` says
+  how many it left out. Reports made before the page holds a token are sent when
+  it gets one; one that cannot be sent is dropped.
+
+To see only these lines of the installed app on Linux:
+
+```bash
+grep -h delta_server::frontend ~/.local/share/io.github.x7c1.delta/logs/*.log
+```
+
+## Panics
+
+A panic in either binary is printed to stderr as usual, and logged at `error`
+with its place in the source:
+
+```text
+2026-12-26T10:20:31.512843Z ERROR delta_server::panic: panicked location="crates/apps/delta-server/src/pty.rs:120:9" thread="tokio-rt-worker" panic="…"
 ```

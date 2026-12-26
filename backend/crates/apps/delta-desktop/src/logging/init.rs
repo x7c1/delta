@@ -68,19 +68,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_log_record_reaches_the_log_file() {
+    fn a_log_record_and_a_panic_reach_the_log_file() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join("logs");
         let FileWriter::Writing { writer, guard, .. } = FileWriter::open(Some(&dir)) else {
             panic!("the log file should open in a writable directory");
         };
         // The only test in this binary that installs the global subscriber.
-        // Its filter admits only this test's target, so the other tests'
-        // events stay out of the file.
-        delta_server::serve::install_tracing(subscriber("delta_log_bridge=info", Some(writer)));
+        // Its filter admits only this test's target and panics, so the other
+        // tests' events stay out of the file.
+        delta_server::serve::install_tracing(subscriber(
+            "delta_log_bridge=info,delta_server::panic=error",
+            Some(writer),
+        ));
 
         log::warn!(target: "delta_log_bridge", "could not read a system certificate");
         log::debug!(target: "delta_log_bridge", "below the filter");
+        // Caught, as the app catches a panic of the server's start.
+        let caught = std::panic::catch_unwind(|| panic!("the start failed"));
+        assert!(caught.is_err());
         // Flushes the worker, as the app does on exit.
         drop(guard);
 
@@ -95,5 +101,11 @@ mod tests {
             "{logged:?}"
         );
         assert!(!logged.contains("below the filter"), "{logged:?}");
+        let panicked = logged
+            .lines()
+            .find(|line| line.contains("the start failed"))
+            .unwrap_or_else(|| panic!("no line about the panic in {logged:?}"));
+        assert!(panicked.contains("ERROR delta_server::panic"), "{panicked}");
+        assert!(panicked.contains("logging/init.rs:"), "{panicked}");
     }
 }

@@ -1,4 +1,4 @@
-import { StorageEndpoints } from './storage-endpoints';
+import { FailureReportEndpoints } from './failure-report-endpoints';
 
 export type { ApiClientOptions } from './http-transport';
 export type { PullRequestLens } from './repository-endpoints';
@@ -15,9 +15,9 @@ export type { PullRequestLens } from './repository-endpoints';
  * `ApiTransport` → `SessionEndpoints` → `SendEndpoints` → `BoardEndpoints` →
  * `WorkdirEndpoints` → `RepositoryEndpoints` → `LaunchOptionEndpoints` →
  * `PromptTemplateEndpoints` → `ReleaseEndpoints` → `StorageEndpoints` →
- * `ApiClient`.
+ * `FailureReportEndpoints` → `ApiClient`.
  *
  * A new endpoint goes into the module of its resource; a new resource becomes
  * a new link at the end of the chain.
  */
-export class ApiClient extends StorageEndpoints {}
+export class ApiClient extends FailureReportEndpoints {}

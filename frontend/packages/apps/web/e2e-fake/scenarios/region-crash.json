@@ -1,0 +1,10 @@
+{
+  "steps": [
+    { "type": "await_prompt" },
+    { "type": "reply", "text": "the first answer" },
+    { "type": "stop" },
+    { "type": "await_prompt" },
+    { "type": "reply", "text": "answered beside the crash" },
+    { "type": "stop" }
+  ]
+}

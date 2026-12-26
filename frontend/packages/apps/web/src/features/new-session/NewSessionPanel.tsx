@@ -1,3 +1,5 @@
+import { RegionFrame } from '../../reporting/RegionFrame';
+import { RegionNotice } from '../../reporting/RegionNotice';
 import { useComposerStore } from '../../store/composerStore';
 import { DirectoryTab } from './tabs/DirectoryTab';
 import { PRTab } from './tabs/PRTab';
@@ -32,9 +34,19 @@ export function NewSessionPanel() {
       data-testid="new-session-panel"
     >
       <div data-testid="new-session-tab-content">
-        {activeTab === 'pr' && <PRTab />}
-        {activeTab === 'repository' && <RepositoryTab />}
-        {activeTab === 'directory' && <DirectoryTab />}
+        {/* A frame of its own: the tab is remembered, so one that cannot be
+            displayed must leave the strip to choose another from. */}
+        <RegionFrame
+          name="region.new-session-tab"
+          details={{ tab: activeTab }}
+          resetKey={activeTab}
+          loading={null}
+          crashed={(crash) => <RegionNotice part="This tab" crash={crash} />}
+        >
+          {activeTab === 'pr' && <PRTab />}
+          {activeTab === 'repository' && <RepositoryTab />}
+          {activeTab === 'directory' && <DirectoryTab />}
+        </RegionFrame>
       </div>
     </section>
   );
