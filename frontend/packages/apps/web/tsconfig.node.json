@@ -5,5 +5,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["*.ts", "licenses", "e2e", "e2e-fake", "e2e-real"]
+  "include": ["*.ts", "licenses", "source-maps", "e2e", "e2e-fake", "e2e-real"]
 }

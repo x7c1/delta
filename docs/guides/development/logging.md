@@ -15,6 +15,8 @@ requests the server receives.
   target. `info,delta_server::http=debug` turns that log on and nothing else.
 - An [unexpected failure in the page](#failures-in-the-page) is logged under
   `delta_server::frontend`, and a [panic](#panics) under `delta_server::panic`.
+- `make resolve-stack` turns the minified positions in a page's failure
+  [back into source lines](#reading-a-stack-as-source-lines).
 - Dependencies that log through the `log` crate rather than `tracing` (such as
   `rustls-platform-verifier`, warning about a system certificate it cannot
   read) go through the same filter to the same outputs, under their module
@@ -143,7 +145,8 @@ for each, at `error` or `warn`. The default filter shows them:
   with `region.` are crashes of a part of the screen.
 - `page_build` differs from `server_build` when the page was left open, or
   cached, across an upgrade. The positions in `stack` are those of the page's
-  build.
+  build, in its minified files;
+  [`make resolve-stack`](#reading-a-stack-as-source-lines) reads them.
 - Line breaks and control characters are escaped, so a report is always one line.
 - `count` is how many times the failure happened since the last line about it.
   The first time is logged at once; repeats within a minute are counted and
@@ -157,6 +160,65 @@ To see only these lines of the installed app on Linux:
 ```bash
 grep -h delta_server::frontend ~/.local/share/io.github.x7c1.delta/logs/*.log
 ```
+
+### Reading a stack as source lines
+
+`make resolve-stack` reads log lines, or a stack on its own (WebKit's,
+Chromium's or React's component stack), from standard input:
+
+```bash
+grep -h delta_server::frontend ~/.local/share/io.github.x7c1.delta/logs/*.log | tail -n 1 | make resolve-stack
+```
+
+It prints the line with its stacks below it, each position replaced by the file,
+line and column of the source, followed in brackets by the name the source has
+at that position, when the map records one:
+
+```text
+2026-12-26T08:16:21.603904Z ERROR delta_server::frontend: frontend failure operation="query.fetch" error="TypeError: …" count=1 page_build="v0.8.0+dev.4d61635e" …
+stack:
+    at Tr (frontend/packages/gateway/api-client/src/cache.ts:270:52)
+    at queryFn (frontend/packages/gateway/api-client/src/session-queries.ts:60:7 [seedSessionThreads])
+```
+
+The name in front of a position is still the minified one. The lines are those
+of the commit the page was built from, not of your checkout. A frame that cannot
+be resolved is left as it is.
+
+The positions are looked up in source maps, which no build of the app contains.
+`make web-dist`, and so every target that builds the desktop app or the embedded
+server, moves the maps it makes to `delta-source-maps` in the user's cache
+directory (`${XDG_CACHE_HOME:-~/.cache}` on Linux, `~/Library/Caches` on macOS),
+or to the absolute path in `DELTA_SOURCE_MAPS_DIR`. All checkouts share it, and
+each build drops the maps that no build has made for 90 days. A built file's name
+has a hash of its content, which is what ties it to its map.
+
+An app built on this machine therefore resolves right away. For any other, such
+as a release, the command names the files whose map is missing and prints how to
+make them: building the same commit with the same
+[build origin](README.md#build-origin) gives files of the same names. Do that in
+a separate worktree to keep your checkout as it is. A release build ends in an
+error without `cargo-about`, but has moved its maps by then. A build of
+uncommitted changes cannot be made again once its map is gone.
+
+`make web-dist` of a commit that has no `make resolve-stack` yet, v0.8.0
+included, makes no maps. There, build them and copy them by hand to the
+directory named above (Linux's default in this example), with
+`DELTA_BUILD_ORIGIN=local` for a local build:
+
+```bash
+cd frontend
+pnpm install --frozen-lockfile
+export DELTA_BUILD_ORIGIN=release
+pnpm --filter "@delta/web..." build
+pnpm --filter @delta/web exec vite build --sourcemap hidden
+mkdir -p ~/.cache/delta-source-maps
+cp packages/apps/web/dist/assets/*.js.map ~/.cache/delta-source-maps/
+```
+
+Maps made this way lead to the compiled `dist/*.js` of the workspace packages
+under `frontend/packages/`, not to their TypeScript; only `@delta/web` itself
+resolves to its sources.
 
 ## Panics
 
