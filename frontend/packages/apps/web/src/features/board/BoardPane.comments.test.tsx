@@ -405,8 +405,8 @@ describe('BoardPane comments', () => {
 
   it('starts a thread on a lane, whose badge then opens and closes the drawer', async () => {
     const lanes = [
-      { id: 'front', label: 'Frontend' },
-      { id: 'back', label: 'Backend' },
+      { id: 'front', label: 'Frontend', group: null },
+      { id: 'back', label: 'Backend', group: null },
     ];
     const flow = board(BOARD_ID, 'Flow', ['Start', 'Middle']);
     const nodes = flow.nodes.map((entry, index) => ({ ...entry, lane: lanes[index].id }));

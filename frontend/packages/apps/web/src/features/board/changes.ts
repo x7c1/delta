@@ -16,8 +16,8 @@ export const NO_CHANGES: BoardChanges = { nodes: new Set(), edges: new Set() };
 /**
  * What `next` added or changed since `previous`, the version of the same board
  * the reader saw last, by node and edge id: an id `previous` did not have, or
- * the same id with another label, note or lane (a node) or another label, `from` or
- * `to` (an edge). A removed id is in neither set.
+ * the same id with another label, note, lane or group (a node) or another label,
+ * `from` or `to` (an edge). A removed id is in neither set.
  */
 export function boardChanges(previous: Board, next: Board): BoardChanges {
   const nodesBefore = new Map(previous.nodes.map((node) => [node.id, node]));
@@ -28,7 +28,8 @@ export function boardChanges(previous: Board, next: Board): BoardChanges {
       before === undefined ||
       before.label !== node.label ||
       before.note !== node.note ||
-      before.lane !== node.lane
+      before.lane !== node.lane ||
+      before.group !== node.group
     );
   });
   const edges = next.edges.filter((edge) => {

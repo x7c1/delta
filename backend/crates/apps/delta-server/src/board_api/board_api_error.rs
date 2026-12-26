@@ -73,8 +73,8 @@ pub(crate) enum BoardApiError {
         board: BoardId,
         source: delta_usecase::Error,
     },
-    /// A comment thread was to be started on a node, edge or lane the board does
-    /// not have (`422`); nothing was written.
+    /// A comment thread was to be started on a node, edge, lane or group
+    /// the board does not have (`422`); nothing was written.
     CommentTarget(BoardError),
     /// A comment's body is empty or too long (`422`); nothing was written.
     CommentBody(CommentBodyError),
@@ -302,6 +302,7 @@ impl IntoResponse for BoardApiError {
 fn board_rule(err: &BoardError) -> &'static str {
     match err {
         BoardError::InvalidId { .. } => "invalid_id",
+        BoardError::DuplicateGroup { .. } => "duplicate_group",
         BoardError::DuplicateLane { .. } => "duplicate_lane",
         BoardError::DuplicateNode { .. } => "duplicate_node",
         BoardError::DuplicateEdge { .. } => "duplicate_edge",
@@ -309,6 +310,11 @@ fn board_rule(err: &BoardError) -> &'static str {
         BoardError::LineBreak { .. } => "line_break",
         BoardError::DanglingEdge { .. } => "dangling_edge",
         BoardError::DanglingLane { .. } => "dangling_lane",
+        BoardError::DanglingGroup { .. } => "dangling_group",
+        BoardError::GroupCycle { .. } => "group_cycle",
+        BoardError::TwoContainers { .. } => "two_containers",
+        BoardError::LaneNotSibling { .. } => "lane_not_sibling",
+        BoardError::UnknownGroup { .. } => "unknown_group",
         BoardError::UnknownLane { .. } => "unknown_lane",
         BoardError::UnknownNode { .. } => "unknown_node",
         BoardError::UnknownEdge { .. } => "unknown_edge",

@@ -2,7 +2,7 @@
 import type { CommentTargetKind } from "./CommentTargetKind";
 
 /**
- * The node, edge or lane a thread is to be started on: its kind and its id.
- * Unknown fields are refused.
+ * The node, edge, lane or group a thread is to be started on: its kind and its
+ * id. Unknown fields are refused.
  */
 export type CommentTargetRef = { kind: CommentTargetKind, id: string, };

@@ -1,17 +1,8 @@
 //! The lanes of a board: the operations on them, which lane a node is in, and
 //! the rules both obey.
 
+use super::testing::CountingMint;
 use super::*;
-
-/// Hands out `t1`, `t2`, … in order.
-struct CountingMint(usize);
-
-impl IdMint for CountingMint {
-    fn fresh_token(&mut self) -> String {
-        self.0 += 1;
-        format!("t{}", self.0)
-    }
-}
 
 /// Lanes `shop` (Shop), `depot` (Depot), `road` (Road), left to right; nodes
 /// `pick` and `pack` in `shop`, `ship` in `road`, `idea` in none.
@@ -19,12 +10,14 @@ fn sample() -> Board {
     let lane = |id: &str, label: &str| Lane {
         id: id.into(),
         label: label.to_owned(),
+        group: None,
     };
     let node = |id: &str, label: &str, lane: Option<&str>| Node {
         id: id.into(),
         label: label.to_owned(),
         note: None,
         lane: lane.map(LaneId::from),
+        group: None,
     };
     Board {
         id: "b-1".into(),
@@ -46,6 +39,7 @@ fn sample() -> Board {
             to: "pack".into(),
             label: None,
         }],
+        groups: vec![],
     }
 }
 
@@ -54,6 +48,7 @@ fn add_lane(id: Option<&str>, label: &str, before: Option<&str>) -> BoardOp {
         id: id.map(LaneId::from),
         label: label.to_owned(),
         before: before.map(LaneId::from),
+        group: None,
     }
 }
 
@@ -62,6 +57,7 @@ fn set_lane(id: &str, label: Option<&str>, before: Option<Option<&str>>) -> Boar
         id: id.into(),
         label: label.map(str::to_owned),
         before: before.map(|before| before.map(LaneId::from)),
+        group: None,
     }
 }
 
@@ -75,6 +71,7 @@ fn add_node_in(id: &str, lane: &str) -> BoardOp {
         label: id.to_uppercase(),
         note: None,
         lane: Some(lane.into()),
+        group: None,
     }
 }
 
@@ -84,6 +81,7 @@ fn move_node(id: &str, lane: Option<&str>) -> BoardOp {
         label: None,
         note: None,
         lane: Some(lane.map(LaneId::from)),
+        group: None,
     }
 }
 
@@ -158,10 +156,12 @@ fn a_lane_is_added_at_the_right_end_or_before_another() {
             OpDescription::LaneAdded {
                 lane: mention("l-t1", "Bank"),
                 before: None,
+                group: None,
             },
             OpDescription::LaneAdded {
                 lane: mention("web", "Web"),
                 before: Some(mention("shop", "Shop")),
+                group: None,
             },
         ]
     );
@@ -180,6 +180,7 @@ fn a_lane_is_renamed_in_place() {
         lane: mention("shop", "Store"),
         renamed_from: renamed_from.map(str::to_owned),
         moved: LaneMove::Kept,
+        group: GroupChange::Kept,
     };
     // The second one sets the label it has.
     assert_eq!(described, vec![set(Some("Shop")), set(None)]);
@@ -250,10 +251,12 @@ fn a_removed_lane_leaves_its_nodes_on_the_board_and_names_them() {
             Applied::LaneRemoved {
                 id: "shop".into(),
                 nodes: vec!["pick".into(), "pack".into()],
+                group: None,
             },
             Applied::LaneRemoved {
                 id: "depot".into(),
                 nodes: vec![],
+                group: None,
             },
         ]
     );
@@ -262,6 +265,7 @@ fn a_removed_lane_leaves_its_nodes_on_the_board_and_names_them() {
         OpDescription::LaneRemoved {
             lane: mention("shop", "Shop"),
             nodes: vec![node_mention("pick", "Pick"), node_mention("pack", "Pack")],
+            group: None,
         }
     );
 }
@@ -281,6 +285,7 @@ fn a_node_is_added_in_a_lane_moved_to_another_and_taken_out() {
         renamed_from: None,
         note: NoteChange::Kept,
         lane,
+        group: GroupChange::Kept,
     };
     assert_eq!(
         described[1..],
@@ -289,6 +294,7 @@ fn a_node_is_added_in_a_lane_moved_to_another_and_taken_out() {
                 node: node_mention("pay", "PAY"),
                 note: None,
                 lane: Some(mention("bank", "Bank")),
+                group: None,
             },
             set(LaneChange::Moved {
                 from: Some(mention("bank", "Bank")),
@@ -326,6 +332,7 @@ fn a_set_node_without_a_lane_leaves_the_node_in_its_lane() {
         label: Some("Pick up".to_owned()),
         note: None,
         lane: None,
+        group: None,
     }]);
     assert_eq!(lane_of(&board, "pick"), Some("shop"));
 }

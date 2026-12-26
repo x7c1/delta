@@ -9,6 +9,7 @@ pub(super) fn board() -> WireBoard {
         label: label.into(),
         note: note.map(Into::into),
         lane: None,
+        group: None,
     };
     let edge = |id: &str, from: &str, to: &str, label: Option<&str>| WireBoardEdge {
         id: id.into(),
@@ -19,6 +20,7 @@ pub(super) fn board() -> WireBoard {
     WireBoard {
         id: "b-1".into(),
         title: "Orders".into(),
+        groups: vec![],
         lanes: vec![],
         nodes: vec![
             node("customer", "Customer", Some("buys books\nonline")),
@@ -37,6 +39,7 @@ pub(super) fn board_with_lanes() -> WireBoard {
     let lane = |id: &str, label: &str| WireBoardLane {
         id: id.into(),
         label: label.into(),
+        group: None,
     };
     let mut board = board();
     board.lanes = vec![lane("shop", "Shop"), lane("buyer", "Buyer")];

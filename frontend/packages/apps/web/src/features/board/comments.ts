@@ -32,8 +32,11 @@ export function itemKey(item: BoardItem): string {
   return `${item.kind}\u0000${item.id}`;
 }
 
-/** The node, edge or lane a thread is about. */
-export function targetItem(target: CommentTarget): BoardItem {
+/**
+ * The node, edge or lane a thread is about, or `null` for a thread about a
+ * group, which the drawing does not show.
+ */
+export function targetItem(target: CommentTarget): BoardItem | null {
   switch (target.kind) {
     case 'node':
       return { kind: 'node', id: target.node.id };
@@ -41,6 +44,8 @@ export function targetItem(target: CommentTarget): BoardItem {
       return { kind: 'edge', id: target.edge.id };
     case 'lane':
       return { kind: 'lane', id: target.lane.id };
+    case 'group':
+      return null;
   }
 }
 
@@ -58,7 +63,11 @@ export function commentBadges(
 ): Map<string, CommentBadge> {
   const badges = new Map<string, CommentBadge>();
   for (const entry of threads) {
-    const key = itemKey(targetItem(entry.target));
+    const item = targetItem(entry.target);
+    if (item === null) {
+      continue;
+    }
+    const key = itemKey(item);
     const state: CommentBadgeState = entry.unread
       ? 'unread'
       : entry.awaiting_reply

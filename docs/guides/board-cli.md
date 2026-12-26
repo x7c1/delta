@@ -246,14 +246,21 @@ The lines are:
 
 | Operation | Line |
 |---|---|
-| lane added | `added lane <id> "<label>"`, with ` before lane "<label>"` when it was not put at the right end |
+| group added | `added group <id> "<label>"`, with ` in group "<label>"` when it is in one |
+| group renamed | `renamed group <id> "<old>" -> "<new>"`, with ` and moved it to group "<label>"` (or the other ways below) when it moved too |
+| group moved | `moved group <id> "<label>" from group "<old>" to group "<new>"`, `moved group <id> "<label>" to group "<new>"` when it was in none, `moved group <id> "<label>" out of group "<old>"` when it is in none now |
+| group set to what it was | `set group <id> "<label>" without changing it` |
+| group removed | `removed group <id> "<label>"`, with ` (leaving nodes <id> "<label>", <id> "<label>", lane <id> "<label>" and group <id> "<label>" in group "<label>")` for what was directly in it, ending `in no group)` when it was in none |
+| lane added | `added lane <id> "<label>"`, with ` in group "<label>"` when it is in one, then ` before lane "<label>"` when it was not put at the right end |
 | lane renamed | `renamed lane <id> "<old>" -> "<new>"`, with ` and moved it before lane "<label>"` or ` and moved it to the right end` when it moved too |
 | lane moved | `moved lane <id> "<label>" before lane "<label>"`, `moved lane <id> "<label>" to the right end` |
+| lane's group changed | in the same ways as a group moved, `moved lane <id> "<label>" from group "<old>" to group "<new>"`, with ` before lane "<label>"` when it was not put at the right end |
 | lane set to what it was | `set lane <id> "<label>" without changing it` |
-| lane removed | `removed lane <id> "<label>"`, with ` (leaving nodes <id> "<label>", <id> "<label>" in no lane)` for the nodes that were in it |
-| node added | `added node <id> "<label>"`, with ` in lane "<label>"` when it is in one, then ` with note "<note>"` when it has one |
+| lane removed | `removed lane <id> "<label>"`, with ` (leaving nodes <id> "<label>", <id> "<label>" in no lane)` for the nodes that were in it, ending `in group "<label>")` when the lane was in one |
+| node added | `added node <id> "<label>"`, with ` in lane "<label>"` or ` in group "<label>"` when it is in one, then ` with note "<note>"` when it has one |
 | node renamed | `renamed node <id> "<old>" -> "<new>"` |
 | node's lane changed | `moved node <id> "<label>" from lane "<old>" to lane "<new>"`, `moved node <id> "<label>" to lane "<new>"` when it was in none, `moved node <id> "<label>" out of lane "<old>"` when it is in none now |
+| node's group changed | the same with `group` for `lane`; between a lane and a group it is one move, `moved node <id> "<label>" from lane "<old>" to group "<new>"` |
 | note changed | `set the note of node <id> "<label>" to "<note>"`, `cleared the note of node <id> "<label>"` |
 | node set to what it was | `set node <id> "<label>" without changing it` |
 | node removed | `removed node <id> "<label>"`, with ` (and edges <id> to "<label>", <id> from "<label>")` for the edges it took (`to itself` for a self-loop) |
@@ -266,8 +273,8 @@ The lines are:
 | board retitled | `retitled the board "<old>" -> "<new>"` |
 | board title set to what it was | `set the board's title "<title>" without changing it` |
 
-A change of several things about one node is one line, in the order name, lane,
-note, where the later ones say `it` and `its note`:
+A change of several things about one node is one line, in the order name, lane
+or group, note, where the later ones say `it` and `its note`:
 `renamed node <id> "<old>" -> "<new>", moved it to lane "<label>" and set its note to "<note>"`.
 
 Text is quoted with `"` and `\` escapes, so a note's line break reads `\n`.
@@ -284,7 +291,7 @@ changed by a `git checkout` is not listed, though `show` prints it as it is.
 ### `comments`, `comment`, `thread`, `reply`
 
 The [comment threads](api/boards.md#comment-threads) on the board's nodes,
-edges and lanes: conversations between the user and the agent about one of
+edges, lanes and groups: conversations between the user and the agent about one of
 them, kept beside the board.
 
 ```console
@@ -310,7 +317,7 @@ comment 1: Sync or async?
 ```
 
 - `comments` lists one thread per line: its id, its target as the board has
-  it now (`node <id> "<label>"`, `lane <id> "<label>"`, or `edge <id> "<from>" -> "<to>"` with
+  it now (`node <id> "<label>"`, `lane <id> "<label>"`, `group <id> "<label>"`, or `edge <id> "<from>" -> "<to>"` with
   ` "<label>"` when it has one), how many comments it has and who wrote last
   (`person` or `you`) and when. Threads awaiting the agent's reply — the
   user wrote last — come first and end with `, awaiting your reply`. A thread
@@ -382,8 +389,12 @@ removed lane depot, leaving in no lane: pack
 end unless `--before` names the lane to put it in front of. `set-lane` changes
 the label (`--label`), moves the lane in front of another (`--before`), or
 moves it to the right end (`--last`); it needs at least one of them, and
-`--before` with `--last` is a usage error. `rm-lane` keeps the lane's nodes on
-the board, in no lane, and names them when there are any.
+`--before` with `--last` is a usage error. On a board with groups, both the
+right end and `--before` are among the lanes in the same group, or in none:
+naming any other lane is refused (`lane … cannot go before lane …`), and
+`add-lane` puts its lane in no group. `rm-lane` keeps the lane's nodes on
+the board, in the group the lane was in if any, and names them when there are
+any.
 
 ### `add-node`, `set-node`, `rm-node`
 
@@ -399,9 +410,10 @@ removed node customer and edges e-7c21a0b4
 `add-node` mints an id unless `--id` gives one, and puts the node in no lane
 unless `--lane` names one. `set-node` changes the label (`--label`), changes
 the note (`--note`) or clears it (`--no-note`), and moves the node to a lane
-(`--lane`) or takes it out of its lane (`--no-lane`). It needs at least one of
-them, and `--note` with `--no-note`, or `--lane` with `--no-lane`, is a usage
-error. `rm-node` also removes every edge touching the node.
+(`--lane`), taking it out of a group it is directly in, or takes it out of its
+lane (`--no-lane`). `--no-lane` does nothing to a node directly in a group.
+`set-node` needs at least one of these options, and `--note` with `--no-note`, or `--lane` with
+`--no-lane`, is a usage error. `rm-node` also removes every edge touching the node.
 
 ### `add-edge`, `set-edge`, `rm-edge`
 
@@ -428,8 +440,11 @@ its id.
 Reads a batch from stdin in the form the API takes, `{"ops": [ … ]}` (the
 operations are listed under
 [`POST /board/board/ops`](api/boards.md#post-boardboardops)), and sends it as
-one request: many changes in one call, applied atomically. Give a lane or a
-node an explicit `id` when a later operation of the batch names it.
+one request: many changes in one call, applied atomically. Give a group, a
+lane or a node an explicit `id` when a later operation of the batch names it. It takes
+every operation of the API, those on groups included (`add-group`, `set-group`,
+`remove-group`, and the `group` of a lane or a node), which have no command of
+their own.
 
 ```console
 $ delta-board apply docs/orders.board.json <<'EOF'
@@ -453,9 +468,11 @@ added edge e-7c21a0b4
 ## Output
 
 Every change prints one line per applied operation, in the order of the
-batch, naming the id it gave or changed: `added lane <id>`, `changed lane
-<id>`, `removed lane <id>` (with `, leaving in no lane: <ids>` when it had
-nodes), `added node <id>`, `changed node <id>`, `removed node <id>` (with
+batch, naming the id it gave or changed: `added group <id>`, `changed group
+<id>`, `removed group <id>` (with `, leaving in group <id>: nodes <ids>; lanes
+<ids>; groups <ids>` for what was in it, or `in no group`), `added lane <id>`,
+`changed lane <id>`, `removed lane <id>` (with `, leaving in no lane: <ids>`
+when it had nodes, or `in group <id>`), `added node <id>`, `changed node <id>`, `removed node <id>` (with
 ` and edges <ids>` when edges went with it),
 `added edge <id>`, `changed edge <id>`, `removed edge <id>` and
 `changed the title of board <id>` (with the board's own id). This is how

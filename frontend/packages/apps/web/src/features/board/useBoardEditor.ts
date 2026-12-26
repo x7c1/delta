@@ -4,6 +4,7 @@ import type { Board, BoardOp } from '@delta/wire-gen';
 import { canConnect } from './connect';
 import { confirmed, draftItem, isWritten, mintId, type BoardDraft } from './draft';
 import { editedItem, labelEdit, sameItem, type BoardEdit, type BoardItem } from './items';
+import { laneSiblings } from './laneSiblings';
 import { useBoardWriter, type BoardEditOps } from './useBoardWriter';
 
 /**
@@ -49,7 +50,7 @@ export interface BoardEditor {
   remove: (item: BoardItem) => void;
   /** Put the node `id` in the lane `lane`, or with `null` in none. */
   setNodeLane: (id: string, lane: string | null) => void;
-  /** Swap the lane `id` with its neighbour to the left or the right, if any. */
+  /** Swap the lane `id` with its sibling to the left or the right, if any. */
   moveLane: (id: string, direction: 'left' | 'right') => void;
   /**
    * Add an edge from the node `from` to the node `to`; nothing when they are
@@ -243,7 +244,7 @@ export function useBoardEditor(
     };
     const nodeDraft = (board: Board, from: string | null, lane: string | null): BoardDraft => {
       const id = mintId('n', (taken) => board.nodes.some((node) => node.id === taken));
-      return { kind: 'node', node: { id, label: '', note: null, lane }, from, posting: false };
+      return { kind: 'node', node: { id, label: '', note: null, lane, group: null }, from, posting: false };
     };
 
     return {
@@ -296,7 +297,7 @@ export function useBoardEditor(
       addLane: () =>
         startDraft((board) => {
           const id = mintId('l', (taken) => board.lanes.some((lane) => lane.id === taken));
-          return { kind: 'lane', lane: { id, label: '' }, posting: false };
+          return { kind: 'lane', lane: { id, label: '', group: null }, posting: false };
         }),
       remove: (item: BoardItem) => {
         if (!holds(latest.current.board, null, item)) {
@@ -312,11 +313,13 @@ export function useBoardEditor(
         }),
       moveLane: (id: string, direction: 'left' | 'right') =>
         post(({ lanes }) => {
-          const at = lanes.findIndex((lane) => lane.id === id);
-          if (at === -1 || at === (direction === 'left' ? 0 : lanes.length - 1)) {
+          const siblings = laneSiblings(lanes, id);
+          const at = siblings.findIndex((lane) => lane.id === id);
+          if (at === -1 || at === (direction === 'left' ? 0 : siblings.length - 1)) {
             return [];
           }
-          const before = direction === 'left' ? lanes[at - 1].id : (lanes[at + 2]?.id ?? null);
+          const before =
+            direction === 'left' ? siblings[at - 1].id : (siblings[at + 2]?.id ?? null);
           return [{ op: 'set-lane', id, before }];
         }),
       connect: (from: string, to: string) => {

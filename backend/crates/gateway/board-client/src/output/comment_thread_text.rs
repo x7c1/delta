@@ -1,6 +1,6 @@
 use delta_wire::board_api::{WireCommentAuthor, WireCommentTarget, WireCommentThread};
 
-use super::changes_text::{edge_text, lane_text, node_text};
+use super::changes_text::{edge_text, group_text, lane_text, node_text};
 use super::NOTE_INDENT;
 
 /// `thread <board> <thread-id>`: the thread's id and what it is about, how
@@ -82,12 +82,13 @@ fn excerpt(body: &str) -> String {
     }
 }
 
-/// `node <id> "<label>"`, `lane <id> "<label>"` or `edge <id> "<from>" -> "<to>" ["<label>"]`.
+/// `node <id> "<label>"`, `lane <id> "<label>"`, `group <id> "<label>"` or `edge <id> "<from>" -> "<to>" ["<label>"]`.
 pub(super) fn target_text(target: &WireCommentTarget) -> String {
     match target {
         WireCommentTarget::Node { node } => format!("node {}", node_text(node)),
         WireCommentTarget::Edge { edge } => format!("edge {}", edge_text(edge)),
         WireCommentTarget::Lane { lane } => format!("lane {}", lane_text(lane)),
+        WireCommentTarget::Group { group } => format!("group {}", group_text(group)),
     }
 }
 
@@ -101,7 +102,7 @@ pub(super) fn author_text(author: WireCommentAuthor) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use delta_wire::board_api::{WireComment, WireEdgeMention, WireNodeMention};
+    use delta_wire::board_api::{WireComment, WireEdgeMention, WireGroupMention, WireNodeMention};
 
     use super::*;
 
@@ -179,6 +180,19 @@ mod tests {
             "started thread t-1 on node api \"API\"\n\
              board: docs/a.board.json\n\
              comment 1: Sync or async?\n"
+        );
+        let mut on_group = thread(false);
+        on_group.target = WireCommentTarget::Group {
+            group: WireGroupMention {
+                id: "g-1".into(),
+                label: "VPC".into(),
+            },
+        };
+        assert_eq!(
+            replied_text(&on_group, "a.board.json", "One per region."),
+            "replied in thread t-1 on group g-1 \"VPC\"\n\
+             board: a.board.json\n\
+             comment 1: One per region.\n"
         );
         assert_eq!(
             replied_text(&thread(false), "a.board.json", "Async."),

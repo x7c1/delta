@@ -24,12 +24,14 @@ export function board(id: string, title: string, labels: string[]): Board {
   return {
     id,
     title,
+    groups: [],
     lanes: [],
     nodes: labels.map((label, index) => ({
       id: `n${index}`,
       label,
       note: index === 0 ? `about ${label}` : null,
       lane: null,
+      group: null,
     })),
     edges: labels.slice(1).map((_, index) => ({
       id: `e${index}`,

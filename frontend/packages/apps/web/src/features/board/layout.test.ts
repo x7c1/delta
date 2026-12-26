@@ -25,8 +25,9 @@ function board(ids: string[], edges: string[]): Board {
   return {
     id: 'b-test',
     title: 'Test',
+    groups: [],
     lanes: [],
-    nodes: ids.map((id) => ({ id, label: id, note: null, lane: null })),
+    nodes: ids.map((id) => ({ id, label: id, note: null, lane: null, group: null })),
     edges: edges.map((pair, index): BoardEdge => {
       const [from, to] = pair.split('>');
       return { id: `e-${index}`, from, to, label: null };

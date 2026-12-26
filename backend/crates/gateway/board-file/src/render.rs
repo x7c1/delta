@@ -1,21 +1,25 @@
 //! Writing a board as the text of a board file.
 
-use delta_model::{Board, Edge, Lane, Node};
+use delta_model::{Board, Edge, Group, Lane, Node};
 use serde_json::Value;
 
 use crate::parse::{FORMAT_VERSION, VERSION_KEY};
 
 /// The text of the board file for `board`, in the one layout Delta writes:
-/// two-space indent, one lane, node or edge per line in board order, keys in a
-/// fixed order, a node's `note` and `lane` and an edge's `label` omitted when
-/// absent, non-ASCII written as is, and a trailing newline. An empty list of
-/// nodes or edges is written as `[]`; `lanes` is omitted when empty.
+/// two-space indent, one group, lane, node or edge per line in board order,
+/// keys in a fixed order, a `group`, a node's `note` and `lane` and an edge's
+/// `label` omitted when absent, non-ASCII written as is, and a trailing
+/// newline. An empty list of nodes or edges is written as `[]`; `groups` and
+/// `lanes` are omitted when empty.
 pub fn render(board: &Board) -> String {
     let mut entries = vec![
         format!("  {}: {FORMAT_VERSION}", quote(VERSION_KEY)),
         format!("  \"id\": {}", quote(board.id.as_str())),
         format!("  \"title\": {}", quote(&board.title)),
     ];
+    if !board.groups.is_empty() {
+        entries.push(list("groups", &board.groups, group_line));
+    }
     if !board.lanes.is_empty() {
         entries.push(list("lanes", &board.lanes, lane_line));
     }
@@ -37,8 +41,20 @@ fn list<T>(key: &str, items: &[T], line: impl Fn(&T) -> String) -> String {
     format!("  \"{key}\": [\n{}\n  ]", body.join(",\n"))
 }
 
+fn group_line(group: &Group) -> String {
+    let mut fields = vec![("id", group.id.as_str()), ("label", &group.label)];
+    if let Some(outer) = &group.group {
+        fields.push(("group", outer.as_str()));
+    }
+    object_line(&fields)
+}
+
 fn lane_line(lane: &Lane) -> String {
-    object_line(&[("id", lane.id.as_str()), ("label", &lane.label)])
+    let mut fields = vec![("id", lane.id.as_str()), ("label", &lane.label)];
+    if let Some(group) = &lane.group {
+        fields.push(("group", group.as_str()));
+    }
+    object_line(&fields)
 }
 
 fn node_line(node: &Node) -> String {
@@ -48,6 +64,9 @@ fn node_line(node: &Node) -> String {
     }
     if let Some(lane) = &node.lane {
         fields.push(("lane", lane.as_str()));
+    }
+    if let Some(group) = &node.group {
+        fields.push(("group", group.as_str()));
     }
     object_line(&fields)
 }

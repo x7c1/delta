@@ -220,6 +220,7 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
                 label: given.required(usage, "--label")?,
                 id: given.values.remove("--id"),
                 before: given.values.remove("--before"),
+                group: None,
             };
             Ok(Command::Change { board, op })
         },
@@ -242,7 +243,12 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
             }
             Ok(Command::Change {
                 board,
-                op: WireBoardOp::SetLane { id, label, before },
+                op: WireBoardOp::SetLane {
+                    id,
+                    label,
+                    before,
+                    group: None,
+                },
             })
         },
     },
@@ -273,6 +279,7 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
                 id: given.values.remove("--id"),
                 note: given.values.remove("--note"),
                 lane: given.values.remove("--lane"),
+                group: None,
             };
             Ok(Command::Change { board, op })
         },
@@ -302,6 +309,7 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
                     label,
                     note,
                     lane,
+                    group: None,
                 },
             })
         },

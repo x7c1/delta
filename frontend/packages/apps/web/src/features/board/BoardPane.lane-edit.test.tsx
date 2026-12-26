@@ -284,7 +284,7 @@ describe('BoardPane editing lanes', () => {
       await expectPosted([{ op: 'set-lane', id: 'depot', label: 'Warehouse' }]);
       await undoneAndRedone(user, FLOW, {
         ...FLOW,
-        lanes: [FLOW.lanes[0], { id: 'depot', label: 'Warehouse' }, FLOW.lanes[2]],
+        lanes: [FLOW.lanes[0], { ...FLOW.lanes[1], label: 'Warehouse' }, FLOW.lanes[2]],
       });
     });
 
@@ -315,7 +315,7 @@ describe('BoardPane editing lanes', () => {
   describe('moving', () => {
     const inOrder = (...ids: string[]): Board => ({
       ...FLOW,
-      lanes: ids.map((id) => ({ id, label: id })),
+      lanes: ids.map((id) => ({ id, label: id, group: null })),
     });
 
     it.each([

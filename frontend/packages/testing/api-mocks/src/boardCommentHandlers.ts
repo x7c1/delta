@@ -31,6 +31,12 @@ function mention(board: Board, target: CommentTargetRef): CommentTarget | null {
       ? null
       : { kind: 'lane', lane: { id: lane.id, label: lane.label } };
   }
+  if (target.kind === 'group') {
+    const group = board.groups.find((entry) => entry.id === target.id);
+    return group === undefined
+      ? null
+      : { kind: 'group', group: { id: group.id, label: group.label } };
+  }
   const edge = board.edges.find((entry) => entry.id === target.id);
   if (edge === undefined) {
     return null;
@@ -191,7 +197,7 @@ export function boardCommentHandlers({
           },
         ];
       });
-      // Stable, so each group keeps the most-recent-first order.
+      // Stable, so both the awaiting and the other threads keep the most-recent-first order.
       listed.sort((a, b) => Number(b.awaiting_reply) - Number(a.awaiting_reply));
       const body: SessionCommentThreadsResponse = { threads: listed };
       return HttpResponse.json(body);

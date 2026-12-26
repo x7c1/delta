@@ -1,4 +1,4 @@
-import type { Board, BoardApplied, BoardOp } from '@delta/wire-gen';
+import type { Board, BoardApplied, BoardLane, BoardOp } from '@delta/wire-gen';
 
 /** A batch the mock refuses, as the server would: the rule and the operation. */
 export class MockBoardOpsRefused extends Error {
@@ -14,11 +14,11 @@ export class MockBoardOpsRefused extends Error {
 /** The Unicode line terminators, which no label may hold. */
 const LINE_BREAKS = new Set(['\n', '\u000b', '\u000c', '\r', '\u0085', '\u2028', '\u2029']);
 
-/** A lane, node or edge id as the server accepts one. */
+/** A group, lane, node or edge id as the server accepts one. */
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-/** Mints an id as the server does, `<prefix>-<token>`: a lane's, a node's or an edge's. */
-export type MintMockBoardId = (prefix: 'l' | 'n' | 'e') => string;
+/** Mints an id as the server does, `<prefix>-<token>`: a group's, a lane's, a node's or an edge's. */
+export type MintMockBoardId = (prefix: 'g' | 'l' | 'n' | 'e') => string;
 
 /**
  * Apply `ops` to `board` in order, all or nothing, as the server does: the
@@ -33,6 +33,7 @@ export function applyMockBoardOps(
   mint: MintMockBoardId,
 ): { board: Board; applied: BoardApplied[] } {
   let title = board.title;
+  let groups = [...board.groups];
   let lanes = [...board.lanes];
   let nodes = [...board.nodes];
   let edges = [...board.edges];
@@ -49,6 +50,15 @@ export function applyMockBoardOps(
         refuse('line_break', `${what} contains a line break`);
       }
     };
+    const groupAt = (id: string) => {
+      const at = groups.findIndex((group) => group.id === id);
+      return at === -1 ? refuse('unknown_group', `no group ${JSON.stringify(id)}`) : at;
+    };
+    const checkGroup = (id: string | null | undefined) => {
+      if (id !== undefined && id !== null) {
+        groupAt(id);
+      }
+    };
     const laneAt = (id: string) => {
       const at = lanes.findIndex((lane) => lane.id === id);
       return at === -1 ? refuse('unknown_lane', `no lane ${JSON.stringify(id)}`) : at;
@@ -61,7 +71,84 @@ export function applyMockBoardOps(
       const at = edges.findIndex((edge) => edge.id === id);
       return at === -1 ? refuse('unknown_edge', `no edge ${JSON.stringify(id)}`) : at;
     };
+    /** Put `lane`, which is not among the lanes, before a sibling or at the right end. */
+    const placeLane = (lane: BoardLane, before: string | null) => {
+      const at = before === null ? lanes.length : laneAt(before);
+      if (before !== null && lanes[at].group !== lane.group) {
+        refuse(
+          'lane_not_sibling',
+          `lane ${JSON.stringify(before)} is not in the group of lane ${JSON.stringify(lane.id)}`,
+        );
+      }
+      lanes.splice(at, 0, lane);
+    };
+    const checkOneContainer = (
+      id: string,
+      { lane, group }: { lane?: string | null; group?: string | null },
+    ) => {
+      if (typeof lane === 'string' && typeof group === 'string') {
+        refuse('two_containers', `node ${JSON.stringify(id)} has both a lane and a group`);
+      }
+      if (typeof lane === 'string') {
+        laneAt(lane);
+      }
+      checkGroup(group);
+    };
     switch (op.op) {
+      case 'add-group': {
+        const id = op.id ?? mint('g');
+        if (!ID.test(id)) {
+          refuse('invalid_id', `invalid group id ${JSON.stringify(id)}`);
+        }
+        if (groups.some((group) => group.id === id)) {
+          refuse('duplicate_group', `a group ${JSON.stringify(id)} already exists`);
+        }
+        checkText(op.label, `the label of group ${JSON.stringify(id)}`);
+        checkGroup(op.group);
+        groups.push({ id, label: op.label, group: op.group ?? null });
+        applied.push({ kind: 'group-added', id });
+        break;
+      }
+      case 'set-group': {
+        const at = groupAt(op.id);
+        if (op.label !== undefined) {
+          checkText(op.label, `the label of group ${JSON.stringify(op.id)}`);
+        }
+        checkGroup(op.group);
+        for (let outer = op.group ?? null; outer !== null; outer = groups[groupAt(outer)].group) {
+          if (outer === op.id) {
+            refuse('group_cycle', `group ${JSON.stringify(op.id)} is inside itself`);
+          }
+        }
+        groups[at] = {
+          ...groups[at],
+          ...(op.label === undefined ? {} : { label: op.label }),
+          ...(op.group === undefined ? {} : { group: op.group }),
+        };
+        applied.push({ kind: 'group-set', id: op.id });
+        break;
+      }
+      case 'remove-group': {
+        const { group } = groups[groupAt(op.id)];
+        const isIn = (member: { group: string | null }) => member.group === op.id;
+        const out = <T extends { group: string | null }>(member: T): T =>
+          isIn(member) ? { ...member, group } : member;
+        const ids = (members: { id: string; group: string | null }[]) =>
+          members.filter(isIn).map((member) => member.id);
+        groups = groups.filter((candidate) => candidate.id !== op.id);
+        applied.push({
+          kind: 'group-removed',
+          id: op.id,
+          nodes: ids(nodes),
+          lanes: ids(lanes),
+          groups: ids(groups),
+          group,
+        });
+        nodes = nodes.map(out);
+        lanes = [...lanes.filter((lane) => !isIn(lane)), ...lanes.filter(isIn).map(out)];
+        groups = groups.map(out);
+        break;
+      }
       case 'add-lane': {
         const id = op.id ?? mint('l');
         if (!ID.test(id)) {
@@ -71,8 +158,8 @@ export function applyMockBoardOps(
           refuse('duplicate_lane', `a lane ${JSON.stringify(id)} already exists`);
         }
         checkText(op.label, `the label of lane ${JSON.stringify(id)}`);
-        const at = op.before === undefined ? lanes.length : laneAt(op.before);
-        lanes.splice(at, 0, { id, label: op.label });
+        checkGroup(op.group);
+        placeLane({ id, label: op.label, group: op.group ?? null }, op.before ?? null);
         applied.push({ kind: 'lane-added', id });
         break;
       }
@@ -82,22 +169,23 @@ export function applyMockBoardOps(
           checkText(op.label, `the label of lane ${JSON.stringify(op.id)}`);
           lanes[at] = { ...lanes[at], label: op.label };
         }
-        if (op.before !== undefined && op.before !== op.id) {
-          if (op.before !== null) {
-            laneAt(op.before);
-          }
+        checkGroup(op.group);
+        const changesGroup = op.group !== undefined && op.group !== lanes[at].group;
+        // Naming the lane itself is the same as leaving `before` out.
+        const before = op.before === op.id ? undefined : op.before;
+        if (changesGroup || before !== undefined) {
           const [lane] = lanes.splice(at, 1);
-          lanes.splice(op.before === null ? lanes.length : laneAt(op.before), 0, lane);
+          placeLane(changesGroup ? { ...lane, group: op.group ?? null } : lane, before ?? null);
         }
         applied.push({ kind: 'lane-set', id: op.id });
         break;
       }
       case 'remove-lane': {
-        laneAt(op.id);
+        const { group } = lanes[laneAt(op.id)];
         const left = nodes.filter((node) => node.lane === op.id).map((node) => node.id);
         lanes = lanes.filter((lane) => lane.id !== op.id);
-        nodes = nodes.map((node) => (node.lane === op.id ? { ...node, lane: null } : node));
-        applied.push({ kind: 'lane-removed', id: op.id, nodes: left });
+        nodes = nodes.map((node) => (node.lane === op.id ? { ...node, lane: null, group } : node));
+        applied.push({ kind: 'lane-removed', id: op.id, nodes: left, group });
         break;
       }
       case 'add-node': {
@@ -109,10 +197,14 @@ export function applyMockBoardOps(
           refuse('duplicate_node', `a node ${JSON.stringify(id)} already exists`);
         }
         checkText(op.label, `the label of node ${JSON.stringify(id)}`);
-        if (op.lane !== undefined) {
-          laneAt(op.lane);
-        }
-        nodes.push({ id, label: op.label, note: op.note ?? null, lane: op.lane ?? null });
+        checkOneContainer(id, op);
+        nodes.push({
+          id,
+          label: op.label,
+          note: op.note ?? null,
+          lane: op.lane ?? null,
+          group: op.group ?? null,
+        });
         applied.push({ kind: 'node-added', id });
         break;
       }
@@ -121,14 +213,16 @@ export function applyMockBoardOps(
         if (op.label !== undefined) {
           checkText(op.label, `the label of node ${JSON.stringify(op.id)}`);
         }
-        if (op.lane !== undefined && op.lane !== null) {
-          laneAt(op.lane);
-        }
+        checkOneContainer(op.id, op);
         nodes[at] = {
           ...nodes[at],
           ...(op.label === undefined ? {} : { label: op.label }),
           ...(op.note === undefined ? {} : { note: op.note }),
-          ...(op.lane === undefined ? {} : { lane: op.lane }),
+          // Going into one container leaves the other; a null clears its own field.
+          ...(typeof op.group === 'string' || op.lane === null ? { lane: null } : {}),
+          ...(typeof op.lane === 'string' || op.group === null ? { group: null } : {}),
+          ...(typeof op.lane === 'string' ? { lane: op.lane } : {}),
+          ...(typeof op.group === 'string' ? { group: op.group } : {}),
         };
         applied.push({ kind: 'node-set', id: op.id });
         break;
@@ -192,5 +286,5 @@ export function applyMockBoardOps(
       }
     }
   });
-  return { board: { ...board, title, lanes, nodes, edges }, applied };
+  return { board: { ...board, title, groups, lanes, nodes, edges }, applied };
 }

@@ -17,21 +17,53 @@ import {
 const BEFORE: Board = {
   id: 'b-1',
   title: 'Flow',
+  groups: [],
   lanes: [
-    { id: 'shop', label: 'Shop' },
-    { id: 'depot', label: 'Depot' },
-    { id: 'road', label: 'Road' },
+    { id: 'shop', label: 'Shop', group: null },
+    { id: 'depot', label: 'Depot', group: null },
+    { id: 'road', label: 'Road', group: null },
   ],
   nodes: [
-    { id: 'a', label: 'A', note: 'about a', lane: 'depot' },
-    { id: 'b', label: 'B', note: 'about b', lane: 'depot' },
-    { id: 'c', label: 'C', note: null, lane: null },
+    { id: 'a', label: 'A', note: 'about a', lane: 'depot', group: null },
+    { id: 'b', label: 'B', note: 'about b', lane: 'depot', group: null },
+    { id: 'c', label: 'C', note: null, lane: null, group: null },
   ],
   edges: [
     { id: 'e-ab', from: 'a', to: 'b', label: 'leads to' },
     { id: 'e-bc', from: 'b', to: 'c', label: null },
     { id: 'e-ca', from: 'c', to: 'a', label: 'back' },
   ],
+};
+
+/**
+ * `rack` in `subnet` in `vpc`. In `subnet`, the lanes `shop` (holding `pick`)
+ * and `depot` beside the node `api`; in `vpc`, the lanes `web` and `road`
+ * beside the node `db`; in no group, the lane `yard` (holding `ship`) and the
+ * node `idea`. Lanes of different groups are mixed up in the list.
+ */
+const GROUPED: Board = {
+  id: 'b-2',
+  title: 'Network',
+  groups: [
+    { id: 'rack', label: 'Rack', group: 'subnet' },
+    { id: 'subnet', label: 'Subnet', group: 'vpc' },
+    { id: 'vpc', label: 'VPC', group: null },
+  ],
+  lanes: [
+    { id: 'shop', label: 'Shop', group: 'subnet' },
+    { id: 'web', label: 'Web', group: 'vpc' },
+    { id: 'depot', label: 'Depot', group: 'subnet' },
+    { id: 'yard', label: 'Yard', group: null },
+    { id: 'road', label: 'Road', group: 'vpc' },
+  ],
+  nodes: [
+    { id: 'api', label: 'API', note: null, lane: null, group: 'subnet' },
+    { id: 'db', label: 'DB', note: 'rows', lane: null, group: 'vpc' },
+    { id: 'pick', label: 'Pick', note: null, lane: 'shop', group: null },
+    { id: 'ship', label: 'Ship', note: null, lane: 'yard', group: null },
+    { id: 'idea', label: 'Idea', note: null, lane: null, group: null },
+  ],
+  edges: [{ id: 'e-1', from: 'api', to: 'db', label: null }],
 };
 
 /** A minting function as the server's: `n-1`, `e-2`, … */
@@ -43,23 +75,31 @@ function minter(): MintMockBoardId {
   };
 }
 
-/** The board's lanes in order, its nodes by id, and its edges by their ends and labels. */
+/**
+ * The board as a reader sees it: its groups by id, the lanes of each group in
+ * order, its nodes by id, and its edges by their ends and labels.
+ */
 function shape(board: Board) {
+  const siblings: Record<string, Board['lanes']> = {};
+  for (const lane of board.lanes) {
+    (siblings[lane.group ?? ''] ??= []).push(lane);
+  }
   return {
-    lanes: board.lanes,
+    groups: [...board.groups].sort((a, b) => a.id.localeCompare(b.id)),
+    lanes: siblings,
     nodes: [...board.nodes].sort((a, b) => a.id.localeCompare(b.id)),
     edges: board.edges.map(({ from, to, label }) => `${from}->${to}:${label ?? ''}`).sort(),
   };
 }
 
 /**
- * Apply `ops` to `BEFORE` as the server would, record the entry, and apply
+ * Apply `ops` to `before` as the server would, record the entry, and apply
  * its reverse batch to the board after the edit.
  */
-function editAndUndo(ops: BoardOp[]) {
+function editAndUndo(ops: BoardOp[], before = BEFORE) {
   const mint = minter();
-  const edited = applyMockBoardOps(BEFORE, ops, mint);
-  const entry = historyEntry(BEFORE, ops, edited.applied);
+  const edited = applyMockBoardOps(before, ops, mint);
+  const entry = historyEntry(before, ops, edited.applied);
   const undone = applyMockBoardOps(edited.board, entry.reverse, mint);
   return { edited, entry, undone, mint };
 }
@@ -137,6 +177,116 @@ describe('historyEntry', () => {
     const { edited, entry, undone, mint } = editAndUndo(ops);
     const redone = applyMockBoardOps(undone.board, entry.forward, mint);
     expect(redone.board).toEqual(edited.board);
+  });
+
+  const groupEdits: [string, BoardOp[]][] = [
+    ['adds a group', [{ op: 'add-group', label: 'Region' }]],
+    [
+      'adds a group in another and puts a lane, a node and a group in it',
+      [
+        { op: 'add-group', id: 'zone', label: 'Zone', group: 'vpc' },
+        { op: 'set-lane', id: 'web', group: 'zone' },
+        { op: 'set-node', id: 'pick', group: 'zone' },
+        { op: 'set-group', id: 'subnet', group: 'zone' },
+        { op: 'add-lane', id: 'bank', label: 'Bank', group: 'zone', before: 'web' },
+        { op: 'add-node', id: 'pay', label: 'Pay', group: 'zone' },
+      ],
+    ],
+    ['renames a group', [{ op: 'set-group', id: 'subnet', label: 'Private' }]],
+    ['moves a group to another', [{ op: 'set-group', id: 'rack', label: 'R', group: 'vpc' }]],
+    ['takes a group out to the top', [{ op: 'set-group', id: 'subnet', group: null }]],
+    ['removes an empty group', [{ op: 'remove-group', id: 'rack' }]],
+    ['removes a group with nodes, lanes and a group in it', [{ op: 'remove-group', id: 'subnet' }]],
+    ['removes a group at the top', [{ op: 'remove-group', id: 'vpc' }]],
+    [
+      'removes a group and the one around it, the inner first',
+      [
+        { op: 'remove-group', id: 'subnet' },
+        { op: 'remove-group', id: 'vpc' },
+      ],
+    ],
+    [
+      'removes a group and the one around it, the outer first',
+      [
+        { op: 'remove-group', id: 'vpc' },
+        { op: 'remove-group', id: 'subnet' },
+      ],
+    ],
+    [
+      'removes a group, then what it left',
+      [
+        { op: 'remove-group', id: 'subnet' },
+        { op: 'remove-node', id: 'api' },
+        { op: 'remove-lane', id: 'shop' },
+        { op: 'set-lane', id: 'depot', before: 'web' },
+      ],
+    ],
+    ['adds a lane in a group', [{ op: 'add-lane', label: 'Bank', group: 'subnet', before: 'depot' }]],
+    ['puts a lane in a group', [{ op: 'set-lane', id: 'yard', group: 'subnet' }]],
+    [
+      'moves a lane to a place in another group',
+      [{ op: 'set-lane', id: 'shop', label: 'S', group: 'vpc', before: 'road' }],
+    ],
+    ['takes a lane out of its group', [{ op: 'set-lane', id: 'web', group: null }]],
+    ['moves a lane leftwards in its group', [{ op: 'set-lane', id: 'depot', before: 'shop' }]],
+    ['moves a lane to the right end of its group', [{ op: 'set-lane', id: 'web', before: null }]],
+    ['removes a lane in a group with a node in it', [{ op: 'remove-lane', id: 'shop' }]],
+    [
+      'removes a lane, then its group',
+      [
+        { op: 'remove-lane', id: 'shop' },
+        { op: 'remove-group', id: 'subnet' },
+      ],
+    ],
+    ['moves a node from a lane to a group', [{ op: 'set-node', id: 'pick', group: 'vpc' }]],
+    ['moves a node from a group to a lane', [{ op: 'set-node', id: 'api', lane: 'web' }]],
+    ['moves a node to another group', [{ op: 'set-node', id: 'api', label: 'A', group: 'vpc' }]],
+    ['takes a node out of its group', [{ op: 'set-node', id: 'api', group: null }]],
+    ['takes a node out of a lane in a group', [{ op: 'set-node', id: 'pick', lane: null }]],
+    ['moves a node from no container to a group', [{ op: 'set-node', id: 'idea', group: 'rack' }]],
+    ['moves a node from no container to a lane', [{ op: 'set-node', id: 'idea', lane: 'shop' }]],
+    ['removes a node in a group', [{ op: 'remove-node', id: 'db' }]],
+    [
+      'moves a node to a group, then removes it',
+      [
+        { op: 'set-node', id: 'pick', group: 'rack' },
+        { op: 'remove-node', id: 'pick' },
+      ],
+    ],
+  ];
+
+  it.each(groupEdits)('undoes and redoes an edit that %s', (_, ops) => {
+    const { edited, entry, undone, mint } = editAndUndo(ops, GROUPED);
+    expect(shape(edited.board)).not.toEqual(shape(GROUPED));
+    expect(shape(undone.board)).toEqual(shape(GROUPED));
+    const redone = applyMockBoardOps(undone.board, entry.forward, mint);
+    expect(shape(redone.board)).toEqual(shape(edited.board));
+    // And once more: the redone edit is undone by the same entry.
+    const undoneAgain = applyMockBoardOps(redone.board, entry.reverse, mint);
+    expect(shape(undoneAgain.board)).toEqual(shape(GROUPED));
+  });
+
+  it('brings a removed group back with what was directly in it', () => {
+    const { entry } = editAndUndo([{ op: 'remove-group', id: 'subnet' }], GROUPED);
+    expect(entry.reverse).toEqual([
+      { op: 'add-group', id: 'subnet', label: 'Subnet', group: 'vpc' },
+      { op: 'set-node', id: 'api', group: 'subnet' },
+      { op: 'set-lane', id: 'shop', group: 'subnet' },
+      { op: 'set-lane', id: 'depot', group: 'subnet' },
+      { op: 'set-group', id: 'rack', group: 'subnet' },
+    ]);
+  });
+
+  it('changes nothing when a null names the container the node is not in', () => {
+    const { edited, undone } = editAndUndo(
+      [
+        { op: 'set-node', id: 'api', lane: null },
+        { op: 'set-node', id: 'pick', group: null },
+      ],
+      GROUPED,
+    );
+    expect(edited.board).toEqual(GROUPED);
+    expect(undone.board).toEqual(GROUPED);
   });
 
   it('keeps every entry valid across undo and redo, the edge keeping its id', () => {
