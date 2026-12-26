@@ -72,6 +72,16 @@ export default tseslint.config(
     },
   },
   {
+    // The web app reports failures through `src/reporting/report.ts`, whose
+    // console sink is the one place that writes to the console.
+    files: ['packages/apps/web/src/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.test.{ts,tsx}',
+      'packages/apps/web/src/reporting/consoleSink.ts',
+    ],
+    rules: { 'no-console': 'error' },
+  },
+  {
     // Tests build DOM fixtures out of literal HTML they wrote themselves, which
     // is not the untrusted-content path this guard is about. `no-restricted-syntax`
     // replaces rather than extends its options, so the two React sinks are

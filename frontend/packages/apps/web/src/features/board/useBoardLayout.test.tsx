@@ -6,7 +6,7 @@ import type { ApiClient } from '@delta/api-client';
 import type { Board } from '@delta/wire-gen';
 import { ApiProvider } from '../../data/apiContext';
 import { board, stubBoardBrowser, warmUpLayout } from './BoardPane.testkit';
-import { LAYOUT_TIMEOUT_MS, setLayoutEngineFactory } from './layout';
+import { LAYOUT_TIMEOUT_MS, LayoutTimeoutError, setLayoutEngineFactory } from './layout';
 import { stalledEngines } from './layout.testkit';
 import { forgetBoardLayouts, useBoardLayout } from './useBoardLayout';
 
@@ -56,9 +56,9 @@ describe('useBoardLayout’s time limit', () => {
     expect(result.current).toBe(shown);
     expect(engines.map((engine) => engine.terminated)).toEqual([true]);
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('gave up laying the board out'),
-      'slow.board.json',
-      { nodes: 3, edges: 2 },
+      '[board.layout-timeout]',
+      expect.any(LayoutTimeoutError),
+      { path: 'slow.board.json', nodes: 3, edges: 2 },
     );
 
     rerender({ subject: board('b-slow', 'three', ['Start', 'Middle', 'End', 'After']) });

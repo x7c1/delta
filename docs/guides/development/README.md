@@ -523,6 +523,25 @@ configs — they import one another's built `dist/`, and `pnpm -r` builds them i
 dependency order. A new package copies this layout and adds its configs to its
 `tsconfig.json`.
 
+### Reporting failures and framing regions
+
+The web app reports a failure through `reportError` and `reportWarning` in
+`src/reporting/report.ts` (paths here are under `frontend/packages/apps/web/`),
+never through `console`: ESLint refuses `console` in `src/` outside
+`src/reporting/consoleSink.ts` and tests. Pass what was caught as it is, not its
+message, so that the report keeps its stack and `cause`, plus short facts such
+as a board's path. A `catch` that recovers from something expected, such as
+`localStorage` being unavailable, reports nothing.
+
+Each report starts with an operation name: a dotted, lowercase literal such as
+`board.layout`, listed in `OperationName` in `src/reporting/failureReport.ts`.
+It is what to search reports for, so do not rename one because code moved.
+
+`RegionFrame` (`src/reporting/RegionFrame.tsx`) fences a region of the screen:
+an `ErrorBoundary` that reports a crash under the region's name with React's
+component stack, and a `Suspense` for code still loading. Use it instead of an
+`ErrorBoundary` of your own.
+
 ### Generated wire bindings (`@delta/wire-gen`)
 
 `frontend/packages/gateway/wire-gen` contains TypeScript generated from the

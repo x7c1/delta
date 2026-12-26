@@ -1,4 +1,5 @@
 import type { ApiClient } from '@delta/api-client';
+import { reportWarning } from '../../reporting/report';
 import {
   LAYOUT_ENGINE,
   keptLayout,
@@ -42,7 +43,7 @@ export async function fetchKeptLayout(
     (answer) =>
       answer === null ? null : previousFromKept(answer.engine, answer.layout),
     (error: unknown) => {
-      console.debug('could not read the kept layout of board', boardId, error);
+      reportWarning('board.layout-read', { caught: error, details: { boardId } });
       return null;
     },
   );
@@ -59,7 +60,7 @@ const pendingSaves = new Map<string, ReturnType<typeof setTimeout>>();
 /**
  * Save `placed` as the kept layout of `boardId` once no other layout of that
  * board has come for {@link LAYOUT_SAVE_DEBOUNCE_MS}, so a burst of updates
- * saves once, with the last layout. A failed save is logged and otherwise
+ * saves once, with the last layout. A failed save is reported and otherwise
  * ignored.
  */
 export function scheduleLayoutSave(
@@ -78,7 +79,7 @@ export function scheduleLayoutSave(
           layout: { nodes: keptLayout(placed).nodes },
         })
         .catch((error: unknown) => {
-          console.warn('could not keep the layout of board', boardId, error);
+          reportWarning('board.layout-save', { caught: error, details: { boardId } });
         });
     }, LAYOUT_SAVE_DEBOUNCE_MS),
   );

@@ -67,15 +67,16 @@ describe('confirmLaunchTrust', () => {
     await expect(decision).resolves.toEqual({ proceed: false });
   });
 
-  it('goes ahead unconfirmed when the check itself fails', async () => {
-    const { client } = clientAnswering(() =>
-      Promise.reject(new Error('network down')),
-    );
+  it('goes ahead unconfirmed and reports it when the check itself fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failure = new Error('network down');
+    const { client } = clientAnswering(() => Promise.reject(failure));
 
     await expect(confirmLaunchTrust(client, WORKTREE_LAUNCH)).resolves.toEqual({
       proceed: true,
       confirmedCommit: null,
     });
     expect(useLaunchTrustStore.getState().pending).toBeNull();
+    expect(warn).toHaveBeenCalledExactlyOnceWith('[launch-trust.check]', failure);
   });
 });

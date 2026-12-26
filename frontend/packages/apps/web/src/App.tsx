@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Button, ErrorBoundary } from '@delta/ui-kit';
+import { Button } from '@delta/ui-kit';
 import { ApiProvider } from './data/apiContext';
 import { AuthGate } from './features/auth/AuthGate';
 import type { AuthState } from './features/auth/establishAuth';
@@ -9,6 +9,7 @@ import { ErasedGate } from './features/settings/storage/ErasedGate';
 import { WorkspaceScreen } from './features/workspace/WorkspaceScreen';
 import { ThemeProvider } from './hooks/themeContext';
 import { VisualEffectsProvider } from './hooks/visualEffectsContext';
+import { RegionFrame } from './reporting/RegionFrame';
 import { isMacosShell } from './shell';
 
 export function createQueryClient(): QueryClient {
@@ -82,9 +83,9 @@ export function App({ auth }: { auth: AuthState }) {
               stamps <html data-effects="…"> so the decorative CSS gates. */}
               <VisualEffectsProvider>
                 {/* App-wide catch-all: a crash anywhere in the tree degrades to a
-                recoverable notice instead of a blank page. Region-level boundaries
+                recoverable notice instead of a blank page. Region-level frames
                 (e.g. the terminal) handle their own failures before reaching here. */}
-                <ErrorBoundary label="app" fallback={() => <AppCrash />}>
+                <RegionFrame name="region.app" loading={null} crashed={<AppCrash />}>
                   <div className="flex h-full flex-col bg-surface-elevated text-fg">
                     {isMacosShell() && <ShellTitleBarStrip />}
                     {/* Once Settings → Storage erases everything, the server has
@@ -105,7 +106,7 @@ export function App({ auth }: { auth: AuthState }) {
                       <LaunchTrustDialog />
                     </ErasedGate>
                   </div>
-                </ErrorBoundary>
+                </RegionFrame>
               </VisualEffectsProvider>
             </ThemeProvider>
           </ApiProvider>

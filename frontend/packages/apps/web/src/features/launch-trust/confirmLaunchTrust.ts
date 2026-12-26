@@ -1,4 +1,5 @@
 import type { ApiClient } from '@delta/api-client';
+import { reportWarning } from '../../reporting/report';
 import type { NewSessionLaunch } from '../../store/liveStore';
 import { useLaunchTrustStore } from './launchTrustStore';
 
@@ -18,9 +19,10 @@ export type LaunchTrustDecision =
  *
  * Only a launch with a worktree is checked: Delta pre-accepts trust for
  * nothing else, so there is nothing to confirm. When the check itself fails
- * the launch goes ahead unconfirmed — the server then refuses to pre-accept
- * anything that needed a confirmation, and the launch fails with a reason the
- * user can see, which is better than a send that silently never happens.
+ * the failure is reported and the launch goes ahead unconfirmed — the server
+ * then refuses to pre-accept anything that needed a confirmation, and the
+ * launch fails with a reason the user can see, which is better than a send that
+ * silently never happens.
  */
 export async function confirmLaunchTrust(
   client: ApiClient,
@@ -37,7 +39,8 @@ export async function confirmLaunchTrust(
       start_point: worktree.start_point,
       provider,
     });
-  } catch {
+  } catch (error) {
+    reportWarning('launch-trust.check', { caught: error });
     return { proceed: true, confirmedCommit: null };
   }
   if (!check.needs_confirmation) {

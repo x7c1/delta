@@ -1,4 +1,5 @@
 import { ApiError } from '@delta/api-client';
+import { reportError } from '../../reporting/report';
 import { storeAuthToken, storedAuthToken } from './tokenStore';
 
 /**
@@ -82,13 +83,13 @@ export async function establishAuth(
     if (error instanceof ApiError && error.status === 401) {
       return storedAuthToken() ? { kind: 'ready' } : { kind: 'code-refused' };
     }
-    console.error('could not trade the one-time code for a token', error);
+    reportError('auth.exchange', { caught: error });
     return { kind: 'exchange-failed', message: describe(error) };
   }
   try {
     storeAuthToken(token);
   } catch (error) {
-    console.error('could not store the token', error);
+    reportError('auth.store-token', { caught: error });
     return {
       kind: 'exchange-failed',
       message: 'The browser refused to store the sign-in for this page.',
