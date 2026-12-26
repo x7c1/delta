@@ -148,6 +148,7 @@ async fn a_board_is_revalidated_by_its_revision() {
     assert_eq!(status, StatusCode::NOT_MODIFIED);
     assert!(body.is_empty());
     assert_eq!(headers["etag"].to_str().unwrap(), etag);
+    assert_eq!(headers["cache-control"], "no-store");
 
     // A stale revision reads the board.
     let (status, _, body) = get(&state, &bearer(), uri, Some("\"stale\"")).await;

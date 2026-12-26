@@ -11,6 +11,7 @@ mod board_layouts;
 mod boards;
 mod clone_roots;
 mod hooks;
+mod http_cache;
 mod latest_release;
 mod launch_options;
 mod origin_guard;

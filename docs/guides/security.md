@@ -119,7 +119,8 @@ is opened at a URL with a **one-time code** in its fragment —
   reaches a server's request log or a `Referer`, and the page removes it from
   the address bar (`history.replaceState`) before it does anything else.
 - **The exchange.** On boot the page posts the code to `POST /api/auth/exchange`
-  and receives the token in the response body (`Cache-Control: no-store`). The
+  and receives the token in the response body, which like every API response is
+  [kept out of the browser's HTTP cache](api/README.md#http-caching). The
   endpoint stays behind the Origin/Host guard, so a foreign page cannot redeem a
   code either. In development it is under `/api/`, so the Vite dev server
   proxies it like the rest of the API.
