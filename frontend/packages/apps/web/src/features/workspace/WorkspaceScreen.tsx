@@ -8,7 +8,7 @@ import {
   useSessionThreadsQuery,
 } from '@delta/api-client';
 import type { AgentProvider, ProviderCapabilities } from '@delta/wire-gen';
-import { Button, ErrorBoundary, Icon, type IconProps } from '@delta/ui-kit';
+import { Button, Icon, type IconProps } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import { useSessionEvents } from '../../data/useSessionEvents';
 import { useSeedRunningFromSessionList } from '../../data/useSeedRunningFromSessionList';
@@ -22,6 +22,7 @@ import { useLiveStore } from '../../store/liveStore';
 import { useNotificationStore } from '../../store/notificationStore';
 import { useGarbageCollectSessionScopedStorage } from '../../store/sessionScopedStorage';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { RegionFrame } from '../../reporting/RegionFrame';
 import { CommsLogPane } from '../comms/CommsLogPane';
 import { NavigatorColumn } from '../navigator/NavigatorColumn';
 import { RAIL_WIDTH } from '../navigator/NavigatorRail';
@@ -680,18 +681,17 @@ export function WorkspaceScreen() {
           ? 'preparing'
           : 'closed';
 
-  // Fence the embedded terminal behind an error boundary: its attach runs in an
+  // Fence the embedded terminal in a region frame: its attach runs in an
   // effect that can throw (e.g. an xterm addon failing to load), and without a
-  // boundary that exception would unmount the whole app. Isolating it here keeps
+  // frame that exception would unmount the whole app. Isolating it here keeps
   // the conversation usable and shows a recoverable fallback in the pane. The
   // focused id is the reset key, so switching sessions retries the attach.
   const terminal = (
-    <ErrorBoundary
-      label="terminal"
+    <RegionFrame
+      name="region.terminal"
       resetKey={focusedRealSessionId}
-      fallback={() => (
-        <TerminalFallback onClose={() => setTerminalOpen(false)} />
-      )}
+      loading={null}
+      crashed={<TerminalFallback onClose={() => setTerminalOpen(false)} />}
     >
       <TerminalPane
         sessionId={focusedRealSessionId}
@@ -700,7 +700,7 @@ export function WorkspaceScreen() {
         hidden={!terminalWanted}
         covered={terminalWanted && boardCoversWindow}
       />
-    </ErrorBoundary>
+    </RegionFrame>
   );
 
   // The comms-log pane. No error boundary around it (unlike the terminal): it

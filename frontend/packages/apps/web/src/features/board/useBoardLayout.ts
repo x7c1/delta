@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SessionId } from '@delta/model';
 import type { Board } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
+import { reportError, reportWarning } from '../../reporting/report';
 import type { BoardChanges } from './changes';
 import { draftItem, withDraft, type BoardDraft } from './draft';
 import type { BoardItem } from './items';
@@ -13,7 +14,6 @@ import {
 import {
   drawingBounds,
   layout,
-  LAYOUT_TIMEOUT_MS,
   LayoutTimeoutError,
   placeLabels,
   samePicture,
@@ -213,14 +213,17 @@ export function useBoardLayout(
         }
         if (error instanceof LayoutTimeoutError) {
           // The previous picture stays on screen.
-          console.warn(
-            `gave up laying the board out after ${LAYOUT_TIMEOUT_MS} ms; keeping the previous picture`,
-            path,
-            { nodes: merged.nodes.length, edges: merged.edges.length },
-          );
+          reportWarning('board.layout-timeout', {
+            caught: error,
+            details: {
+              path,
+              nodes: merged.nodes.length,
+              edges: merged.edges.length,
+            },
+          });
           return;
         }
-        console.error('could not lay the board out', path, error);
+        reportError('board.layout', { caught: error, details: { path } });
         setState({
           key,
           value: {

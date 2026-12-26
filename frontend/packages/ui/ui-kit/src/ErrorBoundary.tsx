@@ -11,8 +11,11 @@ export interface ErrorBoundaryProps {
    * fallback forever.
    */
   resetKey?: unknown;
-  /** Prefixes the console error so a crash is attributable to a region. */
-  label?: string;
+  /**
+   * Told of each crash, with React's component stack. Required: the boundary
+   * stops the error from going further, so nothing else would report it.
+   */
+  onError: (error: Error, info: ErrorInfo) => void;
 }
 
 interface ErrorBoundaryState {
@@ -44,13 +47,7 @@ export class ErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    // The boundary stops propagation, it does not swallow the signal: keep the
-    // crash (and the component stack) visible in the console for debugging.
-    console.error(
-      `[${this.props.label ?? 'ErrorBoundary'}]`,
-      error,
-      info.componentStack,
-    );
+    this.props.onError(error, info);
   }
 
   render(): ReactNode {

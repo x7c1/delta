@@ -7,7 +7,10 @@ function Boom(): never {
 }
 
 describe('ErrorBoundary', () => {
+  const onError = vi.fn();
+
   beforeEach(() => {
+    onError.mockClear();
     // React logs caught errors to the console; silence the expected noise so the
     // test output stays readable without hiding real failures.
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -19,7 +22,7 @@ describe('ErrorBoundary', () => {
 
   it('shows the fallback instead of unmounting when a child throws', () => {
     render(
-      <ErrorBoundary fallback={(error) => <p>caught: {error.message}</p>}>
+      <ErrorBoundary onError={onError} fallback={(error) => <p>caught: {error.message}</p>}>
         <Boom />
       </ErrorBoundary>,
     );
@@ -27,9 +30,22 @@ describe('ErrorBoundary', () => {
     expect(screen.getByText('caught: kaboom')).toBeInTheDocument();
   });
 
+  it('passes the crash and its component stack to onError', () => {
+    render(
+      <ErrorBoundary onError={onError} fallback={() => <p>fallback</p>}>
+        <Boom />
+      </ErrorBoundary>,
+    );
+
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ message: 'kaboom' }),
+      { componentStack: expect.stringContaining('Boom') },
+    );
+  });
+
   it('renders children normally when nothing throws', () => {
     render(
-      <ErrorBoundary fallback={() => <p>fallback</p>}>
+      <ErrorBoundary onError={onError} fallback={() => <p>fallback</p>}>
         <p>healthy</p>
       </ErrorBoundary>,
     );
@@ -40,7 +56,7 @@ describe('ErrorBoundary', () => {
 
   it('clears the error and retries the subtree when resetKey changes', () => {
     const { rerender } = render(
-      <ErrorBoundary resetKey="a" fallback={() => <p>fallback</p>}>
+      <ErrorBoundary resetKey="a" onError={onError} fallback={() => <p>fallback</p>}>
         <Boom />
       </ErrorBoundary>,
     );
@@ -48,7 +64,7 @@ describe('ErrorBoundary', () => {
     expect(screen.getByText('fallback')).toBeInTheDocument();
 
     rerender(
-      <ErrorBoundary resetKey="b" fallback={() => <p>fallback</p>}>
+      <ErrorBoundary resetKey="b" onError={onError} fallback={() => <p>fallback</p>}>
         <p>recovered</p>
       </ErrorBoundary>,
     );

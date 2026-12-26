@@ -12,6 +12,7 @@ import { Panel } from '@delta/ui-kit';
 import { isMockMode, wsUrl } from '../../config';
 import { useApiClient } from '../../data/apiContext';
 import { loadMockCommsFrames } from '../../data/mockCommsFrames';
+import { reportWarning } from '../../reporting/report';
 import { useNavStore } from '../../store/navStore';
 
 /**
@@ -133,10 +134,10 @@ export function CommsLogPane({ sessionId, attachable }: CommsLogPaneProps) {
             : next;
         }),
       onStatus: (status) => setConnected(status === 'open'),
-      // A frame the browser cannot read is a contract problem worth seeing in
-      // the console, but never a reason to stop showing the rest of the log.
+      // A frame the browser cannot read is a contract problem worth
+      // reporting, but never a reason to stop showing the rest of the log.
       onError: (error) =>
-        console.warn('ignoring an unreadable comms frame', error),
+        reportWarning('comms.frame', { caught: error }),
       // A refused token closes the socket without saying why.
       onUnexpectedClose: () => void api.recheckAuth(),
     });

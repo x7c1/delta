@@ -3,6 +3,7 @@ import { Button, cn } from '@delta/ui-kit';
 import { ApiError } from '@delta/api-client';
 import type { PermissionDecision } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
+import { reportError } from '../../reporting/report';
 import type { PermissionNotice as Notice } from '../../store/liveStore';
 import { escapeInvisible, headingText } from './permissionText';
 import {
@@ -228,8 +229,8 @@ export function PermissionNoticeCard({
         setScopeRefused(true);
         return;
       }
-      // A transient failure: log and leave the buttons usable for a retry.
-      console.error('permission decision failed', err);
+      // A transient failure: report it and leave the buttons usable for a retry.
+      reportError('permission.decide', { caught: err });
     });
   };
 

@@ -4,6 +4,8 @@ import { queryKeys, useApplySessionBoardOpsMutation } from '@delta/api-client';
 import type { SessionId } from '@delta/model';
 import type { Board, BoardOp, BoardResponse } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
+import type { OperationName } from '../../reporting/failureReport';
+import { reportError, reportWarning } from '../../reporting/report';
 import { EMPTY_HISTORY, historyEntry, recordEdit, type BoardHistory } from './history';
 import { notePersonRevision } from './personRevisions';
 
@@ -39,6 +41,15 @@ export interface WriteReport {
   /** Read the board again: a refused post may mean it changed meanwhile. */
   refetch: () => void;
 }
+
+type WriteKind = 'edit' | 'undo' | 'redo';
+
+/** How each kind of write is reported, and named to the user, when refused. */
+const WRITES = {
+  edit: { operation: 'board.edit', what: 'change the board' },
+  undo: { operation: 'board.undo', what: 'undo' },
+  redo: { operation: 'board.redo', what: 'redo' },
+} as const satisfies Record<WriteKind, { operation: OperationName; what: string }>;
 
 /**
  * The writer of the boards of `sessionId`. Every post goes through the API
@@ -79,19 +90,20 @@ export function useBoardWriter(sessionId: SessionId, report: WriteReport): Board
     // Run `step` once every post asked for before it has been answered.
     const enqueue = (step: () => Promise<void>) => {
       queue.current = queue.current.then(step).catch((error: unknown) => {
-        console.error('could not write the board', error);
+        reportError('board.write', { caught: error });
       });
     };
     // Post `ops` to the board at `path`; the answer, or `undefined` when it
-    // was refused (which is reported as `what` failing).
-    const post = async (path: string, ops: BoardOp[], what: string) => {
+    // was refused (which is reported under the operation of `kind`).
+    const post = async (path: string, ops: BoardOp[], kind: WriteKind) => {
       reported.current.error(null);
       try {
         const answer = await mutateAsync({ path, ops });
         notePersonRevision(sessionId, path, answer.revision);
         return answer;
       } catch (error) {
-        console.warn(`could not ${what}`, path, error);
+        const { operation, what } = WRITES[kind];
+        reportWarning(operation, { caught: error, details: { path } });
         const message = error instanceof Error ? error.message : String(error);
         reported.current.error(`Could not ${what}: ${message}`);
         reported.current.refetch();
@@ -133,13 +145,14 @@ export function useBoardWriter(sessionId: SessionId, report: WriteReport): Board
           if (ops.length === 0) {
             return;
           }
-          const answer = await post(path, ops, 'change the board');
+          const answer = await post(path, ops, 'edit');
           if (answer === undefined) {
             onRefused?.();
             return;
           }
           if (before === undefined) {
-            console.warn('no board before the edit to undo it against', path);
+            // The edit stays, but there is nothing to compute its undo from.
+            reportWarning('board.history-base', { details: { path } });
             return;
           }
           try {
@@ -147,7 +160,7 @@ export function useBoardWriter(sessionId: SessionId, report: WriteReport): Board
           } catch (error) {
             // The board read before the post did not have what the edit
             // touched; the edit stays, it just cannot be undone.
-            console.warn('could not record the edit to undo it', path, error);
+            reportWarning('board.history', { caught: error, details: { path } });
           }
         }),
       undo: (path: string) => step(path, 'undo'),
