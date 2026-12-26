@@ -78,6 +78,8 @@ fn login_env_from(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
 
     fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -170,15 +172,26 @@ mod tests {
     }
 
     /// End to end against `/bin/sh`: the shell's `PATH` comes back as a pair,
-    /// and the process environment is exactly what it was.
+    /// and the process environment is what it was.
     #[test]
     fn reading_a_real_shell_leaves_the_process_environment_untouched() {
-        let before: Vec<_> = std::env::vars_os().collect();
+        // Tests running beside this one in the same process set and remove
+        // these, so they may differ for reasons that are not the shell's.
+        const CHANGED_BY_OTHER_TESTS: [&str; 3] = [
+            "DESKTOP_STARTUP_ID",
+            "WEBKIT_SKIA_GPU_PAINTING_THREADS",
+            "XDG_ACTIVATION_TOKEN",
+        ];
+        let environment = || -> BTreeMap<OsString, OsString> {
+            std::env::vars_os()
+                .filter(|(name, _)| !CHANGED_BY_OTHER_TESTS.iter().any(|other| name == other))
+                .collect()
+        };
+        let before = environment();
 
         let env = read_login_env_from("/bin/sh".into());
 
-        let after: Vec<_> = std::env::vars_os().collect();
-        assert_eq!(before, after);
+        assert_eq!(before, environment());
         assert!(env
             .vars
             .iter()

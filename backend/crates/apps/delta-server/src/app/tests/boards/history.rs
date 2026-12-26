@@ -144,6 +144,7 @@ async fn changes_through_either_endpoint_are_recorded_with_their_author() {
             "renamed_from": "API",
             "note": { "change": "kept" },
             "lane": { "change": "kept" },
+            "group": { "change": "kept" },
         })
     );
 }

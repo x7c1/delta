@@ -179,8 +179,8 @@ declare_endpoints! {
     ListSessionCommentThreads: GET "/api/sessions/{id}/board/threads",
         response = WireSessionCommentThreadsResponse;
 
-    /// Starts a thread on a node, edge or lane of the board at `?path=` with a
-    /// person's first comment, as `StartCommentThread` does for the agent;
+    /// Starts a thread on a node, edge, lane or group of the board at `?path=`
+    /// with a person's first comment, as `StartCommentThread` does for the agent;
     /// answers the thread and whether the agent was told of the comment.
     StartSessionCommentThread: POST "/api/sessions/{id}/board/threads",
         request = WireStartCommentThreadRequest,
@@ -480,8 +480,8 @@ declare_endpoints! {
     /// not on the board is left out, not deleted.
     ListCommentThreads: GET "/board/board/threads", response = WireCommentThreadsResponse;
 
-    /// Starts a thread on a node, edge or lane of the board at `?path=` with the
-    /// agent's first comment; answers the thread. A target the board does
+    /// Starts a thread on a node, edge, lane or group of the board at `?path=`
+    /// with the agent's first comment; answers the thread. A target the board does
     /// not have is refused.
     StartCommentThread: POST "/board/board/threads",
         request = WireStartCommentThreadRequest,

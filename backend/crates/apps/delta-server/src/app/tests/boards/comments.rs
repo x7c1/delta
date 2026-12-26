@@ -1,5 +1,5 @@
-//! The comment threads on a board's nodes, edges and lanes, as the agent lists,
-//! starts, reads and replies to them (`/board/board/threads…`), and the count
+//! The comment threads on a board's nodes, edges, lanes and groups, as the agent
+//! lists, starts, reads and replies to them (`/board/board/threads…`), and the count
 //! of threads awaiting a reply on `GET /board/board`.
 
 use delta_model::MAX_COMMENT_BODY_CHARS;
@@ -226,7 +226,7 @@ async fn a_thread_whose_target_left_the_board_is_left_out() {
 }
 
 #[tokio::test]
-async fn a_thread_about_a_lane_is_named_by_it_and_goes_and_comes_back_with_it() {
+async fn a_thread_about_a_lane_or_a_group_goes_and_comes_back_with_it() {
     let board = Commented::new().await;
     let ops = |op: serde_json::Value| {
         let body = serde_json::json!({ "ops": [op] });
@@ -238,24 +238,48 @@ async fn a_thread_about_a_lane_is_named_by_it_and_goes_and_comes_back_with_it() 
             assert_eq!(status, StatusCode::OK, "{body}");
         }
     };
-    let add = serde_json::json!({ "op": "add-lane", "id": "backend", "label": "Backend" });
-    ops(add.clone()).await;
+    for kind in ["lane", "group"] {
+        let add = serde_json::json!({
+            "op": format!("add-{kind}"), "id": "backend", "label": "Backend",
+        });
+        ops(add.clone()).await;
 
-    let (status, started) = board.start("lane", "backend", "Who owns this?").await;
-    assert_eq!(status, StatusCode::OK, "{started}");
-    let target =
-        serde_json::json!({ "kind": "lane", "lane": { "id": "backend", "label": "Backend" } });
-    assert_eq!(started["target"], target);
-    let id = started["id"].as_str().unwrap();
-    board.person_replies(id, "The API team.").await;
-    let listing = board.list().await;
-    assert_eq!(listed_ids(&listing), vec![id]);
-    assert_eq!(listing["threads"][0]["target"], target);
+        let (status, started) = board.start(kind, "backend", "Who owns this?").await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        let target =
+            serde_json::json!({ "kind": kind, kind: { "id": "backend", "label": "Backend" } });
+        assert_eq!(started["target"], target);
+        let id = started["id"].as_str().unwrap();
+        board.person_replies(id, "The API team.").await;
+        let listing = board.list().await;
+        assert_eq!(listed_ids(&listing), vec![id]);
+        assert_eq!(listing["threads"][0]["target"], target);
+        assert_eq!(listing["threads"][0]["comments"], 2);
 
-    ops(serde_json::json!({ "op": "remove-lane", "id": "backend" })).await;
-    assert!(listed_ids(&board.list().await).is_empty());
-    ops(add).await;
-    assert_eq!(listed_ids(&board.list().await), vec![id]);
+        // The browser starts one with the same target.
+        let threads = "/api/sessions/sess-a/board/threads?path=a.board.json";
+        let (status, by_person) = send(
+            &board.state,
+            Some(&bearer()),
+            "POST",
+            threads,
+            Some(serde_json::json!({
+                "target": { "kind": kind, "id": "backend" }, "body": "And the budget?",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{by_person}");
+        assert_eq!(by_person["target"], target);
+
+        let remove = serde_json::json!({ "op": format!("remove-{kind}"), "id": "backend" });
+        ops(remove.clone()).await;
+        assert!(listed_ids(&board.list().await).is_empty());
+        let (status, body) = board.reply(id, "hello").await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        ops(add).await;
+        assert_eq!(listed_ids(&board.list().await).len(), 2);
+        ops(remove).await;
+    }
 }
 
 #[tokio::test]
@@ -265,6 +289,7 @@ async fn a_target_not_on_the_board_is_refused() {
         ("node", "nope", "unknown_node"),
         ("edge", "api", "unknown_edge"),
         ("lane", "api", "unknown_lane"),
+        ("group", "api", "unknown_group"),
     ] {
         let (status, body) = board.start(kind, id, "x").await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");

@@ -1,23 +1,27 @@
-//! A board's nodes, edges and lanes looked up by id.
+//! A board's nodes, edges, lanes and groups looked up by id.
 
 use std::collections::HashMap;
 
-use super::{Board, Edge, EdgeId, EdgeMention, Lane, LaneId, Node, NodeId, NodeMention};
+use super::{
+    Board, Edge, EdgeId, EdgeMention, Group, GroupId, Lane, LaneId, Node, NodeId, NodeMention,
+};
 
-/// The nodes, edges and lanes of a board, by id, for resolving many ids
+/// The nodes, edges, lanes and groups of a board, by id, for resolving many ids
 /// against one board without searching its vectors each time.
 ///
 /// Where a board breaks the uniqueness rule, an id resolves to its first node,
-/// edge or lane, as [`Board::node`], [`Board::edge`] and [`Board::lane`] do.
+/// edge, lane or group, as [`Board::node`], [`Board::edge`], [`Board::lane`]
+/// and [`Board::group`] do.
 #[derive(Debug)]
 pub struct BoardIndex<'a> {
     nodes: HashMap<&'a NodeId, &'a Node>,
     edges: HashMap<&'a EdgeId, &'a Edge>,
     lanes: HashMap<&'a LaneId, &'a Lane>,
+    groups: HashMap<&'a GroupId, &'a Group>,
 }
 
 impl<'a> BoardIndex<'a> {
-    /// The index of `board`'s nodes, edges and lanes.
+    /// The index of `board`'s nodes, edges, lanes and groups.
     pub fn new(board: &'a Board) -> BoardIndex<'a> {
         let mut nodes = HashMap::with_capacity(board.nodes.len());
         for node in &board.nodes {
@@ -31,10 +35,15 @@ impl<'a> BoardIndex<'a> {
         for lane in &board.lanes {
             lanes.entry(&lane.id).or_insert(lane);
         }
+        let mut groups = HashMap::with_capacity(board.groups.len());
+        for group in &board.groups {
+            groups.entry(&group.id).or_insert(group);
+        }
         BoardIndex {
             nodes,
             edges,
             lanes,
+            groups,
         }
     }
 
@@ -51,6 +60,11 @@ impl<'a> BoardIndex<'a> {
     /// The lane with this id, if any.
     pub fn lane(&self, id: &LaneId) -> Option<&'a Lane> {
         self.lanes.get(id).copied()
+    }
+
+    /// The group with this id, if any.
+    pub fn group(&self, id: &GroupId) -> Option<&'a Group> {
+        self.groups.get(id).copied()
     }
 
     /// The node `id` as a description names it, as [`Board::mention_node`]

@@ -115,6 +115,7 @@ export type { ErasedItems } from './generated/ErasedItems';
 // `/api/sessions/{id}/boards` and `/api/sessions/{id}/board` answer, shared
 // with the agent's board API (`/board/*`).
 export type { Board } from './generated/Board';
+export type { BoardGroup } from './generated/BoardGroup';
 export type { BoardLane } from './generated/BoardLane';
 export type { BoardNode } from './generated/BoardNode';
 export type { BoardEdge } from './generated/BoardEdge';
@@ -129,8 +130,8 @@ export type { BoardErrorBody } from './generated/BoardErrorBody';
 export type { CreateBoardRequest } from './generated/CreateBoardRequest';
 export type { BoardChangeAuthor } from './generated/BoardChangeAuthor';
 
-// The comment threads on a board's nodes and edges, as the browser's
-// `/api/sessions/{id}/board/threads…` reads and writes them.
+// The comment threads on a board's nodes, edges, lanes and groups, as the
+// browser's `/api/sessions/{id}/board/threads…` reads and writes them.
 export type { Comment } from './generated/Comment';
 export type { CommentAuthor } from './generated/CommentAuthor';
 export type { CommentRequest } from './generated/CommentRequest';

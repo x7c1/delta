@@ -48,8 +48,8 @@ export class Removals {
    * Returns `next` with everything still being removed merged back in, in
    * the order `shown` had, so a layout of it keeps the picture as it was;
    * an edge is merged back only while both its ends are on the board. A node
-   * keeps its lane, unless `next` no longer has that lane: a removed lane goes
-   * at once.
+   * keeps its lane or its group, unless `next` no longer has it: a removed lane
+   * or group goes at once.
    */
   take(next: Board, shown: Board | null): WithRemovals {
     const previous = this.last;
@@ -78,9 +78,12 @@ export class Removals {
       return { board: next, removing: { nodes: new Set(), edges: new Set() } };
     }
     const lanes = new Set(next.lanes.map((lane) => lane.id));
-    const nodes = inOrder(shown.nodes, next.nodes, this.nodes).map((node) =>
-      node.lane === null || lanes.has(node.lane) ? node : { ...node, lane: null },
-    );
+    const groups = new Set(next.groups.map((group) => group.id));
+    const nodes = inOrder(shown.nodes, next.nodes, this.nodes).map((node) => ({
+      ...node,
+      lane: node.lane !== null && lanes.has(node.lane) ? node.lane : null,
+      group: node.group !== null && groups.has(node.group) ? node.group : null,
+    }));
     const present = new Set(nodes.map((node) => node.id));
     const edges = inOrder(shown.edges, next.edges, this.edges).filter(
       (edge) => present.has(edge.from) && present.has(edge.to),

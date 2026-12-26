@@ -30,6 +30,7 @@ import { ConnectionTarget } from './ConnectionTarget';
 import { draftItem } from './draft';
 import { EditActionsContext } from './editActions';
 import { isEdge, isLane, isNode, labelEdit, sameItem, type BoardItem } from './items';
+import { laneSiblings } from './laneSiblings';
 import { anyNodeMoved, type Point, type Rect } from './layout';
 import { MAX_TEXT_WIDTH } from './measure';
 import type { BoardEditor } from './useBoardEditor';
@@ -442,6 +443,7 @@ export function BoardView({
   const lanes = placed.board.lanes.filter((lane) => !isLane(placed.draft, lane.id));
   const laneOf = (id: string) => placed.board.nodes.find((node) => node.id === id)?.lane ?? null;
   const selectedLane = selected?.kind === 'lane' ? selected.id : null;
+  const selectedSiblings = selectedLane === null ? [] : laneSiblings(lanes, selectedLane);
   const laneRect = selectedLane === null ? undefined : placed.layout.lanes.get(selectedLane);
   const laneName = laneRect && laneNameRect(laneRect);
   const laneInput = laneRect === undefined ? undefined : laneInputRect(laneRect);
@@ -655,8 +657,8 @@ export function BoardView({
           {selectedLane !== null && laneName !== undefined && toolbarShown && !posting && (
             <LaneToolbar
               rect={laneName}
-              first={lanes[0]?.id === selectedLane}
-              last={lanes.at(-1)?.id === selectedLane}
+              first={selectedSiblings[0]?.id === selectedLane}
+              last={selectedSiblings.at(-1)?.id === selectedLane}
               onMove={(direction) => {
                 // The button may be disabled once the lane has moved.
                 drawing.current?.focus({ preventScroll: true });

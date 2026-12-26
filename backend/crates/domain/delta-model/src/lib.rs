@@ -18,9 +18,10 @@ mod agent_provider;
 pub use agent_provider::AgentProvider;
 mod board;
 pub use board::{
-    Applied, Board, BoardError, BoardId, BoardIndex, BoardOp, Edge, EdgeId, EdgeMention, IdKind,
-    IdMint, Lane, LaneChange, LaneId, LaneMention, LaneMove, Node, NodeId, NodeMention, NoteChange,
-    OpDescription, TextField, MAX_BOARD_ID_BYTES,
+    Applied, Board, BoardError, BoardId, BoardIndex, BoardOp, Edge, EdgeId, EdgeMention, Group,
+    GroupChange, GroupId, GroupMember, GroupMention, IdKind, IdMint, Lane, LaneChange, LaneId,
+    LaneMention, LaneMove, Node, NodeId, NodeMention, NoteChange, OpDescription, TextField,
+    MAX_BOARD_ID_BYTES,
 };
 mod board_comment;
 pub use board_comment::{

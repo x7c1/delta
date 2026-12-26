@@ -238,7 +238,7 @@ export function useSessionCommentThreadsQuery(
 /**
  * One comment thread of a session's board with all its comments
  * (`GET /api/sessions/{id}/board/threads/{thread_id}?path=`), refetched as
- * {@link useSessionCommentThreadsQuery} is. A thread whose node or edge left
+ * {@link useSessionCommentThreadsQuery} is. A thread whose target left
  * the board is the query's error (an `ApiError`, `404`). Disabled while no
  * session, path or thread is given.
  */
@@ -260,7 +260,7 @@ export function useSessionCommentThreadQuery(
   });
 }
 
-/** A thread to start on a node or edge of one of a session's boards. */
+/** A thread to start on a node, edge, lane or group of one of a session's boards. */
 export interface StartSessionCommentThread {
   path: string;
   target: CommentTargetRef;
@@ -325,7 +325,7 @@ export function startSessionCommentThreadOptions(
 }
 
 /**
- * Start a thread on a node or edge of one of a session's boards with the
+ * Start a thread on a node, edge, lane or group of one of a session's boards with the
  * person's first comment (`POST /api/sessions/{id}/board/threads?path=`). A
  * refused target or body is the mutation's error (an `ApiError`, `422`).
  */

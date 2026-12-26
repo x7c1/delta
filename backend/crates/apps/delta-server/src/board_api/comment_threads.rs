@@ -117,9 +117,9 @@ impl CommentThreads {
     /// with this caller's first comment, answering the thread.
     ///
     /// A body that is empty or too long is refused (`422`,
-    /// `comment_refused`), as is a node, edge or lane the board does not have
-    /// (`unknown_node` / `unknown_edge`, as an operation naming it is
-    /// refused).
+    /// `comment_refused`), as is a node, edge, lane or group the board does not
+    /// have (with the kind an operation naming it is refused with, such as
+    /// `unknown_node`).
     pub(super) async fn start(
         &self,
         state: &AppState,
@@ -253,7 +253,8 @@ pub(super) async fn shown_threads(
         .await
         .map_err(|source| comment_store(board, source))?;
     // One index per listing, so that resolving every thread's target is
-    // linear in threads, nodes, edges and lanes rather than their product.
+    // linear in threads, nodes, edges, lanes and groups rather than their
+    // product.
     let index = BoardIndex::new(board);
     let mut shown: Vec<(CommentThreadSummary, CommentTargetMention)> = threads
         .into_iter()
@@ -262,7 +263,8 @@ pub(super) async fn shown_threads(
             Some((thread, target))
         })
         .collect();
-    // Stable, so each group keeps the store's most-recent-first order.
+    // Stable, so both the awaiting and the other threads keep the store's
+    // most-recent-first order.
     shown.sort_by_key(|(thread, _)| !thread.awaits_reply());
     Ok(shown)
 }

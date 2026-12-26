@@ -184,6 +184,7 @@ fn add_lane() {
             id: None,
             label: "Shop".into(),
             before: None,
+            group: None,
         }
     );
     assert_eq!(
@@ -201,6 +202,7 @@ fn add_lane() {
             id: Some("shop".into()),
             label: "Shop".into(),
             before: Some("depot".into()),
+            group: None,
         }
     );
     assert_usage_error(&["add-lane", "a.board.json"], Some("add-lane"));
@@ -217,6 +219,7 @@ fn set_lane() {
         id: "shop".into(),
         label: label.map(Into::into),
         before: before.map(|before| before.map(Into::into)),
+        group: None,
     };
     assert_eq!(
         change(&["set-lane", "a.board.json", "shop", "--label", "Store"]),
@@ -274,6 +277,7 @@ fn add_node() {
             label: "Order".into(),
             note: None,
             lane: None,
+            group: None,
         }
     );
     assert_eq!(
@@ -294,6 +298,7 @@ fn add_node() {
             label: "Order".into(),
             note: Some("-- a note --".into()),
             lane: Some("shop".into()),
+            group: None,
         }
     );
     assert_usage_error(&["add-node", "a.board.json"], Some("add-node"));
@@ -317,6 +322,7 @@ fn set_node() {
             label: Some("Order".into()),
             note: None,
             lane: None,
+            group: None,
         }
     );
     assert_eq!(
@@ -326,6 +332,7 @@ fn set_node() {
             label: None,
             note: Some(Some("n".into())),
             lane: None,
+            group: None,
         }
     );
     assert_eq!(
@@ -335,6 +342,7 @@ fn set_node() {
             label: None,
             note: Some(None),
             lane: None,
+            group: None,
         }
     );
     assert_eq!(
@@ -344,6 +352,7 @@ fn set_node() {
             label: None,
             note: None,
             lane: Some(Some("shop".into())),
+            group: None,
         }
     );
     assert_eq!(
@@ -353,6 +362,7 @@ fn set_node() {
             label: None,
             note: None,
             lane: Some(None),
+            group: None,
         }
     );
     assert_usage_error(

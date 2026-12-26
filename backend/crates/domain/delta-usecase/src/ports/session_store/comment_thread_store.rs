@@ -1,4 +1,4 @@
-//! The comment threads on the nodes, edges and lanes of each board.
+//! The comment threads on the nodes, edges, lanes and groups of each board.
 
 use async_trait::async_trait;
 
@@ -8,8 +8,8 @@ use super::{CommentThreadRead, CommentThreadSummary, NewComment, SessionStore};
 use crate::error::Result;
 
 /// The comment threads of each board, keyed by the board's own id (the `id`
-/// in its file), each about one node, edge or lane of it and holding its comments
-/// in the order they were written.
+/// in its file), each about one node, edge, lane or group of it and holding
+/// its comments in the order they were written.
 ///
 /// One of the concerns [`SessionStore`] gathers. A thread is not tied to a
 /// session: deleting the session a comment was written from leaves the

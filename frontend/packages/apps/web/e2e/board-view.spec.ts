@@ -156,7 +156,14 @@ async function putInLanes(
         const body = (await response.json()) as { board: { nodes: { id: string }[] } };
         const nodes = body.board.nodes.map((node) => ({ ...node, lane: laneOf[node.id] ?? null }));
         return Response.json(
-          { ...body, board: { ...body.board, lanes, nodes } },
+          {
+            ...body,
+            board: {
+              ...body.board,
+              lanes: lanes.map((lane) => ({ ...lane, group: null })),
+              nodes,
+            },
+          },
           { headers: response.headers },
         );
       };

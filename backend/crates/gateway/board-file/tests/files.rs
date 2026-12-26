@@ -21,12 +21,14 @@ fn board() -> Board {
             label: "顧客".to_owned(),
             note: Some("書店で\n買い物をする人".to_owned()),
             lane: None,
+            group: None,
         },
         BoardOp::AddNode {
             id: None,
             label: "注文".to_owned(),
             note: None,
             lane: None,
+            group: None,
         },
         BoardOp::AddEdge {
             id: None,

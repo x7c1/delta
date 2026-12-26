@@ -13,10 +13,11 @@ export function lanedBoard(lanes: string[], nodes: string[], edges: string[]): B
   return {
     id: 'b-lanes',
     title: 'Lanes',
-    lanes: lanes.map((id): BoardLane => ({ id, label: id })),
+    groups: [],
+    lanes: lanes.map((id): BoardLane => ({ id, label: id, group: null })),
     nodes: nodes.map((spec): BoardNode => {
       const [id, lane = null] = spec.split('/').reverse();
-      return { id, label: id, note: null, lane };
+      return { id, label: id, note: null, lane, group: null };
     }),
     edges: edges.map((spec, index): BoardEdge => {
       const [ends, label = null] = spec.split(':');

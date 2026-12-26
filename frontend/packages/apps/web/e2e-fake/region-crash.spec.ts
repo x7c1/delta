@@ -81,7 +81,7 @@ test('a board the page cannot draw leaves the conversation usable, and is logged
 
 test('a board whose code did not load is loaded when tried again', async ({ page }) => {
   await answerBoard(page, {
-    board: { id: 'b-1', title: 'Sound', lanes: [], nodes: [], edges: [] },
+    board: { id: 'b-1', title: 'Sound', groups: [], lanes: [], nodes: [], edges: [] },
     revision: 'r1',
   });
   let offline = true;

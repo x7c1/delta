@@ -37,8 +37,9 @@ function placedBoard(labels: string[], width: number): PlacedBoard {
   const board: Board = {
     id: 'board',
     title: 'Board',
+    groups: [],
     lanes: [],
-    nodes: labels.map((label, index) => ({ id: `n${index}`, label, note: null, lane: null })),
+    nodes: labels.map((label, index) => ({ id: `n${index}`, label, note: null, lane: null, group: null })),
     edges: [{ id: 'e0', from: 'n0', to: 'n1', label: null }],
   };
   const rects = new Map<string, Rect>(
