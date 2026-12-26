@@ -45,13 +45,22 @@ reset:
 
 # --- Serve the built frontend from delta-server --------------------------------
 
-## web-dist: build the web SPA (and the workspace libraries it needs) into frontend/packages/apps/web/dist for the embedded server, with the licence list Settings → About shows (complete only with cargo-about installed and the Rust toolchain's standard library notice found; DELTA_BUILD_ORIGIN=release refuses an incomplete one)
+## web-dist: build the web SPA (and the workspace libraries it needs) into frontend/packages/apps/web/dist for the embedded server, with the licence list Settings → About shows (complete only with cargo-about installed and the Rust toolchain's standard library notice found; DELTA_BUILD_ORIGIN=release refuses an incomplete one), and keep its source maps outside the checkout for `make resolve-stack`
 # Mock mode and a foreign API base are dev-only knobs: unset them so an exported
 # value in the caller's shell cannot leak into the build the server embeds.
+# The maps are moved out before the licences are collected, so that a release
+# build refused for an incomplete list has still made its maps.
 .PHONY: web-dist
 web-dist:
-	cd frontend && env -u VITE_API_MOCK -u VITE_API_BASE_URL pnpm --filter "@delta/web..." build
+	cd frontend && env -u VITE_API_MOCK -u VITE_API_BASE_URL DELTA_WEB_SOURCE_MAPS=1 pnpm --filter "@delta/web..." build
+	cd frontend && pnpm --filter @delta/web run keep-source-maps
 	cd frontend && pnpm --filter @delta/web run collect-licenses
+
+## resolve-stack: read a frontend stack, or a line of the server's log, from standard input and print it with the places in the source (needs the source maps `make web-dist` keeps; see docs/guides/development/logging.md)
+# Not through pnpm, which prints its own lines to standard output.
+.PHONY: resolve-stack
+resolve-stack:
+	@node frontend/packages/apps/web/source-maps/resolve.ts
 
 ## server-embedded: release-build delta-server with the built SPA compiled in (`embed-web`); serves the app at http://127.0.0.1:7878/
 .PHONY: server-embedded

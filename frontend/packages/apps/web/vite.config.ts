@@ -6,6 +6,7 @@ import { bundleBudget } from './bundle-budget.ts';
 import { NPM_LICENSES_FILE } from './licenses/npmLicensesFile.ts';
 import { pageBuild } from './page-build.ts';
 import { workerPackages } from './licenses/workerPackages.ts';
+import { workspaceSourceMaps } from './source-maps/workspaceSourceMaps.ts';
 
 // The Delta server the dev server proxies to. DELTA_PORT lets a non-default
 // backend be targeted — used by the fake-mode e2e suite, which boots its
@@ -64,16 +65,24 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    workspaceSourceMaps(),
     bundleBudget(BUNDLE_BUDGET_KB, CHUNK_BUDGETS_KB),
     workerLicenses.main,
   ],
   worker: {
     plugins: () => [
+      workspaceSourceMaps(),
       bundleBudget(BUNDLE_BUDGET_KB, CHUNK_BUDGETS_KB),
       workerLicenses.worker,
     ],
   },
   build: {
+    // Set by `make web-dist`, which moves the maps out of `dist/` afterwards for
+    // `make resolve-stack` to use (`source-maps/`). Any other build makes none,
+    // because `embed-web` compiles in whatever is in `dist/`. `hidden`: the files
+    // carry no reference to a map. The files and their names are the same with
+    // and without maps.
+    sourcemap: process.env.DELTA_WEB_SOURCE_MAPS === '1' ? 'hidden' : false,
     // The bundled npm packages with their licences, which `licenses/collect.ts`
     // (run by `make web-dist`) turns into the list Settings → About shows.
     license: { fileName: NPM_LICENSES_FILE },

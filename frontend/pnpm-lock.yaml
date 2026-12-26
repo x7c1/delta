@@ -81,6 +81,9 @@ importers:
       '@delta/api-mocks':
         specifier: workspace:*
         version: link:../../testing/api-mocks
+      '@jridgewell/trace-mapping':
+        specifier: ^0.3.31
+        version: 0.3.31
       '@playwright/test':
         specifier: ^1.66.1
         version: 1.66.1

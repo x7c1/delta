@@ -516,7 +516,7 @@ of its configs. Each package under `frontend/packages/` uses the same layout:
 | `tsconfig.json` | Nothing itself: a solution config whose `references` list the package's other configs | — |
 | `tsconfig.build.json` | The package's entry point (`src/index.ts`; `src/main.tsx` in `@delta/web`) and everything it imports | `dist/` (`dist-types/` in `@delta/web`) |
 | `tsconfig.test.json` | All of `src/`, tests and test helpers included; extends the build config | nothing |
-| `tsconfig.node.json` | Files outside `src/` that run under Node: tool configs (`vite.config.ts`, `vitest.config.ts`, `playwright*.config.ts`), the Playwright suites and their helpers, the licence collection (`licenses/`). Only in packages that have such files | nothing |
+| `tsconfig.node.json` | Files outside `src/` that run under Node: tool configs (`vite.config.ts`, `vitest.config.ts`, `playwright*.config.ts`), the Playwright suites and their helpers, the licence collection (`licenses/`), the source map tools (`source-maps/`). Only in packages that have such files | nothing |
 
 The build config lists entry points in `files` rather than all of `src` so that
 tests never reach the emitted output; the test config is what makes sure no

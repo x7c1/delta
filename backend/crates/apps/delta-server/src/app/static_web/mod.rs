@@ -189,3 +189,41 @@ fn file_response(content_type: &'static str, cache: &'static str, body: Bytes) -
     )
         .into_response()
 }
+
+#[cfg(all(test, feature = "embed-web"))]
+mod embedded_build_tests {
+    use super::*;
+
+    fn files(dir: &'static Dir<'static>) -> Vec<&'static include_dir::File<'static>> {
+        dir.files().chain(dir.dirs().flat_map(files)).collect()
+    }
+
+    /// The maps contain the sources and are several times larger than the code.
+    /// `make web-dist` moves them out of `dist/`, and a plain `pnpm build`
+    /// makes none.
+    #[test]
+    fn holds_no_source_map_and_no_reference_to_one() {
+        let files = files(&BUILT);
+        assert!(
+            files
+                .iter()
+                .any(|file| file.path().extension().is_some_and(|ext| ext == "js")),
+            "the build has JavaScript files to look at",
+        );
+        for file in files {
+            let path = file.path().display();
+            assert!(
+                file.path().extension().is_none_or(|ext| ext != "map"),
+                "{path} is a source map",
+            );
+            let reference = b"sourceMappingURL";
+            assert!(
+                !file
+                    .contents()
+                    .windows(reference.len())
+                    .any(|window| window == reference),
+                "{path} refers to a source map",
+            );
+        }
+    }
+}

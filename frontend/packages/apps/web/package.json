@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.build.json && vite build",
+    "keep-source-maps": "node source-maps/keep.ts",
     "collect-licenses": "node licenses/collect.ts",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run --passWithNoTests",
@@ -37,6 +38,7 @@
   },
   "devDependencies": {
     "@delta/api-mocks": "workspace:*",
+    "@jridgewell/trace-mapping": "^0.3.31",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
