@@ -59,7 +59,9 @@ describe('ApiClient board comments', () => {
     const result = await client.getSessionCommentThreads('sess 1', 'docs/a b.board.json');
 
     expect(result).toEqual(LISTING);
-    expect(fetchFn).toHaveBeenCalledWith(`${BASE}${QUERY}`, undefined);
+    expect(fetchFn).toHaveBeenCalledWith(`${BASE}${QUERY}`, {
+      cache: 'no-store',
+    });
   });
 
   it('starts a thread with the target and the body', async () => {

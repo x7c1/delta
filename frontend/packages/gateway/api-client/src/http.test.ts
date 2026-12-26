@@ -54,7 +54,7 @@ describe('ApiClient', () => {
     // No params: the first page is requested with a bare path.
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/sessions',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -68,7 +68,7 @@ describe('ApiClient', () => {
 
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/sessions?cursor=a%20b%2Fc&limit=30',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -82,7 +82,7 @@ describe('ApiClient', () => {
 
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/sessions?limit=10',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -96,12 +96,12 @@ describe('ApiClient', () => {
     expect(fetchFn).toHaveBeenNthCalledWith(
       1,
       'http://localhost/api/sessions/sess-1/open',
-      { method: 'POST' },
+      { method: 'POST', cache: 'no-store' },
     );
     expect(fetchFn).toHaveBeenNthCalledWith(
       2,
       'http://localhost/api/sessions/sess-1/close',
-      { method: 'POST' },
+      { method: 'POST', cache: 'no-store' },
     );
   });
 
@@ -116,7 +116,7 @@ describe('ApiClient', () => {
 
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/sessions/sess-1',
-      { method: 'DELETE' },
+      { method: 'DELETE', cache: 'no-store' },
     );
   });
 
@@ -156,7 +156,7 @@ describe('ApiClient', () => {
     expect(fetchFn).toHaveBeenNthCalledWith(
       1,
       'http://localhost/api/sessions/prune?older_than_days=30&statuses=ended%2Cfailed',
-      undefined,
+      { cache: 'no-store' },
     );
     expect(fetchFn).toHaveBeenNthCalledWith(
       2,
@@ -209,7 +209,7 @@ describe('ApiClient', () => {
 
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/sessions/sess-1/threads',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -239,7 +239,7 @@ describe('ApiClient', () => {
     expect(result.sends[0].status).toBe('queued');
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/sessions/sess-1/sends',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -375,7 +375,7 @@ describe('ApiClient', () => {
     // No path param: the default directory is requested with a bare path.
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/workdir/list',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -393,7 +393,7 @@ describe('ApiClient', () => {
 
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/workdir/list?path=%2Fhome%2Fdev%2Fmy%20projects',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -413,12 +413,12 @@ describe('ApiClient', () => {
     expect(fetchFn).toHaveBeenNthCalledWith(
       1,
       'http://localhost/api/workdir/list?path=%2Fhome%2Fdev&hidden=true',
-      undefined,
+      { cache: 'no-store' },
     );
     expect(fetchFn).toHaveBeenNthCalledWith(
       2,
       'http://localhost/api/workdir/list?hidden=true',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -440,7 +440,7 @@ describe('ApiClient', () => {
     expect(result.workdirs[1].last_used_at).toBeNull();
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/workdir/recent',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -460,7 +460,7 @@ describe('ApiClient', () => {
     expect(result.default_branch).toBe('main');
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/workdir/git?path=%2Fhome%2Fdev%2Fmy%20repo',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -479,7 +479,7 @@ describe('ApiClient', () => {
     expect(result.remote_branches).toEqual(['main', 'develop', 'release/1.0']);
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/workdir/git/branches?path=%2Fhome%2Fdev%2Fmy%20repo',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -674,7 +674,7 @@ describe('ApiClient', () => {
     expect(result.launch_options[0].name).toBe('--plugin-dir');
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/launch-options',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -738,7 +738,7 @@ describe('ApiClient', () => {
     expect(result.prompt_templates[0].text).toBe('Once CI is green, merge.\n');
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/prompt-templates',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 

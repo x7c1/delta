@@ -37,7 +37,7 @@ describe('ApiClient boards', () => {
     expect(result).toEqual({ boards: [], truncated: false });
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/sessions/sess%201/boards',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -50,7 +50,7 @@ describe('ApiClient boards', () => {
     expect(result).toEqual(BOARD);
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/sessions/sess-1/board?path=docs%2Fa%20b.board.json',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 
@@ -275,7 +275,7 @@ describe('ApiClient board layouts', () => {
     await expect(client.getBoardLayout('b-1')).resolves.toEqual(KEPT);
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/boards/b-1/layout',
-      undefined,
+      { cache: 'no-store' },
     );
   });
 

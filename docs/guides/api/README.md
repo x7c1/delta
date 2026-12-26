@@ -149,8 +149,7 @@ Request body:
 ```
 
 - **200 OK** — the code was minted by this server, unused, and minted less than
-  10 minutes ago. It is now spent. Body `{ "token": "<bearer token>" }`, with
-  `Cache-Control: no-store`.
+  10 minutes ago. It is now spent. Body `{ "token": "<bearer token>" }`.
 - **401 Unauthorized** — the code was already used, has expired, or is unknown.
   No body.
 - **400 / 415 / 422** — no JSON body, or one without a `code`.
@@ -161,9 +160,29 @@ Mints a fresh one-time code, for a URL that opens the app
 (`<origin>/#code=<code>`). Requires the bearer token; takes no body. This is
 what `delta-server open-url` calls.
 
-- **200 OK** — body `{ "code": "<one-time code>" }`, with
-  `Cache-Control: no-store`.
+- **200 OK** — body `{ "code": "<one-time code>" }`.
 - **401 Unauthorized** — no valid bearer token.
+
+## HTTP caching
+
+Nothing the API answers is kept in the browser's HTTP cache. That cache
+outlives the build that filled it, so after an upgrade it could hand the new
+page a response in the old build's shape — even after asking the server, since
+an `ETag` names the data and not the shape it is sent in. Both sides keep to
+the rule:
+
+- The server answers every endpoint with `Cache-Control: no-store`, whatever
+  the status, a guard's refusal included.
+- The page requests with `cache: 'no-store'`, so it does not read a response
+  the cache already holds, such as one stored by a build that sent no
+  `Cache-Control`.
+
+A client may still revalidate a response it holds itself: the page sends the
+revision of the board it holds in memory, and an unchanged board is a `304`
+([`GET /api/sessions/{id}/board`](boards.md#get-apisessionsidboard)).
+
+The built frontend's files are not part of the API and
+[are cached by their own rules](#the-built-frontend-embed-web).
 
 ## Conventions
 
