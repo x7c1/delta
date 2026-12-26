@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { bundleBudget } from './bundle-budget.ts';
 import { NPM_LICENSES_FILE } from './licenses/npmLicensesFile.ts';
+import { pageBuild } from './page-build.ts';
 import { workerPackages } from './licenses/workerPackages.ts';
 
 // The Delta server the dev server proxies to. DELTA_PORT lets a non-default
@@ -40,11 +41,11 @@ const contentSecurityPolicy =
 //
 // The board pane is the exception: React Flow, ELK and the layout serve only a
 // pane the user opens now and then, and ELK alone is larger than the rest of
-// the app, so the pane is loaded with `React.lazy`, and ELK runs in a Web
-// Worker (`src/features/board/elkWorker.ts`), a chunk of its own that only a
-// pane laying a board out loads.
+// the app, so the pane is loaded lazily (`src/features/board/BoardRegion.tsx`),
+// and ELK runs in a Web Worker (`src/features/board/elkWorker.ts`), a chunk of
+// its own that only a pane laying a board out loads.
 //
-// The budget still guards against regressions: the main chunk is ~1140 kB
+// The budget still guards against regressions: the main chunk is ~1170 kB
 // today, a dependency bump will not cross 1200 kB, pulling in one more heavy
 // library will. The worker's chunk (`elkWorker`, ~1460 kB: ELK compiled from
 // Java and shipped minified) has its own budget with the same headroom. A
@@ -57,6 +58,9 @@ const CHUNK_BUDGETS_KB = { elkWorker: 1550 };
 const workerLicenses = workerPackages(NPM_LICENSES_FILE);
 
 export default defineConfig({
+  // What the page was built as, for the failures it reports: a page left open
+  // across an upgrade is not the build its server is.
+  define: { __DELTA_PAGE_BUILD__: JSON.stringify(pageBuild()) },
   plugins: [
     react(),
     tailwindcss(),

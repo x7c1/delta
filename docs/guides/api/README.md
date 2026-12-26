@@ -27,6 +27,8 @@ kinds of traffic, and this directory has one page per area:
     app, the storage inventory (where the
     server keeps its files), removing leftover worktrees and migration
     snapshots, and erasing everything Delta left on the machine.
+  - **[failure-reports.md](failure-reports.md)** — the page's unexpected
+    failures, written to the server's log.
 - **[live-channels.md](live-channels.md)** — the browser live channels: a
   WebSocket event stream (`/ws`) carrying `SessionEvent`s, a PTY bridge
   (`/pty`) attaching an xterm.js terminal to a session's tmux pane, and a

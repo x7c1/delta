@@ -12,6 +12,8 @@ export interface PendingLaunchTrust {
 interface LaunchTrustState {
   /** The confirmation on screen, or `null` when none is being asked. */
   pending: PendingLaunchTrust | null;
+  /** How many confirmations were asked for, which tells one from the next. */
+  asked: number;
   /**
    * Show the confirmation for `check` and resolve with the user's answer. A
    * question still on screen when a new one is asked is cancelled first, so
@@ -32,10 +34,11 @@ interface LaunchTrustState {
  */
 export const useLaunchTrustStore = create<LaunchTrustState>((set, get) => ({
   pending: null,
+  asked: 0,
   ask: (check) =>
     new Promise<boolean>((resolve) => {
       get().pending?.resolve(false);
-      set({ pending: { check, resolve } });
+      set({ pending: { check, resolve }, asked: get().asked + 1 });
     }),
   answer: (accepted) => {
     const pending = get().pending;

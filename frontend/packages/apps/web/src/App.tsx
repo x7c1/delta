@@ -3,17 +3,19 @@ import { Button } from '@delta/ui-kit';
 import { ApiProvider } from './data/apiContext';
 import { AuthGate } from './features/auth/AuthGate';
 import type { AuthState } from './features/auth/establishAuth';
-import { LaunchTrustDialog } from './features/launch-trust/LaunchTrustDialog';
-import { NotificationSnackbar } from './features/notifications/NotificationSnackbar';
+import { LaunchTrustRegion } from './features/launch-trust/LaunchTrustRegion';
+import { NotificationRegion } from './features/notifications/NotificationRegion';
 import { ErasedGate } from './features/settings/storage/ErasedGate';
 import { WorkspaceScreen } from './features/workspace/WorkspaceScreen';
 import { ThemeProvider } from './hooks/themeContext';
 import { VisualEffectsProvider } from './hooks/visualEffectsContext';
+import { reportingCaches } from './reporting/entryPoints';
 import { RegionFrame } from './reporting/RegionFrame';
 import { isMacosShell } from './shell';
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
+    ...reportingCaches(),
     defaultOptions: {
       queries: {
         // The live channel drives freshness via cache invalidation, so we do
@@ -69,23 +71,22 @@ function ShellTitleBarStrip() {
  */
 export function App({ auth }: { auth: AuthState }) {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthGate initial={auth}>
-        {(onUnauthorized) => (
-          <ApiProvider onUnauthorized={onUnauthorized}>
-            {/* ThemeProvider owns the singleton subscription to the active theme:
-            it drives <html data-theme="...">, the matchMedia listener for the
-            'system' preference, and the localStorage write — so any consumer
-            (settings picker, xterm bridge) reads the same shared state. */}
-            <ThemeProvider>
-              {/* Mirrors ThemeProvider: derives the effective rich/flat look from
-              the persisted visual-effects setting plus the environment and
-              stamps <html data-effects="…"> so the decorative CSS gates. */}
-              <VisualEffectsProvider>
-                {/* App-wide catch-all: a crash anywhere in the tree degrades to a
-                recoverable notice instead of a blank page. Region-level frames
-                (e.g. the terminal) handle their own failures before reaching here. */}
-                <RegionFrame name="region.app" loading={null} crashed={<AppCrash />}>
+    // App-wide catch-all: a crash in a provider, or outside every region's own
+    // frame, degrades to a recoverable notice instead of a blank page.
+    <RegionFrame name="region.app" loading={null} crashed={() => <AppCrash />}>
+      <QueryClientProvider client={queryClient}>
+        <AuthGate initial={auth}>
+          {(onUnauthorized) => (
+            <ApiProvider onUnauthorized={onUnauthorized}>
+              {/* ThemeProvider owns the singleton subscription to the active theme:
+              it drives <html data-theme="...">, the matchMedia listener for the
+              'system' preference, and the localStorage write — so any consumer
+              (settings picker, xterm bridge) reads the same shared state. */}
+              <ThemeProvider>
+                {/* Mirrors ThemeProvider: derives the effective rich/flat look from
+                the persisted visual-effects setting plus the environment and
+                stamps <html data-effects="…"> so the decorative CSS gates. */}
+                <VisualEffectsProvider>
                   <div className="flex h-full flex-col bg-surface-elevated text-fg">
                     {isMacosShell() && <ShellTitleBarStrip />}
                     {/* Once Settings → Storage erases everything, the server has
@@ -99,19 +100,19 @@ export function App({ auth }: { auth: AuthState }) {
                       asked for alike. Rendered as a fixed overlay
                       outside the workspace layout so a bottom-anchored
                       notification never affects transcript scrolling. */}
-                      <NotificationSnackbar />
+                      <NotificationRegion />
                       {/* The launch-trust confirmation a new worktree session
                       may ask before it launches; mounted once so the
                       composer's Send and a failed session's Retry share it. */}
-                      <LaunchTrustDialog />
+                      <LaunchTrustRegion />
                     </ErasedGate>
                   </div>
-                </RegionFrame>
-              </VisualEffectsProvider>
-            </ThemeProvider>
-          </ApiProvider>
-        )}
-      </AuthGate>
-    </QueryClientProvider>
+                </VisualEffectsProvider>
+              </ThemeProvider>
+            </ApiProvider>
+          )}
+        </AuthGate>
+      </QueryClientProvider>
+    </RegionFrame>
   );
 }

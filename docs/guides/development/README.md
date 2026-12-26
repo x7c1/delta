@@ -22,7 +22,8 @@ part. The larger workflows live in their own files:
 - **[local-run.md](local-run.md)** — running the whole thing locally with
   `make dev`.
 - **[logging.md](logging.md)** — where the server's and the desktop app's log
-  goes, changing its level, and the per-request log.
+  goes, changing its level, the per-request log, and the lines about failures in
+  the page and panics.
 - **[release.md](../release.md)** — the release flow and its supporting
   automation.
 - **[install/](../install/README.md)** — installing the released desktop app as an
@@ -368,7 +369,11 @@ step) compiles with `release`; `make desktop-build`, `make desktop-dev`,
 `release` by asking for it. The value is read when compiling, never at run
 time, and changing it rebuilds `delta-server`. `make web-dist` reads the same
 variable: with `release` it refuses to write an incomplete
-[licence list](#third-party-licences).
+[licence list](#third-party-licences), and it gives the page the version string
+below, which the page sends with
+[the failures it reports](logging.md#failures-in-the-page). Set the same value
+when building the page and when compiling the server, or the two show different
+builds in the log although they come from the same tree.
 
 The build origin decides the version
 [`GET /api/version`](../api/settings.md#get-apiversion) answers, and so the
@@ -537,10 +542,48 @@ Each report starts with an operation name: a dotted, lowercase literal such as
 `board.layout`, listed in `OperationName` in `src/reporting/failureReport.ts`.
 It is what to search reports for, so do not rename one because code moved.
 
+A report goes to the console and, outside mock mode, to the server's log
+(`createServerSink.ts`; the lines are described in
+[logging.md](logging.md#failures-in-the-page)). `failureReportBody.ts` decides
+what of it may leave the page
+([log hygiene](../security.md#log-hygiene)).
+
+Errors that no code catches reach the reporter through the handlers below, so a
+feature does not need a `catch` only to report. Each handler is connected once,
+where the app starts, and none reports an error that was reported already:
+
+| Where | Operation |
+|---|---|
+| React's root (`reactRootOptions`) | `react.uncaught`; a crash a boundary caught is that boundary's to report |
+| `window`'s `error` and `unhandledrejection` (`reportWindowFailures`) | `window.error`, `window.unhandled-rejection` |
+| The query and mutation caches (`reportingCaches`) | `query.fetch`, `mutation.run`; not for an `ApiError`, which is the server's own answer |
+| Startup (`startApp` in `src/startup.ts`), which also shows a page with a reload button | `app.startup` |
+
+The first three are in `src/reporting/entryPoints.ts`.
+
 `RegionFrame` (`src/reporting/RegionFrame.tsx`) fences a region of the screen:
 an `ErrorBoundary` that reports a crash under the region's name with React's
-component stack, and a `Suspense` for code still loading. Use it instead of an
-`ErrorBoundary` of your own.
+component stack, and a `Suspense` for code still loading. Every region of the
+screen is in one; use it instead of an `ErrorBoundary` of your own.
+
+- `crashed` is a `RegionNotice`, which says what could not be displayed and
+  offers to try again and, for a region that can be closed, to close it. After a
+  try that crashed again, it says that it failed again. Put beside it what can be
+  reached only from the region: next to the session list's notice are the buttons
+  for a new session and the settings.
+- `resetKey` is what the region shows (the focused session): a crashed region is
+  rendered again when it changes.
+- What a region remembers choosing (the board, the settings category, the
+  new-session tab) has a frame of its own inside the region's, reset by the
+  choice, so that one that crashes leaves the others to choose from. Its
+  `details` name the choice in the report.
+- `onCrash` settles what the region left waiting, as the launch-trust
+  confirmation cancels its question, or forgets what would crash it again, as
+  the board forgets which comments were open.
+- Code loaded lazily goes through `reloadableLazy`, since `React.lazy` never
+  loads again after a failure. WebKit, which the installed app runs in, does not
+  either until the page is reloaded: when `loadFailed()`, give the notice
+  `onReload` too.
 
 ### Generated wire bindings (`@delta/wire-gen`)
 

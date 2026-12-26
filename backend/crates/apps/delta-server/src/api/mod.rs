@@ -23,19 +23,23 @@ pub(crate) use api_error::ApiError;
 mod auth;
 pub(crate) use auth::{exchange_auth_code, mint_auth_code};
 mod board_layouts;
-pub(crate) mod clone_root_path;
 pub(crate) use board_layouts::{get_board_layout, save_board_layout};
+pub(crate) mod clone_root_path;
 mod clone_roots;
 pub(crate) use clone_roots::{create_clone_root, delete_clone_root, list_clone_roots};
+mod failure_reports;
+pub(crate) use failure_reports::report_failure;
+#[cfg(test)]
+pub(crate) use failure_reports::TARGET as FAILURE_REPORT_TARGET;
 mod latest_release;
 pub(crate) use latest_release::{
     download_latest_release, get_latest_release, install_latest_release, restart_latest_release,
 };
 mod launch_options;
-mod launch_trust;
 pub(crate) use launch_options::{
     create_launch_option, delete_launch_option, list_launch_options, update_launch_option,
 };
+mod launch_trust;
 pub(crate) use launch_trust::check_launch_trust;
 mod open_cwd;
 pub(crate) use open_cwd::open_cwd;

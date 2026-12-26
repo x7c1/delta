@@ -99,14 +99,15 @@ where
 }
 
 /// Install `subscriber` as the process's global `tracing` subscriber, and
-/// route the records of the `log` crate into it.
+/// route the records of the `log` crate and every panic into it.
 ///
 /// Delta logs through `tracing`, but some dependencies log through `log`
 /// (`rustls-platform-verifier`, for one, warns through it about a system
 /// certificate it cannot read). Their records become `tracing` events, so
 /// they pass the same filter and reach the same outputs — stdout, and the
-/// desktop app's log file — as Delta's own. Each binary calls this once, at
-/// startup, with the subscriber it builds.
+/// desktop app's log file — as Delta's own. A panic is logged under
+/// `delta_server::panic`, besides what the default hook prints to stderr. Each
+/// binary calls this once, at startup, with the subscriber it builds.
 ///
 /// # Panics
 ///
@@ -120,6 +121,7 @@ pub fn install_tracing(subscriber: impl Subscriber + Send + Sync + 'static) {
         .with_max_level(LevelFilter::current().as_log())
         .init()
         .expect("the `log` logger is installed only once");
+    crate::panic_log::install();
 }
 
 /// Bind `127.0.0.1:<port>`. Port `0` takes a free port; read it back from
@@ -451,13 +453,13 @@ mod tests {
     }
 
     #[test]
-    fn a_log_record_reaches_the_installed_subscriber_through_its_filter() {
+    fn a_log_record_and_a_panic_reach_the_installed_subscriber_through_its_filter() {
         // The only test in this binary that installs the global subscriber.
-        // Its filter admits only this test's target, so the other tests'
-        // events stay out of it.
+        // Its filter admits only this test's target and panics, so the other
+        // tests' events stay out of it.
         let captured = Captured::default();
         install_tracing(server_subscriber(
-            EnvFilter::new("delta_log_bridge=info"),
+            EnvFilter::new("delta_log_bridge=info,delta_server::panic=error"),
             captured.clone(),
         ));
 
@@ -473,5 +475,27 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("below the filter"), "{text}");
+
+        let line = line!() + 3;
+        let ended = std::thread::Builder::new()
+            .name("doomed".into())
+            .spawn(|| panic!("no such\npane"))
+            .unwrap()
+            .join();
+
+        assert!(ended.is_err());
+        let text = captured.text();
+        // Another test's panic may be logged meanwhile.
+        let logged: Vec<_> = text.lines().filter(|l| l.contains("no such")).collect();
+        assert_eq!(logged.len(), 1, "{text}");
+        for part in [
+            "ERROR",
+            "delta_server::panic",
+            &format!("{}:{line}:", file!()),
+            "doomed",
+            r"no such\npane",
+        ] {
+            assert!(logged[0].contains(part), "{part} is not in {}", logged[0]);
+        }
     }
 }

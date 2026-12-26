@@ -151,6 +151,7 @@ fn api_router(state: AppState) -> Router {
         .bind(endpoint::RemoveOrphanWorktree, api::remove_orphan_worktree)
         .bind(endpoint::DeleteSnapshot, api::delete_snapshot)
         .bind(endpoint::EraseEverything, api::erase_everything)
+        .bind(endpoint::ReportFailure, api::report_failure)
         // Board API: an agent's boards, behind the board-token guard.
         .bind(endpoint::ListBoards, board_api::list_boards)
         .bind(endpoint::CreateBoard, board_api::create_board)

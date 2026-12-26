@@ -4,6 +4,8 @@ import type { BoardEntry, BoardResponse } from '@delta/wire-gen';
 import { useDeleteSessionBoardMutation } from '@delta/api-client';
 import { Panel } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
+import { RegionFrame } from '../../reporting/RegionFrame';
+import { RegionNotice } from '../../reporting/RegionNotice';
 import { useNavStore } from '../../store/navStore';
 import { isLetterKey } from '../../undoKeys';
 import { BoardCommentDrawer } from './BoardCommentDrawer';
@@ -61,9 +63,9 @@ function ErrorBar({
 
 /**
  * The board at `path`, laid out with the draft `editor` holds and drawn.
- * Keyed by the pane per session and path, so each board gets a view of its
- * own: fitted when first shown, and keeping the reader's pan and zoom across
- * its later layouts, and when they come back to it (see `keptViews`).
+ * `CommentedBoard` is keyed per session and path, so each board gets a view of
+ * its own: fitted when first shown, and keeping the reader's pan and zoom
+ * across its later layouts, and when they come back to it (see `keptViews`).
  */
 function LaidOutBoard({
   sessionId,
@@ -134,6 +136,92 @@ function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
 }
 
 /**
+ * The board at `path` with its comment drawer: everything that displays what
+ * the board says, so that all of it is inside the drawing's own frame. Keyed by
+ * the pane per session and path.
+ */
+function CommentedBoard({
+  sessionId,
+  path,
+  response,
+  editor,
+  fontFamily,
+}: {
+  sessionId: SessionId;
+  path: string;
+  response: BoardResponse;
+  editor: BoardEditor;
+  fontFamily: string;
+}) {
+  const comments = useBoardComments(sessionId, path, response.board);
+  const container = useRef<HTMLDivElement>(null);
+  const { open: openComments, close: closeDrawer, badges, shown, reveal } = comments;
+  // Closing the drawer takes the focus with it when it was in it: the drawing
+  // takes it back, so its keys work at once.
+  const closeComments = useCallback(() => {
+    const drawer = container.current?.querySelector('[data-testid="board-comment-drawer"]');
+    const active = document.activeElement;
+    closeDrawer();
+    if (drawer?.contains(active) === true || active === document.body || active === null) {
+      container.current?.querySelector<HTMLElement>('[data-testid="board-view"]')?.focus({
+        preventScroll: true,
+      });
+    }
+  }, [closeDrawer]);
+  const drawn = useMemo(
+    () => ({ badges, shown, reveal, open: openComments, close: closeComments }),
+    [badges, shown, reveal, openComments, closeComments],
+  );
+  return (
+    <div
+      ref={container}
+      className="flex h-full flex-col"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && shown !== null && !isTextField(event.target)) {
+          closeComments();
+        }
+      }}
+    >
+      {/* Only keys pressed here undo and redo board edits: an undo from the
+          comment drawer would change what the person is not looking at. */}
+      <div
+        className="min-h-0 flex-1"
+        onKeyDown={(event) => {
+          const asked = historyKey(event);
+          if (asked !== null) {
+            event.preventDefault();
+            editor[asked]();
+          }
+        }}
+      >
+        <LaidOutBoard
+          sessionId={sessionId}
+          path={path}
+          response={response}
+          editor={editor}
+          comments={drawn}
+          fontFamily={fontFamily}
+        />
+      </div>
+      {shown !== null && (
+        <BoardCommentDrawer
+          sessionId={sessionId}
+          path={path}
+          board={response.board}
+          item={shown}
+          threads={comments.threads}
+          reveal={reveal}
+          restored={comments.restored}
+          onClose={closeComments}
+          height={comments.height}
+          onResize={comments.resize}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
  * The board pane: the focused session's boards, which the person can edit
  * node by node (see `BoardView`) and retitle from their tabs, undoing and
  * redoing their own edits with the keys `historyKey` reads while the drawing
@@ -152,6 +240,9 @@ function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
  * leaves the selection as it was, so reading a thread brings up no toolbar;
  * Escape, in the drawer or on the drawing, closes it and gives the drawing
  * back the focus.
+ *
+ * A board that cannot be drawn takes down only the drawing and its drawer: the
+ * tabs stay, to choose another from.
  */
 export function BoardPane({ sessionId }: { sessionId: SessionId }) {
   const setBoardOpen = useNavStore((state) => state.setBoardOpen);
@@ -165,26 +256,7 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
     void board.refetch();
   });
   const editable = selectedPath !== null && !board.isError && board.data !== undefined;
-  const comments = useBoardComments(sessionId, selectedPath, board.data?.board);
   const pane = useRef<HTMLDivElement>(null);
-  const { open: openComments, close: closeDrawer, badges, shown, reveal } = comments;
-  // Closing the drawer takes the focus with it when it was in it: the drawing
-  // takes it back, so its keys work at once.
-  const closeComments = useCallback(() => {
-    const container = pane.current;
-    const drawer = container?.querySelector('[data-testid="board-comment-drawer"]');
-    const active = document.activeElement;
-    closeDrawer();
-    if (drawer?.contains(active) === true || active === document.body || active === null) {
-      container?.querySelector<HTMLElement>('[data-testid="board-view"]')?.focus({
-        preventScroll: true,
-      });
-    }
-  }, [closeDrawer]);
-  const drawn = useMemo(
-    () => ({ badges, shown, reveal, open: openComments, close: closeComments }),
-    [badges, shown, reveal, openComments, closeComments],
-  );
 
   const client = useApiClient();
   const deleteBoard = useDeleteSessionBoardMutation(client, sessionId);
@@ -259,6 +331,7 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
     </div>
   );
 
+  const boardKey = `${sessionId}\u0000${selectedPath}`;
   let body: ReactNode;
   if (list.isPending) {
     body = <Note testId="board-loading">Loading the boards…</Note>;
@@ -291,59 +364,35 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
     body = <Note testId="board-loading">Loading the board…</Note>;
   } else {
     body = (
-      <LaidOutBoard
-        key={`${sessionId}\u0000${selectedPath}`}
-        sessionId={sessionId}
-        path={selectedPath}
-        response={board.data}
-        editor={editor}
-        comments={drawn}
-        fontFamily={fontFamily}
-      />
+      // A frame of its own: the choice of board is remembered, so one that
+      // cannot be drawn must leave the tabs to choose another from. A new
+      // revision of the board may be one that can.
+      <RegionFrame
+        name="region.board-drawing"
+        details={{ path: selectedPath }}
+        resetKey={`${boardKey}\u0000${board.data.revision}`}
+        loading={null}
+        // The open comments are remembered too, and may be what crashed: tried
+        // again, the board is drawn with them closed.
+        onCrash={() => keepView(sessionId, selectedPath, { comments: null })}
+        crashed={(crash) => <RegionNotice part="This board" crash={crash} />}
+      >
+        <CommentedBoard
+          key={boardKey}
+          sessionId={sessionId}
+          path={selectedPath}
+          response={board.data}
+          editor={editor}
+          fontFamily={fontFamily}
+        />
+      </RegionFrame>
     );
   }
 
   return (
     <Panel className="border-l border-border-default" header={header}>
-      <div
-        ref={pane}
-        data-testid="board-pane"
-        className="flex h-full flex-col"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && shown !== null && !isTextField(event.target)) {
-            closeComments();
-          }
-        }}
-      >
-        {/* Only keys pressed in the body undo and redo board edits: the
-            comment drawer and the error below it are not the drawing, and an
-            undo from there would change what the person is not looking at. */}
-        <div
-          className="min-h-0 flex-1"
-          onKeyDown={(event) => {
-            const asked = editable ? historyKey(event) : null;
-            if (asked !== null) {
-              event.preventDefault();
-              editor[asked]();
-            }
-          }}
-        >
-          {body}
-        </div>
-        {editable && shown !== null && board.data !== undefined && selectedPath !== null && (
-          <BoardCommentDrawer
-            sessionId={sessionId}
-            path={selectedPath}
-            board={board.data.board}
-            item={shown}
-            threads={comments.threads}
-            reveal={reveal}
-            restored={comments.restored}
-            onClose={closeComments}
-            height={comments.height}
-            onResize={comments.resize}
-          />
-        )}
+      <div ref={pane} data-testid="board-pane" className="flex h-full flex-col">
+        <div className="min-h-0 flex-1">{body}</div>
         {editor.error !== null && (
           <ErrorBar testId="board-edit-error" onDismiss={editor.dismissError}>
             {editor.error}

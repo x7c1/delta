@@ -3,6 +3,7 @@
  * reports for. It stays the same when the code moves or a build is minified.
  */
 export type OperationName =
+  | 'app.startup'
   | 'auth.exchange'
   | 'auth.store-token'
   | 'board.edit'
@@ -17,11 +18,29 @@ export type OperationName =
   | 'board.write'
   | 'comms.frame'
   | 'launch-trust.check'
+  | 'mutation.run'
   | 'permission.decide'
+  | 'query.fetch'
+  | 'react.uncaught'
+  | 'reporting.dropped'
+  | 'window.error'
+  | 'window.unhandled-rejection'
   | RegionName;
 
 /** A region of the screen, as `RegionFrame` reports its crashes. */
-export type RegionName = 'region.app' | 'region.terminal';
+export type RegionName =
+  | 'region.app'
+  | 'region.board'
+  | 'region.board-drawing'
+  | 'region.comms'
+  | 'region.conversation'
+  | 'region.launch-trust'
+  | 'region.new-session-tab'
+  | 'region.notifications'
+  | 'region.session-list'
+  | 'region.settings'
+  | 'region.settings-category'
+  | 'region.terminal';
 
 /** Short facts about a failure, such as a board's path or a count. */
 export type FailureDetails = Readonly<

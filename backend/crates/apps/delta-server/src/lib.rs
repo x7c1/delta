@@ -29,6 +29,7 @@ mod hooks;
 mod one_time_codes;
 pub mod open_url;
 mod origin_guard;
+mod panic_log;
 mod pty;
 mod request_log;
 mod route_binder;

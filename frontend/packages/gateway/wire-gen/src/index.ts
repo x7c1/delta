@@ -79,6 +79,8 @@ export type { PromptTemplatesResponse } from './generated/PromptTemplatesRespons
 export type { CreatePromptTemplateRequest } from './generated/CreatePromptTemplateRequest';
 export type { UpdatePromptTemplateRequest } from './generated/UpdatePromptTemplateRequest';
 export type { ErrorBody } from './generated/ErrorBody';
+export type { FailureLevel } from './generated/FailureLevel';
+export type { FailureReportRequest } from './generated/FailureReportRequest';
 export type { VersionResponse } from './generated/VersionResponse';
 export type { AuthCodeResponse } from './generated/AuthCodeResponse';
 export type { AuthExchangeRequest } from './generated/AuthExchangeRequest';

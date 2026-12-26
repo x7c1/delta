@@ -20,18 +20,18 @@ use crate::rest::{
     WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse, WireBoardLayout,
     WireCloneRepositoryRequest, WireCloneRoot, WireCloneRootsResponse, WireCreateCloneRootRequest,
     WireCreateLaunchOptionRequest, WireCreatePromptTemplateRequest, WireCreateSendRequest,
-    WireDeleteSnapshotRequest, WireEraseResponse, WireGitBranchesResponse, WireGitRepoResponse,
-    WireLatestReleaseResponse, WireLaunchOption, WireLaunchOptionsResponse, WireLaunchTrustRequest,
-    WireLaunchTrustResponse, WireMessagesResponse, WireOpenCwdRequest, WireOpenPathRequest,
-    WireOpenablePathResponse, WirePermissionDecisionRequest, WirePromptTemplate,
-    WirePromptTemplatesResponse, WireProvidersResponse, WirePrunePreviewResponse,
-    WirePruneSessionsRequest, WirePruneSessionsResponse, WirePullRequestsResponse,
-    WireQuestionAnswerRequest, WireQuestionCancelRequest, WireRemoveWorktreeRequest,
-    WireRepositoriesResponse, WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse,
-    WireSessionsResponse, WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse,
-    WireUpdateDownload, WireUpdateInstall, WireUpdateLaunchOptionRequest,
-    WireUpdatePromptTemplateRequest, WireVersionResponse, WireWorkdirListResponse,
-    WireWorkdirRecentResponse,
+    WireDeleteSnapshotRequest, WireEraseResponse, WireFailureReportRequest,
+    WireGitBranchesResponse, WireGitRepoResponse, WireLatestReleaseResponse, WireLaunchOption,
+    WireLaunchOptionsResponse, WireLaunchTrustRequest, WireLaunchTrustResponse,
+    WireMessagesResponse, WireOpenCwdRequest, WireOpenPathRequest, WireOpenablePathResponse,
+    WirePermissionDecisionRequest, WirePromptTemplate, WirePromptTemplatesResponse,
+    WireProvidersResponse, WirePrunePreviewResponse, WirePruneSessionsRequest,
+    WirePruneSessionsResponse, WirePullRequestsResponse, WireQuestionAnswerRequest,
+    WireQuestionCancelRequest, WireRemoveWorktreeRequest, WireRepositoriesResponse,
+    WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse, WireSessionsResponse,
+    WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload,
+    WireUpdateInstall, WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest,
+    WireVersionResponse, WireWorkdirListResponse, WireWorkdirRecentResponse,
 };
 use crate::{WireCommsFrame, WireSessionEvent};
 
@@ -428,6 +428,12 @@ declare_endpoints! {
     /// was kept, and `409 erase_in_progress` while an erase is already
     /// running.
     EraseEverything: POST "/api/storage/erase", response = WireEraseResponse;
+
+    /// Writes one line to the server's log about a failure in the page: an
+    /// uncaught error, a crashed region, a rejected promise nobody handled.
+    /// Every text is cut to a length and escaped, so a report is one line.
+    /// Answers `204`.
+    ReportFailure: POST "/api/failure-reports", request = WireFailureReportRequest;
 
     // Board API: an agent's boards, authenticated by a per-session board token
     // rather than the bearer token. `path` names a board relative to the

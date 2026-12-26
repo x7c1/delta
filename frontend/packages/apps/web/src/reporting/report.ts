@@ -1,4 +1,5 @@
 import { consoleSink } from './consoleSink';
+import { serverSink } from './serverSink';
 import type {
   FailureDetails,
   FailureReport,
@@ -6,7 +7,18 @@ import type {
   ReportSink,
 } from './failureReport';
 
-const sinks: readonly ReportSink[] = [consoleSink];
+const sinks: readonly ReportSink[] = [consoleSink, serverSink];
+
+/** The objects reported so far; see {@link wasReported}. */
+const reported = new WeakSet<object>();
+
+/**
+ * Whether `caught` was reported already. A thrown value that is not an object
+ * has no identity to tell by, so it never was.
+ */
+export function wasReported(caught: unknown): boolean {
+  return typeof caught === 'object' && caught !== null && reported.has(caught);
+}
 
 /** What a caller knows about a failure besides the operation. */
 export interface Failure {
@@ -34,6 +46,9 @@ function send(
   failure: Failure,
   reporter: (operation: OperationName, failure?: Failure) => void,
 ): void {
+  if (typeof failure.caught === 'object' && failure.caught !== null) {
+    reported.add(failure.caught);
+  }
   const report: FailureReport = {
     level,
     operation,

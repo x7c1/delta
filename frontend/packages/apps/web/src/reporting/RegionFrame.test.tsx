@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { lazy, type ReactNode } from 'react';
 import { consoleSink } from './consoleSink';
 import { RegionFrame } from './RegionFrame';
+import { RegionNotice } from './RegionNotice';
 
 vi.mock('./consoleSink', () => ({ consoleSink: vi.fn() }));
 
@@ -12,12 +13,18 @@ function Boom(): never {
   throw crash;
 }
 
+const CRASHED = 'The terminal could not be displayed.';
+
+function tryAgain() {
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+}
+
 function framed(children: ReactNode, resetKey?: string) {
   return (
     <RegionFrame
       name="region.terminal"
       loading={<p>loading</p>}
-      crashed={<p>crashed</p>}
+      crashed={(crash) => <RegionNotice part="The terminal" crash={crash} />}
       resetKey={resetKey}
     >
       {children}
@@ -36,7 +43,7 @@ describe('RegionFrame', () => {
   it('reports a crash once, under its name with the component stack, and shows its fallback', () => {
     render(framed(<Boom />));
 
-    expect(screen.getByText('crashed')).toBeInTheDocument();
+    expect(screen.getByText(CRASHED)).toBeInTheDocument();
     expect(consoleSink).toHaveBeenCalledExactlyOnceWith({
       level: 'error',
       operation: 'region.terminal',
@@ -48,11 +55,48 @@ describe('RegionFrame', () => {
   it('renders the region again when the reset key changes', () => {
     const { rerender } = render(framed(<Boom />, 'a'));
     rerender(framed(<p>recovered</p>, 'a'));
-    expect(screen.getByText('crashed')).toBeInTheDocument();
+    expect(screen.getByText(CRASHED)).toBeInTheDocument();
 
     rerender(framed(<p>recovered</p>, 'b'));
     expect(screen.getByText('recovered')).toBeInTheDocument();
-    expect(screen.queryByText('crashed')).not.toBeInTheDocument();
+    expect(screen.queryByText(CRASHED)).not.toBeInTheDocument();
+  });
+
+  it('renders the region anew when its notice asks to', () => {
+    const { rerender } = render(framed(<Boom />));
+    rerender(framed(<p>recovered</p>));
+
+    tryAgain();
+
+    expect(screen.getByText('recovered')).toBeInTheDocument();
+  });
+
+  it('says so when trying again crashes at once, each time', () => {
+    const { rerender } = render(framed(<Boom />, 'a'));
+    expect(screen.queryByText(/failed again/)).not.toBeInTheDocument();
+
+    tryAgain();
+    expect(screen.getByText('It failed again.')).toBeInTheDocument();
+    tryAgain();
+    expect(screen.getByText('It failed again (2 times).')).toBeInTheDocument();
+
+    // Another content's crash is its first.
+    rerender(framed(<Boom />, 'b'));
+    expect(screen.getByText(CRASHED)).toBeInTheDocument();
+    expect(screen.queryByText(/failed again/)).not.toBeInTheDocument();
+  });
+
+  it('does not take a later crash for trying again having failed', () => {
+    const { rerender } = render(framed(<Boom />));
+    rerender(framed(<p>recovered</p>));
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    tryAgain();
+
+    now.mockReturnValue(61_000);
+    rerender(framed(<Boom />));
+
+    expect(screen.getByText(CRASHED)).toBeInTheDocument();
+    expect(screen.queryByText(/failed again/)).not.toBeInTheDocument();
   });
 
   it('shows the loading fallback while the region is suspended', async () => {

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   hasPendingSessionsRefetch,
@@ -23,16 +23,17 @@ import { useNotificationStore } from '../../store/notificationStore';
 import { useGarbageCollectSessionScopedStorage } from '../../store/sessionScopedStorage';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { RegionFrame } from '../../reporting/RegionFrame';
+import { RegionNotice } from '../../reporting/RegionNotice';
+import { BoardRegion } from '../board/BoardRegion';
 import { CommsLogPane } from '../comms/CommsLogPane';
-import { NavigatorColumn } from '../navigator/NavigatorColumn';
 import { RAIL_WIDTH } from '../navigator/NavigatorRail';
+import { NavigatorRegion } from '../navigator/NavigatorRegion';
 import { repositoryName, sessionName } from '../navigator/sessionNames';
 import { FailedSessionPane } from '../session-failure/FailedSessionPane';
-import { SettingsView } from '../settings/SettingsView';
+import { SettingsRegion } from '../settings/SettingsRegion';
 import { TranscriptPane } from '../transcript/TranscriptPane';
 import { pickInitialFocus } from './pickInitialFocus';
 import { TerminalPane, type TerminalPaneState } from '../terminal/TerminalPane';
-import { TerminalFallback } from '../terminal/TerminalFallback';
 import { TerminalResizeHandle } from '../terminal/TerminalResizeHandle';
 import { BoardResizeHandle } from '../board/BoardResizeHandle';
 
@@ -106,14 +107,6 @@ function fittedBoardMaxWidth(windowWidth: number, navigatorWidth: string): strin
 /** The right overlay a pane is shown in on small screens. */
 const RIGHT_OVERLAY_CLASS =
   'absolute inset-y-0 right-0 z-20 w-[min(90vw,28rem)] shadow-xl';
-
-/**
- * The board pane, with React Flow, ELK and the layout behind it: loaded the
- * first time a board is opened, so none of it weighs on the main bundle.
- */
-const BoardPane = lazy(() =>
-  import('../board/BoardPane').then(({ BoardPane }) => ({ default: BoardPane })),
-);
 
 /**
  * Tailwind class string for the right pane's reopen button. Lives next to the
@@ -259,6 +252,7 @@ export function WorkspaceScreen() {
   const prunePaneChoices = useNavStore((state) => state.prunePaneChoices);
   const commsOpen = useNavStore((state) => state.commsOpen);
   const toggleComms = useNavStore((state) => state.toggleComms);
+  const setCommsOpen = useNavStore((state) => state.setCommsOpen);
   const boardOpen = useNavStore(isBoardOpen);
   const setBoardOpen = useNavStore((state) => state.setBoardOpen);
   const terminalWidth = useNavStore((state) => state.terminalWidth);
@@ -691,7 +685,14 @@ export function WorkspaceScreen() {
       name="region.terminal"
       resetKey={focusedRealSessionId}
       loading={null}
-      crashed={<TerminalFallback onClose={() => setTerminalOpen(false)} />}
+      crashed={(crash) => (
+        <RegionNotice
+          part="The terminal"
+          className="border-l border-border-default"
+          crash={crash}
+          onClose={() => setTerminalOpen(false)}
+        />
+      )}
     >
       <TerminalPane
         sessionId={focusedRealSessionId}
@@ -703,12 +704,22 @@ export function WorkspaceScreen() {
     </RegionFrame>
   );
 
-  // The comms-log pane. No error boundary around it (unlike the terminal): it
-  // mounts no third-party widget and its only side effect is a WebSocket whose
-  // failures are already handled inside, so there is no render-time throw for a
-  // boundary to catch.
   const commsLog = (
-    <CommsLogPane sessionId={focusedRealSessionId} attachable={focusedOpen} />
+    <RegionFrame
+      name="region.comms"
+      resetKey={focusedRealSessionId}
+      loading={null}
+      crashed={(crash) => (
+        <RegionNotice
+          part="The comms log"
+          className="border-l border-border-default"
+          crash={crash}
+          onClose={() => setCommsOpen(false)}
+        />
+      )}
+    >
+      <CommsLogPane sessionId={focusedRealSessionId} attachable={focusedOpen} />
+    </RegionFrame>
   );
 
   // The right pane's reopen buttons ride at the right end of the transcript
@@ -775,7 +786,7 @@ export function WorkspaceScreen() {
     <div data-testid="workspace-shell" className="relative flex h-full overflow-clip">
       {/* Left: navigator (session → thread tree), NAVIGATOR_WIDTH wide,
           or collapsed to a rail RAIL_WIDTH wide */}
-      <NavigatorColumn
+      <NavigatorRegion
         sessions={sessions}
         hasMoreSessions={sessionsQuery.hasNextPage}
         isLoadingMoreSessions={sessionsQuery.isFetchingNextPage}
@@ -784,55 +795,71 @@ export function WorkspaceScreen() {
 
       {/* Center: transcript, or the cold-start / new-session composer state */}
       <div className="min-w-0 flex-1">
-        {isNewSessionFocus ? (
-          <TranscriptPane
-            threads={[]}
-            activeThread={null}
-            newSession
-            readOnly={false}
-            // On the very first run there is no session to fall back to, so the
-            // directory picker is mandatory (non-dismissable) — the user must
-            // choose a directory before reaching the new-session screen.
-            workdirMandatory={sessions.length === 0}
-            paneToggleButton={paneToggleButton}
-          />
-        ) : focusedFailed && focusedItem ? (
-          <FailedSessionPane item={focusedItem} />
-        ) : activeThread ? (
-          <TranscriptPane
-            threads={threads}
-            activeThread={activeThread}
-            readOnly={!focusedOpen}
-            sessionLabel={sessionLabel}
-            spawning={focusedSpawning}
-            paneToggleButton={paneToggleButton}
-            // The raw capability, NOT `focusedHasTerminal`: that flag folds in a
-            // fail-closed rule that exists only to keep the pane (and its `/pty`
-            // socket) from mounting on an unresolved profile. The permission
-            // notice opens no socket and has its own default for an unknown
-            // capability, so it gets the unmassaged tri-state — `undefined`
-            // while the providers query is unresolved, if it failed, or if it
-            // does not list this session's provider.
-            providerHasTerminal={focusedCapabilities?.has_terminal}
-            // Likewise raw: the notice hides its session-scoped button unless
-            // the capability is known to be present, so `undefined` is a
-            // meaningful third state here and must not be flattened on the way
-            // down.
-            providerHasAllowForSession={
-              focusedCapabilities?.has_allow_for_session
-            }
-            hooksUnreachable={focusedHooksUnreachable}
-            closedReason={focusedClosedReason}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-secondary text-fg-subtle">
-            {/* Saying "select a session" while a just-accepted spawn is on its
-                way in would read as if the user's click had gone nowhere. */}
-            {focusedAwaitingItsRow
-              ? 'Starting the session…'
-              : 'Select a session to view its conversation.'}
-          </div>
-        )}
+        <RegionFrame
+          name="region.conversation"
+          resetKey={`${focusedSessionId}/${activeThreadId}`}
+          loading={null}
+          crashed={(crash) => (
+            <div className="relative h-full">
+              <RegionNotice part="The conversation" crash={crash} />
+              {/* Where the transcript pane has them: the other panes can still
+                  be opened. */}
+              <div className="absolute right-overlay-inset top-overlay-inset flex items-start gap-2">
+                {paneToggleButton}
+              </div>
+            </div>
+          )}
+        >
+          {isNewSessionFocus ? (
+            <TranscriptPane
+              threads={[]}
+              activeThread={null}
+              newSession
+              readOnly={false}
+              // On the very first run there is no session to fall back to, so the
+              // directory picker is mandatory (non-dismissable) — the user must
+              // choose a directory before reaching the new-session screen.
+              workdirMandatory={sessions.length === 0}
+              paneToggleButton={paneToggleButton}
+            />
+          ) : focusedFailed && focusedItem ? (
+            <FailedSessionPane item={focusedItem} />
+          ) : activeThread ? (
+            <TranscriptPane
+              threads={threads}
+              activeThread={activeThread}
+              readOnly={!focusedOpen}
+              sessionLabel={sessionLabel}
+              spawning={focusedSpawning}
+              paneToggleButton={paneToggleButton}
+              // The raw capability, NOT `focusedHasTerminal`: that flag folds in a
+              // fail-closed rule that exists only to keep the pane (and its `/pty`
+              // socket) from mounting on an unresolved profile. The permission
+              // notice opens no socket and has its own default for an unknown
+              // capability, so it gets the unmassaged tri-state — `undefined`
+              // while the providers query is unresolved, if it failed, or if it
+              // does not list this session's provider.
+              providerHasTerminal={focusedCapabilities?.has_terminal}
+              // Likewise raw: the notice hides its session-scoped button unless
+              // the capability is known to be present, so `undefined` is a
+              // meaningful third state here and must not be flattened on the way
+              // down.
+              providerHasAllowForSession={
+                focusedCapabilities?.has_allow_for_session
+              }
+              hooksUnreachable={focusedHooksUnreachable}
+              closedReason={focusedClosedReason}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-secondary text-fg-subtle">
+              {/* Saying "select a session" while a just-accepted spawn is on its
+                  way in would read as if the user's click had gone nowhere. */}
+              {focusedAwaitingItsRow
+                ? 'Starting the session…'
+                : 'Select a session to view its conversation.'}
+            </div>
+          )}
+        </RegionFrame>
       </div>
 
       {/* The board. On large screens a column of its own between the
@@ -861,18 +888,7 @@ export function WorkspaceScreen() {
           }
         >
           {isLargeScreen && <BoardResizeHandle />}
-          <Suspense
-            fallback={
-              <div
-                data-testid="board-pane-loading"
-                className="flex h-full items-center justify-center border-l border-border-default bg-surface text-secondary text-fg-subtle"
-              >
-                Loading the board…
-              </div>
-            }
-          >
-            <BoardPane sessionId={focusedRealSessionId} />
-          </Suspense>
+          <BoardRegion sessionId={focusedRealSessionId} />
         </div>
       )}
 
@@ -915,7 +931,7 @@ export function WorkspaceScreen() {
       {/* Settings is a modal overlay layered over the workspace rather than a
           full-pane mode: it self-gates on `settingsOpen` (renders nothing when
           closed) and leaves the center conversation pane in place beneath it. */}
-      <SettingsView />
+      <SettingsRegion />
     </div>
   );
 }

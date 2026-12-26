@@ -4,6 +4,9 @@ import { ApiClient } from '@delta/api-client';
 import { App } from './App';
 import { apiBaseUrl, isMockMode } from './config';
 import { establishAuth, type AuthState } from './features/auth/establishAuth';
+import { reactRootOptions, reportWindowFailures } from './reporting/entryPoints';
+import { sendHeldReports } from './reporting/serverSink';
+import { startApp } from './startup';
 import { installUndoKeys } from './undoKeys';
 import './index.css';
 
@@ -27,17 +30,19 @@ async function bootstrap(): Promise<void> {
     await startMockServiceWorker();
   }
   const auth = await settleAuth();
+  sendHeldReports();
 
   const rootElement = document.getElementById('root');
   if (!rootElement) {
     throw new Error('Root element #root not found');
   }
 
-  createRoot(rootElement).render(
+  createRoot(rootElement, reactRootOptions).render(
     <StrictMode>
       <App auth={auth} />
     </StrictMode>,
   );
 }
 
-void bootstrap();
+reportWindowFailures();
+void startApp(bootstrap);
