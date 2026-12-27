@@ -756,7 +756,7 @@ applies; see [README.md](README.md)).
   is `400`. Whether a board with that id exists anywhere is not checked.
 - The body is **opaque** to the server. `engine` is a short string (non-blank,
   at most 64 bytes) naming the layout that produced it, such as
-  `"elk-layered-groups/1"`; `layout` is a JSON object of at most **256 KiB** of JSON
+  `"elk-layered-wrapped-groups/1"`; `layout` is a JSON object of at most **256 KiB** of JSON
   text. The server checks only those limits, stores both as given and returns
   them as stored; it never reads them. A pane that lays boards out differently
   writes a new `engine` value and ignores layouts kept under another.
@@ -772,7 +772,7 @@ The shapes are `BoardLayout` and `SaveBoardLayoutRequest` in
 The layout kept for the board:
 
 ```json
-{ "engine": "elk-layered-groups/1",
+{ "engine": "elk-layered-wrapped-groups/1",
   "layout": { "nodes": { "n-1": { "x": 16, "y": 16, "width": 120, "height": 40 } } },
   "updated_at": "2026-12-18T09:30:00Z" }
 ```
@@ -786,7 +786,7 @@ The layout kept for the board:
 Keeps a layout for the board, replacing any kept before:
 
 ```json
-{ "engine": "elk-layered-groups/1",
+{ "engine": "elk-layered-wrapped-groups/1",
   "layout": { "nodes": { "n-1": { "x": 16, "y": 16, "width": 120, "height": 40 } } } }
 ```
 

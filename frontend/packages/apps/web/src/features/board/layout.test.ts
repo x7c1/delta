@@ -294,7 +294,7 @@ describe('kept layouts', () => {
   it('ignores a layout kept under another engine', () => {
     expect(previousFromKept('another/1', { nodes: {} })).toBeNull();
     // Earlier versions of this engine: their nodes are no anchor for this one.
-    for (const engine of ['elk-layered/1', 'elk-layered-lanes/1']) {
+    for (const engine of ['elk-layered/1', 'elk-layered-lanes/1', 'elk-layered-groups/1']) {
       expect(
         previousFromKept(engine, { nodes: { a: { x: 0, y: 0, width: 1, height: 1 } } }),
       ).toBeNull();

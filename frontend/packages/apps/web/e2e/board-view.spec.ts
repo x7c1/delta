@@ -139,16 +139,18 @@ test('a node with a note keeps its text centred by its glyphs', async ({ page })
 
 /**
  * Serve the mock's boards with `groups` and `lanes`, each node in the lane or
- * the group `placeOf` gives for its id, or in none.
+ * the group `placeOf` gives for its id, or in none. `drawing` stands in for the
+ * mock's own nodes and edges.
  */
 async function putIn(
   page: Page,
   groups: { id: string; label: string; group?: string }[],
   lanes: { id: string; label: string; group?: string }[],
   placeOf: Record<string, string>,
+  drawing?: { nodes: { id: string; label: string }[]; edges: { id: string; from: string; to: string }[] },
 ): Promise<void> {
   await page.addInitScript(
-    ([groups, lanes, placeOf]) => {
+    ([groups, lanes, placeOf, drawing]) => {
       const among = (all: { id: string }[], id: string | undefined) =>
         all.some((item) => item.id === id) ? id : null;
       const real = window.fetch.bind(window);
@@ -160,7 +162,8 @@ async function putIn(
           return response;
         }
         const body = (await response.json()) as { board: { nodes: { id: string }[] } };
-        const nodes = body.board.nodes.map((node) => ({
+        const nodes = (drawing?.nodes ?? body.board.nodes).map((node) => ({
+          note: null,
           ...node,
           lane: among(lanes, placeOf[node.id]),
           group: among(groups, placeOf[node.id]),
@@ -173,13 +176,14 @@ async function putIn(
               groups: groups.map((group) => ({ group: null, ...group })),
               lanes: lanes.map((lane) => ({ group: null, ...lane })),
               nodes,
+              ...(drawing && { edges: drawing.edges.map((edge) => ({ label: null, ...edge })) }),
             },
           },
           { headers: response.headers },
         );
       };
     },
-    [groups, lanes, placeOf] as const,
+    [groups, lanes, placeOf, drawing] as const,
   );
 }
 
@@ -289,6 +293,43 @@ test('a board with groups shows each as a frame around what it holds', async ({ 
   await page.mouse.dblclick(beside.x, beside.y);
   await expect(page.getByTestId('board-node')).toHaveCount(6);
   await expect(page.getByRole('textbox', { name: 'Node name' })).toBeFocused();
+});
+
+test('a board with several large groups in one group shows them on more than one row', async ({ page }) => {
+  await useManualEventControl(page);
+  const names = ['Orders', 'Stock', 'Payments', 'Shipping', 'Notices', 'Reports'];
+  const steps = names.flatMap((name) => ['in', 'work', 'out'].map((step) => ({ name, id: `${name}-${step}` })));
+  await putIn(
+    page,
+    [{ id: 'system', label: 'System' }, ...names.map((name) => ({ id: name, label: name, group: 'system' }))],
+    [],
+    Object.fromEntries(steps.map(({ name, id }) => [id, name])),
+    {
+      nodes: steps.map(({ id }) => ({ id, label: id })),
+      edges: names.flatMap((name) => [
+        { id: `${name}-1`, from: `${name}-in`, to: `${name}-work` },
+        { id: `${name}-2`, from: `${name}-in`, to: `${name}-out` },
+      ]),
+    },
+  );
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  await expect(page.getByTestId('board-node')).toHaveCount(steps.length);
+  await settled(page);
+
+  const box = async (name: string) => (await page.getByRole('group', { name, exact: true }).boundingBox())!;
+  const system = await box('System');
+  const frames = await Promise.all(names.map(box));
+  const [first, last] = [frames[0], frames[frames.length - 1]];
+  expect(frames[1].x).toBeGreaterThan(first.x + first.width);
+  expect(frames[1].y).toBeCloseTo(first.y, 0);
+  expect(last.y).toBeGreaterThan(first.y + first.height);
+  for (const [index, frame] of frames.entries()) {
+    expect(frame.x + frame.width, names[index]).toBeLessThan(system.x + system.width);
+    expect(frame.y + frame.height, names[index]).toBeLessThan(system.y + system.height);
+  }
+  expect(system.width / system.height).toBeLessThan(2.25);
 });
 
 test('a person adds two lanes and moves a node into one of them', async ({ page }) => {

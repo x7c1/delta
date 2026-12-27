@@ -148,10 +148,12 @@ lane that has no node, never through a node.
 
 A board may mix nodes in lanes with nodes in none. The lanes then stand
 together as one block, and the other nodes are placed around it, in the
-direction of the arrows, or to its left when no arrow joins them to it. But for
-the strip at its top with the lane's name, a band is part of the drawing's
-empty space: clicking and dragging on it act as they do outside the lanes. How
-to change the lanes is under [Editing lanes](#editing-lanes).
+direction of the arrows, or to its left when no arrow joins them to it; on a
+board that has groups too, those go on rows with it instead (see
+[Reading a board with groups](#reading-a-board-with-groups)). But for the strip
+at its top with the lane's name, a band is part of the drawing's empty space:
+clicking and dragging on it act as they do outside the lanes. How to change the
+lanes is under [Editing lanes](#editing-lanes).
 
 ### Reading a board with groups
 
@@ -164,6 +166,18 @@ is part of what; whatever stands outside a frame is not in that group.
   as possible lead back up. Where several orders do equally well, the frames
   stand in the one closest to that in which you meet them as you follow the
   arrows.
+- What no arrow joins stands side by side, on several rows where a single row
+  would make the frame too wide: the rows break where the frame comes nearest to
+  three wide and two high. Groups, lanes and nodes that arrows join come first,
+  single nodes after them on rows of their own. Which row something is in means
+  nothing.
+  - Where arrows join part of what is in a frame to something outside it, the
+    rest stands to the right of that part, or below it.
+  - When such parts are many, as groups that one node outside leads to, they are
+    put on rows too, unless the drawing is tall already.
+  - What is in no group is treated the same, on a board that has groups.
+  - Adding, renaming or removing something can move a break, and with it all that
+    follows.
 - Lanes in a group stand side by side inside its frame, and are read as lanes
   are elsewhere, with steps of their own: a step in one group is not level with
   the same step in another, or with that of lanes in no group.

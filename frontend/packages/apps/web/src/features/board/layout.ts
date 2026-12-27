@@ -7,6 +7,7 @@ import Elk, {
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, GraphNode, PlacedGraph } from './graph';
 import { layoutWithGroups, type PlacedGroup } from './groupLayout';
+import { wrapped } from './groupWrap';
 import type { BoardSizes } from './laneGrid';
 import { layoutWithLanes } from './laneLayout';
 import { pieceLength, segmentsOf, unshared, type Piece } from './pieces';
@@ -20,7 +21,8 @@ import { straightenJogs } from './straighten';
  * algorithm means changing this file and `straighten.ts`, which corrects the
  * routes ELK returns. A board with lanes is laid out by `laneLayout.ts`, which
  * has this file run ELK on the part of the board that is in no lane, and one
- * with groups by `groupLayout.ts`, which has it run ELK on the nested frames.
+ * with groups by `groupLayout.ts`, which has it run ELK on the nested frames,
+ * by way of `groupWrap.ts`, which puts what no edge joins there on rows.
  */
 
 export type { Point, Rect, Size } from './geometry';
@@ -49,7 +51,7 @@ export interface BoardLayout {
  * does with `previous`, or the shape {@link keptLayout} writes, changes: a
  * kept layout under another name is then ignored rather than misread.
  */
-export const LAYOUT_ENGINE = 'elk-layered-groups/1';
+export const LAYOUT_ENGINE = 'elk-layered-wrapped-groups/1';
 
 /**
  * What is kept of a layout across reloads: only what the next run reads from
@@ -202,6 +204,21 @@ export class LayoutTimeoutError extends Error {
   }
 }
 
+/** The time one layout may take, for all of its runs of ELK together. */
+class TimeLimit {
+  private end = performance.now() + LAYOUT_TIMEOUT_MS;
+
+  /** How much of it is left, ms. */
+  left(): number {
+    return Math.max(0, this.end - performance.now());
+  }
+
+  /** Start over, when the time went into an engine that another layout stopped. */
+  restart(): void {
+    this.end = performance.now() + LAYOUT_TIMEOUT_MS;
+  }
+}
+
 /** How {@link layout} runs. */
 export interface LayoutRunOptions {
   /**
@@ -289,17 +306,18 @@ function inProcessEngine(): LayoutEngine {
 /**
  * Lay `graph` out on the engine in use, starting one when there is none. A
  * layout whose engine another layout's time limit stopped runs again on the
- * next engine.
+ * next engine, with all of its own time again.
  */
-async function runElk(graph: ElkNode, timeLimit: boolean): Promise<ElkNode> {
+async function runElk(graph: ElkNode, limit: TimeLimit | null): Promise<ElkNode> {
   for (;;) {
     running ??= { engine: engineFactory(), waiting: new Set() };
     try {
-      return await runOn(running, graph, timeLimit);
+      return await runOn(running, graph, limit);
     } catch (error) {
       if (!(error instanceof EngineStopped)) {
         throw error;
       }
+      limit?.restart();
     }
   }
 }
@@ -307,7 +325,7 @@ async function runElk(graph: ElkNode, timeLimit: boolean): Promise<ElkNode> {
 function runOn(
   on: RunningEngine,
   graph: ElkNode,
-  timeLimit: boolean,
+  limit: TimeLimit | null,
 ): Promise<ElkNode> {
   return new Promise((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -320,12 +338,12 @@ function runOn(
       on.waiting.delete(stopped);
     };
     on.waiting.add(stopped);
-    if (timeLimit) {
+    if (limit !== null) {
       timer = setTimeout(() => {
         settle();
         stopEngine(on);
         reject(new LayoutTimeoutError());
-      }, LAYOUT_TIMEOUT_MS);
+      }, limit.left());
     }
     on.engine.layout(graph).then(
       (result) => {
@@ -365,7 +383,8 @@ function stopEngine(engine: RunningEngine): void {
  * stay as ELK gave them. A board with lanes has the nodes in them on a grid,
  * and ELK lays out the rest around it (see {@link layoutWithLanes}). A board
  * with groups has each as a frame around what it holds, lanes or not (see
- * {@link layoutWithGroups}).
+ * {@link layoutWithGroups}), and what no edge joins there on rows (see
+ * {@link wrapped}).
  *
  * Every run lays the board out from scratch, so that each edit gets routes
  * chosen afresh rather than ones that degrade edit by edit, and a board that
@@ -383,20 +402,21 @@ export async function layout(
   board: Board,
   sizes: BoardSizes,
   previous: BoardLayout | null,
-  options: LayoutRunOptions = {},
+  { timeLimit = false }: LayoutRunOptions = {},
 ): Promise<BoardLayout> {
+  const limit = timeLimit ? new TimeLimit() : null;
   if (board.lanes.length > 0 || board.groups.length > 0) {
     // A size missing from `sizes` is an error, as it is without either.
     board.nodes.forEach((node) => sizeOf(sizes, node.id));
     const placeAround = (graph: Graph, label: Size | null) =>
-      placeGraph(graph, options, label === null ? {} : labelRoom(label));
+      placeGraph(graph, limit, label === null ? {} : labelRoom(label));
     const placed =
       board.groups.length > 0
-        ? await layoutWithGroups(board, sizes, placeAround)
+        ? await layoutWithGroups(board, sizes, wrapped(placeAround))
         : { ...(await layoutWithLanes(board, sizes, placeAround)), groups: new Map() };
     return shiftedOnto(previous, placed);
   }
-  const placed = await elkLayout(board, sizes, previous, options);
+  const placed = await elkLayout(board, sizes, previous, limit);
   return {
     ...placed,
     edges: straightenJogs(
@@ -417,7 +437,7 @@ export async function elkLayout(
   board: Board,
   sizes: BoardSizes,
   previous: BoardLayout | null,
-  options: LayoutRunOptions = {},
+  limit: TimeLimit | null = null,
 ): Promise<BoardLayout> {
   // In the board's order: ELK's layered algorithm is deterministic for a
   // given input, so an unedited board is laid out the same way every time.
@@ -426,7 +446,7 @@ export async function elkLayout(
       nodes: board.nodes.map((node) => ({ id: node.id, ...sizeOf(sizes, node.id) })),
       edges: board.edges,
     },
-    options,
+    limit,
   );
   return shiftedOnto(previous, { ...placed, lanes: new Map(), groups: new Map() });
 }
@@ -445,7 +465,7 @@ const NESTED_OPTIONS: LayoutOptions = {
 /** Lay `graph` out with ELK, under `BASE_OPTIONS` with `overrides` over them. */
 async function placeGraph(
   graph: Graph,
-  { timeLimit = false }: LayoutRunOptions,
+  limit: TimeLimit | null,
   overrides: LayoutOptions = {},
 ): Promise<PlacedGraph> {
   const options = { ...BASE_OPTIONS, ...overrides };
@@ -474,7 +494,7 @@ async function placeGraph(
         }),
       ),
     },
-    timeLimit,
+    limit,
   );
 
   const nodes = new Map<string, Rect>();
@@ -505,12 +525,12 @@ async function placeGraph(
 
 /** A node with others in it, whose children are yet to be added; ELK sizes it to hold them. */
 function elkFrame({ id, width, height, padding }: GraphNode, options: LayoutOptions): ElkNode {
-  const { top, side, bottom } = padding ?? { top: 0, side: 0, bottom: 0 };
+  const { top, left, right, bottom } = padding ?? { top: 0, left: 0, right: 0, bottom: 0 };
   return {
     id,
     layoutOptions: {
       ...options,
-      'elk.padding': `[top=${top},left=${side},bottom=${bottom},right=${side}]`,
+      'elk.padding': `[top=${top},left=${left},bottom=${bottom},right=${right}]`,
       // ELK lays out a drawing that runs down as one that runs right, and turns
       // the result, but it does not turn these options of a node with others in
       // it. So the least size is given as height, then width, and centring
