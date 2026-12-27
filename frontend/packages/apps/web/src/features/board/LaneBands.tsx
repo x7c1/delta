@@ -55,7 +55,7 @@ export function laneInputRect(rect: Rect): Rect {
  * The lanes of `placed`, each a quiet band behind the edges and nodes with its
  * name in the middle of its top. The middle is the band's, not that of the
  * column its nodes stand in, which edges running down beside it push to one
- * side. The band has room for the name, up to a limit (see `measureLaneName`);
+ * side. The band has room for the name, up to a limit (see `measureName`);
  * a longer name is cut short with an ellipsis.
  *
  * A band takes no pointer, so what the pointer does on one, it does on the

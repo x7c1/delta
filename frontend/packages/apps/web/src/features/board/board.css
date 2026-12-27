@@ -96,11 +96,48 @@
   text-align: center;
 }
 
-/* The parts of an edge that cover its line with the background colour, such as
- * its label, use the band's colour where they lie on a band or
- * between two. */
+/* A group's frame, dashed, so it reads apart from a lane's band at a glance. Its
+ * fill is a shade away from the drawing's background, towards the text's colour:
+ * the other way from a band's, so the two read apart in every theme. Every frame
+ * has the same one, opaque, whatever it is in; an inner frame is told by its
+ * line. */
+.delta-board {
+  --delta-board-group-color: color-mix(
+    in srgb,
+    rgb(var(--delta-color-fg)) 8%,
+    rgb(var(--delta-color-surface-sunken))
+  );
+}
+
+.delta-board .delta-board-group {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -2;
+  box-sizing: border-box;
+  border: 1px dashed rgb(var(--delta-color-fg-muted) / 0.65);
+  border-radius: 6px;
+  background: var(--delta-board-group-color);
+}
+
+/* A group's name, over the edges: one that runs through it shows on either side
+ * of it, not under the text. */
+.delta-board .delta-board-group-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: var(--delta-board-group-color);
+}
+
+/* What covers an edge's line with the background colour, its label or the input
+ * in the label's place, uses the colour of what it lies on: a band, or the gap
+ * between two, or else a frame. */
 .delta-board .delta-board-on-lane {
   --xy-background-color: var(--delta-board-lane-color);
+}
+
+.delta-board .delta-board-on-group {
+  --xy-background-color: var(--delta-board-group-color);
 }
 
 .delta-board .delta-board-edge {
@@ -161,7 +198,9 @@
   transition: transform 250ms ease-in-out;
 }
 
-.delta-board--moving .delta-board-lane {
+.delta-board--moving .delta-board-lane,
+.delta-board--moving .delta-board-group,
+.delta-board--moving .delta-board-group-name {
   transition-property: transform, width, height;
   transition-duration: 250ms;
   transition-timing-function: ease-in-out;
@@ -275,14 +314,11 @@
  * leaving it solid, those coming into it dashed. Told apart by the line
  * rather than by colour, since no pair of colours reads as plain direction,
  * and a colour for one direction only would make it look the more important. A dashed
- * one is drawn over its own line erased in the drawing's colour, so the line
- * does not show between the dashes. The marks of the hovered edge and of the
+ * one is drawn in place of its own line, which is hidden so that it does not
+ * show between the dashes. The marks of the hovered edge and of the
  * edge the drawer is open on take over. */
-.delta-board .delta-board-edge-erased {
-  fill: none;
-  stroke: var(--xy-background-color);
-  stroke-width: 3;
-  pointer-events: none;
+.delta-board .delta-board-edge.delta-board-edge-hidden {
+  stroke: none;
 }
 
 .delta-board .delta-board-edge-joined {

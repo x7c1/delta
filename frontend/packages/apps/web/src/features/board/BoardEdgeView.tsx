@@ -37,16 +37,19 @@ const COMMENT_BADGE_RISE = 4;
  */
 const COMMENT_BADGE_STANDOFF = 4;
 
+/** What an edge's label lies on, when not on the drawing itself: a lane's band, or a group's frame. */
+export type Ground = 'lane' | 'group';
+
 export type RouteEdgeData = {
   points: readonly Point[];
   label: string | null;
   /** Where the label's box goes; `undefined` when the edge has no label. */
   labelBox: Rect | undefined;
   /**
-   * Whether its label, or its middle when it has none, lies on a lane's band
-   * or between two, whose colour then breaks the line under the label (see board.css).
+   * What its label, or its middle when it has none, lies on, whose colour then
+   * breaks the line under the label (see board.css); `null` for the drawing.
    */
-  onLane: boolean;
+  ground: Ground | null;
   /** Whether the edge is marked as just added or changed. */
   changed: boolean;
   /** Whether the edge is being removed (see `Removals`). */
@@ -179,7 +182,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
     : data.changed
       ? ' delta-board-changed'
       : '';
-  const ground = data.onLane ? ' delta-board-on-lane' : '';
+  const ground = data.ground === null ? '' : ` delta-board-on-${data.ground}`;
   const hover = data.removing
     ? {}
     : {
@@ -201,12 +204,12 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
       };
   return (
     <>
-      <g {...hover} className={ground.trim() || undefined}>
+      <g {...hover}>
         <BaseEdge
           id={id}
           path={path}
           interactionWidth={data.removing ? 0 : EDGE_HIT_WIDTH}
-          className={`delta-board-edge${look}`}
+          className={`delta-board-edge${look}${joined === 'in' ? ' delta-board-edge-hidden' : ''}`}
         />
         <path
           d={arrow}
@@ -227,7 +230,6 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
         )}
         {joined !== null && (
           <>
-            {joined === 'in' && <path d={path} className="delta-board-edge-erased" />}
             <path d={path} className={`delta-board-edge-joined delta-board-joined-${joined}`} />
             <path d={arrow} className={`delta-board-arrow-joined delta-board-joined-${joined}`} />
           </>

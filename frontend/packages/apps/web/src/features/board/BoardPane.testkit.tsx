@@ -76,6 +76,7 @@ export async function warmUpLayout(): Promise<void> {
       nodes: new Map(warm.nodes.map((node) => [node.id, { width: 40, height: 20 }])),
       edgeLabels: new Map(),
       laneNames: new Map(),
+      groupNames: new Map(),
     },
     null,
   );
