@@ -223,12 +223,14 @@ function linksOf(
     }
     return true;
   };
+  // The lanes of one grid are all in the same group, or all in none.
+  const inGroup = board.lanes.some(({ group }) => group !== null);
   return board.edges.flatMap((edge): Link[] => {
     const source = cells.get(edge.from);
     const target = cells.get(edge.to);
     const lines =
       source === undefined
-        ? target && linesIn(target, board.lanes.length)
+        ? target && linesIn(target, board.lanes.length, inGroup)
         : target === undefined
           ? linesOut(source, rows, board.lanes.length, empty)
           : linesBetween(source, target, empty);
@@ -288,13 +290,16 @@ function linesOut(source: Cell, rows: number, lanes: number, empty: IsEmpty): Li
 
 /**
  * The lines of an edge from outside the grid to the top of `target`. It comes
- * in down a gutter even to the first row, clear of the lanes' names.
+ * in down a gutter even to the first row, clear of the lanes' names. The name of
+ * a group stands above the left border of its first lane, so an edge into that
+ * lane comes in at the lane's right.
  */
-function linesIn(target: Cell, lanes: number): Lines {
+function linesIn(target: Cell, lanes: number, inGroup: boolean): Lines {
+  const gutter = inGroup && target.lane === 0 ? 1 : outwardGutter(target.lane, lanes);
   return {
     leave: undefined,
     enter: laneLine(target.lane, target.step, target.step),
-    gutter: gutterLine(outwardGutter(target.lane, lanes), [
+    gutter: gutterLine(gutter, [
       { at: -1 },
       { at: target.step, lane: target.lane },
     ]),

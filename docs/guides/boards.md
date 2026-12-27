@@ -184,8 +184,9 @@ is part of what; whatever stands outside a frame is not in that group.
 - Lanes in a group stand side by side inside its frame, and are read as lanes
   are elsewhere, with steps of their own: a step in one group is not level with
   the same step in another, or with that of lanes in no group.
-- A group's name stands at the left of the frame's top, or further right when an
-  arrow comes in there. Where arrows leave no room for it, it is drawn over them.
+- A group's name always stands at the left of the frame's top, and arrows come in
+  at the right of it: what is in the frame moves to the right where it has to.
+  Should an arrow run through a name all the same, the name is drawn over it.
 - A frame widens to fit its name, up to the limit a lane has; a longer name is
   cut short. A group with nothing in it still has its frame.
 

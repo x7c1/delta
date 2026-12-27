@@ -8,8 +8,10 @@ import { segmentsOf } from './pieces';
 export const GROUP_HEADER = 28;
 /** The space between a name and the sides of its frame, px. */
 export const NAME_INSET = 10;
-/** The space kept between a name and an edge beside it, px. */
-const EDGE_GAP = 4;
+/** The space kept between a name and an edge at its right, px. */
+export const CLEARANCE = 12;
+/** The same at its left, px: less, as the name is only {@link NAME_INSET} from the frame's side. */
+const LEFT_CLEARANCE = 4;
 /** The narrowest a name's input is where the frame has the room, px. */
 const INPUT_WIDTH = 160;
 /** What an input has on each side of its text, px (see `.delta-board-inline`). */
@@ -17,37 +19,30 @@ const INPUT_PADDING = 5;
 /** The height of a name's input, px. */
 const INPUT_HEIGHT = LANE_FONT.lineHeight + 4;
 
-/**
- * The box of a name of `size` in the strip at the top of `frame`: at its left,
- * or, where one of `routes` crosses it there, at the first place to the right
- * that none does. At the left all the same when there is no such place; the
- * name is then drawn over the edge.
- */
-export function placeName(
-  frame: Rect,
-  size: Size,
-  routes: Iterable<readonly Point[]>,
-): Rect {
-  const left = frame.x + NAME_INSET;
-  const last = frame.x + frame.width - NAME_INSET - size.width;
-  const y = frame.y + (GROUP_HEADER - size.height) / 2;
+/** The box of a name of `size`: at the left of the strip at the top of the frame at `frame`. */
+export function placeName(frame: Point, size: Size): Rect {
+  return { x: frame.x + NAME_INSET, y: frame.y + (GROUP_HEADER - size.height) / 2, ...size };
+}
 
-  // How far across each edge reaches in the strip, from left to right.
-  const taken = [...routes]
+/**
+ * How far to the right what is in a frame has to go, in whole pixels, for each
+ * of `routes` to pass its name at the right with {@link CLEARANCE} between them;
+ * 0 when none comes near `name`.
+ */
+export function shiftPastName(name: Rect, routes: Iterable<readonly Point[]>): number {
+  const left = name.x - LEFT_CLEARANCE;
+  const right = name.x + name.width + CLEARANCE;
+  const near = [...routes]
     .flatMap(segmentsOf)
     .filter(
       ({ from, to }) =>
-        Math.max(from.y, to.y) > y && Math.min(from.y, to.y) < y + size.height,
+        Math.max(from.y, to.y) > name.y &&
+        Math.min(from.y, to.y) < name.y + name.height &&
+        Math.max(from.x, to.x) > left &&
+        Math.min(from.x, to.x) < right,
     )
-    .map(({ from, to }) => ({ min: Math.min(from.x, to.x), max: Math.max(from.x, to.x) }))
-    .sort((a, b) => a.min - b.min);
-  let x = left;
-  for (const { min, max } of taken) {
-    if (min < x + size.width + EDGE_GAP && max > x - EDGE_GAP) {
-      x = max + EDGE_GAP;
-    }
-  }
-  return { x: x <= last ? x : left, y, ...size };
+    .map(({ from, to }) => Math.min(from.x, to.x));
+  return near.length === 0 ? 0 : Math.ceil(right - Math.max(left, Math.min(...near)));
 }
 
 /**

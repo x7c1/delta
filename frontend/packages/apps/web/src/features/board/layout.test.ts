@@ -299,6 +299,7 @@ describe('kept layouts', () => {
       'elk-layered-lanes/1',
       'elk-layered-groups/1',
       'elk-layered-wrapped-groups/1',
+      'elk-layered-wrapped-groups/2',
     ]) {
       expect(
         previousFromKept(engine, { nodes: { a: { x: 0, y: 0, width: 1, height: 1 } } }),
@@ -577,9 +578,9 @@ describe('the layout time limit', () => {
 
 describe('the layout boundary', () => {
   it('is the only module of the app that imports elkjs, besides ELK’s worker', () => {
-    // Every source module of the app, as text (tests aside).
+    // Every source module of the app, as text (tests and what they share aside).
     const sources = import.meta.glob<string>(
-      ['../../**/*.{ts,tsx}', '!../../**/*.test.{ts,tsx}'],
+      ['../../**/*.{ts,tsx}', '!../../**/*.{test,testkit}.{ts,tsx}'],
       { query: '?raw', import: 'default', eager: true },
     );
     const importers = Object.entries(sources)
