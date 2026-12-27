@@ -51,7 +51,7 @@ export interface BoardLayout {
  * does with `previous`, or the shape {@link keptLayout} writes, changes: a
  * kept layout under another name is then ignored rather than misread.
  */
-export const LAYOUT_ENGINE = 'elk-layered-wrapped-groups/2';
+export const LAYOUT_ENGINE = 'elk-layered-wrapped-groups/3';
 
 /**
  * What is kept of a layout across reloads: only what the next run reads from

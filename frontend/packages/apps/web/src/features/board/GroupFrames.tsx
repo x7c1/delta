@@ -19,10 +19,10 @@ const BADGE_INSET = 4;
  * The groups of `placed`, each a dashed frame around what it holds, with its
  * name at the top. The frames are behind the bands of lanes, the edges and the
  * nodes, an inner frame in front of the one around it. The names are in front
- * of the edges: where an edge runs through one all the same (see `placeName`),
- * the name covers it with the frame's colour, and takes the pointer in its
- * place. A name longer than the limit (see `measureName`) is cut short with an
- * ellipsis.
+ * of the edges: where an edge runs through one although the layout keeps them
+ * clear of it (see `groupWrap.ts`), the name covers it with the frame's colour,
+ * and takes the pointer in its place. A name longer than the limit (see
+ * `measureName`) is cut short with an ellipsis.
  *
  * A frame takes no pointer, so what the pointer does on one, it does on the
  * drawing's empty space. Only its name does: a click selects the group, which

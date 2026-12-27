@@ -157,7 +157,7 @@ export async function layoutWithGroups(
     const frame = placed.nodes.get(groupId(id));
     if (frame !== undefined) {
       const size = sizes.groupNames.get(id) ?? { width: 0, height: 0 };
-      result.groups.set(id, { frame, name: placeName(frame, size, result.edges.values()) });
+      result.groups.set(id, { frame, name: placeName(frame, size) });
     }
   }
   return result;
@@ -198,6 +198,7 @@ function frameNode(id: string, name: Size | undefined, holds: boolean): GraphNod
       right: FRAME_PADDING,
       bottom: FRAME_PADDING,
     },
+    name: name && placeName({ x: 0, y: 0 }, name),
     composite: true,
   };
 }

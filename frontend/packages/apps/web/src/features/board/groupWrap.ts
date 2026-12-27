@@ -1,5 +1,6 @@
-import type { Rect, Size } from './geometry';
+import type { Point, Rect, Size } from './geometry';
 import type { Graph, GraphEdge, GraphNode, Padding, PlacedGraph } from './graph';
+import { shiftPastName } from './groupName';
 import { nestingOf, type Nesting, type Part } from './groupParts';
 import { exitsOf, placeIn, roomFor, type Room } from './groupRoom';
 import {
@@ -31,6 +32,8 @@ export type Place = (graph: Graph, label: Size | null) => Promise<PlacedGraph>;
 const PART_GAP = 32;
 /** The least space between a label centred on an edge and what stands beside that edge, px. */
 const LABEL_MARGIN = 8;
+/** The most times ELK runs again to move what is in frames clear of their names. */
+const MAX_SHIFTS = 8;
 
 const NO_PADDING: Padding = { top: 0, left: 0, right: 0, bottom: 0 };
 
@@ -230,19 +233,27 @@ class Wrapping {
    * `run` laid out, with `ties` as further edges for ELK that the result does
    * not have. ELK runs once to see how large the frames are, and then once for
    * each depth at which frames need room for what was left out of them: the
-   * deepest first, as the room in one makes the frame around it larger.
+   * deepest first, as the room in one makes the frame around it larger. While
+   * an edge then comes near the name of a frame, ELK runs again with what is in
+   * that frame further to the right.
    */
   private async laidOut(run: Run, ties: readonly GraphEdge[]): Promise<Block> {
     const rooms = new Map<string, Room>();
+    /** How much wider the padding of a frame is at the left, to keep edges off its name. */
+    const shifts = new Map<string, number>();
     const lay = () =>
       this.place({
-        nodes: run.nodes.map((node) => withRoom(node, rooms.get(node.id))),
+        nodes: run.nodes.map((node) =>
+          shifted(withRoom(node, rooms.get(node.id)), shifts.get(node.id)),
+        ),
         edges: [...run.edges, ...ties],
       });
     let placed = await lay();
     const routes = () => run.edges.map(({ id }) => placed.edges.get(id) ?? []);
     const choose = ({ id, closed }: RunFrame, rightOnly = false) => {
       const [at, padding, before] = [rectOf(placed, id), this.padding(id), rooms.get(id)];
+      // What a frame is shifted by counts as part of what ELK laid out in it, so
+      // that the frame is judged by its whole size.
       const inner = {
         width: at.width - padding.left - padding.right - (before?.right ?? 0),
         height: at.height - padding.top - padding.bottom - (before?.bottom ?? 0),
@@ -258,13 +269,15 @@ class Wrapping {
     }
     const placeOf = ({ id }: RunFrame, room: Room) =>
       placeIn(room, rectOf(placed, id), this.padding(id), routes(), this.gap);
-    for (;;) {
+    for (let runs = 0; ; runs += 1) {
+      const near = runs < MAX_SHIFTS ? this.nearNames(run, placed, routes()) : [];
       // The room can move the edges that leave a frame, to where there is no
       // place left beside them. At the right there always is one.
       const crowded = roomy.filter((frame) => placeOf(frame, roomOf(rooms, frame)) === null);
-      if (crowded.length === 0) {
+      if (near.length === 0 && crowded.length === 0) {
         break;
       }
+      near.forEach(({ id, by }) => shifts.set(id, (shifts.get(id) ?? 0) + by));
       crowded.forEach((frame) => choose(frame, true));
       placed = await lay();
     }
@@ -284,6 +297,29 @@ class Wrapping {
     const block: Block = { width, height, nodes: new Map(), edges: new Map() };
     putInto(block, all, { x: -x, y: -y });
     return block;
+  }
+
+  /**
+   * The frames of `run` whose names one of `routes` comes near, and how far what
+   * is in each has to go to the right. Only the deepest such frames, as moving
+   * what is in one can clear the name of the frame around it.
+   */
+  private nearNames(
+    { frames }: Run,
+    placed: PlacedGraph,
+    routes: readonly (readonly Point[])[],
+  ): { id: string; by: number }[] {
+    const near = frames.flatMap(({ id, depth }) => {
+      const { name } = this.nesting.node(id);
+      if (name === undefined) {
+        return [];
+      }
+      const { x, y } = rectOf(placed, id);
+      const by = shiftPastName({ ...name, x: x + name.x, y: y + name.y }, routes);
+      return by > 0 ? [{ id, depth, by }] : [];
+    });
+    const deepest = Math.max(...near.map(({ depth }) => depth));
+    return near.filter(({ depth }) => depth === deepest);
   }
 
   /**
@@ -357,6 +393,12 @@ function withRoom(node: GraphNode, room: Room | undefined): GraphNode {
       bottom: padding.bottom + room.bottom,
     },
   };
+}
+
+/** `node` with what is in it `by` px further to the right. */
+function shifted(node: GraphNode, by = 0): GraphNode {
+  const padding = node.padding ?? NO_PADDING;
+  return by === 0 ? node : { ...node, padding: { ...padding, left: padding.left + by } };
 }
 
 function roomOf(rooms: ReadonlyMap<string, Room>, { id }: RunFrame): Room {

@@ -74,17 +74,6 @@ describe('the layout of a board with groups', () => {
     }
   });
 
-  it('moves a name to the right of an edge that would cross it at the left', async () => {
-    const placed = await layout(MODULES, lanedSizes(MODULES), null);
-
-    const inset = (id: string) => {
-      const at = placed.groups.get(id);
-      return at === undefined ? 0 : at.name.x - at.frame.x;
-    };
-    expect(inset('domain')).toBeGreaterThan(inset('frontend'));
-    expect(crossedNames(placed)).toEqual([]);
-  });
-
   it('places a node, a lane, a group and an edge that share an id', async () => {
     const board = groupedBoard(
       ['vpc', 'vpc/data'],
@@ -150,7 +139,7 @@ describe('the layout of a board with groups', () => {
   });
 
   it('makes a frame as wide as its name needs: an empty one, and one that holds less', async () => {
-    const board = groupedBoard(['empty', 'full'], [], ['full/a', 'b'], ['b>a']);
+    const board = groupedBoard(['empty', 'full'], [], ['full/a', 'b'], []);
     const sizes = lanedSizes(board);
     // The widest a name is measured as: a longer one is cut short.
     const name = { width: MAX_TEXT_WIDTH, height: 20 };

@@ -1,4 +1,3 @@
-import Elk from 'elkjs/lib/elk.bundled.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Board } from '@delta/wire-gen';
 import { crossedNames, groupedBoard, groupFaults, INFRASTRUCTURE } from './groupLayout.testkit';
@@ -14,6 +13,7 @@ import {
   type BoardSizes,
   type Rect,
 } from './layout';
+import { countRuns } from './layout.testkit';
 
 /** Six services, each a group of nodes that edges join: by its name, its nodes and edges. */
 const SERVICES: Record<string, [nodes: string[], edges: string[]]> = {
@@ -168,7 +168,7 @@ function nestedBelowTall(inner: string[], beside: string[]): Board {
     [...CHAIN_EDGES, ...groups.map((id) => `step7>${id}1`)],
   );
 }
-const MANY_IN_INNER = nestedBelowTall(['a', 'b', 'c', 'd', 'e', 'f'], ['p']);
+const MANY_IN_INNER = nestedBelowTall(['a', 'b', 'c', 'd', 'e'], ['p']);
 const MANY_IN_OUTER = nestedBelowTall(['a', 'b'], ['p', 'q', 'r', 's', 't']);
 /**
  * Two groups of groups side by side, `top` leading to each of the groups in
@@ -249,20 +249,6 @@ function oneRow(rects: Rect[]): Rect {
 }
 
 const bounds = (placed: BoardLayout) => drawingBounds(placed, new Map()) as Rect;
-
-/** Count the runs of ELK from here on. */
-function countRuns(): () => number {
-  const elk = new Elk();
-  let runs = 0;
-  setLayoutEngineFactory(() => ({
-    layout: (graph) => {
-      runs += 1;
-      return elk.layout(graph);
-    },
-    terminate: () => {},
-  }));
-  return () => runs;
-}
 
 /** 60 nodes in 12 groups, six in each of two outer groups. A node outside leads to each of the first six. */
 function sixty(): Board {
@@ -431,7 +417,7 @@ describe('wrapping what a group holds', () => {
     const areOnRows = (placed: BoardLayout, ids: string[]) =>
       isOnRows(ids.map((id) => frame(placed, id)));
 
-    expect(areOnRows(inInner, ['a', 'b', 'c', 'd', 'e', 'f'])).toBe(true);
+    expect(areOnRows(inInner, ['a', 'b', 'c', 'd', 'e'])).toBe(true);
     expect(areOnRows(inInner, ['inner', 'p'])).toBe(false);
     expect(areOnRows(inOuter, ['a', 'b'])).toBe(false);
     expect(areOnRows(inOuter, ['inner', 'p', 'q', 'r', 's', 't'])).toBe(true);

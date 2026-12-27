@@ -28,6 +28,8 @@ export interface GraphNode extends Size {
   parent?: string;
   /** The space around the nodes in it, when there are any. */
   padding?: Padding;
+  /** The box of its name, relative to its top left corner. Edges are kept clear of the box. */
+  name?: Rect;
   /** The fixed points its edges end on, if any; such an edge names the port, not the node. */
   ports?: readonly Port[];
   /** Whether it stands for more than a single node of the board: a group, or a grid of lanes. */
