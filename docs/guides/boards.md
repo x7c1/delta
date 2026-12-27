@@ -295,10 +295,10 @@ Groups are edited on the drawing too, by their names, with the same keys.
   open. As with a new node, Enter or leaving the input adds the group, and Escape,
   or an empty name, drops it.
 - **Select** a group by clicking its name; the rest of the frame is empty space.
-  The name and the frame are marked, and a toolbar appears by the name with the
-  add-lane icon (Add a lane inside), the group button (Group), the thread icon
-  (Threads) and **×** (Remove). Selecting a group clears a selected node, arrow
-  or lane, and the other way round.
+  The frame is marked, and a toolbar appears by the name with the add-lane icon
+  (Add a lane inside), the group button (Group), the thread icon (Threads) and
+  **×** (Remove). Selecting a group clears a selected node, arrow or lane, and
+  the other way round.
 - **Rename** a group by a double-click on its name, or Enter on the selected
   group; the input works as a node's name does.
 - **Add a lane inside** adds one in the group, at the right end of its lanes. The

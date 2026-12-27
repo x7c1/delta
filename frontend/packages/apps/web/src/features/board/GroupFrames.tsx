@@ -26,16 +26,16 @@ const BADGE_INSET = 4;
  *
  * A frame takes no pointer, so what the pointer does on one, it does on the
  * drawing's empty space. Only its name does: a click selects the group, which
- * marks the name and the frame, and a double-click opens the name in an input
- * over it (see `nameInputRect`). A drag from it pans the drawing like one from
+ * marks the frame, and a double-click opens the name in an input over it (see
+ * `nameInputRect`). A drag from it pans the drawing like one from
  * empty space. A group not written yet is drawn as a draft lane is, and its name
  * cannot be opened again while it is being written.
  *
  * A group with comment threads shows their badge (see `CommentBadgeButton`) on
  * its frame's top right corner, as a lane does on its band's. The badge of a
  * frame is in front of those of the frames in it, which come near it when the
- * drawing is zoomed out. While the comment drawer is open on a group, its name
- * and frame are marked, and the badge is there even when it has no thread yet.
+ * drawing is zoomed out. While the comment drawer is open on a group, its frame
+ * is marked, and the badge is there even when it has no thread yet.
  *
  * Assistive technology is told of each group by its name. While nodes glide to
  * a new layout, the frames move with them (see board.css). Rendered inside
@@ -102,13 +102,13 @@ export function GroupFrames({
       ))}
       {drawn
         .filter(({ id }) => id !== editing)
-        .map(({ id, label, name, draft, marks, look }) => (
+        .map(({ id, label, name, draft, marks }) => (
           <div
             key={`name:${id}`}
             aria-hidden
             data-testid="board-group-name"
             {...marks}
-            className={`delta-board-group-name truncate text-fg-muted${look}`}
+            className="delta-board-group-name truncate text-fg-muted"
             style={{ ...placeOf(name), ...lineStyle(LANE_FONT), pointerEvents: 'auto' }}
             onClick={() => select({ kind: 'group', id })}
             onDoubleClick={() => {

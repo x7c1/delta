@@ -287,6 +287,9 @@ test('a board with groups shows each as a frame around what it holds', async ({ 
   const name = page.getByTestId('board-group-name').filter({ hasText: 'Host' });
   await name.click();
   await expect(page.getByTestId('board-group-toolbar')).toBeVisible();
+  // The frame shows that it is selected; its name gets no outline of its own.
+  await expect(page.getByRole('group', { name: 'Host', exact: true })).toHaveCSS('border-top-style', 'solid');
+  await expect(name).toHaveCSS('outline-style', 'none');
   const beside = { x: host.x + 4, y: host.y + host.height - 4 };
   await page.mouse.click(beside.x, beside.y);
   await expect(page.getByTestId('board-group-toolbar')).toHaveCount(0);
