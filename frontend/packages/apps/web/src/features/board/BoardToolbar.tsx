@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useReactFlow, useViewportStore, type Viewport } from '@xyflow/react';
-import type { BoardLane } from '@delta/wire-gen';
+import type { BoardGroup, BoardLane } from '@delta/wire-gen';
 import { CrossIcon, PlusIcon } from '@delta/ui-kit';
-import { ArrowLeftIcon, ArrowRightIcon, PencilIcon, ThreadIcon } from './BoardIcons';
-import { LaneMenu } from './LaneMenu';
+import { AddLaneIcon, ArrowLeftIcon, ArrowRightIcon, PencilIcon, ThreadIcon } from './BoardIcons';
+import { GroupMenu, NodeContainerMenu } from './ContainerMenu';
+import type { Container } from './containers';
 import type { Rect, Size } from './layout';
 
 /** The toolbar's distance from what it acts on, and the least from the pane's edge, px. */
@@ -144,17 +145,18 @@ function RemoveButton({ onClick }: { onClick: () => void }) {
 
 /**
  * The actions on the selected node, in a toolbar just above it: add a node
- * after it, its note (a pencil), its lane on a board that has any (see
- * `LaneMenu`), its threads (the badge's icon), and remove it. Renaming is by
+ * after it, its note (a pencil), the lane or the group it is in on a board that
+ * has any (see `NodeContainerMenu`), its threads (the badge's icon), and remove it. Renaming is by
  * double-click or Enter, so it has no button.
  */
 export function NodeToolbar({
   rect,
   lanes,
-  lane,
+  groups,
+  container,
   onAddAfter,
   onNote,
-  onLane,
+  onMove,
   onThreads,
   onRemove,
 }: {
@@ -162,12 +164,14 @@ export function NodeToolbar({
   rect: Rect;
   /** The board's lanes, in order. */
   lanes: readonly BoardLane[];
-  /** The node's lane, or `null` when it is in none. */
-  lane: string | null;
+  /** The board's groups. */
+  groups: readonly BoardGroup[];
+  /** The lane or the group the node is in, or `null` when it is in neither. */
+  container: Container | null;
   onAddAfter: () => void;
   onNote: () => void;
-  /** Put the node in a lane, or with `null` in none. */
-  onLane: (lane: string | null) => void;
+  /** Put the node in a lane or a group, or with `null` in neither. */
+  onMove: (container: Container | null) => void;
   onThreads: () => void;
   onRemove: () => void;
 }) {
@@ -179,9 +183,13 @@ export function NodeToolbar({
       <ToolbarButton label="Note" onClick={onNote}>
         <PencilIcon size={ICON_SIZE} />
       </ToolbarButton>
-      {lanes.length > 0 && (
-        <LaneMenu node={rect} lanes={lanes} current={lane} onChoose={onLane} />
-      )}
+      <NodeContainerMenu
+        subject={rect}
+        lanes={lanes}
+        groups={groups}
+        current={container}
+        onChoose={onMove}
+      />
       <ThreadsButton onClick={onThreads} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
@@ -213,24 +221,33 @@ export function EdgeToolbar({
 
 /**
  * The actions on the selected lane, in a toolbar just above its name: move it
- * one place to the left or the right, its threads, and remove it. Renaming is
- * by double-click or Enter, so it has no button.
+ * one place to the left or the right, the group it is in on a board that has any
+ * (see `GroupMenu`), its threads, and remove it. Renaming is by double-click or
+ * Enter, so it has no button.
  */
 export function LaneToolbar({
   rect,
+  lane,
+  groups,
   first,
   last,
   onMove,
+  onGroup,
   onThreads,
   onRemove,
 }: {
   /** The rectangle of the lane's name, in flow coordinates. */
   rect: Rect;
+  lane: BoardLane;
+  /** The board's groups. */
+  groups: readonly BoardGroup[];
   /** Whether it is the first lane, which cannot move left. */
   first: boolean;
   /** Whether it is the last lane, which cannot move right. */
   last: boolean;
   onMove: (direction: 'left' | 'right') => void;
+  /** Put the lane in a group, or with `null` in none. */
+  onGroup: (group: string | null) => void;
   onThreads: () => void;
   onRemove: () => void;
 }) {
@@ -242,6 +259,57 @@ export function LaneToolbar({
       <ToolbarButton label="Move right" disabled={last} onClick={() => onMove('right')}>
         <ArrowRightIcon size={ICON_SIZE} />
       </ToolbarButton>
+      <GroupMenu
+        subject={rect}
+        item={{ kind: 'lane', id: lane.id }}
+        groups={groups}
+        current={lane.group}
+        onChoose={onGroup}
+      />
+      <ThreadsButton onClick={onThreads} />
+      <RemoveButton onClick={onRemove} />
+    </FloatingToolbar>
+  );
+}
+
+/**
+ * The actions on the selected group, in a toolbar just above its name: add a
+ * lane in it, the group it is in, when there is another it can be in (see
+ * `GroupMenu`), its threads, and remove it. Renaming is by double-click or
+ * Enter, so it has no button.
+ */
+export function GroupToolbar({
+  rect,
+  group,
+  groups,
+  onAddLane,
+  onGroup,
+  onThreads,
+  onRemove,
+}: {
+  /** The rectangle of the group's name, in flow coordinates. */
+  rect: Rect;
+  group: BoardGroup;
+  /** The board's groups. */
+  groups: readonly BoardGroup[];
+  onAddLane: () => void;
+  /** Put the group in another, or with `null` in none. */
+  onGroup: (group: string | null) => void;
+  onThreads: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <FloatingToolbar rect={rect} label="Group actions" testId="board-group-toolbar">
+      <ToolbarButton label="Add a lane inside" onClick={onAddLane}>
+        <AddLaneIcon size={ICON_SIZE} />
+      </ToolbarButton>
+      <GroupMenu
+        subject={rect}
+        item={{ kind: 'group', id: group.id }}
+        groups={groups}
+        current={group.group}
+        onChoose={onGroup}
+      />
       <ThreadsButton onClick={onThreads} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
@@ -276,7 +344,7 @@ const NUDGE_MS = 200;
 const CENTRE_MS = 300;
 
 /**
- * Bring `rect` into view whenever `target`, the node, edge or lane it
+ * Bring `rect` into view whenever `target`, the node, edge, lane or group it
  * is the rectangle of, changes. At a readable zoom, one cut off by the pane's edge is moved
  * just within it, no further, so the drawing does not jump; one already
  * within the pane stays put. Below a readable zoom, it is centred and zoomed

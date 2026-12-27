@@ -32,11 +32,8 @@ export function itemKey(item: BoardItem): string {
   return `${item.kind}\u0000${item.id}`;
 }
 
-/**
- * The node, edge or lane a thread is about, or `null` for a thread about a
- * group, which the drawing does not show.
- */
-export function targetItem(target: CommentTarget): BoardItem | null {
+/** The node, edge, lane or group a thread is about. */
+export function targetItem(target: CommentTarget): BoardItem {
   switch (target.kind) {
     case 'node':
       return { kind: 'node', id: target.node.id };
@@ -45,7 +42,7 @@ export function targetItem(target: CommentTarget): BoardItem | null {
     case 'lane':
       return { kind: 'lane', id: target.lane.id };
     case 'group':
-      return null;
+      return { kind: 'group', id: target.group.id };
   }
 }
 
@@ -63,11 +60,7 @@ export function commentBadges(
 ): Map<string, CommentBadge> {
   const badges = new Map<string, CommentBadge>();
   for (const entry of threads) {
-    const item = targetItem(entry.target);
-    if (item === null) {
-      continue;
-    }
-    const key = itemKey(item);
+    const key = itemKey(targetItem(entry.target));
     const state: CommentBadgeState = entry.unread
       ? 'unread'
       : entry.awaiting_reply
@@ -104,8 +97,9 @@ export function badgeLabel({ count, state }: CommentBadge): string {
 }
 
 /**
- * The name the comment drawer gives `item` of `board`: a node's or a lane's
- * label, or an edge's ends with its label; `null` when the board does not have it.
+ * The name the comment drawer gives `item` of `board`: a node's, a lane's or a
+ * group's label, or an edge's ends with its label; `null` when the board does
+ * not have it.
  */
 export function itemName(board: Board, item: BoardItem): string | null {
   const label = (id: string) => board.nodes.find((node) => node.id === id)?.label ?? id;
@@ -114,6 +108,9 @@ export function itemName(board: Board, item: BoardItem): string | null {
   }
   if (item.kind === 'lane') {
     return board.lanes.find((lane) => lane.id === item.id)?.label ?? null;
+  }
+  if (item.kind === 'group') {
+    return board.groups.find((group) => group.id === item.id)?.label ?? null;
   }
   const edge = board.edges.find((entry) => entry.id === item.id);
   if (edge === undefined) {

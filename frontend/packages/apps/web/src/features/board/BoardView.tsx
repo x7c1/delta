@@ -10,12 +10,19 @@ import './board.css';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { labelCentre, RouteEdgeView, type Ground, type RouteFlowEdge } from './BoardEdgeView';
 import { BoardNodeView, type BoardFlowNode } from './BoardNodeView';
-import { AddLaneIcon, AddNodeIcon } from './BoardIcons';
+import { AddGroupIcon, AddLaneIcon, AddNodeIcon } from './BoardIcons';
 import { DrawingTools, type DrawingTool } from './DrawingTools';
-import { EdgeToolbar, LaneToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
+import {
+  EdgeToolbar,
+  GroupToolbar,
+  LaneToolbar,
+  NodeToolbar,
+  RevealNode,
+} from './BoardToolbar';
 import { boardChanges, type BoardChanges } from './changes';
 import { FIT_VIEW } from './fitView';
 import { GroupFrames } from './GroupFrames';
+import { nameInputRect } from './groupName';
 import { KeepViewport } from './KeepViewport';
 import { LANE_GAP } from './laneGrid';
 import { LaneBands, laneInputRect, laneNameRect } from './LaneBands';
@@ -28,9 +35,10 @@ import {
 import type { CommentReveal } from './useBoardComments';
 import { connectTargetAt } from './connect';
 import { ConnectionTarget } from './ConnectionTarget';
+import { containerOf, nestedGroups, type Container } from './containers';
 import { draftItem } from './draft';
 import { EditActionsContext } from './editActions';
-import { isEdge, isLane, isNode, labelEdit, sameItem, type BoardItem } from './items';
+import { isEdge, isGroup, isLane, isNode, labelEdit, sameItem, type BoardItem } from './items';
 import { laneSiblings } from './laneSiblings';
 import { anyNodeMoved, type Point, type Rect } from './layout';
 import { MAX_TEXT_WIDTH } from './measure';
@@ -141,7 +149,7 @@ export interface DrawnComments {
   shown: BoardItem | null;
   /** What to bring into view with the drawer, or `null`. */
   reveal: CommentReveal | null;
-  /** Open the comment drawer on a node, an edge or a lane. */
+  /** Open the comment drawer on a node, an edge, a lane or a group. */
   open: (item: BoardItem) => void;
   /** Close the comment drawer. */
   close: () => void;
@@ -173,6 +181,25 @@ function laneAt({ layout }: PlacedBoard, point: Point): string | null {
     }
   }
   return null;
+}
+
+/**
+ * What a node added at `point` of the drawing of `placed` goes in: the lane whose
+ * band is there, or else the innermost group whose frame is; or `null`.
+ */
+function containerAt(placed: PlacedBoard, point: Point): Container | null {
+  const lane = laneAt(placed, point);
+  if (lane !== null) {
+    return { kind: 'lane', id: lane };
+  }
+  // The frames around one point are one inside another, the inner ones later.
+  const around = nestedGroups(placed.board.groups)
+    .filter(({ group }) => {
+      const frame = placed.layout.groups.get(group.id)?.frame;
+      return frame !== undefined && contains(frame, point);
+    })
+    .at(-1);
+  return around === undefined ? null : { kind: 'group', id: around.group.id };
 }
 
 /**
@@ -209,12 +236,13 @@ const NO_EXTRA = { width: 0, height: 0 };
  * The board's lanes are drawn as bands behind both (see `LaneBands`), and its
  * groups as frames behind those (see `GroupFrames`).
  *
- * The person edits nodes, edges and lanes on the drawing itself, through `editor`.
+ * The person edits nodes, edges, lanes and groups on the drawing itself, through
+ * `editor`.
  * Clicking a node selects it and shows a toolbar of its actions just above it;
  * double-clicking it, or Enter, renames it in place; Delete or Backspace
  * removes it; and double-clicking empty space, or the add-node tool in the
  * column of editing tools at the top left (see `DrawingTools`), adds an
- * unconnected node, in the lane whose band was double-clicked, if any. The pane draws a board only when it can be edited, so the
+ * unconnected node, in the lane or the group that was double-clicked, if any. The pane draws a board only when it can be edited, so the
  * tools are always shown with it.
  * Dragging the handle at a node's bottom to another node connects the two:
  * the line follows the pointer, and the node a drop would join is outlined
@@ -224,12 +252,14 @@ const NO_EXTRA = { width: 0, height: 0 };
  * opens its label in place, even when it has none yet; Delete or Backspace removes it.
  * Clicking a lane's header selects the lane and shows its toolbar by its name;
  * the same double-click and keys rename and remove it, and the add-lane tool
- * adds one at the right end. One node, edge or lane
+ * adds one at the right end. A group is edited the same way by its name, and its
+ * toolbar adds a lane in it. One node, edge, lane or group
  * is selected at a time; clicking empty space or Escape clears the selection.
  * The keys act only while focus is in the drawing, which clicking it gives,
- * and never while it is in an input. A node, or a lane's name, the pane cuts off
+ * and never while it is in an input. A node, or a lane's or a group's name, the pane cuts off
  * is brought into view when it is selected or edited, and so are a selected
- * node that goes to another lane and the name of a selected lane that moves. The toolbars hide while an input is
+ * node that goes to another lane or group and the name of a selected lane or group
+ * that moves. The toolbars hide while an input is
  * open and while nodes glide.
  *
  * Mounted once per board (the pane keys it by session and path), so the view
@@ -340,6 +370,7 @@ export function BoardView({
   const editingNode =
     editing !== null && (editing.kind === 'label' || editing.kind === 'note') ? editing : null;
   const editingLane = editing?.kind === 'lane-name' ? editing.id : null;
+  const editingGroup = editing?.kind === 'group-name' ? editing.id : null;
   const nodes = useMemo(
     (): (BoardFlowNode | BoundsFlowNode)[] => [
       ...placed.board.nodes.flatMap((node): BoardFlowNode[] => {
@@ -458,23 +489,39 @@ export function BoardView({
     return placed.labels.get(id) ?? { ...labelCentre(points, undefined), width: 0, height: 0 };
   };
   const edgeAnchor = selectedEdge === null ? undefined : liveEdgeAnchor(selectedEdge);
-  // The lanes on the board, without a draft one, and where the selected lane's
-  // name is.
+  // The lanes and the groups on the board, without a draft one.
   const lanes = placed.board.lanes.filter((lane) => !isLane(placed.draft, lane.id));
-  const laneOf = (id: string) => placed.board.nodes.find((node) => node.id === id)?.lane ?? null;
-  const selectedLane = selected?.kind === 'lane' ? selected.id : null;
-  const selectedSiblings = selectedLane === null ? [] : laneSiblings(lanes, selectedLane);
-  const laneRect = selectedLane === null ? undefined : placed.layout.lanes.get(selectedLane);
+  const groups = placed.board.groups.filter((group) => !isGroup(placed.draft, group.id));
+  const containerOfNode = (id: string) => {
+    const node = placed.board.nodes.find((candidate) => candidate.id === id);
+    return node === undefined ? null : containerOf(node);
+  };
+  // The selected lane or group, drafts included; where its name is, and where the
+  // name is typed; and what changes when it moves.
+  const selectedLane = placed.board.lanes.find((lane) => isLane(selected, lane.id));
+  const selectedGroup = placed.board.groups.find((group) => isGroup(selected, group.id));
+  const selectedSiblings = selectedLane === undefined ? [] : laneSiblings(lanes, selectedLane.id);
+  const laneRect = selectedLane && placed.layout.lanes.get(selectedLane.id);
   const laneName = laneRect && laneNameRect(laneRect);
-  const laneInput = laneRect === undefined ? undefined : laneInputRect(laneRect);
-  const lanePlace = placed.board.lanes.findIndex((lane) => lane.id === selectedLane);
-  /** Where the part of `item` to keep in view is now: a lane's is its name. */
+  const groupRects = selectedGroup && placed.layout.groups.get(selectedGroup.id);
+  const nameInput =
+    (laneRect && laneInputRect(laneRect)) ??
+    (groupRects && nameInputRect(groupRects.frame, groupRects.name));
+  const namePlace = [
+    selectedLane === undefined ? null : placed.board.lanes.indexOf(selectedLane),
+    (selectedLane ?? selectedGroup)?.group,
+  ];
+  const editingName = editingLane !== null || editingGroup !== null;
+  /** Where the part of `item` to keep in view is now: a lane's or a group's is its name. */
   const liveRect = ({ kind, id }: BoardItem): Rect | undefined => {
     if (kind === 'node') {
       return liveNode(id);
     }
     if (kind === 'edge') {
       return liveEdgeAnchor(id);
+    }
+    if (kind === 'group') {
+      return placed.layout.groups.get(id)?.name;
     }
     const lane = placed.layout.lanes.get(id);
     return lane && laneNameRect(lane);
@@ -495,7 +542,7 @@ export function BoardView({
       event.key === 'Enter' &&
       !(event.target instanceof HTMLElement && event.target.tagName === 'BUTTON');
     // Only what is still drawn is acted on.
-    const drawn = selectedRect ?? edgeAnchor ?? laneName;
+    const drawn = selectedRect ?? edgeAnchor ?? laneName ?? groupRects;
     if (event.key === 'Escape') {
       editor.select(null);
     } else if (selected !== null && drawn !== undefined && !posting && (remove || rename)) {
@@ -526,8 +573,24 @@ export function BoardView({
       icon: <AddNodeIcon size={30} />,
       onClick: () => editor.addNode(null),
     },
-    { id: 'add-lane', label: 'Add a lane', icon: <AddLaneIcon size={30} />, onClick: editor.addLane },
+    {
+      id: 'add-lane',
+      label: 'Add a lane',
+      icon: <AddLaneIcon size={30} />,
+      onClick: () => editor.addLane(null),
+    },
+    {
+      id: 'add-group',
+      label: 'Add a group',
+      icon: <AddGroupIcon size={30} />,
+      onClick: editor.addGroup,
+    },
   ];
+  /** Open the comment drawer on `item` from its toolbar, which goes. */
+  const openThreads = (item: BoardItem) => {
+    comments.open(item);
+    editor.select(null);
+  };
 
   return (
     <EditActionsContext.Provider value={actions}>
@@ -556,7 +619,7 @@ export function BoardView({
             event.target.classList.contains('react-flow__pane')
           ) {
             const at = flow.current?.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-            editor.addNode(at === undefined ? null : laneAt(placed, at));
+            editor.addNode(at === undefined ? null : containerAt(placed, at));
           }
         }}
       >
@@ -641,7 +704,13 @@ export function BoardView({
           )}
           <ZoomControls minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
           <DrawingTools tools={tools} />
-          <GroupFrames placed={placed} />
+          <GroupFrames
+            placed={placed}
+            selected={selected}
+            editing={editingGroup}
+            commentsShown={comments.shown}
+            badgeOf={(id) => badgeOf(comments, { kind: 'group', id })}
+          />
           <LaneBands
             placed={placed}
             selected={selected}
@@ -654,67 +723,81 @@ export function BoardView({
             <NodeToolbar
               rect={selectedRect}
               lanes={lanes}
-              lane={laneOf(selectedNode)}
+              groups={groups}
+              container={containerOfNode(selectedNode)}
               onAddAfter={() => editor.addNodeAfter(selectedNode)}
               onNote={() => editor.startEdit({ kind: 'note', id: selectedNode })}
-              onLane={(lane) => editor.setNodeLane(selectedNode, lane)}
-              onThreads={() => {
-                comments.open({ kind: 'node', id: selectedNode });
-                editor.select(null);
-              }}
+              onMove={(container) => editor.moveNode(selectedNode, container)}
+              onThreads={() => openThreads({ kind: 'node', id: selectedNode })}
               onRemove={() => editor.remove({ kind: 'node', id: selectedNode })}
             />
           )}
           {selectedEdge !== null && edgeAnchor !== undefined && toolbarShown && (
             <EdgeToolbar
               at={edgeAnchor}
-              onThreads={() => {
-                comments.open({ kind: 'edge', id: selectedEdge });
-                editor.select(null);
-              }}
+              onThreads={() => openThreads({ kind: 'edge', id: selectedEdge })}
               onRemove={() => editor.remove({ kind: 'edge', id: selectedEdge })}
             />
           )}
-          {selectedLane !== null && laneName !== undefined && toolbarShown && !posting && (
+          {selectedLane !== undefined && laneName !== undefined && toolbarShown && !posting && (
             <LaneToolbar
               rect={laneName}
-              first={selectedSiblings[0]?.id === selectedLane}
-              last={selectedSiblings.at(-1)?.id === selectedLane}
+              lane={selectedLane}
+              groups={groups}
+              first={selectedSiblings[0]?.id === selectedLane.id}
+              last={selectedSiblings.at(-1)?.id === selectedLane.id}
               onMove={(direction) => {
                 // The button may be disabled once the lane has moved.
                 drawing.current?.focus({ preventScroll: true });
-                editor.moveLane(selectedLane, direction);
+                editor.moveLane(selectedLane.id, direction);
               }}
-              onThreads={() => {
-                comments.open({ kind: 'lane', id: selectedLane });
-                editor.select(null);
-              }}
-              onRemove={() => editor.remove({ kind: 'lane', id: selectedLane })}
+              onGroup={(group) => editor.moveToGroup({ kind: 'lane', id: selectedLane.id }, group)}
+              onThreads={() => openThreads({ kind: 'lane', id: selectedLane.id })}
+              onRemove={() => editor.remove({ kind: 'lane', id: selectedLane.id })}
+            />
+          )}
+          {selectedGroup !== undefined && groupRects !== undefined && toolbarShown && !posting && (
+            <GroupToolbar
+              rect={groupRects.name}
+              group={selectedGroup}
+              groups={groups}
+              onAddLane={() => editor.addLane(selectedGroup.id)}
+              onGroup={(group) =>
+                editor.moveToGroup({ kind: 'group', id: selectedGroup.id }, group)
+              }
+              onThreads={() => openThreads({ kind: 'group', id: selectedGroup.id })}
+              onRemove={() => editor.remove({ kind: 'group', id: selectedGroup.id })}
             />
           )}
           {focus !== null && focusRect !== undefined && (
             <RevealNode
-              // Its lane too, so a node that goes to another lane is followed.
-              target={[editingNode?.kind ?? 'selected', focus, laneOf(focus)].join('\u0000')}
+              // Its lane or group too, so a node that goes to another is followed.
+              target={[
+                editingNode?.kind ?? 'selected',
+                focus,
+                containerOfNode(focus)?.kind,
+                containerOfNode(focus)?.id,
+              ].join('\u0000')}
               rect={focusRect}
               extra={editingNode?.kind === 'note' ? NOTE_EDITOR_EXTRA : NO_EXTRA}
             />
           )}
-          {selectedLane !== null && laneInput !== undefined && (
+          {selected !== null && nameInput !== undefined && (
             <RevealNode
-              // Its place among the lanes and its width too, so a lane that
-              // moves is followed, and a new name is shown whole.
+              // Its place and its width too, so a lane or a group that moves is
+              // followed, and a new name is shown whole.
               target={[
-                editingLane === null ? 'selected' : 'name',
-                selectedLane,
-                lanePlace,
-                laneInput.width,
+                editingName ? 'name' : 'selected',
+                itemKey(selected),
+                ...namePlace,
+                nameInput.width,
               ].join('\u0000')}
-              rect={laneInput}
+              rect={nameInput}
               extra={NO_EXTRA}
               // Zooming in on a selected lane would hide the lanes it is moved
-              // among; only a name being typed must be large enough to read.
-              keepZoom={editingLane === null}
+              // among, and on a group what it holds; only a name being typed must
+              // be large enough to read.
+              keepZoom={!editingName}
             />
           )}
           {ready && comments.reveal !== null && revealedRect !== undefined && (

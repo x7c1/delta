@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { SESSION_ID, createMockApi, mockBoardRevision } from '@delta/api-mocks';
 import type { Board } from '@delta/wire-gen';
@@ -7,7 +7,6 @@ import { useNavStore } from '../../store/navStore';
 import {
   deliverBoardChanged,
   drawingReady,
-  emptySpace,
   node,
   renderPane,
   stubBoardBrowser,
@@ -56,13 +55,6 @@ async function show(board: Board) {
 /** The names of the frames drawn, from the back to the front. */
 function frames(): (string | null)[] {
   return screen.queryAllByTestId('board-group').map((frame) => frame.getAttribute('aria-label'));
-}
-
-/** Where `element` is placed on the drawing. */
-function placeOf(element: HTMLElement) {
-  const { transform, width, height } = element.style;
-  const [x, y] = (transform.match(/-?[\d.]+(?=px)/g) ?? []).map(Number);
-  return { x, y, width: parseFloat(width), height: parseFloat(height) };
 }
 
 /** An inner group listed before the one around it, which holds lanes too. */
@@ -116,26 +108,6 @@ describe('BoardPane with groups', () => {
     expect(label('opens')).not.toHaveClass('delta-board-on-lane');
   });
 
-  it('takes a double-click on a frame or its name as one on empty space', async () => {
-    await show(NETWORK);
-    const [frame] = screen.getAllByTestId('board-group');
-    const [name] = screen.getAllByTestId('board-group-name');
-
-    for (const element of [frame, name]) {
-      // The pointer passes through to the drawing behind.
-      expect(element).toHaveStyle({ pointerEvents: 'none' });
-      const { x, y } = placeOf(element);
-      fireEvent.doubleClick(emptySpace(), { clientX: x + 4, clientY: y + 4 });
-
-      const input = await screen.findByRole('textbox', { name: 'Node name' });
-      expect(screen.getAllByTestId('board-node')).toHaveLength(NETWORK.nodes.length + 1);
-      fireEvent.keyDown(input, { key: 'Escape' });
-      await waitFor(() =>
-        expect(screen.getAllByTestId('board-node')).toHaveLength(NETWORK.nodes.length),
-      );
-    }
-  });
-
   it('drops a removed group at once, while a node removed with it is still shown', async () => {
     const queryClient = await show(NETWORK);
     const next: Board = {
@@ -150,20 +122,5 @@ describe('BoardPane with groups', () => {
 
     await waitFor(() => expect(frames()).toEqual(['VPC']));
     expect(screen.getByTestId('board-node-removing')).toHaveTextContent('API');
-  });
-
-  it('shows no badge for threads on a group', async () => {
-    mockApi.setBoardComments(NETWORK.id, [
-      {
-        id: 't-1',
-        target: { kind: 'group', id: 'VPC' },
-        started_at: '2026-12-26T00:00:00Z',
-        comments: [{ author: 'agent', written_at: '2026-12-26T00:00:00Z', body: 'One per region?' }],
-        personRead: 0,
-      },
-    ]);
-    await show(NETWORK);
-
-    expect(screen.queryByTestId('board-comment-badge')).not.toBeInTheDocument();
   });
 });

@@ -278,10 +278,15 @@ test('a board with groups shows each as a frame around what it holds', async ({ 
   expect(apart(await nodeBox('Transcript'), host)).toBe(true);
   expect(apart(await nodeBox('Browser'), network)).toBe(true);
 
-  // A frame and its name let the pointer through: a double-click on the name is
-  // one on the drawing's empty space, which adds a node.
-  const name = (await page.getByTestId('board-group-name').filter({ hasText: 'Host' }).boundingBox())!;
-  await page.mouse.dblclick(name.x + name.width / 2, name.y + name.height / 2);
+  // A frame lets the pointer through beside its name: a click on it selects
+  // nothing, and a double-click adds a node there.
+  const name = page.getByTestId('board-group-name').filter({ hasText: 'Host' });
+  await name.click();
+  await expect(page.getByTestId('board-group-toolbar')).toBeVisible();
+  const beside = { x: host.x + 4, y: host.y + host.height - 4 };
+  await page.mouse.click(beside.x, beside.y);
+  await expect(page.getByTestId('board-group-toolbar')).toHaveCount(0);
+  await page.mouse.dblclick(beside.x, beside.y);
   await expect(page.getByTestId('board-node')).toHaveCount(6);
   await expect(page.getByRole('textbox', { name: 'Node name' })).toBeFocused();
 });
@@ -387,4 +392,50 @@ test('a person adds two lanes and moves a node into one of them', async ({ page 
     expect(to.y - from.y).toBeCloseTo(40, 0);
   }).toPass({ timeout: 5_000 });
   await expect(page.getByTestId('board-lane-toolbar')).toHaveCount(0);
+});
+
+test('a person adds a group and puts a node in it', async ({ page }) => {
+  await useManualEventControl(page);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  await expect(page.getByTestId('board-node')).toHaveCount(5);
+  await settled(page);
+  await expect(page.getByTestId('board-group')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Add a group' }).click();
+  await expect(page.getByRole('textbox', { name: 'Group name' })).toBeFocused();
+  await page.keyboard.type('Server side');
+  await page.keyboard.press('Enter');
+  // The toolbar appears only once the group is written.
+  await expect(page.getByTestId('board-group-toolbar')).toBeVisible();
+
+  const node = page.getByTestId('board-node').filter({ hasText: 'delta-server' });
+  await page.getByRole('button', { name: 'Fit View' }).click();
+  await settled(page);
+  await node.click();
+  await page.getByRole('button', { name: 'Group', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: 'Server side' }).click();
+
+  const frame = page.getByRole('group', { name: 'Server side', exact: true });
+  await expect(async () => {
+    const [at, around] = [(await node.boundingBox())!, (await frame.boundingBox())!];
+    expect(at.x).toBeGreaterThan(around.x);
+    expect(at.x + at.width).toBeLessThan(around.x + around.width);
+    expect(at.y).toBeGreaterThan(around.y);
+    expect(at.y + at.height).toBeLessThan(around.y + around.height);
+  }).toPass({ timeout: 5_000 });
+
+  // The name takes a double-click, which opens it in place, within the frame.
+  // The node's toolbar, just above the node, is over the name until it goes.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Fit View' }).click();
+  await settled(page);
+  await page.getByTestId('board-group-name').dblclick();
+  const input = page.getByRole('textbox', { name: 'Group name' });
+  await expect(input).toHaveValue('Server side');
+  await settled(page);
+  const [typed, around] = [(await input.boundingBox())!, (await frame.boundingBox())!];
+  expect(typed.x).toBeGreaterThan(around.x);
+  expect(typed.x + typed.width).toBeLessThan(around.x + around.width);
 });

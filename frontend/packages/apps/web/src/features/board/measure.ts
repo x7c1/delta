@@ -1,5 +1,5 @@
 import type { BoardNode } from '@delta/wire-gen';
-import type { Size } from './layout';
+import type { Size } from './geometry';
 
 /**
  * How a board node is sized: from its text as it renders in the pane's font,

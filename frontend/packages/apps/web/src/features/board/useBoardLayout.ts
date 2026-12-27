@@ -40,7 +40,7 @@ export interface PlacedBoard {
   /** The revision of the newest version. */
   revision: string;
   /**
-   * The node or lane drawn on `board` as a draft (see `withDraft`), or `null`
+   * The node, lane or group drawn on `board` as a draft (see `withDraft`), or `null`
    * when none is.
    */
   draft: BoardItem | null;

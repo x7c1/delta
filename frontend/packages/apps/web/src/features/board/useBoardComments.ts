@@ -8,7 +8,7 @@ import type { BoardItem } from './items';
 import { keepView, keptView } from './keptViews';
 import { useCommentsRequestStore, type CommentPlace } from './openBoardComments';
 
-/** A node, edge or lane to bring into view; each new object brings it again. */
+/** A node, edge, lane or group to bring into view; each new object brings it again. */
 export interface CommentReveal {
   item: BoardItem;
   /** The comment on it to scroll the drawer to, if one was asked for. */
@@ -29,7 +29,7 @@ export interface BoardComments {
   reveal: CommentReveal | null;
   /** Whether the drawer is open as the reader left it on an earlier visit. */
   restored: boolean;
-  /** Open the drawer on a node, an edge or a lane. */
+  /** Open the drawer on a node, an edge, a lane or a group. */
   open: (item: BoardItem) => void;
   /** Close the drawer. */
   close: () => void;

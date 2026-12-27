@@ -1,7 +1,8 @@
 import type { Point, Rect, Size } from './geometry';
+import { LANE_FONT } from './measure';
 import { segmentsOf } from './pieces';
 
-/** Where a group's name goes in its frame. */
+/** Where a group's name goes in its frame, and the input it is typed in. */
 
 /** The height of the strip at a frame's top that holds the name, px. */
 export const GROUP_HEADER = 28;
@@ -9,6 +10,12 @@ export const GROUP_HEADER = 28;
 export const NAME_INSET = 10;
 /** The space kept between a name and an edge beside it, px. */
 const EDGE_GAP = 4;
+/** The narrowest a name's input is where the frame has the room, px. */
+const INPUT_WIDTH = 160;
+/** What an input has on each side of its text, px (see `.delta-board-inline`). */
+const INPUT_PADDING = 5;
+/** The height of a name's input, px. */
+const INPUT_HEIGHT = LANE_FONT.lineHeight + 4;
 
 /**
  * The box of a name of `size` in the strip at the top of `frame`: at its left,
@@ -41,4 +48,21 @@ export function placeName(
     }
   }
   return { x: x <= last ? x : left, y, ...size };
+}
+
+/**
+ * Where the name at `name` in `frame` is typed: over it, its text starting where
+ * the name's does, unless an input that is wide enough to type in would then
+ * reach past the frame's right side; it is then moved to the left just enough.
+ */
+export function nameInputRect(frame: Rect, name: Rect): Rect {
+  const room = frame.width - NAME_INSET;
+  const width = Math.min(room, Math.max(INPUT_WIDTH, name.width + 2 * INPUT_PADDING));
+  const last = frame.x + frame.width - NAME_INSET / 2 - width;
+  return {
+    x: Math.min(name.x - INPUT_PADDING, last),
+    y: name.y + (name.height - INPUT_HEIGHT) / 2,
+    width,
+    height: INPUT_HEIGHT,
+  };
 }

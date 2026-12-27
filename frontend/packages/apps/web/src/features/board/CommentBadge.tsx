@@ -15,8 +15,8 @@ const ORIGINS = {
 export const BADGE_SIZE = 24;
 
 /**
- * The small thread icon of a node's, edge's or lane's comments, drawn on the drawing
- * with no frame around it: the icon's bubble is the badge. Clicking it opens
+ * The small thread icon of a node's, edge's, lane's or group's comments, drawn on
+ * the drawing with no frame around it: the icon's bubble is the badge. Clicking it opens
  * the comment drawer on what it belongs to, or closes it when it is open
  * there. Its colours say the strongest
  * state of its threads (see `CommentBadgeState` and board.css); its name and
@@ -35,6 +35,7 @@ export function CommentBadgeButton({
   badge,
   open,
   edge,
+  group,
   className,
   style,
   origin = 'center',
@@ -46,6 +47,8 @@ export function CommentBadgeButton({
   open: boolean;
   /** The id of the edge it belongs to, when it is an edge's. */
   edge?: string;
+  /** The id of the group it belongs to, when it is a group's. */
+  group?: string;
   className?: string;
   /** Where it is placed on the drawing; its `transform`, if any, is kept. */
   style?: CSSProperties;
@@ -64,6 +67,7 @@ export function CommentBadgeButton({
       data-state={badge.state}
       data-open={open || undefined}
       data-edge={edge}
+      data-group={group}
       aria-label={label}
       title={label}
       className={`delta-board-comment-badge nodrag nopan inline-flex items-center justify-center p-0${className === undefined ? '' : ` ${className}`}`}

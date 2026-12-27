@@ -45,12 +45,12 @@ describe('boardCommentMarks', () => {
     ]);
   });
 
-  it('reads a comment about a lane', () => {
+  it.each(['lane', 'group'])('reads a comment about a %s', (kind) => {
     const [mark] = boardCommentMarks(
       use('delta-board comment …'),
-      result(STARTED.replace(/edge e-1 .*/, 'lane backend "Backend"')),
+      result(STARTED.replace(/edge e-1 .*/, `${kind} backend "Backend"`)),
     );
-    expect(mark.item).toEqual({ kind: 'lane', id: 'backend' });
+    expect(mark.item).toEqual({ kind, id: 'backend' });
   });
 
   it('reads a result given as text blocks', () => {

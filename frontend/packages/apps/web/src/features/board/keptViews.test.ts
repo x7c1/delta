@@ -20,7 +20,7 @@ describe('keptViews', () => {
     keepView(A, 'a.board.json', { viewport: VIEWPORT });
     keepView(A, 'a.board.json', { comments: { kind: 'edge', id: 'e1' } });
     keepView(A, 'a.board.json', { commentsHeight: 240 });
-    keepView(B, 'a.board.json', { comments: { kind: 'node', id: 'n1' } });
+    keepView(B, 'a.board.json', { comments: { kind: 'group', id: 'g1' } });
     reloadKeptViews();
 
     expect(keptView(A, 'a.board.json')).toEqual({
@@ -30,7 +30,7 @@ describe('keptViews', () => {
     });
     expect(keptView(B, 'a.board.json')).toEqual({
       ...NOTHING,
-      comments: { kind: 'node', id: 'n1' },
+      comments: { kind: 'group', id: 'g1' },
     });
     expect(keptView(A, 'b.board.json')).toEqual(NOTHING);
   });

@@ -133,7 +133,9 @@ function itemFrom(value: unknown): BoardItem | null {
     return null;
   }
   const { kind, id } = value;
-  return kind === 'node' || kind === 'edge' || kind === 'lane' ? { kind, id } : null;
+  return kind === 'node' || kind === 'edge' || kind === 'lane' || kind === 'group'
+    ? { kind, id }
+    : null;
 }
 
 /** Write what is pending and read the stored views again, as a reload would. For tests. */
