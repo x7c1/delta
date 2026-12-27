@@ -8,13 +8,14 @@ import {
 import '@xyflow/react/dist/style.css';
 import './board.css';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { labelCentre, RouteEdgeView, type RouteFlowEdge } from './BoardEdgeView';
+import { labelCentre, RouteEdgeView, type Ground, type RouteFlowEdge } from './BoardEdgeView';
 import { BoardNodeView, type BoardFlowNode } from './BoardNodeView';
 import { AddLaneIcon, AddNodeIcon } from './BoardIcons';
 import { DrawingTools, type DrawingTool } from './DrawingTools';
 import { EdgeToolbar, LaneToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
 import { boardChanges, type BoardChanges } from './changes';
 import { FIT_VIEW } from './fitView';
+import { GroupFrames } from './GroupFrames';
 import { KeepViewport } from './KeepViewport';
 import { LANE_GAP } from './laneGrid';
 import { LaneBands, laneInputRect, laneNameRect } from './LaneBands';
@@ -57,7 +58,7 @@ const BOUNDS_NODE_ID = '\u0000bounds';
 
 /**
  * An invisible node spanning the whole drawing. React Flow fits nodes only,
- * and an edge route, a label or a lane can lie outside every node, so this node is what
+ * and an edge route, a label, a lane or a group can lie outside every node, so this node is what
  * makes the first view and the fit control show all of it. It cannot be
  * selected, focused, dragged or clicked — a click on it is a click on the
  * empty space under it — is hidden from assistive technology,
@@ -160,10 +161,14 @@ function badgeOf(comments: DrawnComments, item: BoardItem): CommentBadge | null 
   return shown !== null && sameItem(shown, item) ? NO_THREADS_BADGE : null;
 }
 
+function contains({ x, y, width, height }: Rect, point: Point): boolean {
+  return point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height;
+}
+
 /** The id of the lane whose band `point` of the drawing of `placed` lies on, or `null`. */
-function laneAt({ layout }: PlacedBoard, { x, y }: Point): string | null {
+function laneAt({ layout }: PlacedBoard, point: Point): string | null {
   for (const [id, lane] of layout.lanes) {
-    if (x >= lane.x && x <= lane.x + lane.width && y >= lane.y && y <= lane.y + lane.height) {
+    if (contains(lane, point)) {
       return id;
     }
   }
@@ -178,6 +183,20 @@ function amongLanes(placed: PlacedBoard, { x, y }: Point): boolean {
   return [x - LANE_GAP / 2, x + LANE_GAP / 2].some((beside) => laneAt(placed, { x: beside, y }) !== null);
 }
 
+/**
+ * What `point` of the drawing of `placed` lies on: a lane, or the gap between
+ * two; else a group's frame, all of one colour however deep; else nothing but
+ * the drawing. No frame is ever on a lane.
+ */
+function groundAt(placed: PlacedBoard, point: Point): Ground | null {
+  if (amongLanes(placed, point)) {
+    return 'lane';
+  }
+  return [...placed.layout.groups.values()].some(({ frame }) => contains(frame, point))
+    ? 'group'
+    : null;
+}
+
 /** How much more than its node a note input needs in view, px. */
 const NOTE_EDITOR_EXTRA = { width: MAX_TEXT_WIDTH, height: 110 };
 const NO_EXTRA = { width: 0, height: 0 };
@@ -187,7 +206,8 @@ const NO_EXTRA = { width: 0, height: 0 };
  * every edge along its route. Nodes cannot be dragged; the reader pans and
  * zooms, and hovering an edge or its label highlights that edge.
  *
- * The board's lanes are drawn as bands behind both (see `LaneBands`).
+ * The board's lanes are drawn as bands behind both (see `LaneBands`), and its
+ * groups as frames behind those (see `GroupFrames`).
  *
  * The person edits nodes, edges and lanes on the drawing itself, through `editor`.
  * Clicking a node selects it and shows a toolbar of its actions just above it;
@@ -392,7 +412,7 @@ export function BoardView({
             points,
             label: edge.label,
             labelBox,
-            onLane: points.length > 1 && amongLanes(placed, labelCentre(points, labelBox)),
+            ground: points.length > 1 ? groundAt(placed, labelCentre(points, labelBox)) : null,
             changed: !removing && marked.edges.has(edge.id),
             removing,
             selected: !removing && isEdge(selected, edge.id),
@@ -621,6 +641,7 @@ export function BoardView({
           )}
           <ZoomControls minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
           <DrawingTools tools={tools} />
+          <GroupFrames placed={placed} />
           <LaneBands
             placed={placed}
             selected={selected}

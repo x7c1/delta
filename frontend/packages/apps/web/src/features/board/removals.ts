@@ -48,8 +48,8 @@ export class Removals {
    * Returns `next` with everything still being removed merged back in, in
    * the order `shown` had, so a layout of it keeps the picture as it was;
    * an edge is merged back only while both its ends are on the board. A node
-   * keeps its lane or its group, unless `next` no longer has it: a removed lane
-   * or group goes at once.
+   * keeps its lane or its group. A removed lane or group goes at once, and a
+   * node that was in it is then in the innermost group left around it.
    */
   take(next: Board, shown: Board | null): WithRemovals {
     const previous = this.last;
@@ -77,13 +77,12 @@ export class Removals {
     if (shown === null || (this.nodes.size === 0 && this.edges.size === 0)) {
       return { board: next, removing: { nodes: new Set(), edges: new Set() } };
     }
-    const lanes = new Set(next.lanes.map((lane) => lane.id));
-    const groups = new Set(next.groups.map((group) => group.id));
-    const nodes = inOrder(shown.nodes, next.nodes, this.nodes).map((node) => ({
-      ...node,
-      lane: node.lane !== null && lanes.has(node.lane) ? node.lane : null,
-      group: node.group !== null && groups.has(node.group) ? node.group : null,
-    }));
+    if (previous !== null) {
+      for (const lingering of this.nodes.values()) {
+        lingering.item = heldBy(next, previous, lingering.item);
+      }
+    }
+    const nodes = inOrder(shown.nodes, next.nodes, this.nodes);
     const present = new Set(nodes.map((node) => node.id));
     const edges = inOrder(shown.edges, next.edges, this.edges).filter(
       (edge) => present.has(edge.from) && present.has(edge.to),
@@ -139,6 +138,25 @@ export class Removals {
       }, REMOVAL_MS),
     );
   }
+}
+
+/**
+ * `node`, which `previous` held, with what `next` still has around it: its lane
+ * or its group when `next` has it, or else the innermost group that `next` has
+ * of those `previous` had around it. That is where a live node goes when what
+ * it is in is removed.
+ */
+function heldBy(next: Board, previous: Board, node: BoardNode): BoardNode {
+  if (node.lane !== null && next.lanes.some((lane) => lane.id === node.lane)) {
+    return node;
+  }
+  const groupAround = (items: readonly { id: string; group: string | null }[], id: string) =>
+    items.find((item) => item.id === id)?.group ?? null;
+  let group = node.lane === null ? node.group : groupAround(previous.lanes, node.lane);
+  while (group !== null && !next.groups.some(({ id }) => id === group)) {
+    group = groupAround(previous.groups, group);
+  }
+  return { ...node, lane: null, group };
 }
 
 /**

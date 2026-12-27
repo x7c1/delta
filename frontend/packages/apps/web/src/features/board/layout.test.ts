@@ -35,9 +35,9 @@ function board(ids: string[], edges: string[]): Board {
   };
 }
 
-/** `nodes` as the sizes of a board with no labels and no lanes. */
+/** `nodes` as the sizes of a board with no labels, no lanes and no groups. */
 function nodeSizes(nodes: Map<string, Size>): BoardSizes {
-  return { nodes, edgeLabels: new Map(), laneNames: new Map() };
+  return { nodes, edgeLabels: new Map(), laneNames: new Map(), groupNames: new Map() };
 }
 
 function sizes(subject: Board): BoardSizes {
@@ -156,6 +156,7 @@ describe('layout', () => {
       ),
       edges: new Map(),
       lanes: new Map(),
+      groups: new Map(),
     };
 
     const second = await layout(GROWN_DIAMOND, sizes(GROWN_DIAMOND), previous);
@@ -292,10 +293,12 @@ describe('kept layouts', () => {
 
   it('ignores a layout kept under another engine', () => {
     expect(previousFromKept('another/1', { nodes: {} })).toBeNull();
-    // An earlier version of this engine: its nodes are no anchor for this one.
-    expect(
-      previousFromKept('elk-layered/1', { nodes: { a: { x: 0, y: 0, width: 1, height: 1 } } }),
-    ).toBeNull();
+    // Earlier versions of this engine: their nodes are no anchor for this one.
+    for (const engine of ['elk-layered/1', 'elk-layered-lanes/1']) {
+      expect(
+        previousFromKept(engine, { nodes: { a: { x: 0, y: 0, width: 1, height: 1 } } }),
+      ).toBeNull();
+    }
   });
 
   it.each([
@@ -386,6 +389,33 @@ describe('placeLabels', () => {
     expect(centre(boxes.get('d'))).toEqual({ x: 220, y: 2 });
   });
 
+  describe('on a board with groups', () => {
+    // An edge down through the frame's top at y = 40; its middle is at y = 50.
+    const edges = new Map([['e', [{ x: 50, y: 0 }, { x: 50, y: 100 }]]]);
+    const frame = { x: 0, y: 40, width: 200, height: 200 };
+    const placedWith = (name: Rect, labelHeight = 16) =>
+      placeLabels(edges, new Map([['e', { width: 40, height: labelHeight }]]), {
+        lanes: new Map(),
+        groups: new Map([['g', { frame, name }]]),
+      }).get('e') as Rect;
+    const beside = { x: 100, y: 44, width: 40, height: 20 };
+
+    it('leaves a label where it is when that is clear of names and borders', () => {
+      expect(centre(placedWith(beside))).toEqual({ x: 50, y: 50 });
+    });
+
+    it('slides a label off a frame’s border', () => {
+      // 24 high about y = 50, it would reach over the border by 2.
+      expect(centre(placedWith(beside, 24))).toEqual({ x: 50, y: 54 });
+    });
+
+    it('slides a label off a group’s name, and over it only when nothing else is left', () => {
+      const name = { x: 40, y: 44, width: 40, height: 20 };
+      expect(overlaps(placedWith(name), name)).toBe(false);
+      expect(centre(placedWith({ ...frame, y: 0 }))).toEqual({ x: 50, y: 50 });
+    });
+  });
+
   it('prefers a free piece the label fits along over a longer one it does not', () => {
     // A horizontal run 30 long (too short for a label 40 wide) and a vertical
     // run 20 long (long enough for one 16 high).
@@ -447,6 +477,7 @@ describe('drawingBounds', () => {
         ],
       ]),
       lanes: new Map(),
+      groups: new Map(),
     };
     const labels = placeLabels(placed.edges, new Map([['e', { width: 60, height: 16 }]]));
     // The loop's vertical run, x = 20 from y 60 to 180, is the longest piece (the runs out and back are 100).
@@ -463,13 +494,16 @@ describe('drawingBounds', () => {
       nodes: new Map([['a', { x: 10, y: 20, width: 30, height: 40 }]]),
       edges: new Map(),
       lanes: new Map(),
+      groups: new Map(),
     };
 
     expect(drawingBounds(placed, new Map())).toEqual({ x: 10, y: 20, width: 30, height: 40 });
   });
 
   it('is null for an empty board', () => {
-    expect(drawingBounds({ nodes: new Map(), edges: new Map(), lanes: new Map() }, new Map())).toBeNull();
+    const nothing = { nodes: new Map(), edges: new Map(), lanes: new Map(), groups: new Map() };
+
+    expect(drawingBounds(nothing, new Map())).toBeNull();
   });
 });
 

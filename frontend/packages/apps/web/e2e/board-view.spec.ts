@@ -137,14 +137,20 @@ test('a node with a note keeps its text centred by its glyphs', async ({ page })
   expect(note.height).toBeLessThan(note.lineHeight);
 });
 
-/** Serve the mock's boards with `lanes`, each node in the lane `laneOf` gives for its id, or in none. */
-async function putInLanes(
+/**
+ * Serve the mock's boards with `groups` and `lanes`, each node in the lane or
+ * the group `placeOf` gives for its id, or in none.
+ */
+async function putIn(
   page: Page,
-  lanes: { id: string; label: string }[],
-  laneOf: Record<string, string>,
+  groups: { id: string; label: string; group?: string }[],
+  lanes: { id: string; label: string; group?: string }[],
+  placeOf: Record<string, string>,
 ): Promise<void> {
   await page.addInitScript(
-    ([lanes, laneOf]) => {
+    ([groups, lanes, placeOf]) => {
+      const among = (all: { id: string }[], id: string | undefined) =>
+        all.some((item) => item.id === id) ? id : null;
       const real = window.fetch.bind(window);
       window.fetch = async (input, init) => {
         const response = await real(input, init);
@@ -154,13 +160,18 @@ async function putInLanes(
           return response;
         }
         const body = (await response.json()) as { board: { nodes: { id: string }[] } };
-        const nodes = body.board.nodes.map((node) => ({ ...node, lane: laneOf[node.id] ?? null }));
+        const nodes = body.board.nodes.map((node) => ({
+          ...node,
+          lane: among(lanes, placeOf[node.id]),
+          group: among(groups, placeOf[node.id]),
+        }));
         return Response.json(
           {
             ...body,
             board: {
               ...body.board,
-              lanes: lanes.map((lane) => ({ ...lane, group: null })),
+              groups: groups.map((group) => ({ group: null, ...group })),
+              lanes: lanes.map((lane) => ({ group: null, ...lane })),
               nodes,
             },
           },
@@ -168,14 +179,15 @@ async function putInLanes(
         );
       };
     },
-    [lanes, laneOf] as const,
+    [groups, lanes, placeOf] as const,
   );
 }
 
 test('a board with lanes shows them as columns in order, each node in its own', async ({ page }) => {
   await useManualEventControl(page);
-  await putInLanes(
+  await putIn(
     page,
+    [],
     [
       { id: 'person', label: 'Person' },
       { id: 'delta', label: 'Delta' },
@@ -214,6 +226,62 @@ test('a board with lanes shows them as columns in order, each node in its own', 
     lanes.Person.x + lanes.Person.width / 2,
     lanes.Person.y + lanes.Person.height - 20,
   );
+  await expect(page.getByTestId('board-node')).toHaveCount(6);
+  await expect(page.getByRole('textbox', { name: 'Node name' })).toBeFocused();
+});
+
+test('a board with groups shows each as a frame around what it holds', async ({ page }) => {
+  await useManualEventControl(page);
+  await putIn(
+    page,
+    [
+      { id: 'host', label: 'Host', group: 'network' },
+      { id: 'network', label: 'Network' },
+    ],
+    [
+      { id: 'delta', label: 'Delta', group: 'host' },
+      { id: 'agent', label: 'Agent', group: 'host' },
+    ],
+    { server: 'delta', store: 'delta', pane: 'agent', transcript: 'network' },
+  );
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  await expect(page.getByTestId('board-node')).toHaveCount(5);
+  await settled(page);
+
+  type Box = { x: number; y: number; width: number; height: number };
+  const box = async (name: string) => (await page.getByRole('group', { name, exact: true }).boundingBox())!;
+  const nodeBox = async (label: string) =>
+    (await page.getByTestId('board-node').filter({ hasText: label }).boundingBox())!;
+  const within = (inner: Box, outer: Box) =>
+    inner.x > outer.x &&
+    inner.x + inner.width < outer.x + outer.width &&
+    inner.y > outer.y &&
+    inner.y + inner.height < outer.y + outer.height;
+  const apart = (one: Box, other: Box) =>
+    one.x >= other.x + other.width ||
+    other.x >= one.x + one.width ||
+    one.y >= other.y + other.height ||
+    other.y >= one.y + one.height;
+  const [network, host] = [await box('Network'), await box('Host')];
+  const [delta, agent] = [await box('Delta'), await box('Agent')];
+
+  expect(within(host, network)).toBe(true);
+  expect(within(delta, host)).toBe(true);
+  expect(within(agent, host)).toBe(true);
+  for (const label of ['delta-server', 'SQLite']) {
+    expect(within(await nodeBox(label), delta), label).toBe(true);
+  }
+  expect(within(await nodeBox('Agent pane'), agent)).toBe(true);
+  expect(within(await nodeBox('Transcript'), network)).toBe(true);
+  expect(apart(await nodeBox('Transcript'), host)).toBe(true);
+  expect(apart(await nodeBox('Browser'), network)).toBe(true);
+
+  // A frame and its name let the pointer through: a double-click on the name is
+  // one on the drawing's empty space, which adds a node.
+  const name = (await page.getByTestId('board-group-name').filter({ hasText: 'Host' }).boundingBox())!;
+  await page.mouse.dblclick(name.x + name.width / 2, name.y + name.height / 2);
   await expect(page.getByTestId('board-node')).toHaveCount(6);
   await expect(page.getByRole('textbox', { name: 'Node name' })).toBeFocused();
 });

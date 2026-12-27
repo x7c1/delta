@@ -27,7 +27,7 @@ export interface NodeFont {
 export const LABEL_FONT: NodeFont = { size: 16, lineHeight: 22, weight: 500 };
 /** A node's note and an edge's label: smaller, and muted where drawn. */
 export const NOTE_FONT: NodeFont = { size: 14, lineHeight: 20, weight: 400 };
-/** A lane's name, at the top of its band. */
+/** A lane's name, at the top of its band, and a group's, at the top of its frame. */
 export const LANE_FONT: NodeFont = { size: 14, lineHeight: 20, weight: 600 };
 
 /** The widest a line of text in a node gets before it wraps, px. */
@@ -139,11 +139,11 @@ export function measureEdgeLabel(label: string, measure: TextMeasurer): Size {
 }
 
 /**
- * The box a lane's name renders in: one line of {@link LANE_FONT}, no wider
+ * The box a lane's or a group's name renders in: one line of {@link LANE_FONT}, no wider
  * than a node's text gets ({@link MAX_TEXT_WIDTH}); a longer name is cut short
  * where it is drawn. A pixel is added, so rounding cuts no name that fits.
  */
-export function measureLaneName(name: string, measure: TextMeasurer): Size {
+export function measureName(name: string, measure: TextMeasurer): Size {
   return {
     width: Math.min(MAX_TEXT_WIDTH, Math.ceil(measure(name, LANE_FONT)) + 1),
     height: LANE_FONT.lineHeight,

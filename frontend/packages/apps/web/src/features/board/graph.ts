@@ -13,8 +13,20 @@ export interface Port {
   x: number;
 }
 
+/** The space a node keeps between its sides and the nodes in it, px. */
+export interface Padding {
+  top: number;
+  side: number;
+  bottom: number;
+}
+
+/** A node of the graph. One with nodes in it is drawn around them, no smaller than its size. */
 export interface GraphNode extends Size {
   id: string;
+  /** The id of the node it is directly in, if it is in one. */
+  parent?: string;
+  /** The space around the nodes in it, when there are any. */
+  padding?: Padding;
   /** The fixed points its edges end on, if any; such an edge names the port, not the node. */
   ports?: readonly Port[];
 }

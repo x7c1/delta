@@ -223,6 +223,7 @@ describe('the layout of a board with lanes', () => {
       nodes: new Map([...first.nodes].map(([id, at]) => [id, { ...at, x: at.x + 64, y: at.y + 32 }])),
       edges: new Map(),
       lanes: new Map(),
+      groups: new Map(),
     };
     const again = await layout(MIXED, lanedSizes(MIXED), moved);
 

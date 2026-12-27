@@ -28,6 +28,8 @@ export interface BoardSizes {
   edgeLabels: ReadonlyMap<string, Size>;
   /** Each lane's name, which its column is at least as wide as. */
   laneNames: ReadonlyMap<string, Size>;
+  /** Each group's name, which its frame is at least as wide as. */
+  groupNames: ReadonlyMap<string, Size>;
 }
 
 /** The grid laid out, its top left corner at 0, 0. */

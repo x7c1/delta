@@ -675,6 +675,7 @@ describe('BoardPane kept layouts', () => {
       ),
       edges: new Map(),
       lanes: new Map(),
+      groups: new Map(),
     };
   }
 

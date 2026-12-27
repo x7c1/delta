@@ -16,8 +16,10 @@ beside the conversation.
   remove its lanes, and delete a board you no longer need from its tab.
 - A board can group its nodes into lanes, drawn as columns side by side: who
   does each step, say, or which system.
+- A board can also have groups, drawn as frames around what they hold, one
+  inside another: the subnets of a network, say, or the modules of an app.
 - Delta lays the board out itself: the file holds the nodes, edges, lanes,
-  labels and notes, never a position.
+  groups, labels and notes, never a position.
 - The pane keeps up with the file: a change the agent makes appears at once,
   and a change made outside Delta appears within a few seconds.
 
@@ -27,9 +29,15 @@ A board has a title, nodes and edges. A node has a label and, optionally, a
 note, shown under the label in smaller, muted type with its line breaks. An edge is an arrow from
 one node to another, optionally labelled. A board may also have an ordered
 list of lanes, and each node may belong to one of them. A lane says whom or
-what its nodes belong to: a person, a team, a system, a category. The file is plain JSON in the
-session's working directory, so it is committed, diffed and reviewed like any
-other file. Its format and the rules it follows are in the
+what its nodes belong to: a person, a team, a system, a category.
+
+A board may also have groups. A group is a named container, such as a network
+or a module, and says what is inside what: it holds nodes, lanes and other
+groups, to any depth, or nothing yet. A node, a lane or a group is directly in
+one group at most, and a node in a lane is in the group its lane is in.
+
+The file is plain JSON in the session's working directory, so it is committed,
+diffed and reviewed like any other file. Its format and the rules it follows are in the
 [board API guide](api/boards.md).
 
 ## Drawing a board
@@ -144,6 +152,29 @@ the strip at its top with the lane's name, a band is part of the drawing's
 empty space: clicking and dragging on it act as they do outside the lanes. How
 to change the lanes is under [Editing lanes](#editing-lanes).
 
+### Reading a board with groups
+
+Each group is a dashed frame around everything in it, with its name at the top.
+A frame inside another is a group inside that group, so read inwards to see what
+is part of what; whatever stands outside a frame is not in that group.
+
+- The arrows lead down here too, from frame to frame as from node to node. When
+  they run both ways between frames, the frames are ordered so that as few arrows
+  as possible lead back up. Where several orders do equally well, the frames
+  stand in the one closest to that in which you meet them as you follow the
+  arrows.
+- Lanes in a group stand side by side inside its frame, and are read as lanes
+  are elsewhere, with steps of their own: a step in one group is not level with
+  the same step in another, or with that of lanes in no group.
+- A group's name stands at the left of the frame's top, or further right when an
+  arrow comes in there. Where arrows leave no room for it, it is drawn over them.
+- A frame widens to fit its name, up to the limit a lane has; a longer name is
+  cut short. A group with nothing in it still has its frame.
+
+A frame and its name are part of the drawing's empty space: clicking,
+double-clicking and dragging on them act as they do outside the frames. The pane
+shows groups but does not change them; ask the agent to.
+
 ## Editing nodes
 
 You can change a board's nodes right on the drawing.
@@ -160,7 +191,9 @@ You can change a board's nodes right on the drawing.
   **+** beside it) in the column of drawing tools at the drawing's top left, or
   a double-click on empty space, adds a node joined to nothing. A node added
   after another goes in the same lane as it, and one added by a double-click
-  inside a lane's band in that lane; any other goes in no lane. The
+  inside a lane's band in that lane; any other goes in no lane, and in no group: one added
+  after a node directly in a group, or by a double-click inside a group's frame,
+  stands outside the frame until the agent puts it in the group. The
   drawing tools are apart from the zoom controls at the bottom left, and are
   shown whenever the board can be edited, even when it has no nodes. The new
   node is drawn dashed until you confirm its name with Enter or by leaving the input;
@@ -215,8 +248,8 @@ Arrows are edited on the drawing the same way, with the same keys.
 Lanes are edited on the drawing too, with the same keys.
 
 - **Add** a lane with the add-lane tool (a column with a small **+**), under
-  the add-node tool. A new column appears at the right end with a name input in
-  its header. As with a new node, Enter or leaving the input adds the lane, and
+  the add-node tool. A new column, with a name input in its header, appears
+  at the right end of the lanes that are in no group. As with a new node, Enter or leaving the input adds the lane, and
   Escape, or an empty name, drops it.
 - **Select** a lane by clicking its header, the strip at the top of the column
   with the name. A toolbar appears by it with **←** (Move left), **→** (Move
@@ -224,14 +257,18 @@ Lanes are edited on the drawing too, with the same keys.
   a selected node or arrow, and the other way round.
 - **Rename** a lane by a double-click on its header, or Enter on the selected
   lane; the input works as a node's name does.
-- **Move left** and **Move right** swap the lane with its neighbour. Move left is
-  disabled on the first lane, and Move right on the last.
+- **Move left** and **Move right** swap the lane with its neighbour among the
+  lanes in the same group, or in no group. Move left is disabled on the first of
+  them, and Move right on the last.
 - **Remove**, or Delete or Backspace on the selected lane, removes it at once,
-  without asking. Its nodes stay on the board, in no lane.
+  without asking. Its nodes stay on the board, in no lane, and in the group the
+  lane was in, if any.
 - **Move a node to another lane** with the lane button in the node's toolbar: it
   opens a menu of the board's lanes and **No lane**, with the node's own
   checked. Choose with a click, or with the arrow keys and Enter; Escape closes
-  the menu. A board without lanes has no such button.
+  the menu. A board without lanes has no such button. Choosing a lane takes
+  a node out of the group it is directly in, and **No lane** takes it out of the
+  group its lane is in as well.
 
 Nodes and lanes cannot be dragged.
 
@@ -239,11 +276,11 @@ Nodes and lanes cannot be dragged.
 
 Ctrl+Z (Cmd+Z on a Mac) undoes your last edit of the board shown, and
 Ctrl+Shift+Z (Cmd+Shift+Z) or Ctrl+Y redoes it. A removed node comes back
-with its name, its note, its lane and every arrow it took with it;
+with its name, its note, its lane or group and every arrow it took with it;
 a renamed node, a changed note, a relabelled arrow or a retitled board gets
 its old text back;
 an added node, arrow or lane is removed again; a renamed or moved lane gets its
-name and place back, a node moved to another lane goes back to the one it was
+name and place back, a node moved to another lane goes back to the lane or group it was
 in, and a removed lane comes back in its place with its nodes in it. What comes
 back keeps the id it had, so the agent can still name it by the id it read
 before. An undo or redo is written to the board file at once, like any other
@@ -341,7 +378,7 @@ next change; the browser console says which board it gave up on. A board shown
 for the first time has no picture to keep, so the pane waits for its layout.
 
 Once they are in place, the nodes and arrows the change added or changed —
-a new or renamed node, a node with a new note or in another lane, a new arrow, or an arrow with a
+a new or renamed node, a node with a new note or in another lane or group, a new arrow, or an arrow with a
 new label or that now joins other nodes — are marked in the accent colour for
 about three seconds, then the mark fades (with reduced motion it just goes).
 Only a change the agent made, or one made outside Delta, is marked: your own
