@@ -16,7 +16,8 @@ export interface Port {
 /** The space a node keeps between its sides and the nodes in it, px. */
 export interface Padding {
   top: number;
-  side: number;
+  left: number;
+  right: number;
   bottom: number;
 }
 
@@ -29,6 +30,8 @@ export interface GraphNode extends Size {
   padding?: Padding;
   /** The fixed points its edges end on, if any; such an edge names the port, not the node. */
   ports?: readonly Port[];
+  /** Whether it stands for more than a single node of the board: a group, or a grid of lanes. */
+  composite?: boolean;
 }
 
 /** An edge between two nodes, or ports, by id. */

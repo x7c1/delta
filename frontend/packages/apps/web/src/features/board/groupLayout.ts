@@ -44,9 +44,9 @@ const exitId = (edge: string) => `exit:${edge}`;
 const entryId = (edge: string) => `entry:${edge}`;
 
 /**
- * Lay out a board that has groups. `placeAround` lays the nested frames out in
- * one run; it is also given the size of the largest label on the edges it
- * routes, to leave room for.
+ * Lay out a board that has groups. `placeAround` lays the nested frames out
+ * (see `groupWrap.ts`); it is also given the size of the largest label on the
+ * edges it routes, to leave room for.
  *
  * The lanes directly in one group, and those in no group, each make a grid (see
  * `layoutUncrossedGrid`), which `placeAround` sees as one node, with a fixed
@@ -192,14 +192,20 @@ function frameNode(id: string, name: Size | undefined, holds: boolean): GraphNod
     id,
     width: Math.max(LEAST_WIDTH, (name?.width ?? 0) + 2 * NAME_INSET),
     height: GROUP_HEADER + (holds ? 0 : EMPTY_HEIGHT),
-    padding: { top: GROUP_HEADER + FRAME_PADDING / 2, side: FRAME_PADDING, bottom: FRAME_PADDING },
+    padding: {
+      top: GROUP_HEADER + FRAME_PADDING / 2,
+      left: FRAME_PADDING,
+      right: FRAME_PADDING,
+      bottom: FRAME_PADDING,
+    },
+    composite: true,
   };
 }
 
 /** A grid as one node, with a port for each edge that crosses its border. */
 function gridNode(id: string, { width, height, crossings }: LaneGrid): GraphNode {
   if (crossings.size === 0) {
-    return { id, width, height };
+    return { id, width, height, composite: true };
   }
   return {
     id,
@@ -209,5 +215,6 @@ function gridNode(id: string, { width, height, crossings }: LaneGrid): GraphNode
       id: at.side === 'top' ? entryId(edge) : exitId(edge),
       ...at,
     })),
+    composite: true,
   };
 }
