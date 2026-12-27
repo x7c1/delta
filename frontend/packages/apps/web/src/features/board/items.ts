@@ -1,6 +1,6 @@
-/** A node, an edge or a lane of the board, by its id. */
+/** A node, an edge, a lane or a group of the board, by its id. */
 export interface BoardItem {
-  kind: 'node' | 'edge' | 'lane';
+  kind: 'node' | 'edge' | 'lane' | 'group';
   id: string;
 }
 
@@ -9,6 +9,7 @@ export const KIND_NAMES: Record<BoardItem['kind'], string> = {
   node: 'Node',
   edge: 'Arrow',
   lane: 'Lane',
+  group: 'Group',
 };
 
 /** A node's text open in an input: its label or its note. */
@@ -18,13 +19,14 @@ export interface NodeEdit {
   id: string;
 }
 
-/** The text open in an input: a node's label or note, an edge's label, or a lane's name. */
+/** The text open in an input: a node's label or note, an edge's label, or a lane's or a group's name. */
 export type BoardEdit =
   | NodeEdit
   | { kind: 'edge-label'; /** The edge's id. */ id: string }
-  | { kind: 'lane-name'; /** The lane's id. */ id: string };
+  | { kind: 'lane-name'; /** The lane's id. */ id: string }
+  | { kind: 'group-name'; /** The group's id. */ id: string };
 
-/** The node, edge or lane whose text `edit` is. */
+/** The node, edge, lane or group whose text `edit` is. */
 export function editedItem(edit: BoardEdit): BoardItem {
   switch (edit.kind) {
     case 'label':
@@ -34,6 +36,8 @@ export function editedItem(edit: BoardEdit): BoardItem {
       return { kind: 'edge', id: edit.id };
     case 'lane-name':
       return { kind: 'lane', id: edit.id };
+    case 'group-name':
+      return { kind: 'group', id: edit.id };
   }
 }
 
@@ -46,6 +50,8 @@ export function labelEdit({ kind, id }: BoardItem): BoardEdit {
       return { kind: 'edge-label', id };
     case 'lane':
       return { kind: 'lane-name', id };
+    case 'group':
+      return { kind: 'group-name', id };
   }
 }
 
@@ -64,7 +70,12 @@ export function isLane(item: BoardItem | null, id: string): boolean {
   return item?.kind === 'lane' && item.id === id;
 }
 
-/** Whether `a` and `b` are the same node, edge or lane, or both nothing. */
+/** Whether `item` is the group `id`. */
+export function isGroup(item: BoardItem | null, id: string): boolean {
+  return item?.kind === 'group' && item.id === id;
+}
+
+/** Whether `a` and `b` are the same node, edge, lane or group, or both nothing. */
 export function sameItem(a: BoardItem | null, b: BoardItem | null): boolean {
   return a === b || (a !== null && b !== null && a.kind === b.kind && a.id === b.id);
 }

@@ -22,7 +22,7 @@ export interface BoardCommentMark {
  * backend's `replied_text` and `started_text` (`comment_thread_text.rs`).
  */
 const WRITTEN =
-  /^(?:replied in|started) thread (\S+) on (node|edge|lane) (\S+) .*\nboard: (.+)\ncomment(?: (\d+))?: (.+)$/gm;
+  /^(?:replied in|started) thread (\S+) on (node|edge|lane|group) (\S+) .*\nboard: (.+)\ncomment(?: (\d+))?: (.+)$/gm;
 
 /** The text of a tool result, whose content is a string or a list of blocks. */
 function resultText(content: unknown): string {

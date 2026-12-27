@@ -194,6 +194,18 @@ export function doubleClick(element: Element) {
   fireEvent.doubleClick(element);
 }
 
+/** Double-click the drawing's empty space at a point of the drawing. */
+export function doubleClickAt(clientX: number, clientY: number) {
+  fireEvent.doubleClick(emptySpace(), { clientX, clientY });
+}
+
+/** Where `element` is placed on the drawing: its own style says, as jsdom lays nothing out. */
+export function placeOf(element: HTMLElement) {
+  const { transform, width, height } = element.style;
+  const [x, y] = (transform.match(/-?[\d.]+(?=px)/g) ?? []).map(Number);
+  return { x, y, width: parseFloat(width), height: parseFloat(height) };
+}
+
 /** Let the pane settle, so that a post it would make has been made. */
 export async function settle() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 100)));

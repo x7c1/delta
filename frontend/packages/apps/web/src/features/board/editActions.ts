@@ -2,7 +2,7 @@ import { createContext } from 'react';
 import type { BoardEdit, BoardItem } from './items';
 
 /**
- * What the nodes, edges and lanes drawn on a board reach of its editor (see
+ * What the nodes, edges, lanes and groups drawn on a board reach of its editor (see
  * `useBoardEditor`): a context rather than node or edge data, so what React
  * Flow holds need not change when the callbacks do.
  */
@@ -11,7 +11,7 @@ export interface EditActions {
   finishEdit: (value: string | null) => void;
   select: (item: BoardItem | null) => void;
   startEdit: (edit: BoardEdit) => void;
-  /** Open the comment drawer on a node, an edge or a lane (see `BoardCommentDrawer`). */
+  /** Open the comment drawer on a node, an edge, a lane or a group (see `BoardCommentDrawer`). */
   openComments: (item: BoardItem) => void;
   /** Close the comment drawer. */
   closeComments: () => void;

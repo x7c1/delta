@@ -7,6 +7,7 @@ describe('refusalText', () => {
     ['node', 'node'],
     ['edge', 'arrow'],
     ['lane', 'lane'],
+    ['group', 'group'],
   ] as const)('says a removed %s is gone, whether starting a thread or replying', (kind, name) => {
     const said = `This ${name} is no longer on the board, so your comment was not sent.`;
     const item = { kind, id: 'x' };

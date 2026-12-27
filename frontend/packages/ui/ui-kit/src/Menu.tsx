@@ -21,6 +21,12 @@ export interface MenuItem {
   label: string;
   /** Tells apart items that may share a label; defaults to `label`. */
   id?: string;
+  /** The accessible name, when it says more than `label`, which it contains. */
+  name?: string;
+  /** A glyph before the label, in a menu that is a choice. */
+  icon?: ReactNode;
+  /** How many levels the item is indented by, in a menu that is a choice among nested ones. */
+  depth?: number;
   /**
    * Given on the items of a menu that is a choice: whether this one is the
    * current choice, which is drawn checked and takes the focus on open.
@@ -84,6 +90,9 @@ export interface MenuProps {
  * a pointer moving on reads as closing the menu.
  */
 const HOVER_CLOSE_DELAY_MS = 150;
+
+/** How far each level of {@link MenuItem.depth} indents an item, px. */
+const INDENT = 16;
 
 /** An item's own look, and what the pointer or the focus adds to it. */
 interface ItemTone {
@@ -402,6 +411,7 @@ export function Menu({
                 key={item.id ?? item.label}
                 type="button"
                 role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                aria-label={item.name}
                 aria-checked={item.checked}
                 title={item.checked === undefined ? undefined : item.label}
                 onPointerMove={handleItemPointerMove}
@@ -429,7 +439,13 @@ export function Menu({
                   <span className="flex items-center gap-2">
                     {/* The others keep the mark's room, empty. */}
                     <CheckIcon size={16} className={item.checked ? undefined : 'invisible'} />
-                    <span className="min-w-0 truncate">{item.label}</span>
+                    <span
+                      className="flex min-w-0 items-center gap-1.5"
+                      style={{ paddingLeft: (item.depth ?? 0) * INDENT }}
+                    >
+                      {item.icon}
+                      <span className="min-w-0 truncate">{item.label}</span>
+                    </span>
                   </span>
                 )}
               </button>
