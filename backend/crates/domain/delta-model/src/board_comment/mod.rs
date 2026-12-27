@@ -1,8 +1,8 @@
 //! Comment threads on a board: a conversation between a person and the agent
-//! about one node or one edge of a board.
+//! about one node, edge, lane or group of a board.
 //!
 //! A thread belongs to a board by the board's own id and names its target by
-//! the node's or edge's id. It is kept apart from the board file and is not
+//! its kind and id. It is kept apart from the board file and is not
 //! deleted when its target leaves the board, since the same board can differ
 //! between worktrees and branches; a thread whose target is not on the board
 //! as read now is not shown.

@@ -119,8 +119,8 @@ export class BoardEndpoints extends SendEndpoints {
   }
 
   /**
-   * `POST /api/sessions/{id}/board/threads?path=` — start a thread on a node
-   * or edge of the board with the person's first comment; answers the thread
+   * `POST /api/sessions/{id}/board/threads?path=` — start a thread on a node,
+   * edge, lane or group of the board with the person's first comment; answers the thread
    * and whether the session's agent was told of the comment. A target the
    * board does not have, or an empty or too long body, is an
    * {@link ApiError} (`422`, `comment_refused`).

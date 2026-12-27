@@ -86,7 +86,8 @@ pub enum BoardCliError {
     #[error("the board has no node with id {id}")]
     NoSuchNode { id: String },
     #[error(
-        "more than one of a node, an edge and a lane has id {id}: give --node, --edge or --lane"
+        "more than one of a node, an edge, a lane and a group has id {id}: give --node, --edge, \
+         --lane or --group"
     )]
     AmbiguousTarget { id: String },
     #[error("could not write the output: {source}")]

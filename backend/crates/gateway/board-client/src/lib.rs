@@ -1,6 +1,7 @@
 //! `delta-board`: the command an agent reads and changes boards with.
 //!
-//! A board is a diagram of nodes and edges saved as a `.board.json` file in
+//! A board is a diagram of nodes and edges, its nodes optionally in lanes and
+//! in groups, saved as a `.board.json` file in
 //! the session's working directory. The agent reaches the server's board API
 //! (`/board/*`) through this command, which the server binaries expose as
 //! `delta-server board …` and `delta-desktop board …`; inside a session it
@@ -213,18 +214,36 @@ fn execute(
     }
 }
 
-/// Whether `id` names a node, an edge or a lane of `board`. An id the board
-/// has for none is taken as a node's, for the server to refuse as unknown; one
-/// it has for several must be told apart with `--node`, `--edge` or `--lane`.
+/// Whether `id` names a node, an edge, a lane or a group of `board`. An id the
+/// board has for none is taken as a node's, for the server to refuse as
+/// unknown; one it has for several must be told apart with `--node`, `--edge`,
+/// `--lane` or `--group`.
 fn target_kind(board: &WireBoard, id: &str) -> Result<WireCommentTargetKind, BoardCliError> {
-    let is_node = board.nodes.iter().any(|node| node.id == id);
-    let is_edge = board.edges.iter().any(|edge| edge.id == id);
-    let is_lane = board.lanes.iter().any(|lane| lane.id == id);
-    match (is_node, is_edge, is_lane) {
-        (false, true, false) => Ok(WireCommentTargetKind::Edge),
-        (false, false, true) => Ok(WireCommentTargetKind::Lane),
-        (_, false, false) => Ok(WireCommentTargetKind::Node),
-        _ => Err(BoardCliError::AmbiguousTarget { id: id.to_owned() }),
+    let mut kinds = [
+        (
+            WireCommentTargetKind::Node,
+            board.nodes.iter().any(|node| node.id == id),
+        ),
+        (
+            WireCommentTargetKind::Edge,
+            board.edges.iter().any(|edge| edge.id == id),
+        ),
+        (
+            WireCommentTargetKind::Lane,
+            board.lanes.iter().any(|lane| lane.id == id),
+        ),
+        (
+            WireCommentTargetKind::Group,
+            board.groups.iter().any(|group| group.id == id),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, has_id)| *has_id)
+    .map(|(kind, _)| kind);
+    match (kinds.next(), kinds.next()) {
+        (None, _) => Ok(WireCommentTargetKind::Node),
+        (Some(kind), None) => Ok(kind),
+        (Some(_), Some(_)) => Err(BoardCliError::AmbiguousTarget { id: id.to_owned() }),
     }
 }
 
@@ -270,7 +289,8 @@ mod tests {
             stderr,
             "delta-board: --note and --no-note conflict\n\
              usage: delta-board set-node <board> <node-id> [--label <text>] \
-             [--note <text> | --no-note] [--lane <lane-id> | --no-lane]\n"
+             [--note <text> | --no-note] \
+             [--lane <lane-id> | --no-lane | --group <group-id> | --no-group]\n"
         );
         let (code, _, stderr) = run_outside_a_session(&["set-edge", "a.board.json", "e-1"]);
         assert_eq!(code, 2);
@@ -283,6 +303,39 @@ mod tests {
         let (code, _, stderr) = run_outside_a_session(&["draw"]);
         assert_eq!(code, 2);
         assert!(stderr.starts_with("delta-board: unknown command: draw\nusage: delta-board list\n"));
+    }
+
+    #[test]
+    fn a_comments_target_is_what_the_board_has_with_its_id() {
+        let board: WireBoard = serde_json::from_value(serde_json::json!({
+            "id": "b-1",
+            "title": "Network",
+            "groups": [
+                { "id": "vpc", "label": "VPC", "group": null },
+                { "id": "api", "label": "API", "group": "vpc" },
+            ],
+            "lanes": [{ "id": "ops", "label": "Ops", "group": "vpc" }],
+            "nodes": [
+                { "id": "api", "label": "API", "note": null, "lane": null, "group": "api" },
+                { "id": "db", "label": "DB", "note": null, "lane": "ops", "group": null },
+            ],
+            "edges": [{ "id": "e-1", "from": "api", "to": "db", "label": null }],
+        }))
+        .unwrap();
+        for (id, kind) in [
+            ("vpc", WireCommentTargetKind::Group),
+            ("ops", WireCommentTargetKind::Lane),
+            ("db", WireCommentTargetKind::Node),
+            ("e-1", WireCommentTargetKind::Edge),
+            ("ghost", WireCommentTargetKind::Node),
+        ] {
+            assert_eq!(target_kind(&board, id).unwrap(), kind, "{id}");
+        }
+        assert_eq!(
+            target_kind(&board, "api").unwrap_err().to_string(),
+            "more than one of a node, an edge, a lane and a group has id api: give --node, \
+             --edge, --lane or --group"
+        );
     }
 
     #[test]
