@@ -39,14 +39,15 @@ mod testing;
 /// The indent of a note under its node.
 const NOTE_INDENT: &str = "    ";
 
-/// `<id>  <label>`, then `  [lane <lane>]` when the node is in a lane, and
-/// each line of the note indented below it. `lane` is how the caller names
-/// the node's lane.
-fn push_node(text: &mut String, node: &WireBoardNode, lane: Option<&str>) {
+/// `<id>  <label>`, then `  [lane <lane>]` and `  [group <group>]` for each
+/// given, and each line of the note indented below it. `lane` and `group` are
+/// how the caller names the lane and the group the node is in.
+fn push_node(text: &mut String, node: &WireBoardNode, lane: Option<&str>, group: Option<&str>) {
     text.push_str(&format!("{}  {}", node.id, node.label));
     if let Some(lane) = lane {
         text.push_str(&format!("  [lane {lane}]"));
     }
+    push_group(text, group);
     text.push('\n');
     if let Some(note) = &node.note {
         for line in note.lines() {
@@ -54,6 +55,13 @@ fn push_node(text: &mut String, node: &WireBoardNode, lane: Option<&str>) {
             text.push_str(line);
             text.push('\n');
         }
+    }
+}
+
+/// `  [group <group>]` when there is a group.
+fn push_group(text: &mut String, group: Option<&str>) {
+    if let Some(group) = group {
+        text.push_str(&format!("  [group {group}]"));
     }
 }
 

@@ -1,14 +1,15 @@
 ---
 name: board
-description: Read and change the boards of this delta session — diagrams of boxes (nodes) and arrows (edges) saved as .board.json files — with the delta-board command. Use when the user mentions a board, a box, an arrow, a lane, or a .board.json file.
+description: Read and change the boards of this delta session — diagrams of boxes (nodes) and arrows (edges) saved as .board.json files — with the delta-board command. Use when the user mentions a board, a box, an arrow, a lane, a group, or a .board.json file.
 ---
 
 # Boards
 
 A board is a diagram of nodes (boxes) and edges (arrows between nodes), saved
-as a `.board.json` file in this session's working directory. It may group its
-nodes into lanes (columns side by side). delta shows it to the user. Read and
-change boards only with the `delta-board` command.
+as a `.board.json` file in this session's working directory. Its nodes may
+stand in lanes (columns side by side) and in groups (named frames, one inside
+another). delta shows it to the user. Read and change boards only with the
+`delta-board` command.
 
 - Before creating a board, ask the user where to save it: propose a path
   relative to the working directory, ending in `.board.json`, and the title,
@@ -17,12 +18,12 @@ change boards only with the `delta-board` command.
   the request already names the path, or its directory, do not ask: use it.
 - Never edit a `.board.json` file directly, not even to fix it: run
   `delta-board`, which checks every change and keeps the file valid.
-- Ids are minted by delta and stable: a lane, node or edge keeps its id until
-  it is removed, and one the user removes and brings back with an undo
+- Ids are minted by delta and stable: a group, lane, node or edge keeps its id
+  until it is removed, and one the user removes and brings back with an undo
   returns under the same id. Read them from the command's output (`added
   node <id>`) or from `delta-board show`, and use them in later commands.
-  `--id <id>` on `add-lane`, `add-node` and `add-edge` gives an id of your
-  choice instead.
+  `--id <id>` on `add-group`, `add-lane`, `add-node` and `add-edge` gives an id
+  of your choice instead.
 - Do not place anything. No command takes or prints a position or a size:
   delta lays the board out.
 - `apply` batches many changes into one call, applied all or nothing. Prefer
@@ -34,8 +35,8 @@ change boards only with the `delta-board` command.
   `delta-board changes <board>` to learn what they changed (see
   [What the user changed](#what-the-user-changed)). The count stops at
   `100+`: more than the 100 that the first `changes` on a board prints.
-- The user and you can talk about one node, edge or lane in a comment thread
-  on it. When `show` prints a line such as `1 comment thread awaits your reply;
+- The user and you can talk about one node, edge, lane or group in a
+  comment thread on it. When `show` prints a line such as `1 comment thread awaits your reply;
   run delta-board comments`, or delta sends you a `<delta-board-notice>`
   such as `New comments on the board docs/orders.board.json. Read them with ...`,
   read and answer it (see [Comment threads](#comment-threads)).
@@ -50,16 +51,18 @@ or absolute, inside the session's working directory.
 - `delta-board create <board> --title <text>` — create an empty board; its
   directory must exist. Ask the user for the path first, unless the request
   names it (see above).
-- `delta-board show <board> [<node-id>]` — print a board's lanes, nodes
-  and edges with their ids, or one node and the edges touching it. A node in a
-  lane is marked `[lane <lane-id>]`.
+- `delta-board show <board> [<node-id>]` — print a board's groups, lanes,
+  nodes and edges with their ids, or one node and the edges touching it. Each
+  group is indented under the one it is in. A node in a lane is marked
+  `[lane <lane-id>]`; a node or a lane directly in a group,
+  `[group <group-id>]`.
 - `delta-board changes <board> [--all]` — print what the user changed on the
   board since you last ran it; `--all` adds your own changes.
 - `delta-board comments <board>` — list the comment threads on the board's
-  nodes, edges and lanes, those awaiting your reply first.
-- `delta-board comment <board> <node-edge-or-lane-id> --body <text> [--node | --edge | --lane]`
-  — start a comment thread on a node, edge or lane; the flag tells them apart
-  when more than one has the id.
+  nodes, edges, lanes and groups, those awaiting your reply first.
+- `delta-board comment <board> <node-edge-lane-or-group-id> --body <text> [--node | --edge | --lane | --group]`
+  — start a comment thread on a node, edge, lane or group; the flag tells them
+  apart when more than one has the id.
 - `delta-board thread <board> <thread-id> [--all]` — print a thread from your
   last comment in it on, oldest first; `--all` prints it from the start.
 - `delta-board reply <board> <thread-id> --body <text>` — reply in a thread.
@@ -69,18 +72,25 @@ or absolute, inside the session's working directory.
   the user asks for that board to be deleted; never to tidy up, or to replace
   a board you would rather draw again. Its comment threads stay with delta,
   and come back if the file is restored.
-- `delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>]`
-  — add a lane at the right end, or to the left of the lane `--before` names.
-- `delta-board set-lane <board> <lane-id> [--label <text>] [--before <lane-id> | --last]`
-  — rename a lane, or move it to the left of another lane or, with `--last`,
-  to the right end.
+- `delta-board add-group <board> --label <text> [--id <id>] [--group <group-id>]`
+  — add a group, inside another with `--group`.
+- `delta-board set-group <board> <group-id> [--label <text>] [--group <group-id> | --no-group]`
+  — rename a group, put it in another group, or take it out of all of them.
+- `delta-board rm-group <board> <group-id>` — remove a group. What was in it
+  stays on the board, one level out; the output names it.
+- `delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>] [--group <group-id>]`
+  — add a lane at the right end, or to the left of the lane `--before` names;
+  in a group with `--group`.
+- `delta-board set-lane <board> <lane-id> [--label <text>] [--before <lane-id> | --last] [--group <group-id> | --no-group]`
+  — rename a lane, move it to the left of another lane or, with `--last`, to
+  the right end, or put it in a group or take it out of its group.
 - `delta-board rm-lane <board> <lane-id>` — remove a lane. Its nodes stay on
-  the board, in no lane.
-- `delta-board add-node <board> --label <text> [--id <id>] [--note <text>] [--lane <lane-id>]`
-  — add a node, in a lane with `--lane`.
-- `delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note] [--lane <lane-id> | --no-lane]`
-  — change a node's label or note, move it to a lane, or take it out of its
-  lane.
+  the board, in the group the lane was in, if any.
+- `delta-board add-node <board> --label <text> [--id <id>] [--note <text>] [--lane <lane-id> | --group <group-id>]`
+  — add a node, in a lane with `--lane` or in a group with `--group`.
+- `delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note] [--lane <lane-id> | --no-lane | --group <group-id> | --no-group]`
+  — change a node's label or note, move it to a lane or to a group, or take it
+  out of the one it is in.
 - `delta-board rm-node <board> <node-id>` — remove a node and every edge
   touching it.
 - `delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]`
@@ -96,8 +106,8 @@ or absolute, inside the session's working directory.
 
 ## A batch
 
-`apply` reads the operations from stdin. Give a lane or a node an explicit
-`id` when a later operation of the same batch names it:
+`apply` reads the operations from stdin. Give a group, a lane or a node
+an explicit `id` when a later operation of the same batch names it:
 
 ```sh
 delta-board apply docs/orders.board.json <<'EOF'
@@ -109,15 +119,20 @@ delta-board apply docs/orders.board.json <<'EOF'
 EOF
 ```
 
-`add-node` also takes `lane`, the id of the node's lane. The other operations
-are:
+`add-node` also takes `lane` or `group`, the id of the lane or the group the
+node is in. The other operations are:
 
-- `add-lane` — `label`, and optionally `id` and `before` (a lane's id)
+- `add-group` — `label`, and optionally `id` and `group` (the group it is in)
+- `set-group` — `id`, and `label`, `group` or `"group": null` (take it out of
+  all groups)
+- `remove-group` — `id`
+- `add-lane` — `label`, and optionally `id`, `before` (a lane's id) and `group`
 - `set-lane` — `id`, and `label`, `before` or `"before": null` (move it to the
-  right end)
+  right end), `group` or `"group": null` (take it out of its group)
 - `remove-lane` — `id`
 - `set-node` — `id`, and `label`, `note` or `"note": null`, `lane` or
-  `"lane": null` (take it out of its lane)
+  `"lane": null` (take it out of its lane), `group` or `"group": null` (take it
+  out of its group)
 - `remove-node` — `id`
 - `set-edge` — `id`, and `from`, `to`, `label` or `"label": null`
 - `remove-edge` — `id`
@@ -156,17 +171,20 @@ A lane is a column with a name, and its nodes stand inside it.
   to the next, and who does each step — a person, a team, a system — is part
   of the point. Make each party a lane, with its steps inside.
 - That nodes fall into groups is not a reason for lanes. When the diagram
-  shows what things are made of or depend on, draw it without them.
+  shows what is inside what, use [groups](#groups); when it shows only what
+  depends on what, draw it with neither.
 - When the user asks for lanes or columns, use them. Otherwise do not add
   them to a board the user drew without them.
 - A node belongs to at most one lane. Lanes are drawn left to right in their
-  order, so put them in the order the work mostly flows.
+  order, so put them in the order the work mostly flows. On a board with
+  groups that order is among the lanes in the same group (or in none), so
+  `--before` takes a lane of the same group.
 - The steps down the board come from the arrows between nodes in lanes, so
   connect each step to the next. Do not try to say which row a node is in.
 - When the same parties go back and forth, make each party a lane and each
   piece of work a node of its own. One node per party cannot show an order:
   its arrows only go back and forth.
-- Removing a lane keeps its nodes.
+- Removing a lane keeps its nodes, in the group the lane was in, if any.
 
 A support request, where the customer and the support team take turns:
 
@@ -182,6 +200,51 @@ delta-board apply docs/support.board.json <<'EOF'
   {"op": "add-edge", "from": "report", "to": "ask"},
   {"op": "add-edge", "from": "ask", "to": "answer"},
   {"op": "add-edge", "from": "answer", "to": "fix"}
+]}
+EOF
+```
+
+## Groups
+
+A group is a named frame around what is inside it: nodes, lanes and other
+groups.
+
+- Use groups when what is inside what is the point: the subnets in a VPC, the
+  modules in a backend. Use [lanes](#lanes) when who does each step is.
+- Use both when one part of such a diagram is a flow handed between parties:
+  put the lanes in that part's group (`--group` on `add-lane`, or `group` in a
+  batch).
+- Do not gather nodes that are merely alike. Read "X is in <the group's name>"
+  for each thing in the group: if it is not true as it reads, the group is not
+  wanted.
+- Make only the levels the real thing has. Do not put a frame around a single
+  frame or node just to hold it, unless that boundary matters to the diagram.
+- An edge joins two nodes, never a group. Edges may run both ways between two
+  groups; delta chooses which group goes on top.
+- A node is in a lane or directly in a group, not both: moving it to one takes
+  it out of the other. A node in a lane is in whatever group the lane is in.
+  Taking it out of the lane (`--no-lane`, or `"lane": null`) takes it out of
+  that group too: to keep it there, move it to the group instead (`--group`).
+  `--no-group` does nothing to a node in a lane.
+- Removing a group keeps what was in it, one level out.
+- When the user asks for groups or frames, use them. Otherwise do not add them
+  to a board the user drew without them.
+- In a batch, add the outer group before what goes in it.
+
+A small network, with one group in another and the user outside both:
+
+```sh
+delta-board apply docs/network.board.json <<'EOF'
+{"ops": [
+  {"op": "add-group", "id": "vpc", "label": "VPC"},
+  {"op": "add-group", "id": "private", "label": "Private subnet", "group": "vpc"},
+  {"op": "add-node", "id": "user", "label": "User"},
+  {"op": "add-node", "id": "lb", "label": "Load balancer", "group": "vpc"},
+  {"op": "add-node", "id": "api", "label": "API", "group": "private"},
+  {"op": "add-node", "id": "db", "label": "Database", "group": "private"},
+  {"op": "add-edge", "from": "user", "to": "lb"},
+  {"op": "add-edge", "from": "lb", "to": "api"},
+  {"op": "add-edge", "from": "api", "to": "db", "label": "queries"}
 ]}
 EOF
 ```
@@ -213,8 +276,8 @@ person  retitled the board "Orders" -> "Checkout"
 ## Comment threads
 
 A comment thread is a conversation between the user and you about one node,
-edge or lane of a board, kept beside the board rather than in this conversation,
-so that the question stays attached to the thing it is about.
+edge, lane or group of a board, kept beside the board rather than in this
+conversation, so that the question stays attached to the thing it is about.
 
 ```text
 t-9c0d1e2f  node n-1a2b "API"  2 comments, last by person at 2026-12-20T03:00:00Z, awaiting your reply
@@ -239,13 +302,13 @@ t-3e4f5a6b  edge e-7a8b "API" -> "Queue" "enqueues"  1 comment, last by you at 2
   read each thread awaiting your reply, and answer in those threads. One
   notice may stand for several comments.
 - Start a thread with `delta-board comment` only for a question you cannot
-  settle yourself and that is about one node, edge or lane. Ask about anything else
-  in this conversation.
+  settle yourself and that is about one node, edge, lane or group. Ask
+  about anything else in this conversation.
 - A thread is not where a conclusion lives. When a thread settles something
   that should last, write it into the board itself — a node's note, a label —
   and do not leave it only in the thread.
-- A thread stays with its node, edge or lane as long as the board has that
-  id. Once that is removed, its threads are no longer listed.
+- A thread stays with its node, edge, lane or group as long as the board
+  has that id. Once that is removed, its threads are no longer listed.
 - A comment is not blank, at most 4000 characters, and may span lines; pass
   it as one quoted `--body` argument.
 

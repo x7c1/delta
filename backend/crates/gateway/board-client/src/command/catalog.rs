@@ -110,8 +110,8 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     CommandUsage {
         name: "comments",
         args: "<board>",
-        summary: "list the comment threads on a board's nodes, edges and lanes, those awaiting \
-                  your reply first",
+        summary: "list the comment threads on a board's nodes, edges, lanes and groups, those \
+                  awaiting your reply first",
         values: &[],
         flags: &[],
         build: |given, usage| {
@@ -121,29 +121,25 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     },
     CommandUsage {
         name: "comment",
-        args: "<board> <node-edge-or-lane-id> --body <text> [--node | --edge | --lane]",
-        summary: "start a comment thread on a node, edge or lane",
+        args: "<board> <node-edge-lane-or-group-id> --body <text> \
+               [--node | --edge | --lane | --group]",
+        summary: "start a comment thread on a node, edge, lane or group",
         values: &["--body"],
-        flags: &["--node", "--edge", "--lane"],
+        flags: &["--node", "--edge", "--lane", "--group"],
         build: |given, usage| {
             let [board, target] = given.exactly(usage)?;
             let body = given.required(usage, "--body")?;
-            let kinds: Vec<WireCommentTargetKind> = [
+            let kinds = [
                 ("--node", WireCommentTargetKind::Node),
                 ("--edge", WireCommentTargetKind::Edge),
                 ("--lane", WireCommentTargetKind::Lane),
-            ]
-            .into_iter()
-            .filter(|(flag, _)| given.flags.contains(flag))
-            .map(|(_, kind)| kind)
-            .collect();
-            if kinds.len() > 1 {
-                return Err(usage_error(
-                    usage,
-                    "--node, --edge and --lane conflict".into(),
-                ));
-            }
-            let kind = kinds.first().copied();
+                ("--group", WireCommentTargetKind::Group),
+            ];
+            let flag = given.at_most_one(usage, &kinds.map(|(flag, _)| flag))?;
+            let kind = kinds
+                .into_iter()
+                .find(|(name, _)| flag == Some(*name))
+                .map(|(_, kind)| kind);
             Ok(Command::Comment {
                 board,
                 target,
@@ -209,10 +205,62 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
         },
     },
     CommandUsage {
+        name: "add-group",
+        args: "<board> --label <text> [--id <id>] [--group <group-id>]",
+        summary: "add a group, inside another with --group",
+        values: &["--label", "--id", "--group"],
+        flags: &[],
+        build: |given, usage| {
+            let [board] = given.exactly(usage)?;
+            let op = WireBoardOp::AddGroup {
+                label: given.required(usage, "--label")?,
+                id: given.values.remove("--id"),
+                group: given.values.remove("--group"),
+            };
+            Ok(Command::Change { board, op })
+        },
+    },
+    CommandUsage {
+        name: "set-group",
+        args: "<board> <group-id> [--label <text>] [--group <group-id> | --no-group]",
+        summary: "rename a group, put it in another group, or take it out of all groups",
+        values: &["--label", "--group"],
+        flags: &["--no-group"],
+        build: |given, usage| {
+            let [board, id] = given.exactly(usage)?;
+            let label = given.values.remove("--label");
+            let group = given.value_or_flag(usage, "--group", "--no-group")?;
+            if label.is_none() && group.is_none() {
+                return Err(usage_error(
+                    usage,
+                    "give --label, --group or --no-group".into(),
+                ));
+            }
+            Ok(Command::Change {
+                board,
+                op: WireBoardOp::SetGroup { id, label, group },
+            })
+        },
+    },
+    CommandUsage {
+        name: "rm-group",
+        args: "<board> <group-id>",
+        summary: "remove a group, leaving what was in it in the group around it, if any",
+        values: &[],
+        flags: &[],
+        build: |given, usage| {
+            let [board, id] = given.exactly(usage)?;
+            Ok(Command::Change {
+                board,
+                op: WireBoardOp::RemoveGroup { id },
+            })
+        },
+    },
+    CommandUsage {
         name: "add-lane",
-        args: "<board> --label <text> [--id <id>] [--before <lane-id>]",
-        summary: "add a lane, at the right end or before another lane",
-        values: &["--label", "--id", "--before"],
+        args: "<board> --label <text> [--id <id>] [--before <lane-id>] [--group <group-id>]",
+        summary: "add a lane, at the right end or before another lane, in a group with --group",
+        values: &["--label", "--id", "--before", "--group"],
         flags: &[],
         build: |given, usage| {
             let [board] = given.exactly(usage)?;
@@ -220,25 +268,28 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
                 label: given.required(usage, "--label")?,
                 id: given.values.remove("--id"),
                 before: given.values.remove("--before"),
-                group: None,
+                group: given.values.remove("--group"),
             };
             Ok(Command::Change { board, op })
         },
     },
     CommandUsage {
         name: "set-lane",
-        args: "<board> <lane-id> [--label <text>] [--before <lane-id> | --last]",
-        summary: "rename a lane, or move it before another lane or to the right end",
-        values: &["--label", "--before"],
-        flags: &["--last"],
+        args: "<board> <lane-id> [--label <text>] [--before <lane-id> | --last] \
+               [--group <group-id> | --no-group]",
+        summary: "rename a lane, move it before another lane or to the right end, or change \
+                  its group",
+        values: &["--label", "--before", "--group"],
+        flags: &["--last", "--no-group"],
         build: |given, usage| {
             let [board, id] = given.exactly(usage)?;
             let label = given.values.remove("--label");
             let before = given.value_or_flag(usage, "--before", "--last")?;
-            if label.is_none() && before.is_none() {
+            let group = given.value_or_flag(usage, "--group", "--no-group")?;
+            if label.is_none() && before.is_none() && group.is_none() {
                 return Err(usage_error(
                     usage,
-                    "give --label, --before or --last".into(),
+                    "give --label, --before, --last, --group or --no-group".into(),
                 ));
             }
             Ok(Command::Change {
@@ -247,7 +298,7 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
                     id,
                     label,
                     before,
-                    group: None,
+                    group,
                 },
             })
         },
@@ -255,7 +306,7 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     CommandUsage {
         name: "rm-lane",
         args: "<board> <lane-id>",
-        summary: "remove a lane, leaving its nodes in no lane",
+        summary: "remove a lane, leaving its nodes in the group it was in, if any",
         values: &[],
         flags: &[],
         build: |given, usage| {
@@ -268,18 +319,20 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     },
     CommandUsage {
         name: "add-node",
-        args: "<board> --label <text> [--id <id>] [--note <text>] [--lane <lane-id>]",
-        summary: "add a node",
-        values: &["--label", "--id", "--note", "--lane"],
+        args: "<board> --label <text> [--id <id>] [--note <text>] \
+               [--lane <lane-id> | --group <group-id>]",
+        summary: "add a node, in a lane or in a group if one is given",
+        values: &["--label", "--id", "--note", "--lane", "--group"],
         flags: &[],
         build: |given, usage| {
             let [board] = given.exactly(usage)?;
+            given.at_most_one(usage, &["--lane", "--group"])?;
             let op = WireBoardOp::AddNode {
                 label: given.required(usage, "--label")?,
                 id: given.values.remove("--id"),
                 note: given.values.remove("--note"),
                 lane: given.values.remove("--lane"),
-                group: None,
+                group: given.values.remove("--group"),
             };
             Ok(Command::Change { board, op })
         },
@@ -287,19 +340,22 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     CommandUsage {
         name: "set-node",
         args: "<board> <node-id> [--label <text>] [--note <text> | --no-note] \
-               [--lane <lane-id> | --no-lane]",
-        summary: "change a node's label, note or lane",
-        values: &["--label", "--note", "--lane"],
-        flags: &["--no-note", "--no-lane"],
+               [--lane <lane-id> | --no-lane | --group <group-id> | --no-group]",
+        summary: "change a node's label or note, or the lane or group it is in",
+        values: &["--label", "--note", "--lane", "--group"],
+        flags: &["--no-note", "--no-lane", "--no-group"],
         build: |given, usage| {
             let [board, id] = given.exactly(usage)?;
             let label = given.values.remove("--label");
             let note = given.value_or_flag(usage, "--note", "--no-note")?;
+            given.at_most_one(usage, &["--lane", "--no-lane", "--group", "--no-group"])?;
             let lane = given.value_or_flag(usage, "--lane", "--no-lane")?;
-            if label.is_none() && note.is_none() && lane.is_none() {
+            let group = given.value_or_flag(usage, "--group", "--no-group")?;
+            if label.is_none() && note.is_none() && lane.is_none() && group.is_none() {
                 return Err(usage_error(
                     usage,
-                    "give --label, --note, --no-note, --lane or --no-lane".into(),
+                    "give --label, --note, --no-note, --lane, --no-lane, --group or --no-group"
+                        .into(),
                 ));
             }
             Ok(Command::Change {
@@ -309,7 +365,7 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
                     label,
                     note,
                     lane,
-                    group: None,
+                    group,
                 },
             })
         },

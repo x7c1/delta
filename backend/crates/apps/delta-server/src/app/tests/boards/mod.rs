@@ -11,6 +11,8 @@ mod browser_comments;
 mod changes;
 mod cli;
 mod cli_comments;
+mod cli_groups;
+mod cli_skill;
 mod comments;
 mod credential;
 mod deleting;

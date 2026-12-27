@@ -87,27 +87,30 @@ mod tests {
         let expected = "\
 delta-board: read and change the boards (.board.json files) in this delta session's working directory
 
-delta-board list                                                                                                    list the boards under the session's working directory
-delta-board create <board> --title <text>                                                                           create an empty board
-delta-board show <board> [<node-id>]                                                                                print a board, or one node and the edges touching it
-delta-board changes <board> [--all]                                                                                 print what the user changed on a board since you last looked (--all: yours too)
-delta-board comments <board>                                                                                        list the comment threads on a board's nodes, edges and lanes, those awaiting your reply first
-delta-board comment <board> <node-edge-or-lane-id> --body <text> [--node | --edge | --lane]                         start a comment thread on a node, edge or lane
-delta-board thread <board> <thread-id> [--all]                                                                      print a comment thread from your last comment on (--all: from the start)
-delta-board reply <board> <thread-id> --body <text>                                                                 reply in a comment thread
-delta-board set-board <board> --title <text>                                                                        change a board's title
-delta-board rm-board <board>                                                                                        delete a board's file, only when the user asks for it
-delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>]                                        add a lane, at the right end or before another lane
-delta-board set-lane <board> <lane-id> [--label <text>] [--before <lane-id> | --last]                               rename a lane, or move it before another lane or to the right end
-delta-board rm-lane <board> <lane-id>                                                                               remove a lane, leaving its nodes in no lane
-delta-board add-node <board> --label <text> [--id <id>] [--note <text>] [--lane <lane-id>]                          add a node
-delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note] [--lane <lane-id> | --no-lane]  change a node's label, note or lane
-delta-board rm-node <board> <node-id>                                                                               remove a node and every edge touching it
-delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]                                     add an edge between two nodes
-delta-board set-edge <board> <edge-id> [--label <text> | --no-label] [--from <id>] [--to <id>]                      change or clear an edge's label, or move its ends
-delta-board rm-edge <board> <edge-id>                                                                               remove an edge
-delta-board apply <board>                                                                                           apply the batch {\"ops\": [...]} read from stdin in one request
-delta-board help                                                                                                    print this list
+delta-board list                                                                                                                                      list the boards under the session's working directory
+delta-board create <board> --title <text>                                                                                                             create an empty board
+delta-board show <board> [<node-id>]                                                                                                                  print a board, or one node and the edges touching it
+delta-board changes <board> [--all]                                                                                                                   print what the user changed on a board since you last looked (--all: yours too)
+delta-board comments <board>                                                                                                                          list the comment threads on a board's nodes, edges, lanes and groups, those awaiting your reply first
+delta-board comment <board> <node-edge-lane-or-group-id> --body <text> [--node | --edge | --lane | --group]                                           start a comment thread on a node, edge, lane or group
+delta-board thread <board> <thread-id> [--all]                                                                                                        print a comment thread from your last comment on (--all: from the start)
+delta-board reply <board> <thread-id> --body <text>                                                                                                   reply in a comment thread
+delta-board set-board <board> --title <text>                                                                                                          change a board's title
+delta-board rm-board <board>                                                                                                                          delete a board's file, only when the user asks for it
+delta-board add-group <board> --label <text> [--id <id>] [--group <group-id>]                                                                         add a group, inside another with --group
+delta-board set-group <board> <group-id> [--label <text>] [--group <group-id> | --no-group]                                                           rename a group, put it in another group, or take it out of all groups
+delta-board rm-group <board> <group-id>                                                                                                               remove a group, leaving what was in it in the group around it, if any
+delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>] [--group <group-id>]                                                     add a lane, at the right end or before another lane, in a group with --group
+delta-board set-lane <board> <lane-id> [--label <text>] [--before <lane-id> | --last] [--group <group-id> | --no-group]                               rename a lane, move it before another lane or to the right end, or change its group
+delta-board rm-lane <board> <lane-id>                                                                                                                 remove a lane, leaving its nodes in the group it was in, if any
+delta-board add-node <board> --label <text> [--id <id>] [--note <text>] [--lane <lane-id> | --group <group-id>]                                       add a node, in a lane or in a group if one is given
+delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note] [--lane <lane-id> | --no-lane | --group <group-id> | --no-group]  change a node's label or note, or the lane or group it is in
+delta-board rm-node <board> <node-id>                                                                                                                 remove a node and every edge touching it
+delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]                                                                       add an edge between two nodes
+delta-board set-edge <board> <edge-id> [--label <text> | --no-label] [--from <id>] [--to <id>]                                                        change or clear an edge's label, or move its ends
+delta-board rm-edge <board> <edge-id>                                                                                                                 remove an edge
+delta-board apply <board>                                                                                                                             apply the batch {\"ops\": [...]} read from stdin in one request
+delta-board help                                                                                                                                      print this list
 
 <board> is a path to a .board.json file, relative to the current directory or absolute, inside the session's working directory.
 ";
@@ -124,16 +127,19 @@ delta-board help                                                                
        delta-board show <board> [<node-id>]
        delta-board changes <board> [--all]
        delta-board comments <board>
-       delta-board comment <board> <node-edge-or-lane-id> --body <text> [--node | --edge | --lane]
+       delta-board comment <board> <node-edge-lane-or-group-id> --body <text> [--node | --edge | --lane | --group]
        delta-board thread <board> <thread-id> [--all]
        delta-board reply <board> <thread-id> --body <text>
        delta-board set-board <board> --title <text>
        delta-board rm-board <board>
-       delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>]
-       delta-board set-lane <board> <lane-id> [--label <text>] [--before <lane-id> | --last]
+       delta-board add-group <board> --label <text> [--id <id>] [--group <group-id>]
+       delta-board set-group <board> <group-id> [--label <text>] [--group <group-id> | --no-group]
+       delta-board rm-group <board> <group-id>
+       delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>] [--group <group-id>]
+       delta-board set-lane <board> <lane-id> [--label <text>] [--before <lane-id> | --last] [--group <group-id> | --no-group]
        delta-board rm-lane <board> <lane-id>
-       delta-board add-node <board> --label <text> [--id <id>] [--note <text>] [--lane <lane-id>]
-       delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note] [--lane <lane-id> | --no-lane]
+       delta-board add-node <board> --label <text> [--id <id>] [--note <text>] [--lane <lane-id> | --group <group-id>]
+       delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note] [--lane <lane-id> | --no-lane | --group <group-id> | --no-group]
        delta-board rm-node <board> <node-id>
        delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]
        delta-board set-edge <board> <edge-id> [--label <text> | --no-label] [--from <id>] [--to <id>]
@@ -151,36 +157,26 @@ delta-board help                                                                
                 ("list", "list the boards under the session's working directory"),
                 ("create", "create an empty board"),
                 ("show", "print a board, or one node and the edges touching it"),
-                (
-                    "changes",
-                    "print what the user changed on a board since you last looked (--all: yours too)"
-                ),
-                (
-                    "comments",
-                    "list the comment threads on a board's nodes, edges and lanes, those awaiting your \
-                     reply first"
-                ),
-                ("comment", "start a comment thread on a node, edge or lane"),
+                ("changes", "print what the user changed on a board since you last looked (--all: yours too)"),
+                ("comments", "list the comment threads on a board's nodes, edges, lanes and groups, those awaiting your reply first"),
+                ("comment", "start a comment thread on a node, edge, lane or group"),
                 ("thread", "print a comment thread from your last comment on (--all: from the start)"),
                 ("reply", "reply in a comment thread"),
                 ("set-board", "change a board's title"),
-                (
-                    "rm-board",
-                    "delete a board's file, only when the user asks for it"
-                ),
-                ("add-lane", "add a lane, at the right end or before another lane"),
-                ("set-lane", "rename a lane, or move it before another lane or to the right end"),
-                ("rm-lane", "remove a lane, leaving its nodes in no lane"),
-                ("add-node", "add a node"),
-                ("set-node", "change a node's label, note or lane"),
+                ("rm-board", "delete a board's file, only when the user asks for it"),
+                ("add-group", "add a group, inside another with --group"),
+                ("set-group", "rename a group, put it in another group, or take it out of all groups"),
+                ("rm-group", "remove a group, leaving what was in it in the group around it, if any"),
+                ("add-lane", "add a lane, at the right end or before another lane, in a group with --group"),
+                ("set-lane", "rename a lane, move it before another lane or to the right end, or change its group"),
+                ("rm-lane", "remove a lane, leaving its nodes in the group it was in, if any"),
+                ("add-node", "add a node, in a lane or in a group if one is given"),
+                ("set-node", "change a node's label or note, or the lane or group it is in"),
                 ("rm-node", "remove a node and every edge touching it"),
                 ("add-edge", "add an edge between two nodes"),
                 ("set-edge", "change or clear an edge's label, or move its ends"),
                 ("rm-edge", "remove an edge"),
-                (
-                    "apply",
-                    "apply the batch {\"ops\": [...]} read from stdin in one request"
-                ),
+                ("apply", "apply the batch {\"ops\": [...]} read from stdin in one request"),
                 ("help", "print this list"),
             ]
         );

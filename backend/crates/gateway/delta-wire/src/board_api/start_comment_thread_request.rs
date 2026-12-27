@@ -5,8 +5,8 @@ use ts_rs::TS;
 
 use super::WireCommentTargetRef;
 
-/// Request body for `POST /board/board/threads`: start a thread on a node or
-/// edge of the board with its first comment. Unknown fields are refused.
+/// Request body for `POST /board/board/threads`: start a thread on a node,
+/// edge, lane or group of the board with its first comment. Unknown fields are refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(rename = "StartCommentThreadRequest")]

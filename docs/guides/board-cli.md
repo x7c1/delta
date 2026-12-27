@@ -3,7 +3,7 @@
 ## Overview
 
 `delta-board` is the command an agent runs to read and change the boards —
-diagrams of nodes, optionally grouped into lanes, and edges, saved as
+diagrams of nodes, optionally in lanes and in groups, and edges, saved as
 `.board.json` files — in its session's working directory. It is a thin client
 of the [board API](api/boards.md): each command is one request with the
 session's board token, and the output is plain text an agent reads, with every
@@ -102,16 +102,19 @@ delta-board create <board> --title <text>
 delta-board show <board> [<node-id>]
 delta-board changes <board> [--all]
 delta-board comments <board>
-delta-board comment <board> <node-edge-or-lane-id> --body <text> [--node | --edge | --lane]
+delta-board comment <board> <node-edge-lane-or-group-id> --body <text> [--node | --edge | --lane | --group]
 delta-board thread <board> <thread-id> [--all]
 delta-board reply <board> <thread-id> --body <text>
 delta-board set-board <board> --title <text>
 delta-board rm-board <board>
-delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>]
-delta-board set-lane <board> <lane-id> [--label <text>] [--before <lane-id> | --last]
+delta-board add-group <board> --label <text> [--id <id>] [--group <group-id>]
+delta-board set-group <board> <group-id> [--label <text>] [--group <group-id> | --no-group]
+delta-board rm-group <board> <group-id>
+delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>] [--group <group-id>]
+delta-board set-lane <board> <lane-id> [--label <text>] [--before <lane-id> | --last] [--group <group-id> | --no-group]
 delta-board rm-lane <board> <lane-id>
-delta-board add-node <board> --label <text> [--id <id>] [--note <text>] [--lane <lane-id>]
-delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note] [--lane <lane-id> | --no-lane]
+delta-board add-node <board> --label <text> [--id <id>] [--note <text>] [--lane <lane-id> | --group <group-id>]
+delta-board set-node <board> <node-id> [--label <text>] [--note <text> | --no-note] [--lane <lane-id> | --no-lane | --group <group-id> | --no-group]
 delta-board rm-node <board> <node-id>
 delta-board add-edge <board> --from <id> --to <id> [--id <id>] [--label <text>]
 delta-board set-edge <board> <edge-id> [--label <text> | --no-label] [--from <id>] [--to <id>]
@@ -187,6 +190,30 @@ edges:
 e-1f2e3d4c  order -> pack  starts
 ```
 
+On a board with [groups](api/boards.md#the-board-file), a `groups:` section
+comes before the lanes, one `<id>  <label>` per line: each group right after
+the one it is in and indented by four spaces more, those in the same group in
+the board's order. The line of a lane, or of a node, that is directly in a group ends with
+that group's id. The line of a node in a lane names the lane alone; the lane's
+own line says which group it is in:
+
+```console
+$ delta-board show docs/network.board.json
+board b-90ae13f2  Network
+groups:
+vpc  VPC
+    public  Public subnet
+    private  Private subnet
+lanes:
+ops  Operations  [group private]
+nodes:
+user  User
+lb  Load balancer  [group public]
+deploy  Deploy  [lane ops]
+edges:
+e-2b3c4d5e  user -> lb
+```
+
 With a node id, that node and each edge touching it, with the direction, the
 id and label of the node at its other end, and the edge's label:
 
@@ -197,7 +224,9 @@ edges:
 e-7c21a0b4  <- customer (Customer)  places
 ```
 
-A node in a lane is printed with the lane's id and label:
+A node in a lane, or directly in a group, is printed with the id and label of
+that lane or group; one in a lane that is in a group, with both, the lane
+first (`[lane ops (Operations)]  [group private (Private subnet)]`):
 
 ```console
 $ delta-board show docs/fulfilment.board.json pack
@@ -291,8 +320,8 @@ changed by a `git checkout` is not listed, though `show` prints it as it is.
 ### `comments`, `comment`, `thread`, `reply`
 
 The [comment threads](api/boards.md#comment-threads) on the board's nodes,
-edges, lanes and groups: conversations between the user and the agent about one of
-them, kept beside the board.
+edges, lanes and groups: conversations between the user and the agent about
+one of them, kept beside the board.
 
 ```console
 $ delta-board comments docs/orders.board.json
@@ -332,10 +361,11 @@ comment 1: Sync or async?
   target when there are older ones; `--all` prints every comment. A thread the
   agent has not written in, in this session, is printed whole. No reading
   position is kept: the same command prints the same until someone writes.
-- `comment` starts a thread on a node, edge or lane with the first comment. The
-  command reads the board to tell which of them has the id; `--node`, `--edge`
-  or `--lane` says which, and is needed when more than one has it. An id
-  the board does not have is refused by the server (`no node has id …`).
+- `comment` starts a thread on a node, edge, lane or group with the first
+  comment. The command reads the board to tell which of them has the id;
+  `--node`, `--edge`, `--lane` or `--group` says which, and is needed when more
+  than one has it. An id the board does not have is refused by the server
+  (`no node has id …`).
 - `reply` adds a comment to the end of a thread.
 - Both `comment` and `reply` print the thread, then the board's path from the
   session's working directory, and the comment's place in the thread, counted
@@ -374,6 +404,25 @@ A path with no board file is refused with `no board at …: no file is there`,
 and one that does not end in `.board.json` with the path rule it breaks;
 nothing is removed either way.
 
+### `add-group`, `set-group`, `rm-group`
+
+```console
+$ delta-board add-group docs/network.board.json --label "Database subnet" --group vpc
+added group g-5e6f7a8b
+$ delta-board set-group docs/network.board.json g-5e6f7a8b --label Data --no-group
+changed group g-5e6f7a8b
+$ delta-board rm-group docs/network.board.json private
+removed group private, leaving in group vpc: lanes ops
+```
+
+`add-group` mints an id unless `--id` gives one, and puts the group in no other
+unless `--group` names one. `set-group` changes the label (`--label`), puts the
+group in another (`--group`), or takes it out of all of them (`--no-group`); it
+needs at least one of them, and `--group` with `--no-group` is a usage error. A
+group put in itself, or in a group inside it, is refused. `rm-group` keeps the
+nodes, lanes and groups that were directly in the group: they move to the group
+it was in, or to no group, and are named when there are any.
+
 ### `add-lane`, `set-lane`, `rm-lane`
 
 ```console
@@ -386,15 +435,16 @@ removed lane depot, leaving in no lane: pack
 ```
 
 `add-lane` mints an id unless `--id` gives one, and puts the lane at the right
-end unless `--before` names the lane to put it in front of. `set-lane` changes
-the label (`--label`), moves the lane in front of another (`--before`), or
-moves it to the right end (`--last`); it needs at least one of them, and
-`--before` with `--last` is a usage error. On a board with groups, both the
-right end and `--before` are among the lanes in the same group, or in none:
-naming any other lane is refused (`lane … cannot go before lane …`), and
-`add-lane` puts its lane in no group. `rm-lane` keeps the lane's nodes on
-the board, in the group the lane was in if any, and names them when there are
-any.
+end unless `--before` names the lane to put it in front of; `--group` puts it
+in a group. `set-lane` changes the label (`--label`), moves the lane in front
+of another (`--before`) or to the right end (`--last`), and puts it in a group
+(`--group`) or takes it out of the one it is in (`--no-group`). It needs at
+least one of them, and `--before` with `--last`, or `--group` with
+`--no-group`, is a usage error. On a board with groups, a lane is placed among
+the lanes of the group the command leaves it in, or among those in no group:
+`--before` naming any other lane is refused (`lane … cannot go before lane …`),
+and a lane that changes group without `--before` goes to the right end there. `rm-lane` keeps the lane's nodes on the board, in
+the group the lane was in if any, and names them when there are any.
 
 ### `add-node`, `set-node`, `rm-node`
 
@@ -407,13 +457,21 @@ $ delta-board rm-node docs/orders.board.json customer
 removed node customer and edges e-7c21a0b4
 ```
 
-`add-node` mints an id unless `--id` gives one, and puts the node in no lane
-unless `--lane` names one. `set-node` changes the label (`--label`), changes
-the note (`--note`) or clears it (`--no-note`), and moves the node to a lane
-(`--lane`), taking it out of a group it is directly in, or takes it out of its
-lane (`--no-lane`). `--no-lane` does nothing to a node directly in a group.
-`set-node` needs at least one of these options, and `--note` with `--no-note`, or `--lane` with
-`--no-lane`, is a usage error. `rm-node` also removes every edge touching the node.
+`add-node` mints an id unless `--id` gives one, and puts the node in the lane
+`--lane` names, directly in the group `--group` names, or in neither; giving
+both is a usage error. `set-node` changes the label (`--label`), and changes
+the note (`--note`) or clears it (`--no-note`). It also takes one of:
+
+- `--lane` — move the node to a lane, out of a group it is directly in;
+- `--no-lane` — take it out of its lane, and so out of the group the lane is
+  in. It does nothing to a node directly in a group;
+- `--group` — put it directly in a group, out of its lane;
+- `--no-group` — take it out of the group it is directly in. It does nothing to
+  a node in a lane, whatever group the lane is in.
+
+`set-node` needs at least one of these options, and two of the last four, or
+`--note` with `--no-note`, are a usage error. `rm-node` also removes
+every edge touching the node.
 
 ### `add-edge`, `set-edge`, `rm-edge`
 
@@ -441,10 +499,7 @@ Reads a batch from stdin in the form the API takes, `{"ops": [ … ]}` (the
 operations are listed under
 [`POST /board/board/ops`](api/boards.md#post-boardboardops)), and sends it as
 one request: many changes in one call, applied atomically. Give a group, a
-lane or a node an explicit `id` when a later operation of the batch names it. It takes
-every operation of the API, those on groups included (`add-group`, `set-group`,
-`remove-group`, and the `group` of a lane or a node), which have no command of
-their own.
+lane or a node an explicit `id` when a later operation of the batch names it.
 
 ```console
 $ delta-board apply docs/orders.board.json <<'EOF'

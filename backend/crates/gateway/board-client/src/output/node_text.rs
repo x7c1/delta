@@ -5,7 +5,8 @@ use crate::BoardCliError;
 
 /// `show <board> <node-id>`: how many changes the user made that the agent
 /// has not read and how many comment threads await its reply (when there are
-/// any), then the node with its lane (`[lane <id> (<label>)]`) and its note,
+/// any), then the node with its lane (`[lane <id> (<label>)]`), its group
+/// (`[group <id> (<label>)]`, its lane's when it is in a lane) and its note,
 /// then each edge touching it, with the id and label of the node at its other
 /// end.
 pub(crate) fn node_text(
@@ -19,15 +20,22 @@ pub(crate) fn node_text(
         .find(|node| node.id == id)
         .ok_or_else(|| BoardCliError::NoSuchNode { id: id.to_owned() })?;
     let mut text = notices.lines();
-    let lane = node.lane.as_deref().map(|id| {
-        let label = board
-            .lanes
-            .iter()
-            .find(|lane| lane.id == id)
-            .map_or("", |lane| lane.label.as_str());
-        format!("{id} ({label})")
-    });
-    push_node(&mut text, node, lane.as_deref());
+    let lane = node
+        .lane
+        .as_deref()
+        .and_then(|id| board.lanes.iter().find(|lane| lane.id == id));
+    let group = lane
+        .map_or(node.group.as_deref(), |lane| lane.group.as_deref())
+        .and_then(|id| board.groups.iter().find(|group| group.id == id));
+    push_node(
+        &mut text,
+        node,
+        lane.map(|lane| format!("{} ({})", lane.id, lane.label))
+            .as_deref(),
+        group
+            .map(|group| format!("{} ({})", group.id, group.label))
+            .as_deref(),
+    );
     text.push_str("edges:\n");
     let label_of = |id: &str| {
         board
@@ -56,7 +64,7 @@ pub(crate) fn node_text(
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::{board, board_with_lanes};
+    use super::super::testing::{board, board_with_groups, board_with_lanes};
     use super::*;
 
     #[test]
@@ -103,6 +111,25 @@ mod tests {
             "book  Book\n\
              edges:\n\
              e-2  <- order (Order)\n"
+        );
+    }
+
+    #[test]
+    fn a_node_names_the_group_it_or_its_lane_is_in() {
+        let board = board_with_groups();
+        let first_line = |id| {
+            let text = node_text(&board, id, Notices::default()).unwrap();
+            text.lines().next().unwrap().to_owned()
+        };
+        assert_eq!(first_line("book"), "book  Book  [group back (Back)]");
+        assert_eq!(
+            first_line("order"),
+            "order  Order  [lane shop (Shop)]  [group front (Front)]"
+        );
+        // A lane in no group.
+        assert_eq!(
+            first_line("customer"),
+            "customer  Customer  [lane buyer (Buyer)]"
         );
     }
 }

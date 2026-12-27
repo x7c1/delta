@@ -99,6 +99,28 @@ impl Given {
             .expect("positionals checked to hold exactly N"))
     }
 
+    /// The one of `options` that is given, or `None` when none is; giving two
+    /// or more is a usage error naming those given.
+    pub(super) fn at_most_one(
+        &self,
+        usage: &CommandUsage,
+        options: &[&'static str],
+    ) -> Result<Option<&'static str>, BoardCliError> {
+        let given: Vec<&'static str> = options
+            .iter()
+            .copied()
+            .filter(|option| self.values.contains_key(option) || self.flags.contains(option))
+            .collect();
+        match given.as_slice() {
+            [] => Ok(None),
+            [option] => Ok(Some(option)),
+            [first @ .., last] => Err(usage_error(
+                usage,
+                format!("{} and {last} conflict", first.join(", ")),
+            )),
+        }
+    }
+
     /// The value of `option`, or `Some(None)` when `flag` is given in its
     /// place, or `None` when neither is; giving both is a usage error. This is
     /// the form of a [`WireBoardOp`](delta_wire::board_api::WireBoardOp) field
@@ -109,12 +131,8 @@ impl Given {
         option: &'static str,
         flag: &'static str,
     ) -> Result<Option<Option<String>>, BoardCliError> {
-        match (self.values.remove(option), self.flags.contains(flag)) {
-            (Some(_), true) => Err(usage_error(usage, format!("{option} and {flag} conflict"))),
-            (Some(value), false) => Ok(Some(Some(value))),
-            (None, true) => Ok(Some(None)),
-            (None, false) => Ok(None),
-        }
+        let given = self.at_most_one(usage, &[option, flag])?;
+        Ok(given.map(|_| self.values.remove(option)))
     }
 
     /// The value of a required option.
