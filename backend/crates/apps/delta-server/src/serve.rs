@@ -294,6 +294,8 @@ async fn delete_data_dir_once_closed(state: AppState) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicU16, Ordering};
+
     use super::*;
 
     use crate::config::hook_state::HookStateFile;
@@ -310,9 +312,18 @@ mod tests {
         HookStateFile::open(config.data_layout().hook_state()).unwrap()
     }
 
-    /// A port that is free right now: bound and released.
+    /// A port that is free, each call another one. It lies below the ports the
+    /// system hands out for port 0, so a test running beside this one, which
+    /// binds port 0, cannot take it before it is bound here.
     async fn free_port() -> u16 {
-        bind_loopback(0).await.unwrap().local_addr().unwrap().port()
+        static NEXT: AtomicU16 = AtomicU16::new(20_000);
+        loop {
+            let port = NEXT.fetch_add(1, Ordering::Relaxed);
+            assert!(port < 32_768, "no port is free below the system's own");
+            if bind_loopback(port).await.is_ok() {
+                return port;
+            }
+        }
     }
 
     #[tokio::test]

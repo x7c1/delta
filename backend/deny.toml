@@ -25,4 +25,5 @@ ignore = [
   { id = "RUSTSEC-2026-0370", reason = "zvariant 5 is unmaintained (its contents moved into zbus 6): pulled in through zbus 5 by tauri-plugin-single-instance 2.5.5, the newest stable release; only its 3.0 pre-releases move to zbus 6. The desktop shell's single-instance lock on Linux talks to the session D-Bus through it." },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names 4 is unmaintained (moved into zbus 6): the same zbus 5 dependency of tauri-plugin-single-instance 2.5.5 as RUSTSEC-2026-0370." },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5 is unmaintained (moved into zbus 6): the same zbus 5 dependency of tauri-plugin-single-instance 2.5.5 as RUSTSEC-2026-0370." },
+  { id = "RUSTSEC-2026-0724", reason = "zbus 5 stops reading from the bus at a message with an unknown header field; fixed only in zbus 6.9. The same zbus 5 dependency of tauri-plugin-single-instance 2.5.5 as RUSTSEC-2026-0370. The shell uses it only on the session D-Bus, where a sender is normally a program of the same user, and all that is lost is that a second launch brings the running window forward." },
 ]
