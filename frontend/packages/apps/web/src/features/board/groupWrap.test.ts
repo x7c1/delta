@@ -135,6 +135,54 @@ const WITH_LANES = groupedBoard(
   ],
 );
 
+/** Eight nodes one below the other, `step0` to `step7`: a part taller than it is wide. */
+const CHAIN = Array.from({ length: 8 }, (_, index) => `step${index}`);
+const CHAIN_EDGES = CHAIN.slice(1).map((id, index) => `${CHAIN[index]}>${id}`);
+const LANED = ['one', 'two', 'three'];
+/** Three groups with lanes in one group, below the chain, whose last node leads to each. */
+const LANED_BELOW_TALL = groupedBoard(
+  ['system', ...LANED.map((id) => `system/${id}`)],
+  LANED.flatMap((id) => [`${id}/${id}-left`, `${id}/${id}-right`]),
+  [...CHAIN, ...LANED.flatMap((id) => [`${id}-left/${id}-a`, `${id}-right/${id}-b`])],
+  [...CHAIN_EDGES, ...LANED.flatMap((id) => [`step7>${id}-a`, `${id}-a>${id}-b`])],
+);
+/** Single nodes in one group, below the chain. */
+const SINGLES_BELOW_TALL = groupedBoard(
+  ['system'],
+  [],
+  [...CHAIN, ...SINGLES.map((id) => `system/${id}`)],
+  [...CHAIN_EDGES, ...SINGLES.map((id) => `step7>${id}`)],
+);
+/** `inner` groups in a group that stands beside `beside` groups in `outer`, all below the chain. */
+function nestedBelowTall(inner: string[], beside: string[]): Board {
+  const groups = [...inner, ...beside];
+  return groupedBoard(
+    [
+      'outer',
+      'outer/inner',
+      ...inner.map((id) => `inner/${id}`),
+      ...beside.map((id) => `outer/${id}`),
+    ],
+    [],
+    [...CHAIN, ...groups.map((id) => `${id}/${id}1`)],
+    [...CHAIN_EDGES, ...groups.map((id) => `step7>${id}1`)],
+  );
+}
+const MANY_IN_INNER = nestedBelowTall(['a', 'b', 'c', 'd', 'e', 'f'], ['p']);
+const MANY_IN_OUTER = nestedBelowTall(['a', 'b'], ['p', 'q', 'r', 's', 't']);
+/**
+ * Two groups of groups side by side, `top` leading to each of the groups in
+ * them. Rows in `left` do not give a better drawing here; rows in `right` do.
+ */
+const IN_LEFT = ['a', 'b', 'c'];
+const IN_RIGHT = ['p', 'q', 'r', 's'];
+const ONE_OF_TWO = groupedBoard(
+  ['left', 'right', ...IN_LEFT.map((id) => `left/${id}`), ...IN_RIGHT.map((id) => `right/${id}`)],
+  [],
+  ['top', 'end', ...[...IN_LEFT, ...IN_RIGHT].map((id) => `${id}/${id}1`)],
+  [...[...IN_LEFT, ...IN_RIGHT].map((id) => `top>${id}1`), 's1>end', 'p1>a1'],
+);
+
 function frame(placed: BoardLayout, id: string): Rect {
   const group = placed.groups.get(id);
   if (group === undefined) {
@@ -177,6 +225,12 @@ function expectRows(rects: Rect[]): void {
       expect(row[0].y).toBeGreaterThan(above);
     }
   }
+}
+
+/** Whether one of `rects` is wholly under another. */
+function isOnRows(rects: Rect[]): boolean {
+  const highest = Math.min(...rects.map(({ y, height }) => y + height));
+  return rects.some(({ y }) => y > highest);
 }
 
 /** How far `rect` is from three wide and two high. */
@@ -243,6 +297,11 @@ describe('wrapping what a group holds', () => {
     ['six groups that a node outside leads to, among single nodes', ENTRY_AND_SINGLES],
     ['six groups between a node above and one below', THROUGH],
     ['a group with lanes among others', WITH_LANES],
+    ['three groups with lanes below a tall part', LANED_BELOW_TALL],
+    ['single nodes below a tall part', SINGLES_BELOW_TALL],
+    ['many groups in a group in another, below a tall part', MANY_IN_INNER],
+    ['many groups beside a group of groups, below a tall part', MANY_IN_OUTER],
+    ['two groups of groups, one of which gains by rows', ONE_OF_TWO],
   ])('keeps everything in its frame, and edges and labels clear: %s', async (_, board) => {
     const sizes = lanedSizes(board);
 
@@ -340,10 +399,50 @@ describe('wrapping what a group holds', () => {
       const placed = await layout(board, lanedSizes(board), null);
 
       const frames = NAMES.map((name) => frame(placed, name));
-      const lowest = Math.min(...frames.map(({ y, height }) => y + height));
-      expect(frames.some(({ y }) => y > lowest)).toBe(true);
+      expect(isOnRows(frames)).toBe(true);
       expect(off(bounds(placed))).toBeLessThan(off(inOneRow));
     }
+  });
+
+  it('stands groups with lanes on rows by the shape of their frame, below a tall part', async () => {
+    const placed = await layout(LANED_BELOW_TALL, lanedSizes(LANED_BELOW_TALL), null);
+
+    const frames = LANED.map((id) => frame(placed, id));
+    expect(isOnRows(frames)).toBe(true);
+    expect(off(frame(placed, 'system'))).toBeLessThan(off(oneRow(frames)));
+    const { width, height } = bounds(placed);
+    expect(width / height).toBeLessThan(1.5);
+  });
+
+  it('leaves single nodes side by side below a tall part, in one run', async () => {
+    const runs = countRuns();
+
+    const placed = await layout(SINGLES_BELOW_TALL, lanedSizes(SINGLES_BELOW_TALL), null);
+
+    expect(runs()).toBe(1);
+    const { width, height } = frame(placed, 'system');
+    expect(width / height).toBeGreaterThan(1.5);
+    expect(isOnRows(SINGLES.map((id) => node(placed, id)))).toBe(false);
+  });
+
+  it('judges a frame and the one around it each by its own shape', async () => {
+    const inInner = await layout(MANY_IN_INNER, lanedSizes(MANY_IN_INNER), null);
+    const inOuter = await layout(MANY_IN_OUTER, lanedSizes(MANY_IN_OUTER), null);
+    const areOnRows = (placed: BoardLayout, ids: string[]) =>
+      isOnRows(ids.map((id) => frame(placed, id)));
+
+    expect(areOnRows(inInner, ['a', 'b', 'c', 'd', 'e', 'f'])).toBe(true);
+    expect(areOnRows(inInner, ['inner', 'p'])).toBe(false);
+    expect(areOnRows(inOuter, ['a', 'b'])).toBe(false);
+    expect(areOnRows(inOuter, ['inner', 'p', 'q', 'r', 's', 't'])).toBe(true);
+  });
+
+  it('puts one of two frames side by side on rows, where rows in both are no better', async () => {
+    const placed = await layout(ONE_OF_TWO, lanedSizes(ONE_OF_TWO), null);
+    const areOnRows = (ids: string[]) => isOnRows(ids.map((id) => frame(placed, id)));
+
+    expect(areOnRows(IN_LEFT)).toBe(false);
+    expect(areOnRows(IN_RIGHT)).toBe(true);
   });
 
   it('leaves a drawing that is tall already as ELK gives it, in one run', async () => {
@@ -379,6 +478,26 @@ describe('the time a layout with groups takes', () => {
 
     expect(performance.now() - start).toBeLessThan(1_000);
     expect(groupFaults(board, sizes, placed)).toEqual([]);
+  });
+
+  it('does not grow by a run of ELK for each group', async () => {
+    const base = sixty();
+    const inner = base.nodes.filter(({ group }) => group !== null);
+    const board: Board = {
+      ...base,
+      edges: inner.map(({ id }, index) => ({
+        ...base.edges[0],
+        id: `e${index}`,
+        from: 'entry',
+        to: id,
+      })),
+    };
+    const runs = countRuns();
+
+    const placed = await layout(board, lanedSizes(board), null);
+
+    expect(runs()).toBeLessThan(base.groups.length / 2);
+    expect(crossingsOf(placed.edges)).toBe(0);
   });
 
   it('is limited for all its runs of ELK together', async () => {

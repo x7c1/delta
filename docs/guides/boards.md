@@ -173,8 +173,11 @@ is part of what; whatever stands outside a frame is not in that group.
   nothing.
   - Where arrows join part of what is in a frame to something outside it, the
     rest stands to the right of that part, or below it.
-  - When such parts are many, as groups that one node outside leads to, they are
-    put on rows too, unless the drawing is tall already.
+  - Several such parts, as groups that one node outside leads to, are put on
+    rows too where that brings their frame nearer to three wide and two high and
+    makes no more arrows cross. Where there are only nodes among them, no groups
+    or lanes, the whole drawing is what has to come nearer, so they stay side by
+    side in a drawing that is tall already.
   - What is in no group is treated the same, on a board that has groups.
   - Adding, renaming or removing something can move a break, and with it all that
     follows.

@@ -20,8 +20,8 @@ import { crossingsOf } from './laneOrder';
  * by side, however much there is. Here the parts of a frame (see
  * `groupParts.ts`) that no edge leaves are laid out one by one, from the inside
  * out, and stood on rows. ELK lays out the others, with room in the frame for
- * those rows, and is made to put them on rows too when that gives the drawing a
- * better shape.
+ * those rows, and is made to put them on rows too when that gives the frame, or
+ * the drawing, a better shape.
  */
 
 /** Lays a graph out, with room for the largest label on its edges. */
@@ -63,6 +63,15 @@ interface Run {
   edges: GraphEdge[];
   frames: RunFrame[];
 }
+
+/** A run laid out, and the edges it was given to put parts on rows (see `Wrapping.tiesOf`). */
+interface Drawing {
+  block: Block;
+  ties: GraphEdge[];
+}
+
+/** What has to get a better shape for rows in `frame`. */
+type Judged = (block: Block, frame: RunFrame) => Size;
 
 class Wrapping {
   constructor(
@@ -113,22 +122,78 @@ class Wrapping {
   }
 
   /**
-   * A part that edges join, laid out by ELK. The parts in a frame of it are put
-   * on rows when the drawing gets a better shape by it. Rows make it taller, so
-   * only one that is too wide can gain.
+   * A part that edges join, laid out by ELK. The parts in the frames of it are
+   * put on rows where that gives a better shape: to a frame that holds groups or
+   * lanes, which can be large, or else to the whole drawing, so that a few small
+   * nodes stay side by side in a tall one. The deepest frames come first, as
+   * rows in one make the frame around it narrower. Those at one depth are tried
+   * together, and one by one only when that fails, to save runs of ELK.
    */
   private async joined(members: readonly string[]): Promise<Block> {
     const run = await this.runOf(members);
-    const beside = await this.laidOut(run, []);
-    const ties = isTooWide(beside) ? this.tiesOf(run, beside) : [];
-    if (ties.length === 0) {
-      return beside;
+    let best: Drawing = { block: await this.laidOut(run, []), ties: [] };
+    const nested = run.frames.filter((frame) => this.holdsComposite(frame));
+    for (const depth of depthsOf(nested)) {
+      const level = nested.filter((frame) => frame.depth === depth);
+      const frames = this.breakable(level, best, rectOfFrame);
+      const together = await this.onRows(run, frames, best, rectOfFrame);
+      if (together !== null) {
+        best = together;
+      } else if (frames.length > 1) {
+        for (const frame of frames) {
+          best = (await this.onRows(run, [frame], best, rectOfFrame)) ?? best;
+        }
+      }
     }
-    const onRows = await this.laidOut(run, ties);
-    return misshape(onRows) < misshape(beside) &&
-      crossingsOf(onRows.edges) <= crossingsOf(beside.edges)
-      ? onRows
-      : beside;
+    const whole: Judged = (block) => block;
+    const others = run.frames.filter((frame) => !this.holdsComposite(frame));
+    const frames = this.breakable(others, best, whole);
+    return ((await this.onRows(run, frames, best, whole)) ?? best).block;
+  }
+
+  /**
+   * Those of `frames` whose open parts can go on rows for a better shape. Rows
+   * make what is judged taller, so only one that is too wide can gain.
+   */
+  private breakable(
+    frames: readonly RunFrame[],
+    { block }: Drawing,
+    judged: Judged,
+  ): RunFrame[] {
+    return frames.filter(
+      (frame) => isTooWide(judged(block, frame)) && this.tiesOf(frame, block).length > 0,
+    );
+  }
+
+  /**
+   * `drawing` with the open parts of `frames` on rows too. Null when `frames` is
+   * empty, when what is judged for one of them comes no nearer to the shape
+   * wanted, or when more edges cross.
+   */
+  private async onRows(
+    run: Run,
+    frames: readonly RunFrame[],
+    drawing: Drawing,
+    judged: Judged,
+  ): Promise<Drawing | null> {
+    if (frames.length === 0) {
+      return null;
+    }
+    const added = frames.flatMap((frame) => this.tiesOf(frame, drawing.block));
+    const ties = [...drawing.ties, ...added];
+    const block = await this.laidOut(run, ties);
+    const isBetter =
+      frames.every(
+        (frame) => misshape(judged(block, frame)) < misshape(judged(drawing.block, frame)),
+      ) && crossingsOf(block.edges) <= crossingsOf(drawing.block.edges);
+    return isBetter ? { block, ties } : null;
+  }
+
+  /** Whether there are groups or lanes, not only nodes, among the open parts of the frame. */
+  private holdsComposite({ open }: RunFrame): boolean {
+    return open.some(({ members }) =>
+      members.some((member) => this.nesting.node(member).composite),
+    );
   }
 
   /** The run of ELK for `members`, without the parts that no edge leaves in the frames among them. */
@@ -187,8 +252,7 @@ class Wrapping {
     };
 
     const roomy = run.frames.filter(({ closed }) => closed.length > 0);
-    const depths = [...new Set(roomy.map(({ depth }) => depth))].sort((a, b) => b - a);
-    for (const depth of depths) {
+    for (const depth of depthsOf(roomy)) {
       roomy.filter((frame) => frame.depth === depth).forEach((frame) => choose(frame));
       placed = await lay();
     }
@@ -223,37 +287,31 @@ class Wrapping {
   }
 
   /**
-   * Edges that make ELK put the open parts of each frame on rows: from the
-   * lowest member of a part to the highest of one in the next row. `placed` is
-   * the run laid out without them. No path leads out of a frame and back into
-   * it (see `backEdges`), so they make no cycle.
+   * Edges that make ELK put the open parts of a frame on rows: from the lowest
+   * member of a part to the highest of one in the next row. `placed` is the
+   * drawing without them. No path leads out of a frame and back into it (see
+   * `backEdges`), so they make no cycle.
    */
-  private tiesOf({ frames }: Run, placed: PlacedGraph): GraphEdge[] {
-    const ties: GraphEdge[] = [];
-    for (const { id, open } of frames) {
-      const blocks = open.map(({ members }) => {
-        const rects = members.map((member) => ({ member, rect: rectOf(placed, member) }));
-        const { width, height } = boundsOf(rects.map(({ rect }) => rect));
-        const highest = rects.reduce((a, b) => (b.rect.y < a.rect.y ? b : a));
-        const lowest = rects.reduce((a, b) =>
-          b.rect.y + b.rect.height > a.rect.y + a.rect.height ? b : a,
-        );
-        return { width, height, highest: highest.member, lowest: lowest.member };
-      });
-      const { rows } = bestRows([blocks], this.gap, this.around(id));
-      rows.slice(1).forEach(({ blocks: lower }, index) => {
-        const upper = rows[index].blocks;
-        for (let at = 0; at < Math.max(upper.length, lower.length); at += 1) {
-          ties.push({
-            // The NUL keeps it from being the id of an edge of the board.
-            id: `\u0000tie:${ties.length}`,
-            from: upper[Math.min(at, upper.length - 1)].lowest,
-            to: lower[Math.min(at, lower.length - 1)].highest,
-          });
-        }
-      });
-    }
-    return ties;
+  private tiesOf({ id, open }: RunFrame, placed: PlacedGraph): GraphEdge[] {
+    const blocks = open.map(({ members }) => {
+      const rects = members.map((member) => ({ member, rect: rectOf(placed, member) }));
+      const { width, height } = boundsOf(rects.map(({ rect }) => rect));
+      const highest = rects.reduce((a, b) => (b.rect.y < a.rect.y ? b : a));
+      const lowest = rects.reduce((a, b) =>
+        b.rect.y + b.rect.height > a.rect.y + a.rect.height ? b : a,
+      );
+      return { width, height, highest: highest.member, lowest: lowest.member };
+    });
+    const { rows } = bestRows([blocks], this.gap, this.around(id));
+    return rows.slice(1).flatMap(({ blocks: lower }, index) => {
+      const upper = rows[index].blocks;
+      return Array.from({ length: Math.max(upper.length, lower.length) }, (_, at) => ({
+        // The NUL keeps it from being the id of an edge of the board.
+        id: `\u0000tie:${id}:${index}:${at}`,
+        from: upper[Math.min(at, upper.length - 1)].lowest,
+        to: lower[Math.min(at, lower.length - 1)].highest,
+      }));
+    });
   }
 
   private padding(frame: string): Padding {
@@ -269,6 +327,15 @@ class Wrapping {
       height: Math.max(height, inner.height + top + bottom),
     });
   }
+}
+
+/** The depths `frames` are at, the deepest first. */
+function depthsOf(frames: readonly RunFrame[]): number[] {
+  return [...new Set(frames.map(({ depth }) => depth))].sort((a, b) => b - a);
+}
+
+function rectOfFrame(block: Block, { id }: RunFrame): Rect {
+  return rectOf(block, id);
 }
 
 /** The node `id` of `size` on its own. */
