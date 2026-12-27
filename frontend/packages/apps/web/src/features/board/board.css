@@ -137,26 +137,18 @@
 }
 
 /* A group's name, over the edges: one that runs through it shows on either side
- * of it, not under the text. Selected or under the pointer, it is outlined as a
- * lane's header is, but outside its box, which the text fills. */
+ * of it, not under the text. It has no outline, selected or not: the frame
+ * around it is what shows that. Under the pointer its text brightens. */
 .delta-board .delta-board-group-name {
   position: absolute;
   top: 0;
   left: 0;
-  border-radius: 1px;
   background: var(--delta-board-group-color);
   cursor: pointer;
 }
 
-.delta-board .delta-board-group-name.delta-board-selected,
 .delta-board .delta-board-group-name:hover {
-  outline: 1px solid rgb(var(--delta-color-accent) / 0.6);
-  outline-offset: 2px;
-}
-
-.delta-board .delta-board-group-name.delta-board-threads-open {
-  outline: 2px solid rgb(var(--delta-color-accent));
-  outline-offset: 1px;
+  color: rgb(var(--delta-color-fg));
 }
 
 /* A group's name open in an input, over the edges as the name is. */
