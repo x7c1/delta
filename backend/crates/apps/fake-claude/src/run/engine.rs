@@ -129,6 +129,7 @@ impl Engine {
                 // server the turn was aborted.
                 self.transcript.interrupt_marker()
             }
+            Step::AwaitAnswer => self.await_answer(),
             Step::AwaitEscape => {
                 // Block until Escape, writing nothing: the cancel's effect (an
                 // `is_error` tool_result) is the scenario's next step. This
@@ -258,16 +259,17 @@ impl Engine {
         loop {
             match self.events.recv() {
                 Ok(InputEvent::Prompt(submission)) => return Ok(submission),
-                Ok(InputEvent::Interrupt) => continue,
+                // An Enter on the empty input box submits nothing.
+                Ok(InputEvent::Interrupt | InputEvent::EmptyEnter) => continue,
                 Err(_) => return Err("stdin closed while awaiting a prompt".to_owned()),
             }
         }
     }
 
-    /// Block until Escape arrives. Prompts submitted while a turn is in
-    /// flight are dropped: modelling claude's prompt queue is the explicit
-    /// `enqueue_prompt`/`dequeue_prompt` steps' job, not an implicit side
-    /// effect of waiting.
+    /// Block until Escape arrives. Bare Enters are ignored, and prompts
+    /// submitted while a turn is in flight are dropped: modelling claude's
+    /// prompt queue is the explicit `enqueue_prompt`/`dequeue_prompt` steps'
+    /// job, not an implicit side effect of waiting.
     ///
     /// Shared by the `await_interrupt` (turn interrupt) and `await_escape`
     /// (AskUserQuestion cancel) steps — both wait for the same Escape byte and
@@ -276,6 +278,7 @@ impl Engine {
         loop {
             match self.events.recv() {
                 Ok(InputEvent::Interrupt) => return Ok(()),
+                Ok(InputEvent::EmptyEnter) => {}
                 Ok(InputEvent::Prompt(dropped)) => {
                     eprintln!(
                         "fake-claude: dropping prompt submitted mid-turn: {}",

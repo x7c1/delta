@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use crate::scenario::Step;
 
 use super::engine::Engine;
+use super::question_widget::{await_enters, enters_to_submit};
 
 /// The tool Claude Code calls to RETRIEVE a background task's result. Mirrors
 /// `delta_attribution::claude_format::TASK_OUTPUT_TOOL_NAME`; the fake-claude
@@ -94,6 +95,17 @@ impl Engine {
             task_id,
         });
         Ok(())
+    }
+
+    /// `await_answer`: block until the keys that answer the most recent
+    /// `AskUserQuestion` call have reached the pane (see `question_widget`).
+    pub(super) fn await_answer(&mut self) -> Result<(), String> {
+        let tool_use = self
+            .last_tool_use
+            .as_ref()
+            .ok_or("await_answer step without a preceding tool_use")?;
+        let enters = enters_to_submit(&tool_use.name, &tool_use.input)?;
+        await_enters(&self.events, enters)
     }
 
     /// `post_tool_use`: fire `PostToolUse` for the most recent tool call.

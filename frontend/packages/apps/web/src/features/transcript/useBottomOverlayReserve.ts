@@ -158,5 +158,14 @@ export function useBottomOverlayReserve({
     remeasureBottomReserveRef.current?.();
   });
 
-  return { bottomOverlayRef, bottomReserve };
+  // The part of the reserve the overlay actually covers (its height plus the
+  // inset gap, without the reading gap): the body's `scroll-padding-bottom`, so
+  // anything scrolled into view inside the body — a control reached by Tab, a
+  // find-in-page hit, a click target — lands above the composer instead of
+  // behind it. Without it the browser counts the strip of the body under the
+  // overlay as visible, and a button there is "in view" yet unreachable.
+  const bottomScrollPadding =
+    bottomReserve === null ? null : bottomReserve - BODY_BOTTOM_READING_GAP_PX;
+
+  return { bottomOverlayRef, bottomReserve, bottomScrollPadding };
 }

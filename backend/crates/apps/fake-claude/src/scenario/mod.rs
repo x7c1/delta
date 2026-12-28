@@ -48,6 +48,7 @@
 //! | `task_output { status? }` | The parent RETRIEVING the most recent background `tool_use`'s result itself, instead of being told about it: writes a `TaskOutput` assistant `tool_use` (input `{ task_id: <the minted agentId>, block: true }`), fires `PreToolUse`/`PostToolUse` for it, then writes its successful `tool_result` carrying `<retrieval_status>success</retrieval_status>`, `<task_id>` and `<status>` (default `"completed"`; use `"running"` for a non-blocking poll of a task still working, then a second `task_output` step to read the same task once it finished). Claude Code injects NO `<task-notification>` for a task consumed this way, so a scenario models that lifecycle by replacing the `task_notification` step with this one. |
 //! | `stop { stop_reason? }` | Fire the `Stop` hook: the turn completed. |
 //! | `await_interrupt` | Block until Escape arrives, then write the `[Request interrupted by user]` marker line. No `Stop` fires — exactly like a real interrupt. |
+//! | `await_answer` | Block until the keys that answer the most recent `AskUserQuestion` `tool_use` have reached the pane, writing nothing: as many Enters as the widget needs to submit — one for a lone question, and for several questions one per single-select question plus the final submit on the review screen (see `run::question_widget`). The other keys Delta injects (`Down`, `Up`, `Space`, `Right`) do not count. An Escape fails the run: the question was cancelled, not answered. Follow it with the answer's `tool_result`, so the question resolves when it is answered rather than on a timer. |
 //! | `await_escape` | Block until Escape arrives, writing nothing. Models cancelling an `AskUserQuestion`: a single Escape cancels the call, after which the scenario writes a `tool_result { is_error: true }` for the question — exactly the bytes a real cancel produces. Unlike `await_interrupt` it writes no marker, so the cancel's `tool_result` is the next step. |
 //! | `enqueue_prompt { text }` | A prompt submitted while the turn is busy: write the uuid-less `queue-operation` enqueue line carrying the text and remember it for `dequeue_prompt`. No hook fires at enqueue time. |
 //! | `queue_typed_prompt` | Take one prompt from the pane input while claude is compacting and hold it for `dequeue_prompt`: write the `queue-operation` enqueue line claude writes then, without the prompt's text. No hook fires. |
@@ -174,7 +175,8 @@ mod tests {
                     { "type": "local_command", "opens_dialog": true },
                     { "type": "compact_group" },
                     { "type": "relocate", "dir": "wt" },
-                    { "type": "queue_typed_prompt" }
+                    { "type": "queue_typed_prompt" },
+                    { "type": "await_answer" }
                 ]
             }"#,
         )
@@ -185,7 +187,7 @@ mod tests {
         );
         assert!(scenario.looped);
         assert!(scenario.wrap_pastes);
-        assert_eq!(scenario.steps.len(), 22);
+        assert_eq!(scenario.steps.len(), 23);
         assert_eq!(scenario.steps[0], Step::AwaitPrompt);
         assert_eq!(
             scenario.steps[1],
@@ -239,6 +241,61 @@ mod tests {
             }
         );
         assert_eq!(scenario.steps[21], Step::QueueTypedPrompt);
+        assert_eq!(scenario.steps[22], Step::AwaitAnswer);
+    }
+
+    /// The fake-mode e2e suite's scenarios, which the web app's
+    /// `e2e-fake/` specs select by name.
+    const E2E_SCENARIO_DIR: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../../frontend/packages/apps/web/e2e-fake/scenarios"
+    );
+
+    #[test]
+    fn no_ask_user_question_scenario_resolves_the_question_on_a_timer() {
+        // A question resolved after a `delay` races the test's clicks: under
+        // load the card can clear before they land. Between the question's
+        // `tool_use` and its `tool_result`, a scenario waits for the answer
+        // (`await_answer`) or the cancel (`await_escape`) instead.
+        let mut checked = 0;
+        for entry in std::fs::read_dir(E2E_SCENARIO_DIR).expect("read the e2e scenarios") {
+            let path = entry.expect("read a scenario entry").path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if !(name.starts_with("ask-user-question") && name.ends_with(".json")) {
+                continue;
+            }
+            let scenario = Scenario::load(&path.to_string_lossy()).expect("load the scenario");
+            let question_at = scenario
+                .steps
+                .iter()
+                .position(
+                    |step| matches!(step, Step::ToolUse { name, .. } if name == "AskUserQuestion"),
+                )
+                .unwrap_or_else(|| panic!("{name} asks no AskUserQuestion"));
+            let result_at = question_at
+                + scenario.steps[question_at..]
+                    .iter()
+                    .position(|step| matches!(step, Step::ToolResult { .. }))
+                    .unwrap_or_else(|| panic!("{name} never resolves its question"));
+            let between = &scenario.steps[question_at..result_at];
+            assert!(
+                !between
+                    .iter()
+                    .any(|step| matches!(step, Step::Delay { .. })),
+                "{name} resolves its question on a timer"
+            );
+            assert!(
+                between
+                    .iter()
+                    .any(|step| matches!(step, Step::AwaitAnswer | Step::AwaitEscape)),
+                "{name} resolves its question without waiting for the answer or the cancel"
+            );
+            checked += 1;
+        }
+        assert!(
+            checked >= 3,
+            "found only {checked} ask-user-question scenarios"
+        );
     }
 
     #[test]
