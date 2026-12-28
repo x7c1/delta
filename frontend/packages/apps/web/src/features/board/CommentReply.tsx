@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   useReplyToSessionCommentThreadMutation,
   useStartSessionCommentThreadMutation,
@@ -10,6 +10,7 @@ import { SendButton } from '../composer/SendButton';
 import { FLOATING_CARD_CLASS } from '../transcript/floatingCard';
 import { noticeText, refusalText } from './comments';
 import type { BoardItem } from './items';
+import { keepReply, keptReply } from './keptReplies';
 
 /**
  * What the input says over itself after a send that went wrong: that the
@@ -36,6 +37,9 @@ const OUTCOME_LOOK: Record<Outcome['kind'], string> = {
  * `onNotified` with the thread, the comment's place in it, and what the
  * notice says; one that did not says so over the input, as a refused comment
  * says why (and keeps the text).
+ *
+ * Text not sent is kept for `item` (see `keptReplies`), and is there again when
+ * the drawer comes back to it.
  */
 export function CommentReply({
   sessionId,
@@ -50,8 +54,8 @@ export function CommentReply({
   path: string;
   item: BoardItem;
   threadId: string | null;
-  /** Whether the input takes the focus when it appears. */
-  focus: boolean;
+  /** Each new object puts the focus in the input; `null` leaves it where it is. */
+  focus: object | null;
   onNotified: (threadId: string, index: number, notice: string) => void;
   onEscape: () => void;
 }) {
@@ -59,7 +63,16 @@ export function CommentReply({
   const start = useStartSessionCommentThreadMutation(client, sessionId);
   const reply = useReplyToSessionCommentThreadMutation(client, sessionId);
   const input = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => keptReply(sessionId, path, item));
+  const write = (typed: string) => {
+    setText(typed);
+    keepReply(sessionId, path, item, typed);
+  };
+  useEffect(() => {
+    if (focus !== null) {
+      input.current?.focus();
+    }
+  }, [focus]);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   // The thread this input started, until the list read again names it.
   const [started, setStarted] = useState<string | null>(null);
@@ -72,6 +85,8 @@ export function CommentReply({
       return;
     }
     setOutcome(null);
+    // Not kept while it is sent: the drawer may be elsewhere when the answer comes.
+    keepReply(sessionId, path, item, '');
     const handlers = {
       onSuccess: ({
         id,
@@ -82,7 +97,7 @@ export function CommentReply({
         agent_notice: AgentNotice;
         comments: readonly unknown[];
       }) => {
-        setText('');
+        write('');
         setStarted(id);
         if (agent_notice.status === 'not_sent') {
           setOutcome({ kind: 'not-notified', text: noticeText(agent_notice) });
@@ -90,7 +105,10 @@ export function CommentReply({
           onNotified(id, comments.length - 1, noticeText(agent_notice));
         }
       },
-      onError: (error: Error) => setOutcome({ kind: 'refused', text: refusalText(error, item) }),
+      onError: (error: Error) => {
+        keepReply(sessionId, path, item, text);
+        setOutcome({ kind: 'refused', text: refusalText(error, item) });
+      },
     };
     if (target === null) {
       start.mutate({ path, target: { kind: item.kind, id: item.id }, body }, handlers);
@@ -136,10 +154,9 @@ export function CommentReply({
             aria-label={target === null ? 'New comment' : 'Reply'}
             placeholder={target === null ? 'Start a thread…' : 'Reply…'}
             rows={2}
-            autoFocus={focus}
             value={text}
             readOnly={sending}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => write(event.target.value)}
             onKeyDown={onKeyDown}
             className="block w-full resize-none bg-transparent py-1.5 pl-0.5 pr-10 text-body text-fg focus:outline-hidden"
           />

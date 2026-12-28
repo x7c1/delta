@@ -55,28 +55,28 @@
   outline-offset: -1px;
 }
 
-/* The strip at a lane's top with its name, which selects the lane. Selected or
- * under the pointer, it is marked as a node is. */
+/* The selected lane's band, marked as a selected group's frame is. */
+.delta-board .delta-board-lane.delta-board-selected:not(.delta-board-draft) {
+  outline: 1px solid rgb(var(--delta-color-accent) / 0.6);
+  outline-offset: -1px;
+}
+
+/* The band of the lane the comment drawer is open on, marked as a node is. */
+.delta-board .delta-board-lane.delta-board-threads-open {
+  outline: 2px solid rgb(var(--delta-color-accent));
+  outline-offset: -2px;
+}
+
+/* The strip at a lane's top with its name, which selects the lane. It has no
+ * outline, selected or not: the band's is what shows that. Under the pointer the
+ * name brightens, as a group's does. */
 .delta-board .delta-board-lane-header {
   position: relative;
   cursor: pointer;
 }
 
-.delta-board .delta-board-lane-header.delta-board-selected,
-.delta-board .delta-board-lane-header:hover {
-  outline: 1px solid rgb(var(--delta-color-accent) / 0.6);
-  outline-offset: -1px;
-}
-
-/* The lane the comment drawer is open on, marked as a node is. */
-.delta-board .delta-board-lane-header.delta-board-threads-open {
-  outline: 2px solid rgb(var(--delta-color-accent));
-  outline-offset: -2px;
-}
-
-/* While the name is edited, its input's border is the only frame. */
-.delta-board .delta-board-lane-header.delta-board-editing {
-  outline: none;
+.delta-board .delta-board-lane-header:hover .delta-board-lane-name {
+  color: rgb(var(--delta-color-fg));
 }
 
 /* A lane's name open in an input, on the plane of the bands and over them. */

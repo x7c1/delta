@@ -15,6 +15,7 @@ import { BoardView, isTextField, type DrawnComments } from './BoardView';
 import { isPersonRevision } from './personRevisions';
 import { keepView, keptView, type BoardViewport } from './keptViews';
 import { useBoardComments } from './useBoardComments';
+import { useClickedComments } from './useClickedComments';
 import { useBoardEditor, type BoardEditor } from './useBoardEditor';
 import { useBoardLayout } from './useBoardLayout';
 import { useSessionBoard } from './useSessionBoard';
@@ -155,7 +156,7 @@ function CommentedBoard({
 }) {
   const comments = useBoardComments(sessionId, path, response.board);
   const container = useRef<HTMLDivElement>(null);
-  const { open: openComments, close: closeDrawer, badges, shown, reveal } = comments;
+  const { open: openComments, close: closeDrawer, badges, shown, reveal, restored } = comments;
   // Closing the drawer takes the focus with it when it was in it: the drawing
   // takes it back, so its keys work at once.
   const closeComments = useCallback(() => {
@@ -168,9 +169,10 @@ function CommentedBoard({
       });
     }
   }, [closeDrawer]);
+  const click = useClickedComments(editor, comments, closeComments, response.board);
   const drawn = useMemo(
-    () => ({ badges, shown, reveal, open: openComments, close: closeComments }),
-    [badges, shown, reveal, openComments, closeComments],
+    () => ({ badges, shown, reveal, restored, click, open: openComments, close: closeComments }),
+    [badges, shown, reveal, restored, click, openComments, closeComments],
   );
   return (
     <div
@@ -211,7 +213,7 @@ function CommentedBoard({
           item={shown}
           threads={comments.threads}
           reveal={reveal}
-          restored={comments.restored}
+          focus={comments.focus}
           onClose={closeComments}
           height={comments.height}
           onResize={comments.resize}
@@ -236,10 +238,10 @@ function CommentedBoard({
  * one when it was the last tab.
  *
  * Under the drawing, the comment drawer opens on the node, edge, lane or group whose
- * thread button or badge was clicked (see `BoardCommentDrawer`). A badge
- * leaves the selection as it was, so reading a thread brings up no toolbar;
- * Escape, in the drawer or on the drawing, closes it and gives the drawing
- * back the focus.
+ * selected by a click, or whose badge was clicked (see `BoardCommentDrawer`), and
+ * is never on anything but the selection (see `useClickedComments`). Escape in the
+ * drawer closes it and gives the drawing back the focus; on the drawing, it
+ * clears the selection too.
  *
  * A board that cannot be drawn takes down only the drawing and its drawer: the
  * tabs stay, to choose another from.

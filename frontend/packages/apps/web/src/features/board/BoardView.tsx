@@ -149,6 +149,10 @@ export interface DrawnComments {
   shown: BoardItem | null;
   /** What to bring into view with the drawer, or `null`. */
   reveal: CommentReveal | null;
+  /** Whether the drawer is open as the reader left it on an earlier visit. */
+  restored: boolean;
+  /** What a click on `item`, or on empty space (`null`), does (see `useClickedComments`). */
+  click: (item: BoardItem | null) => void;
   /** Open the comment drawer on a node, an edge, a lane or a group. */
   open: (item: BoardItem) => void;
   /** Close the comment drawer. */
@@ -250,7 +254,7 @@ const NO_EXTRA = { width: 0, height: 0 };
  * route) or its label selects the edge and shows its toolbar by the label, or
  * by the middle of the route when it has none; double-clicking it, or Enter,
  * opens its label in place, even when it has none yet; Delete or Backspace removes it.
- * Clicking a lane's header selects the lane and shows its toolbar by its name;
+ * Clicking a lane's header selects the lane, which marks its band, and shows its toolbar by its name;
  * the same double-click and keys rename and remove it, and the add-lane tool
  * adds one at the right end. A group is edited the same way by its name, and its
  * toolbar adds a lane in it. One node, edge, lane or group
@@ -280,16 +284,14 @@ const NO_EXTRA = { width: 0, height: 0 };
  * (Delta's visual-effects setting governs decorative painting, not motion, so
  * it does not apply here.)
  *
- * What has comment threads shows a badge (`comments.badges`); the
- * toolbars' thread button, or a badge, opens the comment drawer
- * on it (`comments.open`); its badge, clicked again, closes it
- * (`comments.close`). What the drawer is open on
+ * What has comment threads shows a badge (`comments.badges`). The click that
+ * selects an item opens the comment drawer on it too (`comments.click`), leaving
+ * the focus in the drawing for its keys; the toolbars' thread button, or a badge,
+ * opens it with the focus in its input (`comments.open`), and the badge, clicked
+ * again, closes it (`comments.close`). What the drawer is open on
  * (`comments.shown`) is marked by its badge, drawn in the foreground colour
- * and shown even while it has no thread, to start one. The drawer's target is
- * kept apart from the selection, so the drawer can stay on one item while the
- * toolbar acts on another. The toolbars' thread button, like their other
- * buttons, puts the toolbar away: it clears the selection as it opens the
- * drawer.
+ * and shown even while it has no thread, to start one. It is always the
+ * selected item (see `useClickedComments`).
  *
  * The node under the pointer is marked lightly, as the selected one is, and
  * the edges joined to it are drawn in the accent colour, those leaving it
@@ -558,12 +560,12 @@ export function BoardView({
   const actions = useMemo(
     () => ({
       finishEdit: editor.finishEdit,
-      select: editor.select,
+      select: comments.click,
       startEdit: editor.startEdit,
       openComments: comments.open,
       closeComments: comments.close,
     }),
-    [editor.finishEdit, editor.select, editor.startEdit, comments.open, comments.close],
+    [editor.finishEdit, editor.startEdit, comments.click, comments.open, comments.close],
   );
   const toolbarShown = editing === null && !moving;
   const tools: DrawingTool[] = [
@@ -586,11 +588,10 @@ export function BoardView({
       onClick: editor.addGroup,
     },
   ];
-  /** Open the comment drawer on `item` from its toolbar, which goes. */
-  const openThreads = (item: BoardItem) => {
-    comments.open(item);
-    editor.select(null);
-  };
+  // The drawer moves what it is on into view beside it, at the zoom the reader has.
+  const commentsOnSelected = selected !== null && sameItem(comments.shown, selected);
+  // One open as the reader left it keeps the view they left too.
+  const revealSelected = editing !== null || !(commentsOnSelected && comments.restored);
 
   return (
     <EditActionsContext.Provider value={actions}>
@@ -649,7 +650,7 @@ export function BoardView({
           multiSelectionKeyCode={null}
           onNodeClick={(_, node) => {
             if (node.type === 'board' && !placed.removing.nodes.has(node.id)) {
-              editor.select({ kind: 'node', id: node.id });
+              comments.click({ kind: 'node', id: node.id });
             }
           }}
           onNodeMouseEnter={(_, node) => {
@@ -670,7 +671,7 @@ export function BoardView({
           }}
           onEdgeClick={(_, edge) => {
             if (!placed.removing.edges.has(edge.id)) {
-              editor.select({ kind: 'edge', id: edge.id });
+              comments.click({ kind: 'edge', id: edge.id });
             }
           }}
           onEdgeDoubleClick={(_, edge) => {
@@ -688,7 +689,7 @@ export function BoardView({
               editor.connect(from, to);
             }
           }}
-          onPaneClick={() => editor.select(null)}
+          onPaneClick={() => comments.click(null)}
           onInit={(instance) => {
             flow.current = instance;
             setReady(true);
@@ -728,14 +729,14 @@ export function BoardView({
               onAddAfter={() => editor.addNodeAfter(selectedNode)}
               onNote={() => editor.startEdit({ kind: 'note', id: selectedNode })}
               onMove={(container) => editor.moveNode(selectedNode, container)}
-              onThreads={() => openThreads({ kind: 'node', id: selectedNode })}
+              onThreads={() => comments.open({ kind: 'node', id: selectedNode })}
               onRemove={() => editor.remove({ kind: 'node', id: selectedNode })}
             />
           )}
           {selectedEdge !== null && edgeAnchor !== undefined && toolbarShown && (
             <EdgeToolbar
               at={edgeAnchor}
-              onThreads={() => openThreads({ kind: 'edge', id: selectedEdge })}
+              onThreads={() => comments.open({ kind: 'edge', id: selectedEdge })}
               onRemove={() => editor.remove({ kind: 'edge', id: selectedEdge })}
             />
           )}
@@ -752,7 +753,7 @@ export function BoardView({
                 editor.moveLane(selectedLane.id, direction);
               }}
               onGroup={(group) => editor.moveToGroup({ kind: 'lane', id: selectedLane.id }, group)}
-              onThreads={() => openThreads({ kind: 'lane', id: selectedLane.id })}
+              onThreads={() => comments.open({ kind: 'lane', id: selectedLane.id })}
               onRemove={() => editor.remove({ kind: 'lane', id: selectedLane.id })}
             />
           )}
@@ -765,11 +766,11 @@ export function BoardView({
               onGroup={(group) =>
                 editor.moveToGroup({ kind: 'group', id: selectedGroup.id }, group)
               }
-              onThreads={() => openThreads({ kind: 'group', id: selectedGroup.id })}
+              onThreads={() => comments.open({ kind: 'group', id: selectedGroup.id })}
               onRemove={() => editor.remove({ kind: 'group', id: selectedGroup.id })}
             />
           )}
-          {focus !== null && focusRect !== undefined && (
+          {focus !== null && focusRect !== undefined && revealSelected && (
             <RevealNode
               // Its lane or group too, so a node that goes to another is followed.
               target={[
@@ -780,9 +781,10 @@ export function BoardView({
               ].join('\u0000')}
               rect={focusRect}
               extra={editingNode?.kind === 'note' ? NOTE_EDITOR_EXTRA : NO_EXTRA}
+              keepZoom={editingNode === null && commentsOnSelected}
             />
           )}
-          {selected !== null && nameInput !== undefined && (
+          {selected !== null && nameInput !== undefined && revealSelected && (
             <RevealNode
               // Its place and its width too, so a lane or a group that moves is
               // followed, and a new name is shown whole.

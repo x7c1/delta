@@ -1,5 +1,5 @@
 import { expect, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { SetupServer } from 'msw/node';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SESSION_ID } from '@delta/api-mocks';
@@ -15,6 +15,10 @@ import { layout } from './layout';
  * lacks, rendering the pane against the mock backend, and delivering the
  * `board_changed` event `/ws` would.
  */
+
+// A click opens the comment drawer a moment later, and its heading repeats the name
+// of what was clicked: a query by text is for the drawing's.
+configure({ defaultIgnore: 'script, style, [data-testid="board-comment-target"]' });
 
 /**
  * A board of one node per label (`n0`, `n1`, …), the first with a note, and

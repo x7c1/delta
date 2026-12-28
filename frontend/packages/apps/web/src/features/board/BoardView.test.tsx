@@ -104,6 +104,8 @@ const NO_COMMENTS = {
   badges: new Map(),
   shown: null,
   reveal: null,
+  restored: false,
+  click: () => {},
   open: () => {},
   close: () => {},
 };

@@ -689,7 +689,7 @@ describe('BoardPane editing groups', () => {
       await press(user, 'Threads');
       expect(within(drawer()).getByRole('heading')).toHaveAccessibleName('Group vpc');
       expect(nameOf('vpc')).toHaveAttribute('data-threads-open', 'true');
-      expect(nameOf('vpc')).not.toHaveAttribute('data-selected');
+      expect(nameOf('vpc')).toHaveAttribute('data-selected', 'true');
       expect(badge('vpc')).toHaveAccessibleName('No comments yet');
 
       await user.type(
@@ -701,7 +701,7 @@ describe('BoardPane editing groups', () => {
 
       await user.click(badge('vpc') as HTMLElement);
       expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
-      expect(nameOf('vpc')).not.toHaveAttribute('data-selected');
+      expect(nameOf('vpc')).toHaveAttribute('data-selected', 'true');
 
       // Left open, it is open again after a reload.
       await user.click(badge('vpc') as HTMLElement);

@@ -60,8 +60,8 @@ export function laneInputRect(rect: Rect): Rect {
  *
  * A band takes no pointer, so what the pointer does on one, it does on the
  * drawing's empty space. Only its header, the strip at the top with the name,
- * does: a click selects the lane, which marks the header as a selected node is
- * marked, and a double-click opens the name in an input in its place. A drag
+ * does: a click selects the lane, which marks the whole band, as a selected
+ * group's frame is marked, and a double-click opens the name in an input in its place. A drag
  * from it pans the drawing like one from empty space. A lane not written yet
  * is drawn dashed, as a draft node is, and its name cannot be opened again
  * while it is being written.
@@ -69,7 +69,7 @@ export function laneInputRect(rect: Rect): Rect {
  * A lane with comment threads shows their badge (see `CommentBadgeButton`) on
  * its top right corner. Zoomed out, the badge grows up and to the left, so it
  * covers neither the name nor the lane to the right. While the comment drawer
- * is open on a lane, its header is marked as a node is, and the badge is there
+ * is open on a lane, its band is marked as a node is, and the badge is there
  * even when the lane has no thread yet.
  *
  * Assistive technology is told of each lane by its name. While nodes glide to
@@ -104,6 +104,10 @@ export function LaneBands({
         const isSelected = isLane(selected, lane.id);
         const commentsOpen = isLane(commentsShown, lane.id);
         const badge = draft ? null : badgeOf(lane.id);
+        const marks = {
+          'data-selected': isSelected || undefined,
+          'data-threads-open': commentsOpen || undefined,
+        };
         return (
           rect !== undefined && (
             <div
@@ -112,7 +116,8 @@ export function LaneBands({
               aria-label={lane.label}
               data-testid="board-lane"
               data-draft={draft || undefined}
-              className={`delta-board-lane${draft ? ' delta-board-draft' : ''}`}
+              {...marks}
+              className={`delta-board-lane${draft ? ' delta-board-draft' : ''}${isSelected ? ' delta-board-selected' : ''}${commentsOpen ? ' delta-board-threads-open' : ''}`}
               style={{
                 transform: `translate(${rect.x}px, ${rect.y}px)`,
                 width: rect.width,
@@ -122,9 +127,8 @@ export function LaneBands({
             >
               <div
                 data-testid="board-lane-header"
-                data-selected={isSelected || undefined}
-                data-threads-open={commentsOpen || undefined}
-                className={`delta-board-lane-header${isSelected ? ' delta-board-selected' : ''}${commentsOpen ? ' delta-board-threads-open' : ''}${editing === lane.id ? ' delta-board-editing' : ''}`}
+                {...marks}
+                className="delta-board-lane-header"
                 style={{ height: LANE_HEADER, pointerEvents: 'auto' }}
                 onClick={() => select({ kind: 'lane', id: lane.id })}
                 onDoubleClick={() => {
