@@ -1768,6 +1768,7 @@ dependencies = [
  "async-trait",
  "delta-time",
  "delta-usecase",
+ "libc",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

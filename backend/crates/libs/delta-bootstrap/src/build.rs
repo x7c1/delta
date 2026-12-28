@@ -66,6 +66,12 @@ pub(crate) mod testing;
 /// `reconcile_builtin_launch_options` for why that one field is the only thing
 /// it has to protect.
 ///
+/// Boot-time sweep of interrupted preparations: a session the previous process
+/// left waiting for a repository's clone is marked `failed` here, with a reason
+/// saying its preparation was interrupted, before any session actor exists.
+/// The clone died with that process and nothing resumes it on its own;
+/// starting the session again does. Its sends are kept.
+///
 /// Host requirements: `tmux` must be resolvable before anything else is wired.
 /// See `ensure_tmux_available` for why that is checked here rather than
 /// left to the first launch. The probe searches the `PATH` the spawns run with
@@ -157,6 +163,11 @@ pub async fn build(config: &Config, comms_log: Arc<dyn CommsLogSink>) -> Result<
         .reconcile_builtin_launch_options(&all_launch_option_presets())
         .await
         .map_err(Error::BuiltinLaunchOptions)?;
+    // Boot-time sweep of interrupted preparations (see this function's doc).
+    interactor
+        .fail_interrupted_preparations()
+        .await
+        .map_err(Error::InterruptedPreparations)?;
     Ok(interactor)
 }
 

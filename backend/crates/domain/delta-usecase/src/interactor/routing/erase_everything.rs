@@ -13,8 +13,9 @@ use crate::session_removal::{DiskItem, KeepReason, KeptItem};
 use crate::with_causes;
 
 /// Every row status, so the session listing below takes every stored session.
-const EVERY_STATUS: [SessionStatus; 4] = [
+const EVERY_STATUS: [SessionStatus; 5] = [
     SessionStatus::Spawning,
+    SessionStatus::Preparing,
     SessionStatus::Active,
     SessionStatus::Ended,
     SessionStatus::Failed,
@@ -86,12 +87,15 @@ where
     }
 
     /// Step 1: close every session that is live (open, or with a launch in
-    /// flight), and every row a restart left `spawning`.
+    /// flight), and every row a restart left `spawning` or `preparing`.
     async fn close_every_session(&self, now: Instant) -> Result<()> {
         let mut ids = self.live_session_ids().await;
         for id in self
             .store
-            .list_prunable_sessions(&every_session_until(now), &[SessionStatus::Spawning])
+            .list_prunable_sessions(
+                &every_session_until(now),
+                &[SessionStatus::Spawning, SessionStatus::Preparing],
+            )
             .await?
         {
             if !ids.contains(&id) {

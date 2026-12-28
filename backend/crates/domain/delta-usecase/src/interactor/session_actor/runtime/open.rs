@@ -10,14 +10,16 @@ use crate::agent::AgentAdapter;
 
 impl SessionRuntime {
     /// Whether a pane is live: bound to the session, spawned and awaiting its
-    /// first `UserPromptSubmit`, or accepted with its launch preparation still
-    /// running. An accepted-but-not-yet-launched session has to count, so a
+    /// first `UserPromptSubmit`, accepted with its launch preparation still
+    /// running, or waiting for the clone its launch will start in. An
+    /// accepted-but-not-yet-launched session has to count, so a
     /// session whose worktree is still being checked out is listed (and
     /// pruned, and erased) as the live session it is about to be. A
     /// terminal-less agent session counts as live too.
     pub fn has_live_pane(&self) -> bool {
         self.open.is_some()
             || self.launching_spawn.is_some()
+            || self.preparing.is_some()
             || self.pending_spawn.is_some()
             || self.open_agent.is_some()
     }

@@ -31,10 +31,16 @@ name. Conventions (timestamps, id types, error bodies) are in
 }
 ```
 
-- `status` is one of `spawning`, `active`, `ended`, `failed`. A `failed` session
-  is one whose launch ended without ever binding — it broke, it outlived its
-  bind deadline, or the user closed it while it was still starting. Its row is
-  kept, so the failure is something the user can open, read, retry and remove.
+- `status` is one of `preparing`, `spawning`, `active`, `ended`, `failed`. A
+  `preparing` session was started from a repository Delta had no clone of
+  (`POST /api/sends` with `repository`, see
+  [sends.md](sends.md#post-apisends)): it waits for Delta to clone the
+  repository into its home, no agent exists yet, and it moves to `spawning`
+  once the clone is ready and its launch starts. A `failed` session is one
+  whose launch ended without ever binding — it broke, it outlived its bind
+  deadline, its repository could not be cloned, Delta stopped while cloning
+  it, or the user closed it while it was still starting. Its row is kept, so
+  the failure is something the user can open, read, retry and remove.
 - `failure_reason` is why a `failed` session's launch ended, when Delta could
   name a cause. It is the row's copy of the `reason` the
   [`spawn_failed`](live-channels.md#session-lifecycle) frame carried, which
@@ -50,9 +56,13 @@ name. Conventions (timestamps, id types, error bodies) are in
   cleared once the session is bound to a pane again, so it is `null` for every
   open session, a session the user closed, one whose agent exited, and rows
   written before the field existed.
-- `transcript_path` is empty while the session is still `spawning`, before the
-  first hook reports it — and stays empty on a `failed` row, whose launch never
-  produced one.
+- While a session is `preparing`, `cwd` is the path Delta's clone of its
+  repository takes (`<home>/repos/<owner>/<repo>`), `repository_display_name`
+  is `<owner>/<repo>`, and `branch_at_launch` and `repo_root` are `null`; the
+  launch replaces them with its own snapshot (below) once the clone is ready.
+- `transcript_path` is empty while the session is still `preparing` or
+  `spawning`, before the first hook reports it — and stays empty on a `failed`
+  row, whose launch never produced one.
 - `branch_at_launch`, `repo_root` and `repository_display_name` are spawn-time
   snapshots of the launch directory's git state, all `null` when it was not
   inside a git repository. They are never updated on resume or a later

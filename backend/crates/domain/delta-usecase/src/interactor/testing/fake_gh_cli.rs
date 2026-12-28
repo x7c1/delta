@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use tokio::sync::Semaphore;
 
 use crate::error::{Error, Result};
-use crate::ports::GhCli;
+use crate::ports::{CloneProgress, GhCli};
 use crate::pull_request::PullRequest;
 use crate::pull_request_lens::PullRequestLens;
 
@@ -61,6 +61,27 @@ pub(crate) struct FakeGhCli {
     /// When set, `clone_repo` fails with this message instead of writing
     /// anything — the "gh could not clone that" path.
     clone_error: Mutex<Option<String>>,
+    /// What `default_branch` answers. `None` (the default) answers `main`;
+    /// `Some(Ok(None))` is a repository with no commit; `Some(Err(_))` is a
+    /// `gh` that could not answer.
+    default_branch: Mutex<Option<std::result::Result<Option<String>, String>>>,
+    /// How many `clone_repo` futures were dropped before they finished — the
+    /// clone being stopped, as the real gateway ends its `gh` process then.
+    clones_stopped: Arc<AtomicUsize>,
+}
+
+/// Counts a clone as stopped when its future is dropped before it finished.
+struct StopWatch {
+    stopped: Arc<AtomicUsize>,
+    finished: bool,
+}
+
+impl Drop for StopWatch {
+    fn drop(&mut self) {
+        if !self.finished {
+            self.stopped.fetch_add(1, Ordering::SeqCst);
+        }
+    }
 }
 
 impl FakeGhCli {
@@ -119,6 +140,25 @@ impl FakeGhCli {
         }
     }
 
+    /// Script what `default_branch` answers (see the field).
+    pub(crate) fn with_default_branch(
+        self,
+        answer: std::result::Result<Option<String>, String>,
+    ) -> Self {
+        *self.default_branch.lock().unwrap() = Some(answer);
+        self
+    }
+
+    /// Let every later clone succeed.
+    pub(crate) fn succeed_clones(&self) {
+        *self.clone_error.lock().unwrap() = None;
+    }
+
+    /// How many clones were stopped before they finished.
+    pub(crate) fn clones_stopped(&self) -> usize {
+        self.clones_stopped.load(Ordering::SeqCst)
+    }
+
     pub(crate) fn search_calls(&self) -> usize {
         self.search_calls.load(Ordering::SeqCst)
     }
@@ -144,7 +184,21 @@ impl GhCli for FakeGhCli {
         Ok(store.lock().unwrap().clone())
     }
 
-    async fn clone_repo(&self, owner: &str, name: &str, destination: &str) -> Result<()> {
+    async fn default_branch(&self, _owner: &str, _name: &str) -> Result<Option<String>> {
+        match self.default_branch.lock().unwrap().clone() {
+            None => Ok(Some("main".to_owned())),
+            Some(Ok(branch)) => Ok(branch),
+            Some(Err(message)) => Err(Error::Gh(message)),
+        }
+    }
+
+    async fn clone_repo(
+        &self,
+        owner: &str,
+        name: &str,
+        destination: &str,
+        progress: &(dyn Fn(CloneProgress) + Send + Sync),
+    ) -> Result<()> {
         // Recorded before parking, so a test can see that the call arrived even
         // while the job is still held at the gate.
         self.clone_calls.lock().unwrap().push(CloneCall {
@@ -152,12 +206,26 @@ impl GhCli for FakeGhCli {
             name: name.to_owned(),
             destination: destination.to_owned(),
         });
+        let mut watch = StopWatch {
+            stopped: Arc::clone(&self.clones_stopped),
+            finished: false,
+        };
+        progress(CloneProgress {
+            phase: "Receiving objects".to_owned(),
+            percent: Some(50),
+        });
 
         if let Some(gate) = &self.clone_gate {
+            // A real clone writes into its directory as it goes, so a held one
+            // leaves a partly-written directory behind if it is stopped.
+            tokio::fs::create_dir_all(destination)
+                .await
+                .map_err(|err| Error::Gh(err.to_string()))?;
             // The only way this resolves is the gate being closed by
             // `release_clone`, which is exactly the signal we are waiting for.
             let _ = gate.acquire().await;
         }
+        watch.finished = true;
 
         if let Some(message) = self.clone_error.lock().unwrap().clone() {
             return Err(Error::Gh(message));

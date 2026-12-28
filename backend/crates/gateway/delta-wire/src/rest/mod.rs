@@ -118,6 +118,8 @@ mod repositories_response;
 pub use repositories_response::WireRepositoriesResponse;
 mod repository_clone;
 pub use repository_clone::WireRepositoryClone;
+mod repository_ref;
+pub use repository_ref::WireRepositoryRef;
 mod repository_entry;
 pub use repository_entry::WireRepositoryEntry;
 mod send_request;

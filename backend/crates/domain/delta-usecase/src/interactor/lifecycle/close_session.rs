@@ -52,8 +52,10 @@ where
     /// that wedges past every deadline would leave a card the user has no way
     /// to be rid of.
     ///
-    /// The starting window has three runtime shapes, each cancelled where it
-    /// stands:
+    /// A session that still waits for its repository's clone has launched
+    /// nothing: it stops waiting (which stops the clone when no other session
+    /// waits for it) and is reported the same way. Past that wait, the starting
+    /// window has three runtime shapes, each cancelled where it stands:
     ///
     /// 1. **Launching** — the preparation is still running, so there is nothing
     ///    to reclaim yet and taking the launching entry *is* the cancellation
@@ -103,6 +105,18 @@ where
         let Some(session) = self.store.session(self.id).await? else {
             return Err(Error::SessionNotFound(self.id.as_str().to_owned()));
         };
+        // A session still waiting for its repository's clone has nothing up
+        // at all: it stops waiting (which stops the clone when no other
+        // session waits for it) and ends like a cancelled launch.
+        if self.stop_preparing() {
+            let event = self
+                .cancel_unbound_launch(
+                    None,
+                    UnboundLaunchEnd::Cancelled(CLOSED_WHILE_STARTING.to_owned()),
+                )
+                .await;
+            return Ok(vec![event, self.closed(None)]);
+        }
         // A launch that has not bound yet is cancelled rather than torn down.
         // Both shapes return early: nothing has been ingested, so there is no
         // transcript to sync, no binding to drop and no subagent to sweep.
@@ -155,7 +169,10 @@ where
         let (closed_pane, mut events) = self
             .tear_down_bound_session(&session, PaneTeardown::Kill)
             .await?;
-        if session.status == SessionStatus::Spawning {
+        if matches!(
+            session.status,
+            SessionStatus::Spawning | SessionStatus::Preparing
+        ) {
             // Shape 3: the row never left `spawning` and no launch record is
             // left to take — a bind that failed to activate the row, or a row
             // stranded by a restart. Whatever pane there was is already gone

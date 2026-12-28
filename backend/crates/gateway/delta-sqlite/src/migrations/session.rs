@@ -13,6 +13,18 @@
 //! row: the path is owned by Claude Code and only learned from the first hook,
 //! which a never-bound launch never produced.
 //!
+//! **Preparing is `'spawning'` with an awaited repository.** A session started
+//! from a repository Delta has no clone of yet is INSERTed `'spawning'` with
+//! `awaited_repository` set, and the store reads such a row as the domain's
+//! `preparing` status (`STATUS_EXPR` in the session store). When the clone is
+//! ready the launch's snapshot is written over the row and
+//! `awaited_repository` is cleared, so it reads `'spawning'` like any other
+//! launch from there on. The column, rather than a new `status` value, is
+//! what keeps the step additive: `status` is pinned by a `CHECK`, which only a
+//! table rebuild could widen. `mark_session_failed` matches `'spawning'`, so a
+//! preparing row fails the same way (keeping its awaited repository as the
+//! record of what it waited for).
+//!
 //! **`last_activity_at` is denormalized on purpose.** It is a copy of the
 //! session's most recent message timestamp (`MAX(message.created_at)`),
 //! maintained on every message upsert, and NULL while the session has no
@@ -118,12 +130,18 @@
 //!   by that close and cleared whenever a pane is bound again (in the same
 //!   write as the remembered pane). NULL for every other session, and for
 //!   rows written before the column existed.
+//! - `awaited_repository` is the `owner/repo` a session started from a
+//!   repository waits for Delta to clone, while it does (see the status note
+//!   above), and kept on a row whose preparation failed. NULL for every
+//!   session that waits for no clone, for every launched session, and for
+//!   rows written before the column existed; a `CHECK` allows it on
+//!   `'spawning'` and `'failed'` rows only.
 
 use super::Step;
 
 /// The `session` table's history: the v3 baseline table, its recency index, the
 /// v7 pull-request snapshot column, the v9 failure reason, the v10
-/// remembered pane, and the v11 close reason.
+/// remembered pane, the v11 close reason, and the v20 awaited repository.
 pub(super) const STEPS: &[Step] = &[
     Step::additive(
         3,
@@ -182,4 +200,16 @@ ALTER TABLE session ADD COLUMN hooks_unreachable INTEGER NOT NULL DEFAULT 0
     // every existing row reads NULL — "not closed by Delta", which is true of
     // every row before this binary.
     Step::additive(11, "ALTER TABLE session ADD COLUMN closed_reason TEXT;"),
+    // v20: the repository a preparing session waits for. Nullable with no
+    // default, so every existing row reads NULL — "waits for no clone", which
+    // is true of every row before this binary. A launch clears the column
+    // before the row is activated, so the `CHECK` refuses an activation that
+    // skipped the launch instead of leaving an `active` row that still names
+    // a clone.
+    Step::additive(
+        20,
+        "\
+ALTER TABLE session ADD COLUMN awaited_repository TEXT
+  CHECK (awaited_repository IS NULL OR status IN ('spawning', 'failed'));",
+    ),
 ];

@@ -252,6 +252,12 @@ impl FakeGitWorktree {
         self
     }
 
+    /// Script the default branch `default_branch` reports.
+    pub(crate) fn with_default_branch(self, branch: &str) -> Self {
+        *self.default_branch.lock().unwrap() = Some(branch.to_owned());
+        self
+    }
+
     /// Register `dir` as a git repository rooted at `root`.
     pub(crate) fn with_repo(self, dir: &str, root: &str) -> Self {
         self.repo_roots

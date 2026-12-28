@@ -233,6 +233,13 @@ server restart mid-launch — open/closed is runtime state rebuilt empty on
 restart, so no watchdog is left to reap it — would otherwise leave a session
 the user could not be rid of.
 
+A `preparing` session — one waiting for Delta to clone the repository it was
+started from (see [sends.md](sends.md#starting-in-a-repository)) — is cancelled
+the same way, with nothing yet to reclaim: it stops waiting (which stops the
+clone and removes its hidden directory when no other session waits for the same
+repository) and its row is marked `failed`, with the `spawn_failed` marked
+`cancelled` and no `pane_token`.
+
 Either way `session_closed` is broadcast.
 
 - **204 No Content** — the session is closed or its launch was cancelled (or it
@@ -322,6 +329,12 @@ untouched. Both refusals are conflicts with current state, and they carry
 different codes because they ask the caller for different things: close it
 first, versus wait for it to come up. Open/closed is process-runtime state (see
 the overview above), not the row's `status`.
+
+A `preparing` session — one waiting for Delta to clone the repository it was
+started from (see [sends.md](sends.md#starting-in-a-repository)) — is neither:
+nothing of it is launched yet, so it is removed like a closed session. It stops
+waiting first, which stops the clone and removes its hidden directory when no
+other session waits for the same repository.
 
 `session_removed` is broadcast on success — its own event, not `session_closed`:
 a client hearing it must drop the session rather than re-render it as closed.

@@ -58,6 +58,9 @@ pub use listing_state::SessionListingState;
 mod planned_worktree;
 pub use planned_worktree::PlannedWorktree;
 
+mod preparing_launch;
+pub use preparing_launch::PreparingLaunch;
+
 pub use live_state::SessionLiveState;
 pub use open_agent_session::OpenAgentSession;
 pub use open_handle::OpenHandle;
@@ -111,6 +114,16 @@ pub struct SessionRuntime {
     /// [`Self::pending_spawn`]; a preparation that fails before that checkpoint
     /// is rolled back from here, with the eager row.
     launching_spawn: Option<LaunchingSpawn>,
+    /// The session waiting for Delta to clone the repository it was started
+    /// from, before anything is launched. Present from the accepted send until
+    /// the clone job reports back, when the session's launch is accepted as a
+    /// [`Self::launching_spawn`] (or the session fails).
+    preparing: Option<PreparingLaunch>,
+    /// Set only while the launch of a session that prepared is being
+    /// accepted: the `main` thread of the row that already exists, so the
+    /// accept updates that row instead of inserting one. Never outlives the
+    /// handler that sets it, so it is not part of [`Self::is_empty`].
+    prepared_row: Option<delta_model::ThreadId>,
     /// The fresh spawn awaiting its first `UserPromptSubmit`/`SessionStart`,
     /// recorded just before its pane is created. At most one exists per
     /// session: each spawn mints a fresh session id.
@@ -372,6 +385,7 @@ impl SessionRuntime {
         self.open.is_none()
             && self.open_agent.is_none()
             && self.launching_spawn.is_none()
+            && self.preparing.is_none()
             && self.pending_spawn.is_none()
             && self.resuming.is_none()
             && self.turn == TurnState::Idle

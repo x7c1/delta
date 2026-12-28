@@ -222,6 +222,11 @@ const UPDATE_NOT_INSTALLED_CODE: &str = "update_not_installed";
 /// reason, and the frontend shows it as it does any other open failure.
 const WORKTREE_UNRECOVERABLE_CODE: &str = "worktree_unrecoverable";
 
+/// Stable machine-readable code for a new session started from a repository
+/// (`POST /api/sends` with `repository`) that has no default branch: it has no
+/// commit, so no worktree can be cut from it. Nothing was created or cloned.
+const REPOSITORY_HAS_NO_DEFAULT_BRANCH_CODE: &str = "repository_has_no_default_branch";
+
 /// An error rendered as an HTTP response.
 ///
 /// This is the single place that maps failures onto status codes, keeping the
@@ -404,8 +409,16 @@ impl IntoResponse for ApiError {
                     // Something that is not a git workspace occupies the path
                     // Delta's own clone of a repository takes: a conflict with
                     // the state of the filesystem, as for a clone destination.
-                    // No route resolves Delta's clones yet, so no code.
+                    // A new session started from that repository meets it; no
+                    // UI branches on it yet, so no code.
                     Error::DeltaCloneNotAGitWorkspace(_) => (StatusCode::CONFLICT, None),
+                    // A repository with no commit gives no worktree: a conflict
+                    // with the state of the repository, refused before anything
+                    // is created, with a stable code so the page can say so.
+                    Error::RepositoryHasNoDefaultBranch(_) => (
+                        StatusCode::CONFLICT,
+                        Some(REPOSITORY_HAS_NO_DEFAULT_BRANCH_CODE),
+                    ),
                     // A remote branch/ref name git could parse as a flag (leading
                     // `-`) or carrying whitespace/control chars. The picker never
                     // produces one (names come from git's own branch listing), so
@@ -684,5 +697,17 @@ mod tests {
             message.contains("/w/gone") && message.contains("no branch at launch"),
             "the message names the directory and the reason, got {message:?}"
         );
+    }
+
+    /// A new session started from a repository with no commit is a conflict
+    /// with its own stable `repository_has_no_default_branch` code.
+    #[tokio::test]
+    async fn a_repository_with_no_default_branch_renders_a_conflict_with_its_own_code() {
+        let (status, code) = rendered(delta_usecase::Error::RepositoryHasNoDefaultBranch(
+            "x7c1/empty".into(),
+        ))
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(code.as_deref(), Some("repository_has_no_default_branch"));
     }
 }

@@ -25,6 +25,7 @@ mod pull_request_list;
 mod release_check;
 mod release_update;
 mod repository;
+mod repository_ref;
 mod send_target;
 mod session_listing;
 mod session_page;
@@ -71,20 +72,21 @@ pub use pane_token_minter::PaneTokenMinter;
 pub use ports::{
     pane_for, AssetDownloadError, AssetDownloader, AsyncEventReceiver, AsyncEventSink,
     BinaryDetector, BoardChangeAuthor, BoardChangeStore, BoardChangesRead, BoardCredential,
-    BoardCredentialIssuer, BoardLayoutStore, BranchDeletion, CloneRoot, CloneRootStore,
-    CommentThreadRead, CommentThreadStore, CommentThreadSummary, CommsDirection, CommsEntry,
-    CommsFrameKind, CommsLogSink, CreatedBoardStore, DirEntry, DirListing, DownloadProgress,
-    ExternalOpener, FeedCause, GhCli, GitRepoInfo, GitWorktree, InstallError, InstalledApp,
-    LaunchOptionStore, MessageDisplayHook, MessageStore, NewComment, NewSession, NullCommsLog,
-    PermissionStore, PromptQueueChange, PromptTemplateStore, PublishedRelease, RateLimitWindow,
-    RecentWorkdir, RecordedBoardChange, ReleaseAsset, ReleaseFeed, ReleaseFeedError,
-    RememberedPane, RememberedPaneStore, RemoteBranches, RepositoryCloneRow, RunningSubagentLaunch,
-    SendStore, SessionEndHook, SessionEvent, SessionHistoryStore, SessionPageRow,
-    SessionRecordStore, SessionStartHook, SessionStore, SignedAsset, SpawningSession,
-    StatusSnapshot, StopHook, StoredComment, SubagentLaunchStore, ThreadStore, TmuxDriver,
-    Transcript, TranscriptError, TranscriptMessage, TranscriptRead, TranscriptRefusal,
-    UnparsableTranscriptLine, UpdateInstaller, UserPromptSubmitHook, Workspace, WorktreeInspection,
-    WorktreeRemoval, WorktreeStartPoint, FIRST_READ_BOARD_CHANGES, KEPT_BOARD_CHANGES,
+    BoardCredentialIssuer, BoardLayoutStore, BranchDeletion, CloneProgress, CloneRoot,
+    CloneRootStore, CommentThreadRead, CommentThreadStore, CommentThreadSummary, CommsDirection,
+    CommsEntry, CommsFrameKind, CommsLogSink, CreatedBoardStore, DirEntry, DirListing,
+    DownloadProgress, ExternalOpener, FeedCause, GhCli, GitRepoInfo, GitWorktree, InstallError,
+    InstalledApp, LaunchOptionStore, MessageDisplayHook, MessageStore, NewComment, NewSession,
+    NullCommsLog, PermissionStore, PreparingSession, PromptQueueChange, PromptTemplateStore,
+    PublishedRelease, RateLimitWindow, RecentWorkdir, RecordedBoardChange, ReleaseAsset,
+    ReleaseFeed, ReleaseFeedError, RememberedPane, RememberedPaneStore, RemoteBranches,
+    RepositoryCloneRow, RunningSubagentLaunch, SendStore, SessionEndHook, SessionEvent,
+    SessionHistoryStore, SessionPageRow, SessionRecordStore, SessionStartHook, SessionStore,
+    SignedAsset, SpawningSession, StatusSnapshot, StopHook, StoredComment, SubagentLaunchStore,
+    ThreadStore, TmuxDriver, Transcript, TranscriptError, TranscriptMessage, TranscriptRead,
+    TranscriptRefusal, UnparsableTranscriptLine, UpdateInstaller, UserPromptSubmitHook, Workspace,
+    WorktreeInspection, WorktreeRemoval, WorktreeStartPoint, FIRST_READ_BOARD_CHANGES,
+    KEPT_BOARD_CHANGES,
 };
 pub use pull_request::PullRequest;
 pub use pull_request_lens::PullRequestLens;
@@ -97,6 +99,7 @@ pub use release_update::{
     RELEASE_DOWNLOAD_PREFIX,
 };
 pub use repository::{display_name, identity_key, worktree_dir_slug, Repository};
+pub use repository_ref::RepositoryRef;
 pub use send_target::SendTarget;
 pub use session_listing::SessionListing;
 pub use session_page::SessionPage;
