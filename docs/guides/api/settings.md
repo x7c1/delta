@@ -990,8 +990,10 @@ In order:
    [`DELETE /api/storage/worktrees`](#delete-apistorageworktrees) removes one
    without `force`: a clean worktree git knows goes, a dirty one or one git does
    not know is kept. Their branches are never touched. The worktree base is then
-   removed when it is empty, and so is `~/.delta` when the base is the default
-   `~/.delta/worktrees`.
+   removed when it is empty, and so is Delta's home (`DELTA_HOME`, default
+   `~/.delta`) when it is empty and the base is the default `<home>/worktrees`.
+   Delta's own clones under `<home>/repos` are not removed, so a home holding
+   them stays.
 5. The `~/.claude.json` trust entry goes with each removed worktree; the file
    itself is Claude Code's and is never deleted.
 6. In the data directory, `settings/`, `tmux.conf`, `updates/`, the migration

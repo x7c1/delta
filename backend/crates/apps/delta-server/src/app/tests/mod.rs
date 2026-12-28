@@ -126,10 +126,12 @@ thread_local! {
 pub(super) fn test_config() -> Config {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path().to_string_lossy().into_owned();
+    let home = dir.path().join("home").to_string_lossy().into_owned();
     DATA_DIRS.with_borrow_mut(|dirs| dirs.push(dir));
     Config {
         identifier: "delta-test".into(),
         data_dir,
+        home,
         worktree_base: "/tmp/delta-test-worktrees".into(),
         tmux_socket: "delta-test".into(),
         auth_token: TEST_AUTH_TOKEN.into(),

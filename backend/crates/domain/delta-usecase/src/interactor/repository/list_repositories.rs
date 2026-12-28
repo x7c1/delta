@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, HashSet};
 
 use crate::clone::Clone as RepoClone;
 use crate::error::Result;
-use crate::interactor::repository::scan::scan_one_root;
+use crate::interactor::repository::delta_clones::repos_dir;
+use crate::interactor::repository::scan::{scan_delta_home_repos, scan_one_root};
 use crate::interactor::InteractorCore;
 use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
 use crate::repository::{display_name, identity_key, Repository};
@@ -36,7 +37,7 @@ where
     /// repository the user has launched a session under, ordered by the most
     /// recent activity across its clones.
     ///
-    /// Two clone sets are unioned by `identity_key`:
+    /// Three clone sets are unioned by `identity_key`:
     ///
     /// 1. Session-derived: every `(repo_root, clone_path)` pair from
     ///    [`SessionHistoryStore::repository_clone_rows`](crate::ports::SessionHistoryStore::repository_clone_rows) mapped to a Repository via
@@ -50,10 +51,15 @@ where
     ///    launches a session in the path. This is how the umbrella-session
     ///    pattern surfaces sub-repo clones the user has not yet started a
     ///    session in.
+    /// 3. Delta's own clones: every `<home>/repos/<owner>/<repo>` that looks
+    ///    like a git workspace, two levels down Delta's home (dot-directories
+    ///    ignored, a missing `repos/` yielding nothing). Treated exactly like
+    ///    the clone-root scan — no per-clone history until a session runs
+    ///    there — but `repos/` is not a registered clone root.
     ///
-    /// Same `identity_key` from both sets bundles into one repository; a clone
-    /// path already present from the session-derived side is not added a
-    /// second time from the scan side. Clones whose path no longer exists are
+    /// Same `identity_key` from several sets bundles into one repository; a
+    /// clone path already present from the session-derived side (or found by
+    /// both scans) is not added a second time. Clones whose path no longer exists are
     /// filtered out (lazy GC), and a repository emptied by that drops from the
     /// result.
     pub async fn list_repositories(&self) -> Result<Vec<Repository>> {
@@ -117,47 +123,51 @@ where
             }
         }
 
-        // Scan-derived clones. Each registered clone root is enumerated depth-1;
-        // its child clones union into `by_identity` keyed by `origin_url` (when
-        // set on the child) or by the child's own path (otherwise — the same
+        // Scan-derived clones. Each registered clone root is enumerated depth-1,
+        // and Delta's home's `repos/` depth-2; the clones found union into
+        // `by_identity` keyed by `origin_url` (when set on the clone) or by the
+        // clone's own path (otherwise — the same
         // identity-key fallback the session-derived path uses). A scan-derived
         // clone never overrides the session-derived `latest_path` /
         // `latest_opened_at` (its recency is `None`); when a path already
         // exists in the bundle from the session side it is skipped entirely
         // (de-dup by clone path).
-        let clone_roots = self.store.list_clone_roots().await?;
-        for root in clone_roots {
-            let scanned = scan_one_root(&root.path).await;
-            for clone in scanned {
-                let origin = self.cached_origin_url(&clone.path).await?;
-                let key = identity_key(origin, &clone.path);
-                let entry = by_identity.entry(key.clone()).or_insert_with(|| RepoAcc {
-                    identity_key: key,
-                    latest_path: clone.path.clone(),
-                    latest_opened_at: None,
-                    clones: Vec::new(),
-                    clone_paths: HashSet::new(),
-                });
-                if !entry.clone_paths.insert(clone.path.clone()) {
-                    continue;
-                }
-                // `latest_path` is unconditionally set to the scan-derived
-                // path when the accumulator is brand new (no session-derived
-                // clones), so a scan-only repo still has a sensible default
-                // clone. An accumulator that already has a session-derived
-                // `latest_path` keeps it — the session-derived recency wins.
-                if entry.latest_path.is_empty() {
-                    entry.latest_path = clone.path.clone();
-                }
-                entry.clones.push(RepoClone {
-                    path: clone.path,
-                    last_opened_at: None,
-                    last_branch: None,
-                    last_launch_option_ids: Vec::new(),
-                    last_worktree_enabled: false,
-                    last_worktree_start_point: None,
-                });
+        let mut scanned = Vec::new();
+        for root in self.store.list_clone_roots().await? {
+            scanned.extend(scan_one_root(&root.path).await);
+        }
+        if let Some(home) = &self.delta_home {
+            scanned.extend(scan_delta_home_repos(&repos_dir(home)).await);
+        }
+        for clone in scanned {
+            let origin = self.cached_origin_url(&clone.path).await?;
+            let key = identity_key(origin, &clone.path);
+            let entry = by_identity.entry(key.clone()).or_insert_with(|| RepoAcc {
+                identity_key: key,
+                latest_path: clone.path.clone(),
+                latest_opened_at: None,
+                clones: Vec::new(),
+                clone_paths: HashSet::new(),
+            });
+            if !entry.clone_paths.insert(clone.path.clone()) {
+                continue;
             }
+            // `latest_path` is unconditionally set to the scan-derived
+            // path when the accumulator is brand new (no session-derived
+            // clones), so a scan-only repo still has a sensible default
+            // clone. An accumulator that already has a session-derived
+            // `latest_path` keeps it — the session-derived recency wins.
+            if entry.latest_path.is_empty() {
+                entry.latest_path = clone.path.clone();
+            }
+            entry.clones.push(RepoClone {
+                path: clone.path,
+                last_opened_at: None,
+                last_branch: None,
+                last_launch_option_ids: Vec::new(),
+                last_worktree_enabled: false,
+                last_worktree_start_point: None,
+            });
         }
 
         // Project the accumulators into Repository values, dropping any

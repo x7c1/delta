@@ -10,6 +10,7 @@
 
 mod agent;
 mod clone;
+mod delta_clone;
 mod erase_report;
 mod error;
 mod interactor;
@@ -50,6 +51,7 @@ pub use agent::{
     TranscriptCapability, TurnStatus,
 };
 pub use clone::Clone;
+pub use delta_clone::DeltaClone;
 pub use erase_report::EraseReport;
 pub use error::{Error, Result};
 pub use interactor::{

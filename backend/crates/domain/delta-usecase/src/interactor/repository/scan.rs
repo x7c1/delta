@@ -1,9 +1,10 @@
-//! Depth-1 git-clone scanning for registered clone roots.
+//! Git-clone scanning: depth 1 for registered clone roots, depth 2 for the
+//! `repos/` directory of Delta's home.
 //!
-//! `<clone_root>/<child>/.git` (file or dir) is the whole test for "this child
-//! is a git clone". No recursion, no `git fetch` / `git rev-parse` spawns —
-//! the depth-1 explicit-registration design is the entire contract, so the
-//! scan stays cheap enough to run on every `GET /api/repositories`.
+//! `<dir>/.git` (file or dir) is the whole test for "this directory is a git
+//! clone". No recursion beyond the fixed depth, no `git fetch` /
+//! `git rev-parse` spawns, so the scans stay cheap enough to run on every
+//! `GET /api/repositories`.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -84,6 +85,84 @@ pub(super) async fn scan_one_root(root: &str) -> Vec<ScannedClone> {
     out
 }
 
+/// Scan the `repos/` directory of Delta's home (`repos_dir`) for Delta's own
+/// clones, laid out as `<repos_dir>/<owner>/<repo>`.
+///
+/// Reads two levels — the owners, then each owner's repositories — and returns
+/// each `<owner>/<repo>` whose `.git` exists, canonicalised like
+/// [`scan_one_root`]'s results so the two de-duplicate by path. Entries whose
+/// name starts with a dot are ignored at both levels: a clone in progress is
+/// assembled in a dot-named temporary directory, and must not be listed
+/// before it is finished.
+///
+/// A missing `repos_dir` is the normal state before Delta has cloned anything
+/// and yields an empty vector silently; any other failure to read it, or to
+/// read an owner's directory, is logged at `warn` and skips what could not be
+/// read.
+pub(super) async fn scan_delta_home_repos(repos_dir: &str) -> Vec<ScannedClone> {
+    let canonical_dir = match tokio::fs::canonicalize(repos_dir).await {
+        Ok(path) => path,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(err) => {
+            tracing::warn!(repos_dir, error = %err, "Delta's clone directory could not be resolved");
+            return Vec::new();
+        }
+    };
+    let mut visited: HashSet<PathBuf> = HashSet::new();
+    visited.insert(canonical_dir.clone());
+    let mut out = Vec::new();
+    for owner in undotted_children(&canonical_dir, &mut visited).await {
+        for repo in undotted_children(&owner, &mut visited).await {
+            if has_git_marker(&repo).await {
+                out.push(ScannedClone {
+                    path: repo.to_string_lossy().into_owned(),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// The canonical paths of `dir`'s children whose name does not start with a
+/// dot, skipping any already in `visited` (a symlink back to a directory this
+/// scan has seen) and recording the rest there. An unreadable `dir` is logged
+/// at `warn` and has no children.
+async fn undotted_children(dir: &Path, visited: &mut HashSet<PathBuf>) -> Vec<PathBuf> {
+    let mut read = match tokio::fs::read_dir(dir).await {
+        Ok(read) => read,
+        Err(err) => {
+            tracing::warn!(dir = %dir.display(), error = %err, "directory of Delta's clones could not be read");
+            return Vec::new();
+        }
+    };
+    let mut out = Vec::new();
+    loop {
+        let entry = match read.next_entry().await {
+            Ok(Some(entry)) => entry,
+            Ok(None) => break,
+            Err(err) => {
+                tracing::warn!(dir = %dir.display(), error = %err, "directory entry of Delta's clones could not be read");
+                break;
+            }
+        };
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        // A child that cannot be canonicalised (broken symlink, raced delete)
+        // holds no clone we can list.
+        let Ok(canonical) = tokio::fs::canonicalize(entry.path()).await else {
+            continue;
+        };
+        let is_dir = tokio::fs::metadata(&canonical)
+            .await
+            .is_ok_and(|meta| meta.is_dir());
+        if is_dir && visited.insert(canonical.clone()) {
+            out.push(canonical);
+        }
+    }
+    out
+}
+
 /// Whether `dir/.git` exists as either a directory or a regular file.
 ///
 /// A normal clone has `.git` as a directory; a linked worktree (`git worktree
@@ -153,6 +232,41 @@ mod tests {
         let missing = tmp.path().join("nope");
         let found = scan_one_root(missing.to_str().unwrap()).await;
         assert!(found.is_empty(), "missing root path scans empty");
+    }
+
+    #[tokio::test]
+    async fn delta_home_repos_are_found_two_levels_down_skipping_dot_directories() {
+        let tmp = tempfile::tempdir().unwrap();
+        let owner = tmp.path().join("x7c1");
+        std::fs::create_dir(&owner).unwrap();
+        let _ = make_clone(&owner, "delta");
+        // A clone still being assembled, and a dot-named owner.
+        let _ = make_clone(&owner, ".delta-clone-tmp-coffret");
+        let hidden_owner = tmp.path().join(".hidden");
+        std::fs::create_dir(&hidden_owner).unwrap();
+        let _ = make_clone(&hidden_owner, "repo");
+        // A directory with no `.git`, and a clone directly under `repos/`.
+        std::fs::create_dir(owner.join("plain")).unwrap();
+        let _ = make_clone(tmp.path(), "toplevel");
+
+        let found: Vec<String> = scan_delta_home_repos(tmp.path().to_str().unwrap())
+            .await
+            .into_iter()
+            .map(|c| c.path)
+            .collect();
+
+        let canonical = tokio::fs::canonicalize(&owner).await.unwrap();
+        assert_eq!(
+            found,
+            vec![canonical.join("delta").to_string_lossy().into_owned()]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_missing_delta_home_repos_directory_yields_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let found = scan_delta_home_repos(tmp.path().join("repos").to_str().unwrap()).await;
+        assert!(found.is_empty());
     }
 
     #[tokio::test]

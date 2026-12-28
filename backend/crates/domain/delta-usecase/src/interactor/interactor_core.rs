@@ -45,6 +45,15 @@ pub struct InteractorCore<T, X, S, W, G> {
     /// Used only for worktree sessions; a plain session launches in the
     /// directory the user selected.
     pub(in crate::interactor) worktree_base: String,
+    /// Delta's home: the directory holding Delta's own clones
+    /// (`<home>/repos/<owner>/<repo>`), which the Repository tab lists beside
+    /// the clone roots' children and [`Self::locate_delta_clone`]
+    /// resolves `owner/repo` under.
+    ///
+    /// Production always wires it (from `Config::home`) through
+    /// [`Interactor::with_delta_home`]; `None` — the default constructor used
+    /// by the domain tests — lists no such clones and refuses to resolve one.
+    pub(in crate::interactor) delta_home: Option<String>,
     /// The directory a hook-reported `transcript_path` must resolve under to be
     /// registered (and therefore later read and surfaced to the browser).
     ///

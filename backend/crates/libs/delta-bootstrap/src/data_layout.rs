@@ -28,7 +28,8 @@
 //!
 //! Per-session git worktrees are deliberately *not* here: they are paths the
 //! user sees, which git metadata and Claude Code's trust configuration record,
-//! so they keep their own base (`Config::worktree_base`).
+//! so they keep their own base (`Config::worktree_base`), under Delta's home
+//! (`Config::home`) beside Delta's own clones unless moved.
 //!
 //! A value of its own rather than methods on [`Config`]: the shells, the
 //! gateways and anything that later lists or removes Delta's files need the

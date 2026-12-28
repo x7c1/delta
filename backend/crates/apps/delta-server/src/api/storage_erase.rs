@@ -25,7 +25,7 @@ pub(crate) async fn erase_everything(
     let storage = state.storage();
     let report = match state
         .interactor()
-        .erase_everything(Instant::now(), storage.worktree_base_parent())
+        .erase_everything(Instant::now(), storage.erasable_home())
         .await
     {
         Ok(report) => report,

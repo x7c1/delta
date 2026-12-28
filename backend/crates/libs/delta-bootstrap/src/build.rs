@@ -140,6 +140,7 @@ pub async fn build(config: &Config, comms_log: Arc<dyn CommsLogSink>) -> Result<
     .with_session_settings_files(session_settings.files)
     .with_launch_config(config.launch.clone())
     .with_transcript_root(config.transcript_root.clone())
+    .with_delta_home(config.home.clone())
     .with_gh_cli(gh_cli)
     .with_external_opener(external_opener)
     .with_adapter_factory(codex_adapter_factory)

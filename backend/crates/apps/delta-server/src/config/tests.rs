@@ -15,6 +15,7 @@ fn config(vars: &[(&str, &str)]) -> Config {
 fn defaults_are_named_by_the_identifier_and_home_based() {
     let config = config(&[("HOME", "/home/u")]);
     assert_eq!(config.identifier, DEFAULT_IDENTIFIER);
+    assert_eq!(config.home, "/home/u/.delta");
     assert_eq!(config.worktree_base, "/home/u/.delta/worktrees");
     assert_eq!(config.transcript_root, "/home/u/.claude/projects");
     assert_eq!(config.port, 7878);
@@ -83,6 +84,7 @@ fn a_shell_identifier_wins_over_the_variable() {
 fn unset_home_falls_back_to_the_temp_dir() {
     let config = config(&[]);
     let temp = std::env::temp_dir();
+    assert_eq!(config.home, temp.join(".delta").to_string_lossy());
     assert_eq!(
         config.worktree_base,
         temp.join(".delta/worktrees").to_string_lossy()
@@ -143,6 +145,7 @@ fn explicit_variables_override_every_default() {
         ("HOME", "/home/u"),
         ("DELTA_IDENTIFIER", "io.example.delta"),
         ("DELTA_DATA_DIR", "/data/d"),
+        ("DELTA_HOME", "/data/h"),
         ("DELTA_WORKTREE_BASE", "/data/w"),
         ("DELTA_TMUX_SOCKET", "sock"),
         ("DELTA_AUTH_TOKEN", "tok"),
@@ -158,6 +161,7 @@ fn explicit_variables_override_every_default() {
     ]);
     assert_eq!(config.identifier, "io.example.delta");
     assert_eq!(config.data_dir, "/data/d");
+    assert_eq!(config.home, "/data/h");
     assert_eq!(config.worktree_base, "/data/w");
     assert_eq!(config.tmux_socket, "sock");
     assert_eq!(config.auth_token, "tok");
@@ -323,13 +327,40 @@ fn a_malformed_hook_secret_variable_refuses_the_start_naming_it() {
 }
 
 #[test]
-fn only_the_default_worktree_base_names_its_parent_for_erasing() {
-    let home = || Some(OsString::from("/home/u"));
-    assert_eq!(
-        default_base_parent("/home/u/.delta/worktrees", home()).as_deref(),
-        Some("/home/u/.delta")
-    );
-    assert_eq!(default_base_parent("/srv/worktrees", home()), None);
+fn the_home_holds_the_worktree_base_unless_the_base_is_moved() {
+    let homed = config(&[("HOME", "/home/u"), ("DELTA_HOME", "/x")]);
+    assert_eq!(homed.home, "/x");
+    assert_eq!(homed.worktree_base, "/x/worktrees");
+
+    let moved = config(&[
+        ("HOME", "/home/u"),
+        ("DELTA_HOME", "/x"),
+        ("DELTA_WORKTREE_BASE", "/w"),
+    ]);
+    assert_eq!(moved.home, "/x");
+    assert_eq!(moved.worktree_base, "/w");
+}
+
+#[test]
+fn an_empty_home_variable_names_no_home() {
+    let config = config(&[("HOME", "/home/u"), ("DELTA_HOME", "")]);
+    assert_eq!(config.home, "/home/u/.delta");
+    assert_eq!(config.worktree_base, "/home/u/.delta/worktrees");
+}
+
+#[test]
+fn only_a_home_holding_the_worktree_base_is_named_for_erasing() {
+    let default = config(&[("HOME", "/home/u")]);
+    assert_eq!(erasable_home(&default).as_deref(), Some("/home/u/.delta"));
+
+    let homed = config(&[("DELTA_HOME", "/x")]);
+    assert_eq!(erasable_home(&homed).as_deref(), Some("/x"));
+
+    let moved = config(&[
+        ("DELTA_HOME", "/x"),
+        ("DELTA_WORKTREE_BASE", "/srv/worktrees"),
+    ]);
+    assert_eq!(erasable_home(&moved), None);
 }
 
 #[test]
