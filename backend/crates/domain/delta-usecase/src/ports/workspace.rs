@@ -84,7 +84,8 @@ pub trait Workspace: Send + Sync {
     /// Delete the directory `path` and everything under it.
     ///
     /// Only for a leftover worktree directory git no longer knows, which the
-    /// user explicitly asked to remove with its contents: nothing here checks
+    /// user explicitly asked to remove with its contents, and for one of
+    /// Delta's clones git has just shown to hold no work: nothing here checks
     /// for work. Symlinks inside the tree are removed, never followed. A path
     /// that does not exist is not an error (there is nothing left to remove).
     async fn remove_dir_tree(&self, path: &str) -> Result<()>;
@@ -94,7 +95,8 @@ pub trait Workspace: Send + Sync {
     ///
     /// A directory that still holds anything is left as it is (`false`), and
     /// so is a path that does not exist. Used to tidy away the worktree base
-    /// once erasing everything has emptied it, never to delete content.
+    /// and Delta's clone directories once a removal has emptied them, never to
+    /// delete content.
     async fn remove_empty_dir(&self, path: &str) -> Result<bool>;
 }
 

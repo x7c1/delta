@@ -1,5 +1,5 @@
 import type { EraseResponse } from '@delta/wire-gen';
-import { KeptItemList } from './KeptItemList';
+import { KeptItemList, RemovedClones } from './KeptItemList';
 
 /** `1 session`, `12 sessions`. */
 function countOf(count: number, noun: string): string {
@@ -24,6 +24,7 @@ export function ErasedPage({ report }: { report: EraseResponse }) {
         <p>{countOf(removed.sessions, 'session')}.</p>
         <PathList title="Worktrees" items={removed.worktrees} />
         <PathList title="Branches" items={removed.branches} />
+        <RemovedClones paths={removed.clones} testId="erased-removed-clones" />
         {/* Deleted after this response, and the directory itself only when
             nothing else is left in it (on Ubuntu the desktop app's webview
             storage is), so the page cannot say it is gone. */}

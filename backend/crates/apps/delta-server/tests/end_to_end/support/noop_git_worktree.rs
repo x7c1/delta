@@ -176,4 +176,13 @@ impl GitWorktree for NoopGitWorktree {
     ) -> delta_usecase::Result<()> {
         Ok(())
     }
+
+    async fn clone_work(
+        &self,
+        _path: &str,
+    ) -> delta_usecase::Result<Option<delta_usecase::CloneWork>> {
+        // Like the branch above, which never reads as merged: nothing is
+        // ever shown to hold no work, so nothing is removed.
+        Ok(Some(delta_usecase::CloneWork::Uncommitted))
+    }
 }

@@ -27,11 +27,12 @@ use crate::rest::{
     WirePermissionDecisionRequest, WirePromptTemplate, WirePromptTemplatesResponse,
     WireProvidersResponse, WirePrunePreviewResponse, WirePruneSessionsRequest,
     WirePruneSessionsResponse, WirePullRequestsResponse, WireQuestionAnswerRequest,
-    WireQuestionCancelRequest, WireRemoveWorktreeRequest, WireRepositoriesResponse,
-    WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse, WireSessionsResponse,
-    WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload,
-    WireUpdateInstall, WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest,
-    WireVersionResponse, WireWorkdirListResponse, WireWorkdirRecentResponse,
+    WireQuestionCancelRequest, WireRemoveSessionResponse, WireRemoveWorktreeRequest,
+    WireRepositoriesResponse, WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse,
+    WireSessionsResponse, WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse,
+    WireUpdateDownload, WireUpdateInstall, WireUpdateLaunchOptionRequest,
+    WireUpdatePromptTemplateRequest, WireVersionResponse, WireWorkdirListResponse,
+    WireWorkdirRecentResponse,
 };
 use crate::{WireCommsFrame, WireSessionEvent};
 
@@ -115,9 +116,11 @@ declare_endpoints! {
     /// Removes a closed session from Delta: its row and every row that hangs
     /// off it, then the git worktree and `delta-<id>` branch Delta created for
     /// it when they hold no work (a dirty worktree or an unmerged branch is
-    /// kept). The agent's own transcript and state are never touched. Refused
-    /// while the session is open or still starting.
-    DeleteSession: DELETE "/api/sessions/{id}";
+    /// kept), then Delta's own clone it worked from when no session uses it
+    /// any more and it holds no work. Answers what was removed and kept. The
+    /// agent's own transcript and state are never touched. Refused while the
+    /// session is open or still starting.
+    DeleteSession: DELETE "/api/sessions/{id}", response = WireRemoveSessionResponse;
 
     /// Previews the bulk session removal: the closed sessions
     /// `PruneSessions` would remove now for the criteria in the query

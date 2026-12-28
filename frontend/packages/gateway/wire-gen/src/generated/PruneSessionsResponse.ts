@@ -7,7 +7,8 @@ import type { SkippedSession } from "./SkippedSession";
  *
  * Every matching session is either in `removed_ids` or in `skipped`. `kept`
  * lists what the removed sessions left on disk because it held work, exactly
- * as removing each one alone would have kept it.
+ * as removing each one alone would have kept it; `removed_clones` lists
+ * Delta's own clones the removal took with it.
  */
 export type PruneSessionsResponse = { 
 /**
@@ -17,4 +18,9 @@ removed: number,
 /**
  * The removed sessions, oldest first.
  */
-removed_ids: Array<string>, skipped: Array<SkippedSession>, kept: Array<KeptItem>, };
+removed_ids: Array<string>, skipped: Array<SkippedSession>, kept: Array<KeptItem>, 
+/**
+ * Delta's own clones removed because no session used them any more and
+ * they held no work, by path.
+ */
+removed_clones: Array<string>, };

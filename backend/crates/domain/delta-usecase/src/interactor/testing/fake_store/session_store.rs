@@ -142,6 +142,10 @@ impl SessionHistoryStore for FakeStore {
         self.cwd_exists(path).await
     }
 
+    async fn dir_used_by_session(&self, path: &str) -> Result<bool> {
+        self.dir_used_by_session(path).await
+    }
+
     async fn repository_clone_rows(
         &self,
         worktree_base: &str,

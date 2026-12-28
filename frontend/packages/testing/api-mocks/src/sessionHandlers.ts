@@ -1,6 +1,7 @@
 import { http, HttpResponse, type RequestHandler } from 'msw';
 import type {
   MessagesResponse,
+  RemoveSessionResponse,
   SendsResponse,
   SessionsResponse,
   ThreadsResponse,
@@ -300,7 +301,9 @@ export function sessionHandlers({
         kind: 'session_removed',
         session_id: entry.session.id,
       });
-      return new HttpResponse(null, { status: 204 });
+      // The mock models no disk state, so nothing was removed or kept.
+      const removal: RemoveSessionResponse = { removed: [], kept: [] };
+      return HttpResponse.json(removal);
     }),
 
     http.get('*/api/sessions/:id/threads', ({ params }) => {

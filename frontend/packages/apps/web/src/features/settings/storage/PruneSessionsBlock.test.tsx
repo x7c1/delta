@@ -91,7 +91,15 @@ describe('PruneSessionsBlock', () => {
           reason: 'worktree_kept',
           detail: null,
         },
+        {
+          session_id: 's-1',
+          kind: 'clone',
+          target: '/home/u/.delta/repos/x7c1/other',
+          reason: 'stash',
+          detail: null,
+        },
       ],
+      removed_clones: ['/home/u/.delta/repos/x7c1/delta'],
     };
     server.use(
       http.post('*/api/sessions/prune', async ({ request }) => {
@@ -119,6 +127,12 @@ describe('PruneSessionsBlock', () => {
       'Worktree /w/x7c1-delta-s-1, because it has uncommitted or untracked files.',
     );
     expect(kept).toHaveTextContent('Branch delta-s-1, because its worktree was kept.');
+    expect(kept).toHaveTextContent(
+      'Kept the clone of x7c1/other at /home/u/.delta/repos/x7c1/other: it has a stash.',
+    );
+    expect(within(result).getByTestId('storage-prune-removed-clones')).toHaveTextContent(
+      'Removed the clone of x7c1/delta.',
+    );
     expect(screen.queryByTestId('storage-prune-confirm')).toBeNull();
   });
 
@@ -128,7 +142,13 @@ describe('PruneSessionsBlock', () => {
     server.use(
       http.post('*/api/sessions/prune', () => {
         posts += 1;
-        return HttpResponse.json({ removed: 0, removed_ids: [], skipped: [], kept: [] });
+        return HttpResponse.json({
+          removed: 0,
+          removed_ids: [],
+          skipped: [],
+          kept: [],
+          removed_clones: [],
+        });
       }),
     );
     renderWithApi(<PruneSessionsBlock active />);
