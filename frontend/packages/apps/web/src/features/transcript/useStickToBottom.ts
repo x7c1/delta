@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { ThreadId } from '@delta/model';
 import type { Message, Thread } from '@delta/wire-gen';
 import { useNavStore } from '../../store/navStore';
@@ -187,5 +187,32 @@ export function useStickToBottom({
     return () => observer.disconnect();
   }, []);
 
-  return { bodyRef, stickRef, lastContentLength };
+  // The interactive question and permission cards at the tail arrive as live
+  // notices, not messages, so none of the signals above sees them. A card's
+  // arrival is treated like the user's own send: the turn is blocked until it
+  // is answered, so it is always brought into view, re-arming stick. Reading
+  // `stickRef` here would not do: a card can land in the same frame as the
+  // floating overlay shrinking (the send-activity strip settling), whose padding change
+  // clamps `scrollTop`, and the scroll event that clamp fires is only read
+  // after the card has grown the body — so it looks like the user scrolled
+  // away and disarms stick. Later size changes of the card (an inline error)
+  // follow the tail only while stick is armed (`restick`).
+  const revealTail = useCallback(() => {
+    stickRef.current = true;
+    const el = bodyRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
+  const restick = useCallback(() => {
+    if (!stickRef.current) {
+      return;
+    }
+    const el = bodyRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
+
+  return { bodyRef, stickRef, lastContentLength, revealTail, restick };
 }

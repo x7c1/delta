@@ -58,6 +58,10 @@ pub enum Step {
         stop_reason: Option<String>,
     },
     AwaitInterrupt,
+    /// Block until the keys that answer the most recent `AskUserQuestion`
+    /// call have reached the pane, writing nothing: the answer's effect (the
+    /// `tool_result`) is the scenario's next step.
+    AwaitAnswer,
     AwaitEscape,
     EnqueuePrompt {
         text: String,

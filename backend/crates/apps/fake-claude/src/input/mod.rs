@@ -10,10 +10,14 @@
 //!
 //! - `0x15` (`C-u`) clears the pending buffer, and so does `0x03` (`C-c`),
 //! - `0x7f`/`0x08` (backspace) deletes one byte,
-//! - `0x0d` (Enter) submits the buffer as a prompt (an empty submit is
-//!   ignored, mirroring a TUI ignoring Enter on an empty input),
+//! - `0x0d` (Enter) submits the buffer as a prompt; on an empty buffer it is
+//!   reported as a bare Enter: the composer ignores it, as a TUI ignores
+//!   Enter on an empty input, while an open dialog (an `AskUserQuestion`
+//!   widget, see the `await_answer` step) counts it as a key press,
 //! - `0x1b` (Escape) starts a CSI scan that may resolve to the
-//!   bracketed-paste start marker; an Escape that is not part of a CSI
+//!   bracketed-paste start marker; any other CSI sequence (an arrow key such
+//!   as `ESC [ B` for `Down`) ends at its final byte and is consumed without
+//!   effect; an Escape that is not part of a CSI
 //!   resolves to an interrupt, and the second of two such Escapes in a row
 //!   clears a non-empty buffer, as Claude Code's "Esc again to clear" does
 //!   (Delta's Stop presses `Escape`, `Space`, `Escape`, `Escape` to empty
@@ -54,6 +58,9 @@ pub use submission::Submission;
 pub enum InputEvent {
     /// A line of text was submitted (Enter on a non-empty buffer).
     Prompt(Submission),
+    /// Enter was pressed on an empty buffer. The composer ignores it; only a
+    /// dialog waiting for its keys counts it.
+    EmptyEnter,
     /// Escape was pressed.
     Interrupt,
 }

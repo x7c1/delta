@@ -7,6 +7,7 @@ use super::InputEvent;
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Decoded {
     Prompt(String),
+    EmptyEnter,
     Interrupt,
 }
 
@@ -14,6 +15,7 @@ impl From<InputEvent> for Decoded {
     fn from(event: InputEvent) -> Self {
         match event {
             InputEvent::Prompt(submission) => Self::Prompt(submission.text()),
+            InputEvent::EmptyEnter => Self::EmptyEnter,
             InputEvent::Interrupt => Self::Interrupt,
         }
     }
