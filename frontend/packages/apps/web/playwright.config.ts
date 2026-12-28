@@ -47,7 +47,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec vite --port ${PORT} --strictPort`,
+    // `--bypass-lock`: the fake-mode suite's dev server runs beside this one
+    // under `make -j4 check`, on a port of its own, and Vite refuses a second
+    // dev process for the same project unless told not to.
+    command: `pnpm exec vite --port ${PORT} --strictPort --bypass-lock`,
     env: { VITE_API_MOCK: '1' },
     url: `http://localhost:${PORT}`,
     // Default to a fresh server every run so a stray process on the port is

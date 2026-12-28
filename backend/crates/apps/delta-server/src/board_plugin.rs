@@ -164,10 +164,13 @@ mod tests {
 
         write_board_plugin(&dir, &executable).unwrap();
 
-        let output = std::process::Command::new(dir.join("bin/delta-board"))
-            .args(["add-node", "a b.board.json", "--label", "it's"])
-            .output()
-            .unwrap();
+        // Both scripts were written just now, while other tests spawn processes.
+        let output = crate::test_support::run_fresh_executable(|| {
+            let mut command = std::process::Command::new(dir.join("bin/delta-board"));
+            command.args(["add-node", "a b.board.json", "--label", "it's"]);
+            command
+        })
+        .unwrap();
         assert!(output.status.success(), "{output:?}");
         assert_eq!(
             String::from_utf8(output.stdout).unwrap(),

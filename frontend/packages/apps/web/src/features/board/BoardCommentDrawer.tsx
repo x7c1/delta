@@ -46,7 +46,7 @@ export function BoardCommentDrawer({
   item,
   threads,
   reveal,
-  restored,
+  focus,
   onClose,
   height,
   onResize,
@@ -59,8 +59,8 @@ export function BoardCommentDrawer({
   threads: readonly SessionCommentThreadEntry[];
   /** What the drawer was last opened on, with the comment asked for, if any. */
   reveal: CommentReveal | null;
-  /** Whether it is open as it was left, not because the person just opened it. */
-  restored: boolean;
+  /** Each new object puts the focus in the input (see `CommentReply`). */
+  focus: object | null;
   onClose: () => void;
   /** The height the reader gave it, px, or `null` for its own. */
   height: number | null;
@@ -179,7 +179,7 @@ export function BoardCommentDrawer({
         path={path}
         item={item}
         threadId={chosenId}
-        focus={!restored}
+        focus={focus}
         onNotified={(threadId, index, notice) =>
           setNotified((map) => new Map(map).set(threadId, { index, notice }))
         }

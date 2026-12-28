@@ -341,7 +341,10 @@ describe('CommsLogPane', () => {
     expect(body.scrollTop).toBe(200);
   });
 
-  it('keeps following the tail after the frame cap starts trimming the log', () => {
+  // Renders MAX_FRAMES rows at once, which alone takes over a second and, on a
+  // machine busy with other suites (`make -j4 check`), more than the default
+  // 5 s; nothing in it waits on time, so a longer limit asserts the same.
+  it('keeps following the tail after the frame cap starts trimming the log', { timeout: 30_000 }, () => {
     // Once the pane holds MAX_FRAMES, every new frame evicts an old one and the
     // frame COUNT stops changing — only the array's contents do. Following keyed
     // on the count fires for the last time at the cap and then never again,

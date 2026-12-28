@@ -1,5 +1,5 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { SESSION_ID, createMockApi, mockBoardRevision } from '@delta/api-mocks';
 import type { Board } from '@delta/wire-gen';
@@ -7,6 +7,7 @@ import { useNavStore } from '../../store/navStore';
 import {
   deliverBoardChanged,
   drawingReady,
+  LAYOUT_WAIT,
   node,
   renderPane,
   stubBoardBrowser,
@@ -14,6 +15,7 @@ import {
 } from './BoardPane.testkit';
 import { groupedBoard } from './groupLayout.testkit';
 import { forgetKeptViews } from './keptViews';
+import { REMOVAL_MS } from './removals';
 import { forgetBoardLayouts } from './useBoardLayout';
 import { forgetBoardChoices } from './useSessionBoard';
 
@@ -31,6 +33,7 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   server.resetHandlers();
+  vi.restoreAllMocks();
 });
 afterAll(() => server.close());
 
@@ -47,7 +50,7 @@ beforeEach(() => {
 async function show(board: Board) {
   mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board }]);
   const queryClient = renderPane();
-  await screen.findByText(board.nodes[0].label);
+  await screen.findByText(board.nodes[0].label, {}, LAYOUT_WAIT);
   await drawingReady();
   return queryClient;
 }
@@ -55,6 +58,22 @@ async function show(board: Board) {
 /** The names of the frames drawn, from the back to the front. */
 function frames(): (string | null)[] {
   return screen.queryAllByTestId('board-group').map((frame) => frame.getAttribute('aria-label'));
+}
+
+/**
+ * Keep every timer that would end a removal (see `Removals`) from running, so a
+ * removed node is shown until the test ends. Other timers run as usual.
+ */
+function holdRemovalTimers() {
+  const realSetTimeout = globalThis.setTimeout;
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+    handler: TimerHandler,
+    delay?: number,
+    ...args: unknown[]
+  ) =>
+    delay === REMOVAL_MS
+      ? realSetTimeout(() => undefined, 0)
+      : realSetTimeout(handler, delay, ...args)) as typeof setTimeout);
 }
 
 /** An inner group listed before the one around it, which holds lanes too. */
@@ -110,6 +129,10 @@ describe('BoardPane with groups', () => {
 
   it('drops a removed group at once, while a node removed with it is still shown', async () => {
     const queryClient = await show(NETWORK);
+    // The removed node stays for REMOVAL_MS from the version that removed it; the
+    // new layout may take longer than that on a loaded machine. Its timer is held
+    // back, so the node is still shown however long the layout takes.
+    holdRemovalTimers();
     const next: Board = {
       ...NETWORK,
       groups: NETWORK.groups.filter(({ id }) => id !== 'Subnet'),
@@ -120,7 +143,54 @@ describe('BoardPane with groups', () => {
     mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: next }]);
     deliverBoardChanged(queryClient, PATH, mockBoardRevision(next));
 
-    await waitFor(() => expect(frames()).toEqual(['VPC']));
+    await waitFor(() => expect(frames()).toEqual(['VPC']), LAYOUT_WAIT);
     expect(screen.getByTestId('board-node-removing')).toHaveTextContent('API');
+  });
+
+  it('marks a group’s frame at once while its name is pointed at, and not for the rest of it', async () => {
+    await show(NETWORK);
+    const frame = (group: string) => screen.getByRole('group', { name: group });
+    const name = (group: string) =>
+      screen
+        .getAllByTestId('board-group-name')
+        .find((each) => each.textContent === group) as HTMLElement;
+
+    fireEvent.mouseEnter(frame('VPC'));
+    expect(frame('VPC')).not.toHaveAttribute('data-hovered');
+    fireEvent.mouseLeave(frame('VPC'));
+
+    fireEvent.mouseEnter(name('VPC'));
+    expect(frame('VPC')).toHaveAttribute('data-hovered', 'true');
+    expect(frame('VPC')).toHaveClass('delta-board-hovered');
+    expect(frame('Subnet')).not.toHaveAttribute('data-hovered');
+
+    fireEvent.mouseLeave(name('VPC'));
+    expect(frame('VPC')).not.toHaveAttribute('data-hovered');
+    expect(frame('VPC')).not.toHaveClass('delta-board-hovered');
+  });
+
+  it('does not mark a group brought back after it was removed while its name was pointed at', async () => {
+    const queryClient = await show(NETWORK);
+    const subnet = () => screen.getByRole('group', { name: 'Subnet' });
+    const names = screen.getAllByTestId('board-group-name');
+    fireEvent.mouseEnter(names.find((each) => each.textContent === 'Subnet') as HTMLElement);
+    expect(subnet()).toHaveAttribute('data-hovered', 'true');
+
+    // The name goes from under the pointer, so no mouseleave comes for it; the
+    // pointer goes elsewhere before the group comes back (by an undo, say).
+    const without: Board = {
+      ...NETWORK,
+      groups: NETWORK.groups.filter(({ id }) => id !== 'Subnet'),
+      nodes: NETWORK.nodes.map((each) => (each.id === 'API' ? { ...each, group: 'VPC' } : each)),
+    };
+    mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: without }]);
+    deliverBoardChanged(queryClient, PATH, mockBoardRevision(without));
+    await waitFor(() => expect(frames()).toEqual(['VPC']), LAYOUT_WAIT);
+    mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: NETWORK }]);
+    deliverBoardChanged(queryClient, PATH, mockBoardRevision(NETWORK));
+    await waitFor(() => expect(frames()).toEqual(['VPC', 'Subnet']), LAYOUT_WAIT);
+
+    expect(subnet()).not.toHaveAttribute('data-hovered');
+    expect(subnet()).not.toHaveClass('delta-board-hovered');
   });
 });

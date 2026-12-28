@@ -9,6 +9,7 @@ import type { BoardEdit, BoardItem } from './items';
 export interface EditActions {
   /** Close the open input with its text, or `null` when cancelled. */
   finishEdit: (value: string | null) => void;
+  /** Select an item as a click on it does, which opens its comments too. */
   select: (item: BoardItem | null) => void;
   startEdit: (edit: BoardEdit) => void;
   /** Open the comment drawer on a node, an edge, a lane or a group (see `BoardCommentDrawer`). */

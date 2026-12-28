@@ -1,4 +1,4 @@
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { ViewportPortal } from '@xyflow/react';
 import type { BoardLane } from '@delta/wire-gen';
 import { BADGE_SIZE, CommentBadgeButton } from './CommentBadge';
@@ -60,16 +60,19 @@ export function laneInputRect(rect: Rect): Rect {
  *
  * A band takes no pointer, so what the pointer does on one, it does on the
  * drawing's empty space. Only its header, the strip at the top with the name,
- * does: a click selects the lane, which marks the header as a selected node is
- * marked, and a double-click opens the name in an input in its place. A drag
- * from it pans the drawing like one from empty space. A lane not written yet
+ * does: a click selects the lane, which marks the whole band, as a selected
+ * group's frame is marked, and a double-click opens the name in an input in its place. A drag
+ * from it pans the drawing like one from empty space. Pointing at the header
+ * marks the band at once, as lightly as a selected one, so the reader sees what
+ * a click would select; the band of a lane being added, or of the one the
+ * comment drawer is open on, keeps its own mark. A lane not written yet
  * is drawn dashed, as a draft node is, and its name cannot be opened again
  * while it is being written.
  *
  * A lane with comment threads shows their badge (see `CommentBadgeButton`) on
  * its top right corner. Zoomed out, the badge grows up and to the left, so it
  * covers neither the name nor the lane to the right. While the comment drawer
- * is open on a lane, its header is marked as a node is, and the badge is there
+ * is open on a lane, its band is marked as a node is, and the badge is there
  * even when the lane has no thread yet.
  *
  * Assistive technology is told of each lane by its name. While nodes glide to
@@ -94,6 +97,14 @@ export function LaneBands({
   badgeOf: (lane: string) => CommentBadge | null;
 }) {
   const { select, startEdit, openComments, closeComments } = useContext(EditActionsContext);
+  // The lane whose header is under the pointer: its band is marked. A lane
+  // removed (by Delete, say) with the pointer still on its header gets no
+  // mouseleave: it is forgotten then, or an undo would bring the band back
+  // marked, wherever the pointer had gone meanwhile.
+  const [hoveredLane, setHoveredLane] = useState<string | null>(null);
+  if (hoveredLane !== null && !placed.board.lanes.some(({ id }) => id === hoveredLane)) {
+    setHoveredLane(null);
+  }
   const editedLane = placed.board.lanes.find((lane) => lane.id === editing);
   const editedRect = editedLane && placed.layout.lanes.get(editedLane.id);
   return (
@@ -103,7 +114,12 @@ export function LaneBands({
         const draft = isLane(placed.draft, lane.id);
         const isSelected = isLane(selected, lane.id);
         const commentsOpen = isLane(commentsShown, lane.id);
+        const hovered = hoveredLane === lane.id && !draft && !commentsOpen;
         const badge = draft ? null : badgeOf(lane.id);
+        const marks = {
+          'data-selected': isSelected || undefined,
+          'data-threads-open': commentsOpen || undefined,
+        };
         return (
           rect !== undefined && (
             <div
@@ -112,7 +128,9 @@ export function LaneBands({
               aria-label={lane.label}
               data-testid="board-lane"
               data-draft={draft || undefined}
-              className={`delta-board-lane${draft ? ' delta-board-draft' : ''}`}
+              {...marks}
+              data-hovered={hovered || undefined}
+              className={`delta-board-lane${draft ? ' delta-board-draft' : ''}${isSelected ? ' delta-board-selected' : ''}${hovered ? ' delta-board-hovered' : ''}${commentsOpen ? ' delta-board-threads-open' : ''}`}
               style={{
                 transform: `translate(${rect.x}px, ${rect.y}px)`,
                 width: rect.width,
@@ -122,10 +140,11 @@ export function LaneBands({
             >
               <div
                 data-testid="board-lane-header"
-                data-selected={isSelected || undefined}
-                data-threads-open={commentsOpen || undefined}
-                className={`delta-board-lane-header${isSelected ? ' delta-board-selected' : ''}${commentsOpen ? ' delta-board-threads-open' : ''}${editing === lane.id ? ' delta-board-editing' : ''}`}
+                {...marks}
+                className="delta-board-lane-header"
                 style={{ height: LANE_HEADER, pointerEvents: 'auto' }}
+                onMouseEnter={() => setHoveredLane(lane.id)}
+                onMouseLeave={() => setHoveredLane((id) => (id === lane.id ? null : id))}
                 onClick={() => select({ kind: 'lane', id: lane.id })}
                 onDoubleClick={() => {
                   if (!draft) {

@@ -13,6 +13,7 @@ import {
   click,
   doubleClick,
   drawingReady,
+  emptySpace,
   flowNode,
   node,
   recordBoardOps,
@@ -25,6 +26,8 @@ import { MIN_DRAWER_HEIGHT, MIN_DRAWING_HEIGHT } from './BoardCommentDrawer';
 import { openBoardComments, useCommentsRequestStore } from './openBoardComments';
 import { forgetPersonRevisions } from './personRevisions';
 import { MARK_MS } from './useChangeMarks';
+import { OPEN_DELAY_MS } from './useClickedComments';
+import { forgetKeptReplies } from './keptReplies';
 import { forgetKeptViews, reloadKeptViews } from './keptViews';
 import { forgetBoardLayouts } from './useBoardLayout';
 import { forgetBoardChoices } from './useSessionBoard';
@@ -79,6 +82,7 @@ afterEach(() => {
   server.resetHandlers();
   forgetBoardLayouts();
   forgetKeptViews();
+  forgetKeptReplies();
 });
 afterAll(() => server.close());
 
@@ -161,6 +165,31 @@ function edgeBadge(id: string): HTMLElement | null {
 
 function drawer(): HTMLElement {
   return screen.getByTestId('board-comment-drawer');
+}
+
+/** What the drawer says it is about. */
+function target(): HTMLElement {
+  return within(drawer()).getByTestId('board-comment-target');
+}
+
+/** Wait past the time a click takes to open the drawer. */
+async function openDelay() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, OPEN_DELAY_MS + 50)));
+}
+
+/** Show a board of two lanes, `Frontend` holding `Start` and `Backend` holding `Middle`. */
+async function showLanes() {
+  const lanes = [
+    { id: 'front', label: 'Frontend', group: null },
+    { id: 'back', label: 'Backend', group: null },
+  ];
+  const flow = board(BOARD_ID, 'Flow', ['Start', 'Middle']);
+  const nodes = flow.nodes.map((entry, index) => ({ ...entry, lane: lanes[index].id }));
+  mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: { ...flow, lanes, nodes } }]);
+  mockApi.setBoardComments(BOARD_ID, []);
+  renderPane();
+  await screen.findByText('Start');
+  await drawingReady();
 }
 
 function commentInput(): HTMLTextAreaElement {
@@ -329,25 +358,25 @@ describe('BoardPane comments', () => {
     }
   });
 
-  it('marks the item the drawer is open on by its badge, apart from the selection', async () => {
+  it('selects the item a badge opens the drawer on, and marks its badge', async () => {
     await showBoard();
     const user = userEvent.setup();
 
     await user.click(nodeBadge('Start') as HTMLElement);
     expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Start');
     expect(nodeBadge('Start')).toHaveAttribute('data-open', 'true');
-    // A badge opens the drawer only: Start is not selected, so no toolbar.
-    expect(node('Start')).not.toHaveAttribute('data-selected');
-    expect(screen.queryByRole('button', { name: 'Threads' })).not.toBeInTheDocument();
+    expect(node('Start')).toHaveAttribute('data-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Threads' })).toBeInTheDocument();
 
     click(flowNode(node('Middle')));
 
-    // The drawer stays on Start; only Middle is drawn selected.
-    expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Start');
+    // The drawer goes to Middle with the selection, without closing in between.
+    expect(drawer()).toBeInTheDocument();
+    await waitFor(() => expect(target()).toHaveTextContent('Middle'));
     expect(node('Middle')).toHaveAttribute('data-selected', 'true');
     expect(node('Start')).not.toHaveAttribute('data-selected');
-    expect(nodeBadge('Start')).toHaveAttribute('data-open', 'true');
-    expect(nodeBadge('Middle')).not.toHaveAttribute('data-open');
+    expect(nodeBadge('Middle')).toHaveAttribute('data-open', 'true');
+    expect(nodeBadge('Start')).not.toHaveAttribute('data-open');
     expect(
       screen.getAllByTestId('board-node').filter((element) => element.hasAttribute('data-selected')),
     ).toHaveLength(1);
@@ -356,7 +385,89 @@ describe('BoardPane comments', () => {
     await user.click(edgeBadge('e1') as HTMLElement);
     expect(edgeBadge('e1')).toHaveAttribute('data-open', 'true');
     expect(edgeBadge('e1')).toHaveAttribute('data-state', 'awaiting');
-    expect(nodeBadge('Start')).not.toHaveAttribute('data-open');
+    expect(nodeBadge('Middle')).not.toHaveAttribute('data-open');
+    expect(node('Middle')).not.toHaveAttribute('data-selected');
+  });
+
+  it('opens the comments of what is clicked, and closes them on empty space', async () => {
+    await showBoard();
+
+    click(flowNode(node('Start')));
+    expect(node('Start')).toHaveAttribute('data-selected', 'true');
+    // Not at once: a moment later, so a double-click's second press misses it.
+    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+    await openDelay();
+    expect(target()).toHaveTextContent('Start');
+    // The keys still act on the drawing.
+    expect(screen.getByTestId('board-view')).toHaveFocus();
+
+    // An arrow by its label, one with no thread yet.
+    click(screen.getByTestId('board-edge-label'));
+    await waitFor(() => expect(target()).toHaveTextContent('Start → Middle'));
+
+    click(emptySpace());
+    await waitFor(() =>
+      expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByTestId('board-edge-toolbar')).not.toBeInTheDocument();
+  });
+
+  it('opens no comments on a double-click, and closes those of another item', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+
+    doubleClick(flowNode(node('End')));
+    expect(await screen.findByTestId('board-label-input')).toBeInTheDocument();
+    await openDelay();
+    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+    // Nor once the input closes.
+    await user.keyboard('{Escape}');
+    await openDelay();
+    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+
+    await user.click(nodeBadge('Start') as HTMLElement);
+    doubleClick(flowNode(node('End')));
+    await waitFor(() =>
+      expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument(),
+    );
+    expect(screen.getByTestId('board-label-input')).toBeInTheDocument();
+  });
+
+  it('leaves the selection when only the drawer is closed, and opens it again on a click', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+
+    click(flowNode(node('Start')));
+    await screen.findByTestId('board-comment-drawer');
+    await user.click(within(drawer()).getByRole('button', { name: 'Close comments' }));
+    await openDelay();
+    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+    expect(node('Start')).toHaveAttribute('data-selected', 'true');
+
+    click(flowNode(node('Start')));
+    expect(await screen.findByTestId('board-comment-drawer')).toBeInTheDocument();
+  });
+
+  it('keeps a comment being written when another item is clicked', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+
+    await user.click(nodeBadge('Start') as HTMLElement);
+    await user.type(commentInput(), 'Half a thought');
+    click(flowNode(node('Middle')));
+    await waitFor(() => expect(target()).toHaveTextContent('Middle'));
+    expect(commentInput()).toHaveValue('');
+
+    click(emptySpace());
+    await user.click(nodeBadge('Start') as HTMLElement);
+    expect(commentInput()).toHaveValue('Half a thought');
+
+    // Once sent, it is not kept.
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(commentInput()).toHaveValue(''));
+    await user.click(nodeBadge('Middle') as HTMLElement);
+    await user.click(nodeBadge('Start') as HTMLElement);
+    expect(commentInput()).toHaveValue('');
   });
 
   it('shows an open badge on a node or an arrow with no thread while the drawer is open on it', async () => {
@@ -403,18 +514,44 @@ describe('BoardPane comments', () => {
     expect(within(heading).getByText('Arrow')).toHaveClass('sr-only');
   });
 
+  it('opens a lane’s comments a moment after its name is clicked, and closes them as a node’s', async () => {
+    await showLanes();
+    const user = userEvent.setup();
+    const lane = () => screen.getByRole('group', { name: 'Backend' });
+    const header = () => within(lane()).getByTestId('board-lane-header');
+    const drawerShown = () => screen.queryByTestId('board-comment-drawer');
+
+    click(header());
+    expect(lane()).toHaveAttribute('data-selected', 'true');
+    expect(drawerShown()).not.toBeInTheDocument();
+    await openDelay();
+    expect(target()).toHaveTextContent('Backend');
+    expect(screen.getByTestId('board-view')).toHaveFocus();
+
+    // The `×` closes the drawer alone.
+    await user.click(within(drawer()).getByRole('button', { name: 'Close comments' }));
+    expect(drawerShown()).not.toBeInTheDocument();
+    expect(lane()).toHaveAttribute('data-selected', 'true');
+
+    // Threads opens it with the focus in the input, and Escape there closes it alone.
+    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    expect(target()).toHaveTextContent('Backend');
+    expect(commentInput()).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(drawerShown()).not.toBeInTheDocument();
+    expect(lane()).toHaveAttribute('data-selected', 'true');
+
+    // Empty space clears both.
+    click(header());
+    await openDelay();
+    expect(drawerShown()).toBeInTheDocument();
+    click(emptySpace());
+    await waitFor(() => expect(drawerShown()).not.toBeInTheDocument());
+    expect(lane()).not.toHaveAttribute('data-selected');
+  });
+
   it('starts a thread on a lane, whose badge then opens and closes the drawer', async () => {
-    const lanes = [
-      { id: 'front', label: 'Frontend', group: null },
-      { id: 'back', label: 'Backend', group: null },
-    ];
-    const flow = board(BOARD_ID, 'Flow', ['Start', 'Middle']);
-    const nodes = flow.nodes.map((entry, index) => ({ ...entry, lane: lanes[index].id }));
-    mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: { ...flow, lanes, nodes } }]);
-    mockApi.setBoardComments(BOARD_ID, []);
-    renderPane();
-    await screen.findByText('Start');
-    await drawingReady();
+    await showLanes();
     const user = userEvent.setup();
     const lane = () => screen.getByRole('group', { name: 'Backend' });
     const header = () => within(lane()).getByTestId('board-lane-header');
@@ -423,9 +560,16 @@ describe('BoardPane comments', () => {
     click(header());
     await user.click(screen.getByRole('button', { name: 'Threads' }));
     expect(within(drawer()).getByRole('heading')).toHaveAccessibleName('Lane Backend');
-    expect(header()).toHaveAttribute('data-threads-open', 'true');
-    expect(header()).not.toHaveAttribute('data-selected');
+    // The band is marked, as a group's frame is.
+    expect(lane()).toHaveAttribute('data-threads-open', 'true');
+    expect(lane()).toHaveAttribute('data-selected', 'true');
     expect(badge()).toHaveAccessibleName('No comments yet');
+    // Pointed at, it keeps the darker mark rather than the light one.
+    fireEvent.mouseEnter(header());
+    expect(lane()).toHaveClass('delta-board-threads-open');
+    expect(lane()).not.toHaveClass('delta-board-hovered');
+    expect(lane()).not.toHaveAttribute('data-hovered');
+    fireEvent.mouseLeave(header());
 
     await user.type(commentInput(), 'Who owns this?{Control>}{Enter}{/Control}');
     await waitFor(() => expect(shownComments()).toEqual(['person: Who owns this?']));
@@ -438,10 +582,10 @@ describe('BoardPane comments', () => {
     );
     await waitFor(() => expect(badge()).toHaveAttribute('data-state', 'awaiting'));
 
-    // The badge acts on the comments alone: it does not select the lane.
+    // Closed by its badge, the drawer leaves the lane selected.
     await user.click(badge() as HTMLElement);
     expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
-    expect(header()).not.toHaveAttribute('data-selected');
+    expect(lane()).toHaveAttribute('data-selected', 'true');
     expect(screen.getAllByTestId('board-comment-badge')).toHaveLength(1);
 
     // Left open, it is open again after a reload.
@@ -463,11 +607,8 @@ describe('BoardPane comments', () => {
 
     expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('End');
     expect(commentInput()).toHaveFocus();
-    // Threads puts the toolbar away, as the toolbar's other buttons do, and
-    // the node is marked as the drawer's instead.
-    expect(node('End')).not.toHaveAttribute('data-selected');
+    expect(node('End')).toHaveAttribute('data-selected', 'true');
     expect(node('End')).toHaveAttribute('data-threads-open', 'true');
-    expect(screen.queryByTestId('board-node-toolbar')).not.toBeInTheDocument();
     // The drawing stays in view above the drawer.
     expect(screen.getByTestId('board-view')).toBeInTheDocument();
 
@@ -475,15 +616,15 @@ describe('BoardPane comments', () => {
     expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
     expect(screen.getByTestId('board-view')).toHaveFocus();
 
-    // A badge opens the drawer on its edge, leaving the selection as it was.
+    // A badge opens the drawer on its edge, and selects it.
     click(flowNode(node('End')));
     await user.click(edgeBadge('e1') as HTMLElement);
     expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Middle → End');
     expect(await within(drawer()).findByText('Is this arrow right?')).toBeInTheDocument();
     expect(
       document.querySelector('[data-testid="board-edge-arrow"][data-edge="e1"]'),
-    ).not.toHaveAttribute('data-selected');
-    expect(node('End')).toHaveAttribute('data-selected', 'true');
+    ).toHaveAttribute('data-selected', 'true');
+    expect(node('End')).not.toHaveAttribute('data-selected');
 
     // Esc on the drawing closes it too.
     click(flowNode(node('Start')));
@@ -669,9 +810,8 @@ describe('BoardPane comments', () => {
     await waitFor(() => expect(posted).toHaveLength(1));
     await screen.findByText('Finish');
 
-    click(flowNode(node('Middle')));
-    // Opened by its badge, the drawer leaves the node selected, for Delete to
-    // act on were it to reach the board.
+    // Opened by its badge, the drawer has the node selected, for Delete to act on
+    // were it to reach the board.
     await user.click(nodeBadge('Middle') as HTMLElement);
     expect(commentInput()).toHaveFocus();
     await user.keyboard('ab{Control>}z{/Control}{Delete}{Backspace}');

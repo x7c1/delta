@@ -29,8 +29,16 @@ export interface BoardComments {
   reveal: CommentReveal | null;
   /** Whether the drawer is open as the reader left it on an earlier visit. */
   restored: boolean;
-  /** Open the drawer on a node, an edge, a lane or a group. */
-  open: (item: BoardItem) => void;
+  /**
+   * Each new object asks for the focus in the drawer's input; `null` when the
+   * drawer was opened without taking it.
+   */
+  focus: object | null;
+  /**
+   * Open the drawer on a node, an edge, a lane or a group, with the focus in its
+   * input unless `focus` is false.
+   */
+  open: (item: BoardItem, options?: { focus: boolean }) => void;
   /** Close the drawer. */
   close: () => void;
   /**
@@ -47,6 +55,7 @@ interface DrawerState {
   item: BoardItem | null;
   reveal: CommentReveal | null;
   restored: boolean;
+  focus: object | null;
   height: number | null;
 }
 
@@ -73,15 +82,15 @@ export function useBoardComments(
     const kept = path === null ? null : keptView(sessionId, path);
     const item = kept?.comments ?? null;
     const height = kept?.commentsHeight ?? null;
-    return { key, item, reveal: null, restored: item !== null, height };
+    return { key, item, reveal: null, restored: item !== null, focus: null, height };
   };
   const [drawer, setDrawer] = useState(left);
   if (drawer.key !== key) {
     setDrawer(left());
   }
   const change = useCallback(
-    (item: BoardItem | null, reveal: CommentReveal | null) => {
-      setDrawer((drawer) => ({ ...drawer, key, item, reveal, restored: false }));
+    (item: BoardItem | null, reveal: CommentReveal | null, focus: object | null) => {
+      setDrawer((drawer) => ({ ...drawer, key, item, reveal, restored: false, focus }));
       if (path !== null) {
         keepView(sessionId, path, { comments: item });
       }
@@ -91,10 +100,11 @@ export function useBoardComments(
   const threads = useMemo(() => query.data?.threads ?? [], [query.data]);
   const badges = useMemo(() => commentBadges(threads), [threads]);
   const open = useCallback(
-    (item: BoardItem) => change(item, { item, comment: null, keepZoom: true }),
+    (item: BoardItem, { focus }: { focus: boolean } = { focus: true }) =>
+      change(item, { item, comment: null, keepZoom: true }, focus ? {} : null),
     [change],
   );
-  const close = useCallback(() => change(null, null), [change]);
+  const close = useCallback(() => change(null, null, null), [change]);
   const resize = useCallback(
     (height: number | null) => {
       setDrawer((drawer) => ({ ...drawer, height }));
@@ -108,7 +118,7 @@ export function useBoardComments(
   useEffect(() => {
     if (request !== null && request.sessionId === sessionId && request.path === path) {
       const { item, comment } = request;
-      change(item, { item, comment, keepZoom: false });
+      change(item, { item, comment, keepZoom: false }, {});
       useCommentsRequestStore.setState({ request: null });
     }
   }, [request, sessionId, path, change]);
@@ -116,6 +126,6 @@ export function useBoardComments(
   const shown =
     item !== null && board !== undefined && itemName(board, item) !== null ? item : null;
   const reveal = shown === null ? null : drawer.reveal;
-  const { restored, height } = drawer;
-  return { threads, badges, shown, reveal, restored, open, close, height, resize };
+  const { restored, focus, height } = drawer;
+  return { threads, badges, shown, reveal, restored, focus, open, close, height, resize };
 }
