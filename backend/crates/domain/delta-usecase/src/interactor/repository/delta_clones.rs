@@ -19,7 +19,7 @@ const REPOS_DIR: &str = "repos";
 
 /// The directory of Delta's clones under Delta's home `home`:
 /// `<home>/repos`.
-pub(super) fn repos_dir(home: &str) -> String {
+pub(in crate::interactor) fn repos_dir(home: &str) -> String {
     join(home, REPOS_DIR)
 }
 

@@ -41,6 +41,13 @@ pub trait SessionHistoryStore: Send + Sync {
     /// normalisation is needed at this layer).
     async fn cwd_exists(&self, path: &str) -> Result<bool>;
 
+    /// Whether some session Delta still lists — closed ones included — has
+    /// `path` as its repository (`session.repo_root`) or its working
+    /// directory (`session.cwd`): what makes one of Delta's clones in use.
+    ///
+    /// The path is compared verbatim; resolving it is the caller's job.
+    async fn dir_used_by_session(&self, path: &str) -> Result<bool>;
+
     /// One row per `(repo_root, clone_path)` pair in the session history, for
     /// the Repository tab.
     ///
@@ -87,6 +94,10 @@ impl SessionHistoryStore for Box<dyn SessionStore> {
 
     async fn cwd_exists(&self, path: &str) -> Result<bool> {
         (**self).cwd_exists(path).await
+    }
+
+    async fn dir_used_by_session(&self, path: &str) -> Result<bool> {
+        (**self).dir_used_by_session(path).await
     }
 
     async fn repository_clone_rows(

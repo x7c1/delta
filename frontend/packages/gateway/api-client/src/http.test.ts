@@ -109,10 +109,14 @@ describe('ApiClient', () => {
     // The removal is a `DELETE` on `/api/sessions/{id}` — the resource, not an
     // action sub-path like open/close — so the verb and the URL are both part
     // of the contract.
-    const fetchFn = vi.fn().mockResolvedValue(noContent());
+    const answer = {
+      removed: [{ kind: 'clone', target: '/h/repos/x7c1/delta' }],
+      kept: [],
+    };
+    const fetchFn = vi.fn().mockResolvedValue(jsonResponse(answer));
     const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
 
-    await expect(client.deleteSession('sess-1')).resolves.toBeUndefined();
+    await expect(client.deleteSession('sess-1')).resolves.toEqual(answer);
 
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/sessions/sess-1',

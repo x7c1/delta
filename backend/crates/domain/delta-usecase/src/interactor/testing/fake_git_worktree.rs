@@ -10,7 +10,7 @@ use tokio::sync::Notify;
 use super::CallJournal;
 use crate::error::Result;
 use crate::ports::{
-    BranchDeletion, GitWorktree, RemoteBranches, WorktreeInspection, WorktreeRemoval,
+    BranchDeletion, CloneWork, GitWorktree, RemoteBranches, WorktreeInspection, WorktreeRemoval,
     WorktreeStartPoint,
 };
 
@@ -235,11 +235,19 @@ pub(crate) struct FakeGitWorktree {
     pub(crate) pruned: Mutex<Vec<String>>,
     /// The dirs passed to `forget_dir_trusted`, in order.
     pub(crate) forgotten: Mutex<Vec<String>>,
+    /// Dirs whose `forget_dir_trusted` fails with a git error (they are still
+    /// recorded in [`Self::forgotten`]).
+    pub(crate) forget_failures: Mutex<Vec<String>>,
     /// Scripted `inspect_worktree` answers, keyed by path. A path absent from
     /// the map is not a worktree git knows (`None`).
     pub(crate) inspections: Mutex<Vec<(String, WorktreeInspection)>>,
     /// The `(repo_root, path)` of every `force_remove_worktree` call, in order.
     pub(crate) force_removed: Mutex<Vec<(String, String)>>,
+    /// Scripted `clone_work` answers, keyed by clone path. A path absent from
+    /// the map holds no work (`None`).
+    pub(crate) clone_work_script: Mutex<Vec<(String, Scripted<Option<CloneWork>>)>>,
+    /// The paths `clone_work` was asked about, in order.
+    pub(crate) clone_work_calls: Mutex<Vec<String>>,
     /// `remove_worktree <path>`, in order, in a log a test may share with
     /// other fakes (see [`CallJournal`]).
     pub(crate) journal: CallJournal,
@@ -456,6 +464,21 @@ impl FakeGitWorktree {
                 dirty,
             },
         ));
+        self
+    }
+
+    /// Make `forget_dir_trusted(dir)` fail.
+    pub(crate) fn with_forget_failure(self, dir: &str) -> Self {
+        self.forget_failures.lock().unwrap().push(dir.to_owned());
+        self
+    }
+
+    /// Script `clone_work(path)` to answer `answer`.
+    pub(crate) fn with_clone_work(self, path: &str, answer: Scripted<Option<CloneWork>>) -> Self {
+        self.clone_work_script
+            .lock()
+            .unwrap()
+            .push((path.to_owned(), answer));
         self
     }
 
@@ -775,6 +798,15 @@ impl GitWorktree for FakeGitWorktree {
 
     async fn forget_dir_trusted(&self, dir: &str) -> Result<()> {
         self.forgotten.lock().unwrap().push(dir.to_owned());
+        if self
+            .forget_failures
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|d| d == dir)
+        {
+            return Err(crate::error::Error::Git("forget trust failed".into()));
+        }
         Ok(())
     }
 
@@ -794,5 +826,10 @@ impl GitWorktree for FakeGitWorktree {
             .unwrap()
             .push((repo_root.to_owned(), path.to_owned()));
         Ok(())
+    }
+
+    async fn clone_work(&self, path: &str) -> Result<Option<CloneWork>> {
+        self.clone_work_calls.lock().unwrap().push(path.to_owned());
+        scripted(&self.clone_work_script, path, None).into_result("clone work")
     }
 }

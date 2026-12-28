@@ -8,8 +8,8 @@ use serde::Deserialize;
 
 use delta_usecase::{SessionId, ThreadId};
 use delta_wire::rest::{
-    WireMessagesResponse, WireSendsResponse, WireSessionListItem, WireSessionsResponse,
-    WireThreadsResponse,
+    WireMessagesResponse, WireRemoveSessionResponse, WireSendsResponse, WireSessionListItem,
+    WireSessionsResponse, WireThreadsResponse,
 };
 
 use crate::state::AppState;
@@ -131,9 +131,11 @@ pub(crate) async fn close_session(
 /// the git worktree Delta created for the session and its `delta-<id>` branch
 /// **when they hold no work**: a worktree with modified or untracked files and
 /// a branch that is not merged are kept, as is a branch the session was
-/// started on rather than one Delta cut for it. The agent's own transcript and
-/// state files are never touched. What was removed and what was kept is logged
-/// at `info`; the response carries no body either way, and a kept item never
+/// started on rather than one Delta cut for it. Then Delta's own clone the
+/// session worked from (under Delta's home) goes when no listed session uses
+/// it any more and it holds no work. The agent's own transcript and state
+/// files are never touched. What was removed and what was kept is logged at
+/// `info` and answered (`WireRemoveSessionResponse`, `200`); a kept item never
 /// refuses the removal.
 ///
 /// Only a session that is neither open nor still starting can be removed — the
@@ -148,12 +150,13 @@ pub(crate) async fn close_session(
 pub(crate) async fn delete_session(
     State(state): State<AppState>,
     Path(id): Path<String>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Json<WireRemoveSessionResponse>, ApiError> {
     let id = SessionId::from(id);
     let removal = state.interactor().delete_session(&id).await?;
     tracing::info!(session_id = %id, "removed session; {removal}");
+    let response = WireRemoveSessionResponse::new(&id, removal);
     state.broadcast([delta_usecase::SessionEvent::SessionRemoved { session_id: id }]);
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(response))
 }
 
 /// `POST /api/sessions/{id}/interrupt` — abort a session's in-flight turn.

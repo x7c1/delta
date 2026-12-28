@@ -288,6 +288,41 @@ async fn recent_workdirs_returns_requested_workdir_not_worktree_cwd() {
     );
 }
 
+#[tokio::test]
+async fn dir_used_by_session_matches_a_repo_root_or_a_cwd_of_any_listed_session() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let id = SessionId::from("sess-worktree");
+    store
+        .insert_spawning_session(SpawningSession {
+            repo_root: Some("/home/u/.delta/repos/x7c1/delta"),
+            requested_workdir: Some("/home/u/.delta/repos/x7c1/delta"),
+            ..spawning_session(&id, "/home/u/.delta/worktrees/x7c1-delta-sess-worktree")
+        })
+        .await
+        .unwrap();
+    store
+        .register_session(NewSession {
+            cwd: "/home/u/.delta/repos/x7c1/other".into(),
+            ..new_session_with("sess-plain")
+        })
+        .await
+        .unwrap();
+
+    for (path, expected) in [
+        ("/home/u/.delta/repos/x7c1/delta", true),
+        ("/home/u/.delta/repos/x7c1/other", true),
+        ("/home/u/.delta/worktrees/x7c1-delta-sess-worktree", true),
+        ("/home/u/.delta/repos/x7c1", false),
+        ("/home/u/.delta/repos/x7c1/delta/sub", false),
+    ] {
+        assert_eq!(
+            store.dir_used_by_session(path).await.unwrap(),
+            expected,
+            "{path}"
+        );
+    }
+}
+
 /// Register a session and stamp one message at `activity_at`, so its recency
 /// (last activity) is fully controlled regardless of wall-clock registration
 /// time. Returns the session id for assertions.

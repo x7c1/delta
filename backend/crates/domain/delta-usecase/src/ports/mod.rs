@@ -16,6 +16,8 @@ mod board_credential_issuer;
 pub use board_credential_issuer::BoardCredentialIssuer;
 mod branch_deletion;
 pub use branch_deletion::BranchDeletion;
+mod clone_work;
+pub use clone_work::CloneWork;
 mod comms_direction;
 pub use comms_direction::CommsDirection;
 mod comms_entry;
