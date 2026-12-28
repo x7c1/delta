@@ -1,5 +1,6 @@
 //! Removing a closed session from Delta's list, with the worktree and branch
-//! Delta created for it when they hold no work.
+//! Delta created for it, and Delta's clone it worked from, when they hold no
+//! work.
 
 use delta_model::{Session, SessionId, SessionStatus};
 
@@ -20,8 +21,8 @@ where
     G: GitWorktree,
 {
     /// Delete a closed session's rows, taking it off the session list for good,
-    /// and remove the worktree and branch Delta created for it when they hold
-    /// no work.
+    /// and remove the worktree and branch Delta created for it, and Delta's
+    /// clone it worked from, when they hold no work.
     ///
     /// **A session owns the worktree and the branch Delta created for it, and
     /// Delta never destroys the user's work.** The `session` row goes and the
@@ -29,9 +30,12 @@ where
     /// permission requests, subagents, the sync cursor). Then, if the session
     /// ran in a worktree Delta created, that worktree is removed when it is
     /// clean and its `delta-<session id>` branch deleted when it is merged —
-    /// see [`InteractorCore::remove_owned_worktree`] for the exact rule. Whatever holds
-    /// work is kept and reported in the returned [`SessionRemoval`], for the
-    /// transport to log. The agent's own
+    /// see [`InteractorCore::remove_owned_worktree`] for the exact rule. After
+    /// them, the clone in Delta's home the session worked from is removed when
+    /// no listed session uses it any more and it holds no work — see
+    /// [`InteractorCore::remove_unused_delta_clone`]; a clone the user made is
+    /// never touched. Whatever holds work is kept and reported in the returned
+    /// [`SessionRemoval`], for the transport to log and answer with. The agent's own
     /// transcript and state files (Claude Code's JSONL, Codex's thread) are
     /// never touched.
     ///
@@ -84,7 +88,7 @@ where
         // and a kept running entry would pin this doomed actor alive for the
         // process's lifetime.
         self.state.forget_turn();
-        Ok(self.core.remove_owned_worktree(self.id, &session).await)
+        Ok(self.core.remove_owned_disk_state(self.id, &session).await)
     }
 }
 
@@ -118,6 +122,22 @@ where
     W: Workspace,
     G: GitWorktree,
 {
+    /// The disk step of removing session `id` (whose row, `session`, is
+    /// already deleted): the worktree and branch Delta created for it
+    /// ([`Self::remove_owned_worktree`]), then Delta's clone it worked from
+    /// ([`Self::remove_session_delta_clone`]) — in that order, since removing
+    /// the session's worktree is what can leave the clone without one.
+    pub(in crate::interactor) async fn remove_owned_disk_state(
+        &self,
+        id: &SessionId,
+        session: &Session,
+    ) -> SessionRemoval {
+        let mut removal = self.remove_owned_worktree(id, session).await;
+        self.remove_session_delta_clone(id, session, &mut removal)
+            .await;
+        removal
+    }
+
     /// Remove the worktree and branch Delta created for session `id` (whose
     /// row, `session`, is already deleted) when they hold no work, and report
     /// what was removed and what was kept.

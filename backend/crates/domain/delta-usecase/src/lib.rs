@@ -71,7 +71,7 @@ pub use pane_token_minter::PaneTokenMinter;
 pub use ports::{
     pane_for, AssetDownloadError, AssetDownloader, AsyncEventReceiver, AsyncEventSink,
     BinaryDetector, BoardChangeAuthor, BoardChangeStore, BoardChangesRead, BoardCredential,
-    BoardCredentialIssuer, BoardLayoutStore, BranchDeletion, CloneRoot, CloneRootStore,
+    BoardCredentialIssuer, BoardLayoutStore, BranchDeletion, CloneRoot, CloneRootStore, CloneWork,
     CommentThreadRead, CommentThreadStore, CommentThreadSummary, CommsDirection, CommsEntry,
     CommsFrameKind, CommsLogSink, CreatedBoardStore, DirEntry, DirListing, DownloadProgress,
     ExternalOpener, FeedCause, GhCli, GitRepoInfo, GitWorktree, InstallError, InstalledApp,

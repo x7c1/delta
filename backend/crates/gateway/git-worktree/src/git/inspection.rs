@@ -54,7 +54,7 @@ impl Git {
 
 /// Whether `a` and `b` name the same directory once symlinks are resolved
 /// (git reports `/private/var/...` for a `/var/...` path on macOS).
-async fn same_dir(a: &str, b: &str) -> bool {
+pub(super) async fn same_dir(a: &str, b: &str) -> bool {
     match (
         tokio::fs::canonicalize(Path::new(a)).await,
         tokio::fs::canonicalize(Path::new(b)).await,

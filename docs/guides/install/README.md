@@ -209,6 +209,29 @@ are in one.
   them. On both macOS and Linux this is Ctrl, not Cmd. Browsers keep Ctrl-Tab
   for their own tabs, so this works in the desktop app only.
 
+## Removing sessions
+
+A closed session's **Remove** (in its card's menu) takes it off the list for
+good; **Settings → Storage → Remove old sessions** does the same for every
+closed session older than the age you pick. Each removal also cleans up what
+Delta made for the session and holds none of your work:
+
+- the worktree Delta created for it, when it has no uncommitted or untracked
+  changes, with its `~/.claude.json` trust entry, and its `delta-<session id>`
+  branch once that is merged;
+- Delta's own clone of the repository, under `~/.delta/repos/<owner>/<repo>`,
+  once no listed session — closed ones included, since a closed session can be
+  resumed — uses it any more and it holds no work: no worktree made from it,
+  no uncommitted changes, no unpushed commits, and no stash. A branch of a
+  pull request that was squash-merged, whose remote branch was deleted, still
+  counts as unpushed commits, so such a clone stays. Picking the same
+  repository again for a new session clones it again.
+
+A clone you made yourself — under a clone root you registered, or anywhere
+else — is never touched. The notice after **Remove**, and the result of
+**Remove old sessions**, say which clone was removed, or kept and why. The
+details are in [the API guide](../api/sessions.md#delete-apisessionsid).
+
 ## Removing everything
 
 Start in the app: **Settings → Storage → Erase everything** removes what Delta
@@ -216,14 +239,18 @@ created on this machine and holds none of your work, then stops:
 
 - every session, and Delta's tmux server with its socket file;
 - the clean worktrees under `~/.delta/worktrees/`, their `~/.claude.json`
-  trust entries, and the merged `delta-<session id>` branches (then
-  `~/.delta/worktrees/` and `~/.delta` themselves, once they are empty);
+  trust entries, and the merged `delta-<session id>` branches;
+- Delta's own clones under `~/.delta/repos/` that hold no work, as
+  [removing a session](#removing-sessions) judges it, with their trust
+  entries (then `~/.delta/worktrees/`, `~/.delta/repos/` and `~/.delta`
+  themselves, once they are empty);
 - Delta's files in the [data directory](#where-the-app-keeps-its-data), the
   [hook state file](#the-hook-state-file) included, then the directory itself
   once nothing else is left in it.
 
 It never deletes work: a worktree with uncommitted or untracked changes, an
-unmerged branch, and a branch Delta did not create are kept. Before you confirm,
+unmerged branch, a branch Delta did not create, and a clone of Delta's that
+holds work are kept. Before you confirm,
 the Erase block lists the worktrees that will stay and the branches of those
 worktrees that will stay, each with the reason; afterwards a browser is left
 showing what was kept, with the reason. The desktop app closes its window, lists

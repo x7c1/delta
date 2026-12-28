@@ -106,6 +106,8 @@ export type { PrunePreviewResponse } from './generated/PrunePreviewResponse';
 export type { SkippedSession } from './generated/SkippedSession';
 export type { SkipReason } from './generated/SkipReason';
 export type { KeptItem } from './generated/KeptItem';
+export type { RemovedItem } from './generated/RemovedItem';
+export type { RemoveSessionResponse } from './generated/RemoveSessionResponse';
 export type { KeepReason } from './generated/KeepReason';
 export type { DiskItemKind } from './generated/DiskItemKind';
 export type { EraseResponse } from './generated/EraseResponse';

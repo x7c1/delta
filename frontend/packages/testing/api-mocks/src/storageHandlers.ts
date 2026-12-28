@@ -102,6 +102,7 @@ export function storageHandlers({
           sessions: store.sessions.length,
           worktrees: [],
           branches: [],
+          clones: [],
           data_dir: mockStorage.data_dir,
         },
         kept: [],
@@ -183,6 +184,7 @@ export function storageHandlers({
         removed_ids: [],
         skipped: [],
         kept: [],
+        removed_clones: [],
       };
       for (const entry of pruneMatches(body.older_than_days, body.statuses ?? PRUNE_STATUSES)) {
         if (isLive(entry)) {

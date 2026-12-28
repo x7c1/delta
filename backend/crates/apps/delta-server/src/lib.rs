@@ -37,6 +37,8 @@ pub mod serve;
 mod socket_limits;
 mod state;
 mod storage_inventory;
+#[cfg(test)]
+mod test_support;
 pub mod token_file;
 mod trace_warning;
 mod version;
