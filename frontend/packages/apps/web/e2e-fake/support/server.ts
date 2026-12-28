@@ -488,6 +488,10 @@ export async function bootServer(): Promise<ServerHandle> {
             // the readiness poll look exactly where it listens.
             '--host',
             '127.0.0.1',
+            // The mock suite's dev server runs beside this one under
+            // `make -j4 check`, on a port of its own; Vite refuses a second dev
+            // process for the same project unless told not to.
+            '--bypass-lock',
           ],
           {
             cwd: WEB_DIR,
