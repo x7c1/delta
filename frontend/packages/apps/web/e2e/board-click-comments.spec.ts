@@ -14,7 +14,8 @@ async function putInLane(page: Page): Promise<void> {
     window.fetch = async (input, init) => {
       const response = await real(input, init);
       const url = input instanceof Request ? input.url : String(input);
-      if (!/\/board(\?|$)/.test(url)) {
+      // A poll that finds the board unchanged is answered with no body.
+      if (!/\/board(\?|$)/.test(url) || response.status !== 200) {
         return response;
       }
       const body = (await response.json()) as {
@@ -78,4 +79,43 @@ test('a double-click edits what it is on, and opens no comments', async ({ page 
   await expect(page.getByRole('textbox', { name: 'Node name' })).toBeFocused();
   await page.waitForTimeout(500);
   await expect(page.getByTestId('board-comment-drawer')).toHaveCount(0);
+});
+
+test('the toolbar goes once the pointer has left it and what it acts on, and the marks stay', async ({
+  page,
+}) => {
+  await useManualEventControl(page);
+  await putInLane(page);
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  await expect(page.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false');
+
+  for (const [item, toolbar] of [
+    [page.getByTestId('board-node').first(), page.getByTestId('board-node-toolbar')],
+    [page.getByTestId('board-lane-header'), page.getByTestId('board-lane-toolbar')],
+    [page.getByTestId('board-group-name'), page.getByTestId('board-group-toolbar')],
+    [page.getByTestId('board-edge-label').first(), page.getByTestId('board-edge-toolbar')],
+  ] as const) {
+    await item.click();
+    await expect(item).toHaveAttribute('data-threads-open', 'true');
+    // The view has come to rest beside the drawer.
+    await page.waitForTimeout(500);
+    await item.hover();
+    await page.waitForTimeout(1200);
+    await expect(toolbar).toHaveCSS('opacity', '1');
+
+    // On the toolbar it stays too, and so it does on the way there.
+    await toolbar.getByRole('button', { name: 'Threads' }).hover();
+    await page.waitForTimeout(1200);
+    await expect(toolbar).toHaveCSS('opacity', '1');
+
+    await page.getByTestId('board-comment-drawer').hover();
+    await expect(toolbar).toHaveCSS('opacity', '0');
+    await expect(toolbar).toHaveCSS('pointer-events', 'none');
+    await expect(item).toHaveAttribute('data-selected', 'true');
+
+    await item.hover();
+    await expect(toolbar).toHaveCSS('opacity', '1');
+  }
 });

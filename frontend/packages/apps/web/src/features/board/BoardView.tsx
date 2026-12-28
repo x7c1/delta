@@ -7,6 +7,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './board.css';
+import type { BoardEdge } from '@delta/wire-gen';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { labelCentre, RouteEdgeView, type Ground, type RouteFlowEdge } from './BoardEdgeView';
 import { BoardNodeView, type BoardFlowNode } from './BoardNodeView';
@@ -228,6 +229,14 @@ function groundAt(placed: PlacedBoard, point: Point): Ground | null {
     : null;
 }
 
+/** Whether `edge` leaves the node (`out`) or comes into it (`in`); `null` when neither. */
+function joinedTo(edge: BoardEdge, node: string | null): 'out' | 'in' | null {
+  if (node === null) {
+    return null;
+  }
+  return edge.from === node ? 'out' : edge.to === node ? 'in' : null;
+}
+
 /** How much more than its node a note input needs in view, px. */
 const NOTE_EDITOR_EXTRA = { width: MAX_TEXT_WIDTH, height: 110 };
 const NO_EXTRA = { width: 0, height: 0 };
@@ -264,7 +273,7 @@ const NO_EXTRA = { width: 0, height: 0 };
  * is brought into view when it is selected or edited, and so are a selected
  * node that goes to another lane or group and the name of a selected lane or group
  * that moves. The toolbars hide while an input is
- * open and while nodes glide.
+ * open, while nodes glide, and while the pointer is elsewhere (see `useIdleToolbar`).
  *
  * Mounted once per board (the pane keys it by session and path), so the view
  * fits the whole drawing, edge routes and labels included, when it is first
@@ -294,8 +303,9 @@ const NO_EXTRA = { width: 0, height: 0 };
  * selected item (see `useClickedComments`).
  *
  * The node under the pointer is marked lightly, as the selected one is, and
- * the edges joined to it are drawn in the accent colour, those leaving it
- * solid and those coming into it dashed (see board.css).
+ * the edges joined to either are drawn in the accent colour, those leaving it
+ * solid and those coming into it dashed (see board.css). An edge between the two
+ * is drawn as the one under the pointer has it.
  *
  * React Flow sets itself up in effects after the drawing is first committed:
  * until then edge labels are not drawn and a handle starts no connection. The
@@ -369,6 +379,7 @@ export function BoardView({
     }
   }, [editingOpen]);
 
+  const selectedNode = selected?.kind === 'node' ? selected.id : null;
   const editingNode =
     editing !== null && (editing.kind === 'label' || editing.kind === 'note') ? editing : null;
   const editingLane = editing?.kind === 'lane-name' ? editing.id : null;
@@ -453,25 +464,27 @@ export function BoardView({
             comments: badgeOf(comments, { kind: 'edge', id: edge.id }),
             commentsOpen: !removing && isEdge(comments.shown, edge.id),
             joined:
-              removing || hoveredNode === null
-                ? null
-                : edge.from === hoveredNode
-                  ? 'out'
-                  : edge.to === hoveredNode
-                    ? 'in'
-                    : null,
+              removing ? null : (joinedTo(edge, hoveredNode) ?? joinedTo(edge, selectedNode)),
           },
           ...(removing ? REMOVING_EDGE : {}),
         };
       }),
-    [placed, marked, selected, hoveredNode, editing, comments.shown, comments.badges],
+    [
+      placed,
+      marked,
+      selected,
+      selectedNode,
+      hoveredNode,
+      editing,
+      comments.shown,
+      comments.badges,
+    ],
   );
 
   // The node the selection or the open input is on, while it is on the board
   // and not being removed.
   const liveNode = (id: string | null) =>
     id === null || placed.removing.nodes.has(id) ? undefined : placed.layout.nodes.get(id);
-  const selectedNode = selected?.kind === 'node' ? selected.id : null;
   const selectedRect = liveNode(selectedNode);
   const focus = editingNode?.id ?? selectedNode;
   const focusRect = liveNode(focus);
@@ -722,6 +735,7 @@ export function BoardView({
           <ConnectionTarget placed={placed} />
           {selectedNode !== null && selectedRect !== undefined && toolbarShown && !posting && (
             <NodeToolbar
+              key={selectedNode}
               rect={selectedRect}
               lanes={lanes}
               groups={groups}
@@ -735,6 +749,7 @@ export function BoardView({
           )}
           {selectedEdge !== null && edgeAnchor !== undefined && toolbarShown && (
             <EdgeToolbar
+              key={selectedEdge}
               at={edgeAnchor}
               onThreads={() => comments.open({ kind: 'edge', id: selectedEdge })}
               onRemove={() => editor.remove({ kind: 'edge', id: selectedEdge })}
@@ -742,6 +757,7 @@ export function BoardView({
           )}
           {selectedLane !== undefined && laneName !== undefined && toolbarShown && !posting && (
             <LaneToolbar
+              key={selectedLane.id}
               rect={laneName}
               lane={selectedLane}
               groups={groups}
@@ -759,6 +775,7 @@ export function BoardView({
           )}
           {selectedGroup !== undefined && groupRects !== undefined && toolbarShown && !posting && (
             <GroupToolbar
+              key={selectedGroup.id}
               rect={groupRects.name}
               group={selectedGroup}
               groups={groups}

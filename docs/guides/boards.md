@@ -112,7 +112,9 @@ Drag the background to pan, scroll or pinch to zoom, and use the buttons in
 the bottom-left corner to zoom or fit the whole board in view. An arrow's
 label sits on a stretch of the arrow that no other arrow shares. Point at an
 arrow or its label to highlight that arrow in the accent colour, so you can
-tell which arrow a label belongs to.
+tell which arrow a label belongs to. Point at a node to highlight the arrows
+joined to it: those leaving it solid, those coming into it dashed. They stay
+highlighted while the node is selected.
 
 Delta places the nodes top to bottom along the arrows, routes the arrows
 around them, and sizes each node to its text. A board is fitted to the pane
@@ -204,7 +206,10 @@ You can change a board's nodes right on the drawing.
   (Add after), **Note**, on a board with lanes or groups the button for
   what the node is in (Lane, Group, or Lane or group, see
   [Moving a node](#moving-a-node-to-a-lane-or-a-group)), the thread icon (Threads) and **×** (Remove), each
-  icon named by its tooltip. Its comments open under the drawing at the same time
+  icon named by its tooltip. The toolbar goes a second after the pointer has left
+  both it and the node, so it does not cover the drawing; point at the node again to
+  bring it back. The toolbars of arrows, lanes and groups do the same. The node's
+  comments open under the drawing at the same time
   (see [Commenting on the board](#commenting-on-the-board)). Click empty space or
   press Escape to clear the selection, which closes them too. A node the pane cuts off is brought into view when you select
   or edit it.

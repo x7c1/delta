@@ -335,6 +335,30 @@ describe('BoardPane editing', () => {
     expect(arrow('e1')).not.toHaveAttribute('data-joined');
   });
 
+  it('keeps the edges joined to the selected node marked, beside those of the one under the pointer', async () => {
+    await showBoard(['Start', 'Middle', 'End', 'After']);
+    const joined = () =>
+      ['e0', 'e1', 'e2'].map((id) =>
+        document
+          .querySelector(`[data-testid="board-edge-arrow"][data-edge="${id}"]`)
+          ?.getAttribute('data-joined'),
+      );
+
+    fireEvent.mouseEnter(flowNode(node('Middle')));
+    click(flowNode(node('Middle')));
+    fireEvent.mouseLeave(flowNode(node('Middle')));
+    expect(joined()).toEqual(['in', 'out', null]);
+
+    // The edge between the two is marked as the node under the pointer has it.
+    fireEvent.mouseEnter(flowNode(node('End')));
+    expect(joined()).toEqual(['in', 'in', 'out']);
+    fireEvent.mouseLeave(flowNode(node('End')));
+    expect(joined()).toEqual(['in', 'out', null]);
+
+    click(emptySpace());
+    expect(joined()).toEqual([null, null, null]);
+  });
+
   describe('notes', () => {
     async function openNote(label: string) {
       const user = userEvent.setup();
