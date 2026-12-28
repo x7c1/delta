@@ -401,6 +401,11 @@ impl IntoResponse for ApiError {
                     // so this only fires against a hand-crafted request: `400`
                     // with no code, since no UI branches on it.
                     Error::InvalidRepositoryRef(_) => (StatusCode::BAD_REQUEST, None),
+                    // Something that is not a git workspace occupies the path
+                    // Delta's own clone of a repository takes: a conflict with
+                    // the state of the filesystem, as for a clone destination.
+                    // No route resolves Delta's clones yet, so no code.
+                    Error::DeltaCloneNotAGitWorkspace(_) => (StatusCode::CONFLICT, None),
                     // A remote branch/ref name git could parse as a flag (leading
                     // `-`) or carrying whitespace/control chars. The picker never
                     // produces one (names come from git's own branch listing), so

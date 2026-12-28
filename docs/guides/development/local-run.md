@@ -169,15 +169,16 @@ each other's way. (Both read the agents' own records — Claude Code's
 | Started by | the bundle `make desktop` builds and installs (the `.deb`, `Delta.app`) | `make dev` (browser) or `make desktop-dev` (desktop shell) |
 | Identifier | `io.github.x7c1.delta` | `io.github.x7c1.delta.dev` |
 | Data directory (database, settings, tmux config, session workdirs) | `<platform data dir>/io.github.x7c1.delta/` | `<platform data dir>/io.github.x7c1.delta.dev/` |
-| Git worktrees | `~/.delta/worktrees` | `~/.delta-dev/worktrees` |
+| Home (Delta's clones under `repos/`, git worktrees under `worktrees/`) | `~/.delta` | `~/.delta-dev` |
 | tmux socket | `io.github.x7c1.delta` | `io.github.x7c1.delta.dev` |
 | Port | the one recorded in the hook state file | 7878, pinned |
 | Stopped by | closing its window | `make down` (`make reset` also deletes the database); closing the `make desktop-dev` window stops only its server |
 
 `make dev` and `make desktop-dev` are two views of the **same** dev environment:
 `scripts/dev.sh` holds the identifier (which names the data directory and the
-tmux socket), the port and the worktree base for both, so a session spawned in the browser is listed in the dev desktop shell and
-the other way round. Only the frontend differs — Vite on port 5173 for `make
+tmux socket), the port and Delta's home (`DELTA_HOME`, holding Delta's clones
+and the worktrees) for both, so a session spawned in the browser is listed in
+the dev desktop shell and the other way round. Only the frontend differs — Vite on port 5173 for `make
 dev`, the SPA embedded in the shell (built by `make web-dist`) for `make
 desktop-dev`. They cannot run at the same time: both bind 127.0.0.1:7878, so
 each refuses to start while the other (or anything else) holds that port, with a
@@ -243,8 +244,8 @@ to it instead.
   `~/.local/share/io.github.x7c1.delta/` on Linux — the directory Tauri names
   the app data directory, so an install from before keeps its database. So the
   app starts with its own session list, not the one `make dev` shows. An
-  explicit `DELTA_DATA_DIR` still wins, and the worktree base
-  (`$HOME/.delta/worktrees`) and the transcript root (where Claude Code writes)
+  explicit `DELTA_DATA_DIR` still wins, and Delta's home
+  (`$HOME/.delta`, with the worktrees under it) and the transcript root (where Claude Code writes)
   keep their usual defaults.
 - **Port.** The app has no fixed port, so it never collides with a `make dev`
   server on 7878. It records the port it took in the hook state file (below) and

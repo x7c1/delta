@@ -99,11 +99,15 @@ without_board_commands() {
 PATH="$(without_board_commands "$PATH")"
 export PATH
 
-# Where sessions that ask for a git worktree get one. The installed app keeps
-# the server's default ($HOME/.delta/worktrees); the dev environment uses a
-# sibling root of its own, so neither environment's cleanup can reach the
-# other's worktrees. An explicit DELTA_WORKTREE_BASE wins.
-DELTA_WORKTREE_BASE="${DELTA_WORKTREE_BASE:-$HOME/.delta-dev/worktrees}"
+# Delta's home: where Delta keeps its own clones (<home>/repos) and, unless
+# DELTA_WORKTREE_BASE moves them, the worktrees sessions ask for
+# (<home>/worktrees). The installed app keeps the server's default
+# ($HOME/.delta); the dev environment uses a sibling of its own, so neither
+# environment's clones or cleanup can reach the other's. An explicit
+# DELTA_HOME wins, and an explicit DELTA_WORKTREE_BASE in the environment
+# still wins for the worktrees alone (the server inherits it from this shell).
+DELTA_HOME="${DELTA_HOME:-$HOME/.delta-dev}"
+DEV_WORKTREE_BASE="${DELTA_WORKTREE_BASE:-$DELTA_HOME/worktrees}"
 
 # The dev data directory, as the server resolves it: <platform data dir>/<identifier>,
 # where the platform data dir is ~/Library/Application Support on macOS and
@@ -392,11 +396,11 @@ desktop() {
   [ -x "$DESKTOP_DEV_BIN" ] ||
     die "$DESKTOP_DEV_BIN not found. Build it with 'make desktop-dev-build' (or run 'make desktop-dev')."
   log "Starting the dev desktop shell ($DEV_NAME) on 127.0.0.1:$DELTA_PORT"
-  log "Data directory: $DEV_DATA_DIR, tmux socket: $DELTA_TMUX_SOCKET, worktree base: $DELTA_WORKTREE_BASE"
+  log "Data directory: $DEV_DATA_DIR, tmux socket: $DELTA_TMUX_SOCKET, home: $DELTA_HOME, worktree base: $DEV_WORKTREE_BASE"
   log "Closing the window stops the server; its tmux sessions keep running until 'make down'."
   cd "$BACKEND_DIR"
   DELTA_PORT="$DELTA_PORT" \
-    DELTA_WORKTREE_BASE="$DELTA_WORKTREE_BASE" \
+    DELTA_HOME="$DELTA_HOME" \
     DELTA_TMUX_SOCKET="$DELTA_TMUX_SOCKET" \
     exec "$DESKTOP_DEV_BIN"
 }
@@ -429,7 +433,7 @@ up() {
     cd "$BACKEND_DIR"
     DELTA_PORT="$DELTA_PORT" \
       DELTA_IDENTIFIER="$DELTA_IDENTIFIER" \
-      DELTA_WORKTREE_BASE="$DELTA_WORKTREE_BASE" \
+      DELTA_HOME="$DELTA_HOME" \
       DELTA_TMUX_SOCKET="$DELTA_TMUX_SOCKET" \
       cargo run -p delta-server >"$SERVER_LOG" 2>&1
   ) &

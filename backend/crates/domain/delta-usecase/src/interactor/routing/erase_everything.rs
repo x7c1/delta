@@ -53,8 +53,10 @@ where
     ///    knows goes (with its trust entry), a dirty or unregistered one is
     ///    kept. Their branches are never touched, and a worktree a removed
     ///    session already kept is not reported twice. The worktree base itself is
-    ///    then removed when it is empty, and so is `base_parent` (the transport
-    ///    passes `~/.delta` when the base is the default `~/.delta/worktrees`).
+    ///    then removed when it is empty, and so is `home` (the transport passes
+    ///    Delta's home when the base is the default `<home>/worktrees`). A home
+    ///    that still holds anything — Delta's clones under `<home>/repos`
+    ///    included, which erasing does not remove — stays.
     ///
     /// Nothing here fails the erase for one item: a session that vanished
     /// meanwhile is skipped, and every other failure is logged at `warn` and
@@ -65,11 +67,7 @@ where
     ///
     /// The events closing the sessions produced are not returned: the server
     /// stops right after this, and every browser with it.
-    pub async fn erase_everything(
-        &self,
-        now: Instant,
-        base_parent: Option<&str>,
-    ) -> Result<EraseReport> {
+    pub async fn erase_everything(&self, now: Instant, home: Option<&str>) -> Result<EraseReport> {
         self.close_every_session(now).await?;
         if let Err(err) = self.tmux.kill_server().await {
             tracing::warn!(error = %crate::with_causes(&err), "killing Delta's tmux server failed; erasing the rest");
@@ -77,7 +75,7 @@ where
         let mut report = EraseReport::default();
         self.remove_every_session(now, &mut report).await?;
         self.remove_leftover_worktrees(&mut report).await?;
-        self.remove_empty_worktree_base(base_parent).await;
+        self.remove_empty_worktree_base(home).await;
         tracing::info!(
             sessions = report.removed_sessions.len(),
             removed = report.removed.len(),
@@ -170,10 +168,10 @@ where
         Ok(())
     }
 
-    /// Remove the worktree base when it is empty, then `base_parent` when that
-    /// is empty too. A directory still holding anything stays.
-    async fn remove_empty_worktree_base(&self, base_parent: Option<&str>) {
-        for dir in std::iter::once(self.worktree_base.as_str()).chain(base_parent) {
+    /// Remove the worktree base when it is empty, then `home` when that is
+    /// empty too. A directory still holding anything stays.
+    async fn remove_empty_worktree_base(&self, home: Option<&str>) {
+        for dir in std::iter::once(self.worktree_base.as_str()).chain(home) {
             match self.workspace.remove_empty_dir(dir).await {
                 Ok(true) => tracing::info!(dir, "removed the emptied directory"),
                 Ok(false) => {

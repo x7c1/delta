@@ -90,6 +90,7 @@ async fn a_new_session_send_round_trips_through_tmux_and_the_fake_binary() {
     let config = Config {
         identifier: tmux_socket.clone(),
         data_dir: temp.path().to_string_lossy().into_owned(),
+        home: temp.path().join("home").to_string_lossy().into_owned(),
         worktree_base: temp.path().join("worktrees").to_string_lossy().into_owned(),
         tmux_socket: tmux_socket.clone(),
         auth_token: AUTH_TOKEN.into(),

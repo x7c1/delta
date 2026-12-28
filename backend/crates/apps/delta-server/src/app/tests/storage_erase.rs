@@ -23,11 +23,18 @@ const PLANTED: [&str; 5] = [
 /// on a tmux socket no other test or server uses, with [`PLANTED`] in its data
 /// directory.
 async fn erasable_state(root: &Path) -> AppState {
+    erasable_state_with(root, &root.join("home"), &root.join("worktrees")).await
+}
+
+/// [`erasable_state`] with Delta's home at `home` and the worktree base at
+/// `worktree_base`.
+async fn erasable_state_with(root: &Path, home: &Path, worktree_base: &Path) -> AppState {
     let data_dir = root.join("data");
     let socket = format!("delta-test-erase-{}", uuid::Uuid::new_v4().simple());
     let config = Config {
         data_dir: data_dir.to_string_lossy().into_owned(),
-        worktree_base: root.join("worktrees").to_string_lossy().into_owned(),
+        home: home.to_string_lossy().into_owned(),
+        worktree_base: worktree_base.to_string_lossy().into_owned(),
         tmux_socket: socket,
         ..test_config()
     };
@@ -122,4 +129,62 @@ async fn a_second_erase_is_a_conflict() {
         second.1
     };
     assert_eq!(refused["code"], "erase_in_progress");
+}
+
+/// Erase everything through the route, which must succeed.
+async fn erase(state: &AppState) {
+    let (status, body) = request_json(state, "POST", "/api/storage/erase", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+/// Delta's home goes with the emptied worktree base when the base is the
+/// default one under it.
+#[tokio::test]
+async fn erasing_removes_an_emptied_home_holding_the_worktree_base() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    std::fs::create_dir_all(home.join("worktrees")).unwrap();
+    let state = erasable_state_with(root.path(), &home, &home.join("worktrees")).await;
+
+    erase(&state).await;
+
+    assert!(!home.exists(), "the empty home is gone");
+}
+
+/// A home still holding Delta's clones stays: erasing does not remove them.
+#[tokio::test]
+async fn erasing_keeps_a_home_that_still_holds_deltas_clones() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    std::fs::create_dir_all(home.join("worktrees")).unwrap();
+    std::fs::create_dir_all(home.join("repos/x7c1/delta/.git")).unwrap();
+    let state = erasable_state_with(root.path(), &home, &home.join("worktrees")).await;
+
+    erase(&state).await;
+
+    assert!(!home.join("worktrees").exists(), "the empty base is gone");
+    assert!(
+        home.join("repos/x7c1/delta/.git").exists(),
+        "the clone stays"
+    );
+}
+
+/// With the worktree base moved elsewhere, the home is not its parent, so
+/// erasing leaves it alone even when it is empty.
+#[tokio::test]
+async fn erasing_keeps_the_home_when_the_worktree_base_is_elsewhere() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    let base = root.path().join("elsewhere/worktrees");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&base).unwrap();
+    let state = erasable_state_with(root.path(), &home, &base).await;
+
+    erase(&state).await;
+
+    assert!(!base.exists(), "the empty base is gone");
+    assert!(
+        home.exists(),
+        "the home is not the base's parent, so it stays"
+    );
 }

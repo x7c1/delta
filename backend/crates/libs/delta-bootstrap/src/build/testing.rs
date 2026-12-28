@@ -5,6 +5,7 @@ pub(crate) fn test_config(dir: &tempfile::TempDir) -> Config {
     Config {
         identifier: DEFAULT_IDENTIFIER.into(),
         data_dir: dir.path().to_string_lossy().into_owned(),
+        home: dir.path().join("home").to_string_lossy().into_owned(),
         worktree_base: "/tmp/delta-worktrees".into(),
         tmux_socket: DEFAULT_IDENTIFIER.into(),
         auth_token: "test-token".into(),

@@ -171,6 +171,7 @@ where
             git_worktree,
             worktree_base: worktree_base.into(),
             transcript_root: None,
+            delta_home: None,
             session_settings_json: session_settings_json.into(),
             session_settings_path: session_settings_path.into(),
             session_settings_files: Vec::new(),
@@ -236,6 +237,23 @@ where
             );
         };
         core.session_settings_files = files;
+        let core = Arc::new(core);
+        let sessions = SessionRegistry::new(&core);
+        Self { core, sessions }
+    }
+
+    /// Keep Delta's own clones under `home` (`<home>/repos/<owner>/<repo>`):
+    /// the Repository tab lists them, and `locate_delta_clone` resolves
+    /// `owner/repo` there. The composition root passes `Config::home`;
+    /// a configuration that never calls this (the default constructor, the
+    /// domain tests) has no such clones. Same constraint as
+    /// [`Self::with_launch_config`]: must run before any session actor is
+    /// spawned.
+    pub fn with_delta_home(self, home: impl Into<String>) -> Self {
+        let Ok(mut core) = Arc::try_unwrap(self.core) else {
+            panic!("with_delta_home must be called before any session actor is spawned");
+        };
+        core.delta_home = Some(home.into());
         let core = Arc::new(core);
         let sessions = SessionRegistry::new(&core);
         Self { core, sessions }

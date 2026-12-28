@@ -37,13 +37,22 @@ pub struct Config {
     /// The directory every file Delta writes lives in; [`Self::data_layout`]
     /// derives each path.
     pub data_dir: String,
+    /// Delta's home (`DELTA_HOME`, default `$HOME/.delta`): the directory
+    /// holding Delta's own clones (`<home>/repos/<owner>/<repo>`) and, unless
+    /// `DELTA_WORKTREE_BASE` moves them, its worktrees
+    /// (`<home>/worktrees`, [`Self::worktree_base`]).
+    ///
+    /// Outside [`Self::data_dir`] for the same reason as the worktrees: the
+    /// clones are repositories the user's sessions work from, so they sit in a
+    /// neutral location no other repository tree encloses.
+    pub home: String,
     /// Base directory for per-session git worktrees
     /// (`<base>/<org>-<repo>-<session-id>`, where `<org>-<repo>` is the
     /// repository-identity slug; an origin-less local clone falls back to
     /// `<base>/<repo>-<session-id>`).
     ///
     /// Deliberately a *neutral* location outside any repository tree (default
-    /// `$HOME/.delta/worktrees`), not under [`Self::data_dir`]:
+    /// `<home>/worktrees`, see [`Self::home`]), not under [`Self::data_dir`]:
     /// Claude Code walks up from its cwd discovering `CLAUDE.md` and
     /// `.claude/settings.json`, so a worktree nested inside another repo would
     /// inherit that repo's `CLAUDE.md` (a blocking external-import prompt) and
@@ -196,6 +205,7 @@ mod tests {
         Config {
             identifier: DEFAULT_IDENTIFIER.into(),
             data_dir: "/data/delta".into(),
+            home: "/home/u/.delta".into(),
             worktree_base: "/home/u/.delta/worktrees".into(),
             tmux_socket: DEFAULT_IDENTIFIER.into(),
             auth_token: "tok".into(),

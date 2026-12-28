@@ -9,11 +9,11 @@ use std::path::{Path, PathBuf};
 use super::{display, snapshots_of, StorageInventory};
 
 impl StorageInventory {
-    /// `~/.delta` when the worktree base is the default `~/.delta/worktrees`,
-    /// for erasing to remove once it is empty; `None` for a base the user
-    /// chose.
-    pub(crate) fn worktree_base_parent(&self) -> Option<&str> {
-        self.worktree_base_parent.as_deref()
+    /// Delta's home when the worktree base is the default `<home>/worktrees`,
+    /// for erasing to remove once it is empty; `None` when
+    /// `DELTA_WORKTREE_BASE` moved the worktrees elsewhere.
+    pub(crate) fn erasable_home(&self) -> Option<&str> {
+        self.erasable_home.as_deref()
     }
 
     /// The data directory, as reported to the browser.
