@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import type { Send } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import type { NewSessionLaunch } from '../../store/liveStore';
 import { confirmLaunchTrust } from '../launch-trust/confirmLaunchTrust';
@@ -30,15 +31,24 @@ export type NewSessionSend = NewSessionLaunch & { text: string };
  * confirmation sends nothing. Resolves to whether the send went out, so the
  * caller removes the row it replaces only when there is a fresh attempt to
  * replace it with.
+ *
+ * `onAccepted` runs once the server has accepted the send, with the accepted
+ * send (the new session's id and `main` thread among it) — the place for a
+ * step that needs the new session, as Retry's carrying over of the sends
+ * queued behind the first. It does not run when the POST is refused.
  */
 export function useNewSessionSend(): (
   send: NewSessionSend,
+  onAccepted?: (accepted: Send) => Promise<void> | void,
 ) => Promise<boolean> {
   const submitSend = useSubmitSend();
   const client = useApiClient();
 
   return useCallback(
-    async ({ text, ...launch }: NewSessionSend) => {
+    async (
+      { text, ...launch }: NewSessionSend,
+      onAccepted?: (accepted: Send) => Promise<void> | void,
+    ) => {
       const trimmed = text.trim();
       if (!trimmed) {
         return false;
@@ -51,9 +61,12 @@ export function useNewSessionSend(): (
         target: { kind: 'new-session', ...launch },
         text: trimmed,
         body: newSessionSendBody(trimmed, launch, decision),
-      }).catch(() => {
-        // Already surfaced as a failed chip by the submission path.
-      });
+      }).then(
+        (accepted) => onAccepted?.(accepted),
+        () => {
+          // Already surfaced as a failed chip by the submission path.
+        },
+      );
       return true;
     },
     [client, submitSend],

@@ -5,6 +5,7 @@ import type {
   PruneSessionsRequest,
   PruneSessionsResponse,
   RemoveWorktreeRequest,
+  StorageDeltaClonesResponse,
   StorageResponse,
   StorageWorktreesResponse,
 } from '@delta/wire-gen';
@@ -34,6 +35,16 @@ export class StorageEndpoints extends ReleaseEndpoints {
    */
   getStorageWorktrees(): Promise<StorageWorktreesResponse> {
     return this.request<StorageWorktreesResponse>('/api/storage/worktrees');
+  }
+
+  /**
+   * `GET /api/storage/delta-clones` — every clone under Delta's home, sorted
+   * by path, with what erasing everything would do to it: `kept_reason` is
+   * `null` for a clone erasing removes, and says why for one it keeps (it
+   * holds work, or git could not check it, `detail` then carrying the error).
+   */
+  getStorageDeltaClones(): Promise<StorageDeltaClonesResponse> {
+    return this.request<StorageDeltaClonesResponse>('/api/storage/delta-clones');
   }
 
   /**

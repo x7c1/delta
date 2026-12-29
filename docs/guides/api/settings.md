@@ -915,6 +915,54 @@ clean up. A worktree base that does not exist yet lists nothing.
 
 - **500** — the directory, the store or `git` could not be read.
 
+### `GET /api/storage/delta-clones`
+
+List every clone under Delta's home (`<home>/repos/<owner>/<repo>`, `DELTA_HOME`
+defaulting to `~/.delta`), sorted by path, with what
+[erasing everything](#post-apistorageerase) would do to it. The clones are the
+ones the erase itself considers, found the same way, and each is asked about as
+the erase asks once every session is gone: whether a worktree is still made
+from it, it has uncommitted changes, commits on no remote, or a stash. Nothing
+is changed. The browser shows the answer in the Erase everything preview,
+beside the worktrees and branches that stay.
+
+The question is asked now, before any worktree is removed, so a clone a
+session's worktree is still made from answers `worktree_left` even when the
+erase would remove that worktree (a clean one) first and then the clone. The
+preview therefore lists such a clone as following its worktrees rather than
+as staying.
+
+- `path` — the clone's path with symlinks resolved, as the erase reports it. An
+  `<owner>` or `<repo>` entry that is a symlink out of `repos/` leads to a clone
+  of the user's, not Delta's, and is not listed.
+- `kept_reason` — `null` when erasing would remove the clone, which holds no
+  work. Otherwise why it would stay, in the words the erase's own response
+  gives a kept clone's `reason` (see [below](#post-apistorageerase)):
+  `worktree_left`, `dirty`, `unpushed_commits`, `stash`, or `failed` when git
+  could not be asked.
+- `detail` — the error, for `kept_reason: "failed"`; `null` otherwise.
+
+Without a home, or with no clone in it, the list is empty.
+
+- **200**:
+
+  ```json
+  {
+    "clones": [
+      {
+        "path": "/home/u/.delta/repos/x7c1/delta",
+        "kept_reason": null,
+        "detail": null
+      },
+      {
+        "path": "/home/u/.delta/repos/x7c1/frieze",
+        "kept_reason": "unpushed_commits",
+        "detail": null
+      }
+    ]
+  }
+  ```
+
 ### `DELETE /api/storage/worktrees`
 
 Remove one directory under the worktree base that no listed session works in.

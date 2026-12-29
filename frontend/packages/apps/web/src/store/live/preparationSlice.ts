@@ -26,12 +26,12 @@ export interface PreparationSlice {
    * frame yet — a clone that has just started, or a page loaded mid-clone,
    * since the frames are never replayed.
    *
-   * Read only while the session's row says `preparing`: the server announces
-   * no event when the clone is done and the launch starts, so an entry can
-   * outlive that moment, and it is the row's status (refetched on the next
-   * lifecycle event) that decides whether it is shown. The entry is dropped
-   * when the session's start ends — it registers, fails or is removed — so the
-   * map holds only sessions still on their way up.
+   * Read only while the session's row says `preparing`. The entry is dropped
+   * as soon as the session leaves `preparing` (`preparation_finished`, which
+   * the server sends as the session's launch starts, before the row is
+   * refetched), and when the session's start ends any other way — it
+   * registers, fails or is removed — so the map holds only sessions still
+   * waiting for their clone.
    */
   preparation: Record<SessionId, PreparationProgress>;
 }
@@ -63,14 +63,21 @@ export const reducePreparationProgress: EventReducer<
 });
 
 /**
- * The session's start ended — it bound, it failed (the clone included), or it
- * was removed — so its clone progress has nothing left to describe.
+ * The session's clone has nothing left to describe: the session left
+ * `preparing` (the clone landed and its launch started), or its start ended
+ * otherwise — it bound, it failed (the clone included), or it was removed.
  */
 export function reducePreparationEnded(
   state: PreparationState,
   event: Extract<
     SessionEvent,
-    { kind: 'session_registered' | 'spawn_failed' | 'session_removed' }
+    {
+      kind:
+        | 'preparation_finished'
+        | 'session_registered'
+        | 'spawn_failed'
+        | 'session_removed';
+    }
   >,
 ): PreparationState | Partial<PreparationState> {
   if (!(event.session_id in state.preparation)) {

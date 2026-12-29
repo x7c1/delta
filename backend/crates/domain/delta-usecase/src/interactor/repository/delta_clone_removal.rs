@@ -1,7 +1,8 @@
 //! Removing Delta's own clones (`<home>/repos/<owner>/<repo>`) once no listed
 //! session uses them and they hold no work — the clone step shared by the
 //! three ways sessions are removed: a single removal, the bulk removal of old
-//! sessions, and erasing everything.
+//! sessions, and erasing everything — and the preview of what erasing would
+//! do to each.
 //!
 //! A clone the user made (under a registered clone root, or anywhere else) is
 //! never a candidate, and git is not asked anything about it.
@@ -10,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use delta_model::{Session, SessionId};
 
+use crate::delta_home_clone::DeltaHomeClone;
 use crate::interactor::InteractorCore;
 use crate::ports::{CloneWork, GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
 use crate::session_removal::{DiskItem, KeepReason, SessionRemoval};
@@ -27,6 +29,12 @@ pub(in crate::interactor) struct DeltaCloneCandidate {
     /// [`Self::path`] (a home reached through a symlink): another session
     /// may have recorded the clone the same way, so each is checked too.
     names: Vec<String>,
+    /// The clone's `<owner>` and `<repo>` directory names under `repos/`: a
+    /// session that still waits for Delta to clone that repository uses the
+    /// clone too, before its row names the clone's path the way the removal
+    /// resolves it.
+    owner: String,
+    repo: String,
 }
 
 impl<T, X, S, W, G> InteractorCore<T, X, S, W, G>
@@ -59,15 +67,17 @@ where
             let Ok(resolved) = tokio::fs::canonicalize(dir).await else {
                 continue;
             };
-            if !is_clone_dir(&repos, &resolved) {
+            let Some((owner, repo)) = clone_owner_and_repo(&repos, &resolved) else {
                 continue;
-            }
+            };
             let path = resolved.to_string_lossy().into_owned();
             match &mut found {
                 None => {
                     found = Some(DeltaCloneCandidate {
                         names: (dir != path).then(|| dir.to_owned()).into_iter().collect(),
                         path,
+                        owner,
+                        repo,
                     });
                 }
                 Some(candidate) if candidate.path == path => {
@@ -96,12 +106,52 @@ where
         scan_delta_home_repos(&repos_dir(home))
             .await
             .into_iter()
-            .filter(|clone| is_clone_dir(&repos, Path::new(&clone.path)))
-            .map(|clone| DeltaCloneCandidate {
-                path: clone.path,
-                names: Vec::new(),
+            .filter_map(|clone| {
+                let (owner, repo) = clone_owner_and_repo(&repos, Path::new(&clone.path))?;
+                Some(DeltaCloneCandidate {
+                    path: clone.path,
+                    names: Vec::new(),
+                    owner,
+                    repo,
+                })
             })
             .collect()
+    }
+
+    /// Every clone under Delta's home ([`Self::delta_home_clones`], the
+    /// clones erasing everything considers) with what the erase would do to
+    /// it once every session is gone: remove it, or keep it because it holds
+    /// work, asked of git as the erase asks ([`GitWorktree::clone_work`]). A
+    /// check that fails is reported as a kept clone with
+    /// [`KeepReason::Failed`], as the erase would keep it. Empty without a
+    /// home. Changes nothing.
+    ///
+    /// Git is asked before the erase has removed any worktree, so a clone a
+    /// clean session worktree is still made from reads
+    /// [`KeepReason::WorktreeLeft`] here although the erase removes that
+    /// worktree first and may then remove the clone: the caller presents
+    /// that reason as "follows its worktrees", not as a promise to keep it.
+    pub async fn preview_delta_home_clones(&self) -> Vec<DeltaHomeClone> {
+        let mut clones = Vec::new();
+        for clone in self.delta_home_clones().await {
+            let kept = match self.git_worktree.clone_work(&clone.path).await {
+                Ok(None) => None,
+                Ok(Some(work)) => Some(keep_reason(work)),
+                Err(err) => {
+                    tracing::warn!(
+                        path = clone.path,
+                        error = %crate::with_causes(&err),
+                        "checking Delta's clone for work failed; erasing would keep it"
+                    );
+                    Some(KeepReason::Failed(crate::with_causes(&err)))
+                }
+            };
+            clones.push(DeltaHomeClone {
+                path: clone.path,
+                kept,
+            });
+        }
+        clones
     }
 
     /// The clone step of removing session `id` (whose row, `session`, is
@@ -126,7 +176,11 @@ where
     ///
     /// - A session uses it when its `repo_root` or `cwd` is the clone — every
     ///   session Delta still lists, closed ones included, since a closed one
-    ///   can be resumed. Kept with [`KeepReason::InUseByAnotherSession`].
+    ///   can be resumed — or when it still waits for Delta's clone of the
+    ///   clone's repository: a `preparing` session, whether its clone is
+    ///   still running or has finished and its launch has not written the
+    ///   clone into its row yet. Kept with
+    ///   [`KeepReason::InUseByAnotherSession`].
     /// - Otherwise git is asked ([`GitWorktree::clone_work`]): a worktree
     ///   left, uncommitted changes, commits on no remote, or a stash keep it
     ///   ([`KeepReason::WorktreeLeft`], [`KeepReason::Dirty`],
@@ -222,14 +276,23 @@ where
     }
 
     /// Whether a listed session uses `clone`, by its resolved path or any
-    /// name a removed session's row gave it.
+    /// name a removed session's row gave it, or waits for Delta's clone of
+    /// its repository.
+    ///
+    /// The wait counts on its own because a preparing row names the clone by
+    /// the path the clone was located at, not resolved, and only the launch
+    /// writes it as the session's `repo_root`: between the clone finishing
+    /// and that write, the path checks alone could miss the session that is
+    /// about to launch in the clone.
     async fn delta_clone_in_use(&self, clone: &DeltaCloneCandidate) -> crate::Result<bool> {
         for name in std::iter::once(&clone.path).chain(&clone.names) {
             if self.store.dir_used_by_session(name).await? {
                 return Ok(true);
             }
         }
-        Ok(false)
+        self.store
+            .repository_awaited_by_session(&clone.owner, &clone.repo)
+            .await
     }
 
     /// Delta's home's `repos/`, resolved; `None` without a home, or when it
@@ -240,10 +303,18 @@ where
     }
 }
 
-/// Whether the resolved `dir` is `<repos>/<owner>/<repo>` for the resolved
-/// `repos`, with neither name dot-named (a clone still being assembled).
-fn is_clone_dir(repos: &Path, dir: &Path) -> bool {
-    dir.strip_prefix(repos).is_ok_and(is_owner_and_repo)
+/// The `<owner>` and `<repo>` names of the resolved `dir` when it is
+/// `<repos>/<owner>/<repo>` for the resolved `repos`, with neither name
+/// dot-named (a clone still being assembled); `None` otherwise.
+fn clone_owner_and_repo(repos: &Path, dir: &Path) -> Option<(String, String)> {
+    let rest = dir.strip_prefix(repos).ok()?;
+    if !is_owner_and_repo(rest) {
+        return None;
+    }
+    let mut names = rest
+        .components()
+        .map(|name| name.as_os_str().to_string_lossy().into_owned());
+    Some((names.next()?, names.next()?))
 }
 
 /// The reason the work git found keeps a clone.

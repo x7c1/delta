@@ -126,6 +126,20 @@ fn preparation_progress_serializes_with_the_phase_and_an_optional_percent() {
     );
 }
 
+/// A preparing session leaving `preparing` names the session alone.
+#[test]
+fn preparation_finished_serializes_with_the_session_alone() {
+    assert_eq!(
+        json(&WireSessionEvent::PreparationFinished {
+            session_id: "sess-1".into(),
+        }),
+        serde_json::json!({
+            "kind": "preparation_finished",
+            "session_id": "sess-1",
+        }),
+    );
+}
+
 /// A session waiting for its branch's agent settings carries the branch, the
 /// commit to confirm and the diff, nested as the session list carries them.
 #[test]

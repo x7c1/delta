@@ -7,6 +7,7 @@ import {
 import { Badge, Button } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import { useNewSessionSend } from '../composer/useNewSessionSend';
+import { useSubmitSend } from '../composer/useSubmitSend';
 import { newSessionLaunchOf, useLiveStore } from '../../store/liveStore';
 import { NEW_SESSION_FOCUS, useNavStore } from '../../store/navStore';
 import { useNotificationStore } from '../../store/notificationStore';
@@ -31,16 +32,19 @@ export interface FailedSessionPaneProps {
  * exited, a resume that never became ready) is said to be unexplained rather
  * than left blank.
  *
- * **Retry** re-sends the first prompt as the identical launch and removes this
- * row, so a successful retry leaves one session rather than a live one beside a
- * dead duplicate. Whatever the user typed *behind* that first prompt is removed
- * with the row and is not re-sent, so the pane says as much: this screen is the
- * last place that text can be read. It needs the launch configuration — the
+ * **Retry** re-sends the first prompt as the identical launch, then carries
+ * every send queued behind it over to the new session, in order, as plain sends
+ * the new session queues until its agent is up — so nothing the user typed is
+ * lost — and only then removes this row, so a successful retry leaves one
+ * session rather than a live one beside a dead duplicate. If one of those sends
+ * is refused, this row stays with every send still on it, and Retry is
+ * withdrawn from it, since the new session already holds the first prompt and
+ * the sends before the refused one. Retry needs the launch configuration — the
  * launch-option ids and the worktree request, which no row records — and that
  * lives only in this browser's spawn registry, so Retry is offered exactly when
- * this window is the one that started the launch. After a reload, or in another
- * tab, **Remove** is offered alone and the new-session screen is where a fresh
- * launch is configured.
+ * this window is the one that started the launch. After a reload, or in
+ * another tab, **Remove** is offered alone and the new-session screen is where
+ * a fresh launch is configured.
  */
 export function FailedSessionPane({ item }: FailedSessionPaneProps) {
   const client = useApiClient();
@@ -48,6 +52,7 @@ export function FailedSessionPane({ item }: FailedSessionPaneProps) {
   const sendsQuery = useSessionSendsQuery(client, sessionId);
   const deleteSession = useDeleteSessionMutation(client);
   const retrySpawn = useNewSessionSend();
+  const submitSend = useSubmitSend();
   const clearSpawn = useLiveStore((state) => state.clearSpawn);
   const setFocusedSession = useNavStore((state) => state.setFocusedSession);
   const showError = useNotificationStore((state) => state.showError);
@@ -175,25 +180,47 @@ export function FailedSessionPane({ item }: FailedSessionPaneProps) {
                 ))}
               </ul>
               {/* What becomes of the text above, said before the user picks
-                  an action rather than discovered afterwards. Every action
-                  here deletes the row these sends hang off, and nothing
-                  catches them any more — the browser used to append them to
-                  the new-session draft — so this screen is the last moment
-                  the user can act on them. Retry additionally re-sends the
-                  FIRST prompt alone (it is the launch's own, and the only one
-                  the tracked spawn holds). Silent in exactly one case: Retry
-                  on offer with a single send, which IS that first prompt, so
-                  nothing is left behind. */}
-              {!(spawn && undelivered.length === 1) && (
+                  an action rather than discovered afterwards. Remove deletes
+                  the row these sends hang off, and nothing catches them, so
+                  this screen is the last moment the user can act on them.
+                  Retry sends them all again, in order, to the session it
+                  starts, so nothing is lost; it is said only when there is
+                  more than the first prompt, which plainly goes again. */}
+              {(!spawn || undelivered.length > 1) && (
                 <p
                   className="text-caption text-fg-subtle"
                   data-testid="failed-session-undelivered-fate"
                 >
                   {spawn
-                    ? 'Retry re-sends the first message only. It also removes this session, so the rest are not kept — copy anything you still need.'
+                    ? 'Retry sends them all again, in this order, to the session it starts. Remove deletes this session, and this text with it.'
                     : 'Remove deletes this session, and this text with it — copy anything you still need.'}
                 </p>
               )}
+            </div>
+          )}
+
+          {/* Retry waits for this list (it carries what is on it), so a
+              list that could not be read would hold Retry back with no word
+              of why, and hide the very text Remove would delete. */}
+          {sendsQuery.isError && sendsQuery.data === undefined && (
+            <div
+              className="flex items-center gap-2"
+              data-testid="failed-session-sends-error"
+            >
+              <p className="text-caption text-danger">
+                Could not load the messages this session never delivered:{' '}
+                {sendsQuery.error instanceof Error
+                  ? sendsQuery.error.message
+                  : 'the request failed'}
+                . Retry waits until they load.
+              </p>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void sendsQuery.refetch()}
+              >
+                Load again
+              </Button>
             </div>
           )}
 
@@ -202,6 +229,10 @@ export function FailedSessionPane({ item }: FailedSessionPaneProps) {
               <Button
                 size="sm"
                 variant="secondary"
+                // Retry carries the sends behind the first prompt over from
+                // the list above, then removes this row: pressed before that
+                // list has loaded, it would carry nothing and remove them all.
+                disabled={sendsQuery.data === undefined}
                 onClick={() => {
                   // Move to the new-session screen first: that is the one place
                   // the workspace hands a fresh spawn's focus over from, so the
@@ -214,23 +245,74 @@ export function FailedSessionPane({ item }: FailedSessionPaneProps) {
                   // or `repository` alike: a session started from a repository
                   // retries from the repository (cloning it again when the
                   // clone never landed), never from the clone's path. Only the
-                  // first prompt rides on it. The sends queued behind it while
-                  // the session started stay with this failed session, so they
-                  // go when the removal below takes the row, which the notice
-                  // above the buttons warns of.
-                  void retrySpawn({
-                    text: spawn.text,
-                    ...newSessionLaunchOf(spawn),
-                  }).then((started) => {
-                    // The retry supersedes this row; leaving it would show the
-                    // new session beside a dead duplicate of itself. A retry
-                    // the user cancelled at its launch-trust confirmation
-                    // started nothing, so the row stays — and focus returns
-                    // to it rather than leaving the user on an empty
-                    // new-session screen.
-                    if (started) {
+                  // first prompt rides on it; the sends queued behind it are
+                  // carried over once the new session exists. Read now, from
+                  // the server's own list, oldest first.
+                  const behind = undelivered.filter(
+                    (send) => send.id !== spawn.firstSendId,
+                  );
+                  void retrySpawn(
+                    { text: spawn.text, ...newSessionLaunchOf(spawn) },
+                    async (accepted) => {
+                      // How many of `behind` the new session accepted, to
+                      // say what it holds if one is refused.
+                      let carried = 0;
+                      // One at a time, each after the one before was
+                      // accepted, so the new session queues them in order
+                      // behind its first prompt.
+                      try {
+                        for (const send of behind) {
+                          await submitSend({
+                            target: {
+                              kind: 'thread',
+                              sessionId: accepted.session_id,
+                              threadId: accepted.thread_id,
+                            },
+                            text: send.text,
+                            body: {
+                              thread_id: accepted.thread_id,
+                              text: send.text,
+                              // A quote the send was made with goes with it.
+                              ...(send.locator_quote === null
+                                ? {}
+                                : { locator_quote: send.locator_quote }),
+                            },
+                          });
+                          carried += 1;
+                        }
+                      } catch (error) {
+                        // The failed chip keeps the text that was refused;
+                        // this row keeps every send, carried or not, so it
+                        // stays for the user to see what did not go. Retry is
+                        // withdrawn from it: the new session already holds
+                        // the first prompt and what was carried, so a second
+                        // Retry would start a third session and send those
+                        // again.
+                        clearSpawn(sessionId);
+                        showError(
+                          'Could not carry every message over',
+                          `${
+                            error instanceof Error
+                              ? error.message
+                              : 'the request failed'
+                          } — the new session has ${
+                            carried === 0
+                              ? 'only the first message'
+                              : `the first ${carried + 1} messages`
+                          }, and the failed session is kept with all of its messages.`,
+                        );
+                        return;
+                      }
+                      // The retry supersedes this row; leaving it would show
+                      // the new session beside a dead duplicate of itself.
                       remove();
-                    } else {
+                    },
+                  ).then((started) => {
+                    // A retry the user cancelled at its launch-trust
+                    // confirmation started nothing, so the row stays — and
+                    // focus returns to it rather than leaving the user on an
+                    // empty new-session screen.
+                    if (!started) {
                       setFocusedSession(sessionId);
                     }
                   });

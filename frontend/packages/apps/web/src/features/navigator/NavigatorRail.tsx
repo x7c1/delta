@@ -18,8 +18,9 @@ export const RAIL_WIDTH = '3rem';
  * one tile per session, so the sessions that need the reader stay in view.
  *
  * A tile carries the first letter of its repository and, at its corner, the one
- * state that matters most: waiting for the reader (a permission, or an answer
- * to a question), then starting or running, then finished while away. Unlike a session card, whose thread tree shows the sub-threads'
+ * state that matters most: waiting for the reader (a permission, an answer to
+ * a question, or the confirmation of its branch's agent settings before it
+ * starts), then starting or running, then finished while away. Unlike a session card, whose thread tree shows the sub-threads'
  * own spinners, a tile covers every thread of its session.
  *
  * Closed sessions are left out unless focused, unread or waiting for the reader.
@@ -75,6 +76,9 @@ function RailTile({ item }: { item: SessionListItem }) {
   const switchSessionToLastThread = useNavStore((state) => state.switchSessionToLastThread);
   const permission = useLiveStore((state) => noticeOf(state.notices, id, 'permission') !== null);
   const question = useLiveStore((state) => noticeOf(state.notices, id, 'question') !== null);
+  // A launch stopped to ask about its branch's agent settings: the row carries
+  // the question while it waits.
+  const agentSettings = item.agent_settings_confirmation !== null;
   const running = useLiveStore((state) =>
     threads.some((thread) =>
       threadIsRunning(state.runningThreads[id], state.runningSubagents[id], thread.id),
@@ -85,7 +89,15 @@ function RailTile({ item }: { item: SessionListItem }) {
   );
   const unread = holdsUnread && !focused;
   const starting = isStartingStatus(item.session.status);
-  if (!item.open && !starting && !focused && !unread && !permission && !question) {
+  if (
+    !item.open &&
+    !starting &&
+    !focused &&
+    !unread &&
+    !permission &&
+    !question &&
+    !agentSettings
+  ) {
     return null;
   }
   const repository = repositoryName(item);
@@ -94,13 +106,15 @@ function RailTile({ item }: { item: SessionListItem }) {
     ? 'awaiting permission'
     : question
       ? 'awaiting an answer'
-      : starting
-        ? 'starting'
-        : running
-          ? 'running'
-          : unread
-            ? 'unread'
-            : null;
+      : agentSettings
+        ? 'awaiting confirmation'
+        : starting
+          ? 'starting'
+          : running
+            ? 'running'
+            : unread
+              ? 'unread'
+              : null;
   return (
     <li>
       <button
@@ -124,7 +138,7 @@ function RailTile({ item }: { item: SessionListItem }) {
             aria-hidden
             className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-surface"
           >
-            {permission || question ? (
+            {permission || question || agentSettings ? (
               <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-warning text-[10px] font-bold leading-none text-surface">
                 !
               </span>

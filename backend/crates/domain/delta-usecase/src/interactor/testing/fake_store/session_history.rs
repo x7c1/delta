@@ -2,6 +2,8 @@
 //! "has this cwd ever been seen" check, and the repository clone rows. Each
 //! mirrors its `SqliteStore` twin in `session_history`.
 
+use delta_model::SessionStatus;
+
 use crate::error::Result;
 use crate::ports::RepositoryCloneRow;
 
@@ -69,6 +71,24 @@ impl FakeStore {
         Ok(g.sessions
             .iter()
             .any(|s| s.cwd == path || s.repo_root.as_deref() == Some(path)))
+    }
+
+    pub(super) async fn repository_awaited_by_session(
+        &self,
+        owner: &str,
+        repo: &str,
+    ) -> Result<bool> {
+        // Mirror the SQLite query: a preparing row whose awaited repository
+        // is `owner/repo`, ignoring ASCII case. The fake keeps no awaited
+        // column; a preparing row's display name is the slug it awaits.
+        let slug = format!("{owner}/{repo}");
+        let g = self.inner.lock().unwrap();
+        Ok(g.sessions.iter().any(|s| {
+            s.status == SessionStatus::Preparing
+                && s.repository_display_name
+                    .as_deref()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(&slug))
+        }))
     }
 
     pub(super) async fn repository_clone_rows(
