@@ -14,6 +14,7 @@ import { WorkdirChip } from '../composer/WorkdirDialog';
 import { WorktreeOptions } from '../composer/WorktreeOptions';
 import { LaunchOptionsPicker } from '../composer/LaunchOptionsPicker';
 import { FLOATING_CARD_CLASS } from './floatingCard';
+import { PreparationNotice, type PreparingSession } from './PreparationNotice';
 
 interface TranscriptComposerStackProps {
   /** True for the new-session composer state. */
@@ -24,6 +25,8 @@ interface TranscriptComposerStackProps {
   readOnly: boolean;
   /** True while the focused session is still starting. */
   spawning: boolean;
+  /** Set while the focused session waits for its repository's clone. */
+  preparing: PreparingSession | null;
   /** True when the focused session's pane lost hook contact. */
   hooksUnreachable: boolean;
   /** Why Delta closed the focused session on its own, if it did. */
@@ -40,15 +43,16 @@ interface TranscriptComposerStackProps {
 }
 
 /**
- * The bottom overlay's composer stack: the notices card (closed, lost contact,
- * external input, parked send, send-activity strip) above the composer card and
- * its rail.
+ * The bottom overlay's composer stack: the notices card (a clone still being
+ * prepared, closed, lost contact, external input, parked send, send-activity
+ * strip) above the composer card and its rail.
  */
 export function TranscriptComposerStack({
   newSession,
   activeThread,
   readOnly,
   spawning,
+  preparing,
   hooksUnreachable,
   closedReason,
   composerMode,
@@ -101,6 +105,10 @@ export function TranscriptComposerStack({
   // "starting" placeholder is what says so; the closed notice would be a
   // second, wrong explanation.
   const showClosedNotice = readOnly && !newSession && !spawning;
+  // A session still waiting for its repository's clone says how far the clone
+  // has got: nothing else on the screen moves while it waits.
+  const showPreparation =
+    !newSession && activeThread !== null && preparing !== null;
   // Only an open session has hooks to lose: once it is closed, the closed
   // notice (and the resume a send performs) is the whole story.
   const showHooksUnreachable = hooksUnreachable && !readOnly && !newSession;
@@ -112,6 +120,7 @@ export function TranscriptComposerStack({
   // empty box when none of them are present.
   const hasNotices =
     showClosedNotice ||
+    showPreparation ||
     showHooksUnreachable ||
     (showExternalInput && activeThread !== null) ||
     (showSendParked && activeThread !== null) ||
@@ -129,6 +138,13 @@ export function TranscriptComposerStack({
           className={`${FLOATING_CARD_CLASS} space-y-2 px-3 py-2`}
           data-testid="bottom-notices"
         >
+          {showPreparation && activeThread && preparing && (
+            <PreparationNotice
+              sessionId={activeThread.session_id}
+              preparing={preparing}
+            />
+          )}
+
           {showClosedNotice && (
             <div
               className="flex items-center gap-2 rounded-sm border border-border-default bg-surface-elevated px-2 py-1 text-caption text-fg-subtle"

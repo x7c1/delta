@@ -1,5 +1,6 @@
 import type { SessionId } from '@delta/model';
 import type { SessionListItem } from '@delta/wire-gen';
+import { isStartingStatus } from '../../data/sessionStatus';
 
 /**
  * The navigator's display order: the sessions this window launched and still
@@ -57,5 +58,7 @@ export function launchesFirst(
 
 /** Whether the row is still a launch: starting, or ended without binding. */
 function isLaunching(item: SessionListItem): boolean {
-  return item.session.status === 'spawning' || item.session.status === 'failed';
+  return (
+    isStartingStatus(item.session.status) || item.session.status === 'failed'
+  );
 }

@@ -3,6 +3,7 @@ import type { SessionListItem } from '@delta/wire-gen';
 import { useListedSessionThreads } from '@delta/api-client';
 import { Spinner, cn } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
+import { isStartingStatus } from '../../data/sessionStatus';
 import { noticeOf, threadIsRunning, useLiveStore } from '../../store/liveStore';
 import { useNavStore } from '../../store/navStore';
 import { NavigatorToggle } from './NavigatorToggle';
@@ -83,7 +84,7 @@ function RailTile({ item }: { item: SessionListItem }) {
     threads.some((thread) => (state.unread[thread.id] ?? 0) > 0),
   );
   const unread = holdsUnread && !focused;
-  const starting = item.session.status === 'spawning';
+  const starting = isStartingStatus(item.session.status);
   if (!item.open && !starting && !focused && !unread && !permission && !question) {
     return null;
   }

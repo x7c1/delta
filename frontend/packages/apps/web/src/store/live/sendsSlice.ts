@@ -1,6 +1,10 @@
 import type { StateCreator } from 'zustand';
 import type { SessionId, ThreadId } from '@delta/model';
-import type { AgentProvider, WorktreeSpec } from '@delta/wire-gen';
+import type {
+  AgentProvider,
+  RepositoryRef,
+  WorktreeSpec,
+} from '@delta/wire-gen';
 
 /**
  * Everything a new-session send chooses about the session it starts, beyond the
@@ -16,12 +20,30 @@ import type { AgentProvider, WorktreeSpec } from '@delta/wire-gen';
  * on the submit target ({@link SendingItem.target}), on the tracked spawn
  * ({@link SpawnItem}), and back onto the retried request body.
  */
-export interface NewSessionLaunch {
-  /**
-   * The chosen working directory (with a worktree, the repository it branches
-   * off). Required: the server refuses a new session without one.
-   */
-  workdir: string;
+export type NewSessionLaunch = NewSessionLaunchSettings & NewSessionStart;
+
+/** Where a new session starts: exactly one of a directory and a repository. */
+export type NewSessionStart =
+  | {
+      /**
+       * The chosen working directory (with a worktree, the repository it
+       * branches off).
+       */
+      workdir: string;
+      repository?: undefined;
+    }
+  | {
+      /**
+       * The GitHub repository the session starts in, in a worktree of Delta's
+       * own clone of it — which Delta makes first when it is not there, the
+       * session reading `preparing` meanwhile.
+       */
+      repository: RepositoryRef;
+      workdir?: undefined;
+    };
+
+/** {@link NewSessionLaunch}'s choices beyond where the session starts. */
+interface NewSessionLaunchSettings {
   /** The selected launch-option ids, in selection order. */
   launchOptionIds: number[];
   /**
@@ -30,7 +52,11 @@ export interface NewSessionLaunch {
    * belongs to the request builder alone.
    */
   provider: AgentProvider;
-  /** The opt-in worktree request, or `null` to launch in `workdir` itself. */
+  /**
+   * The opt-in worktree request, or `null` to launch in `workdir` itself (for
+   * a repository start, `null` asks for the server's default: a worktree off
+   * the clone's default branch).
+   */
   worktree: WorktreeSpec | null;
   /**
    * The pull request the session is being opened from, when the workdir was
@@ -40,6 +66,44 @@ export interface NewSessionLaunch {
    * the configuration.
    */
   pullRequestNumber: number | null;
+}
+
+/**
+ * A {@link NewSessionLaunch} kept as one object shape, for a record that keeps
+ * a launch among fields of its own (a tracked spawn): exactly one of `workdir`
+ * and `repository` is set, as in the launch it was taken from, but the type
+ * does not say which. {@link newSessionLaunchOf} reads it back as a launch.
+ */
+export interface RetainedNewSessionLaunch extends NewSessionLaunchSettings {
+  workdir?: string;
+  repository?: RepositoryRef;
+}
+
+/**
+ * The {@link NewSessionLaunch} `source` carries, copied field by field and
+ * nothing else — for the paths that hand a retained launch (a submit target, a
+ * tracked spawn) on to a fresh attempt. Copied here, once, because where the
+ * session starts is one of two shapes: picking the fields at each call site
+ * would drop a `repository` start the moment one of them reads `workdir` alone.
+ */
+export function newSessionLaunchOf(
+  source: RetainedNewSessionLaunch,
+): NewSessionLaunch {
+  const settings: NewSessionLaunchSettings = {
+    launchOptionIds: source.launchOptionIds,
+    provider: source.provider,
+    worktree: source.worktree,
+    pullRequestNumber: source.pullRequestNumber,
+  };
+  if (source.repository !== undefined) {
+    return { ...settings, repository: source.repository };
+  }
+  if (source.workdir === undefined) {
+    // Unreachable for a record taken from a launch, which always starts
+    // somewhere; said loudly rather than sent as a request the server refuses.
+    throw new Error('a retained new-session launch names no place to start');
+  }
+  return { ...settings, workdir: source.workdir };
 }
 
 /**

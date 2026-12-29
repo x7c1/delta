@@ -17,19 +17,21 @@ export type LaunchTrustDecision =
  * Code's trust is pre-accepted for its worktree, and when it does, ask the
  * user in the launch-trust dialog.
  *
- * Only a launch with a worktree is checked: Delta pre-accepts trust for
- * nothing else, so there is nothing to confirm. When the check itself fails
- * the failure is reported and the launch goes ahead unconfirmed — the server
- * then refuses to pre-accept anything that needed a confirmation, and the
- * launch fails with a reason the user can see, which is better than a send that
- * silently never happens.
+ * Only a launch with a worktree of a chosen `workdir` is checked: Delta
+ * pre-accepts trust for nothing else, so there is nothing to confirm. A launch
+ * from a `repository` is not checked here either: its worktree is cut off a
+ * clone that may not exist yet, so there is nothing to ask about before the
+ * send. When the check itself fails the failure is reported and the launch
+ * goes ahead unconfirmed — the server then refuses to pre-accept anything that
+ * needed a confirmation, and the launch fails with a reason the user can see,
+ * which is better than a send that silently never happens.
  */
 export async function confirmLaunchTrust(
   client: ApiClient,
   launch: NewSessionLaunch,
 ): Promise<LaunchTrustDecision> {
   const { worktree, workdir, provider } = launch;
-  if (worktree === null || workdir === null) {
+  if (worktree === null || workdir === undefined) {
     return { proceed: true, confirmedCommit: null };
   }
   let check;

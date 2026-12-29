@@ -9,6 +9,7 @@ import type {
   Thread,
 } from '@delta/wire-gen';
 import { mockSpawnSessionId } from './fixtures';
+import { deltaClonePath, isGitHubName, repositoryKey } from './repositoryStart';
 import type { HandlerContext } from './handlerContext';
 import { resumeUnavailableResponse } from './sessionHandlers';
 
@@ -96,17 +97,40 @@ export function sendHandlers({
       // carries real session/thread/send ids. `locator_quote` is ignored for this
       // target (a brand-new session has no earlier passage to anchor).
       if (isNewSessionSend(payload)) {
-        // Mirror the server's refusal: a session always starts in a directory
-        // the user chose, so a new-session send without one is a `400`.
-        if (!payload.workdir?.trim()) {
+        // Mirror the server's refusal: a session always starts where the user
+        // chose — exactly one of a directory and a repository — so a
+        // new-session send with neither, or with both, is a `400`.
+        const workdir = payload.workdir?.trim() ? payload.workdir : null;
+        const repository = payload.repository ?? null;
+        if ((workdir === null) === (repository === null)) {
           return HttpResponse.json(
             {
               error:
-                'a working directory (`workdir`) is required to start a new session',
+                workdir === null
+                  ? 'a working directory (`workdir`) or a `repository` is required to start a new session'
+                  : 'give either a working directory (`workdir`) or a `repository`, not both',
             },
             { status: 400 },
           );
         }
+        if (
+          repository !== null &&
+          (!isGitHubName(repository.owner) || !isGitHubName(repository.name))
+        ) {
+          return HttpResponse.json(
+            { error: 'the repository is not a GitHub owner/name' },
+            { status: 400 },
+          );
+        }
+        // A repository whose clone is already in Delta's home starts exactly
+        // as a send in that clone would; any other waits for its clone as a
+        // `preparing` row until a test drives the clone to land or fail (see
+        // `MockApi.launchPreparedSession` and `MockApi.failPreparation`).
+        const awaitedRepository =
+          repository !== null &&
+          !store.deltaClones.includes(repositoryKey(repository))
+            ? repository
+            : undefined;
         const sessionId = mockSpawnSessionId(store.nextSpawnOrdinal++);
         const createdAt = new Date().toISOString();
         const mainThread: Thread = {
@@ -121,24 +145,32 @@ export function sendHandlers({
         store.sessions.push({
           session: {
             id: sessionId,
-            cwd: payload.workdir,
+            // A repository start runs in Delta's clone of it; the clone's path
+            // stands in for the launch directory, as on the server, until the
+            // launch would write the worktree's.
+            cwd: repository !== null ? deltaClonePath(repository) : (workdir ?? ''),
             // Empty while spawning: the wire keeps the string shape and the
             // real path is only learned from the first hook.
             transcript_path: '',
             title: null,
-            status: 'spawning',
+            status: awaitedRepository !== undefined ? 'preparing' : 'spawning',
             created_at: createdAt,
             failure_reason: null,
             closed_reason: null,
-            // `branch_at_launch`/`repo_root`/`repository_display_name` are
-            // captured server-side at the spawn moment. The mock has no real
-            // git, so seed all three `null` — mirroring "spawning, no hook
-            // yet" / the real server's "non-git launch directory" path. The
-            // frontend then falls back to the cwd basename for the repo line
-            // and to the session label for the branch line.
+            // `branch_at_launch`/`repo_root` are captured server-side at the
+            // spawn moment. The mock has no real git, so seed them `null` —
+            // mirroring "spawning, no hook yet" / the real server's "non-git
+            // launch directory" path. The frontend then falls back to the cwd
+            // basename for the repo line and to the session label for the
+            // branch line. A repository start is the exception for the
+            // repository's name: the server records `owner/repo` on the row
+            // from the request, before any clone exists.
             branch_at_launch: null,
             repo_root: null,
-            repository_display_name: null,
+            repository_display_name:
+              repository !== null
+                ? `${repository.owner}/${repository.name}`
+                : null,
             // A mock spawn always stands in for a Claude session; Codex
             // provider ids are only minted by the real backend.
             provider: 'claude',
@@ -152,6 +184,7 @@ export function sendHandlers({
           },
           open: false,
           spawning: true,
+          awaitedRepository,
           mainThreadId: mainThread.id,
           threads: [mainThread],
         });
@@ -163,7 +196,10 @@ export function sendHandlers({
           semantic_parent_uuid: null,
           text: payload.text,
           locator_quote: null,
-          status: 'dispatched',
+          // A preparing session's first send rides on no launch command line:
+          // it waits `queued`, like every send made while it prepares, and is
+          // delivered once the agent binds.
+          status: awaitedRepository !== undefined ? 'queued' : 'dispatched',
           matched_uuid: null,
           created_at: createdAt,
           held_at: null,

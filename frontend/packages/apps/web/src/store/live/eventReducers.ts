@@ -15,6 +15,10 @@ import {
   reduceSessionOpened,
   reduceSessionRegistered,
 } from './noticesSlice';
+import {
+  reducePreparationEnded,
+  reducePreparationProgress,
+} from './preparationSlice';
 import { reduceTurnStarted } from './runningThreadsSlice';
 import {
   reduceSessionRegistered as reduceSpawnRegistered,
@@ -96,18 +100,23 @@ const EVENT_REDUCERS: {
   permission_requested: reducePermissionRequested,
   question_asked: reduceQuestionAsked,
   permission_resolved: reducePermissionResolved,
-  spawn_failed: reduceSpawnFailed,
+  spawn_failed: chain(reduceSpawnFailed, reducePreparationEnded),
   assistant_streaming: reduceAssistantStreaming,
   subagent_started: reduceSubagentStarted,
   subagent_finished: reduceSubagentFinished,
   external_input: reduceExternalInput,
   send_dispatched: reduceSendDispatched,
   send_parked: reduceSendParked,
-  session_registered: chain(reduceSessionRegistered, reduceSpawnRegistered),
-  session_removed: reduceSessionRemoved,
+  session_registered: chain(
+    reduceSessionRegistered,
+    reduceSpawnRegistered,
+    reducePreparationEnded,
+  ),
+  session_removed: chain(reduceSessionRemoved, reducePreparationEnded),
   session_opened: reduceSessionOpened,
   session_closed: reduceSessionClosed,
   status_updated: reduceStatusUpdated,
+  preparation_progress: reducePreparationProgress,
   repository_clone_completed: reduceRepositoryCloneCompleted,
   repository_clone_failed: reduceRepositoryCloneFailed,
 };
