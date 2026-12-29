@@ -12,10 +12,10 @@ use super::board_query::BoardQuery;
 use super::comment_threads::CommentThreads;
 use super::BoardApiError;
 
-/// `GET /board/board/threads?path=…` — the comment threads on the nodes and
-/// edges the board at `path` has now, each with its target as the board
-/// names it, those awaiting the agent's reply first. A thread whose target
-/// is not on the board is left out.
+/// `GET /board/board/threads?path=…` — the comment threads on the nodes,
+/// edges, lanes and groups the board at `path` has now, each with its target as
+/// the board names it, those awaiting the agent's reply first. A thread whose
+/// target is not on the board is left out.
 pub(crate) async fn list_comment_threads(
     State(state): State<AppState>,
     Extension(session): Extension<BoardSession>,

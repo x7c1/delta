@@ -37,8 +37,8 @@
 //! and the agent reads a person's operations since it last looked through
 //! `GET /board/board/changes`.
 //!
-//! The agent also holds comment threads about one node, edge or lane of a board
-//! with a person (`/board/board/threads…`, and the browser's
+//! The agent also holds comment threads about one node, edge, lane or group of a
+//! board with a person (`/board/board/threads…`, and the browser's
 //! `/api/sessions/{id}/board/threads…`): kept in the store by the board's
 //! id, and shown only while their target is on the board as read now.
 //! Every comment written, and every thread the person marks read, is

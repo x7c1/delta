@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Position,
   ReactFlow,
@@ -7,14 +7,23 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './board.css';
+import type { BoardEdge } from '@delta/wire-gen';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { labelCentre, RouteEdgeView, type RouteFlowEdge } from './BoardEdgeView';
+import { labelCentre, RouteEdgeView, type Ground, type RouteFlowEdge } from './BoardEdgeView';
 import { BoardNodeView, type BoardFlowNode } from './BoardNodeView';
-import { AddLaneIcon, AddNodeIcon } from './BoardIcons';
+import { AddGroupIcon, AddLaneIcon, AddNodeIcon } from './BoardIcons';
 import { DrawingTools, type DrawingTool } from './DrawingTools';
-import { EdgeToolbar, LaneToolbar, NodeToolbar, RevealNode } from './BoardToolbar';
+import {
+  EdgeToolbar,
+  GroupToolbar,
+  LaneToolbar,
+  NodeToolbar,
+  RevealNode,
+} from './BoardToolbar';
 import { boardChanges, type BoardChanges } from './changes';
 import { FIT_VIEW } from './fitView';
+import { GroupFrames } from './GroupFrames';
+import { nameInputRect } from './groupName';
 import { KeepViewport } from './KeepViewport';
 import { LANE_GAP } from './laneGrid';
 import { LaneBands, laneInputRect, laneNameRect } from './LaneBands';
@@ -27,14 +36,27 @@ import {
 import type { CommentReveal } from './useBoardComments';
 import { connectTargetAt } from './connect';
 import { ConnectionTarget } from './ConnectionTarget';
+import { containerOf, nestedGroups, type Container } from './containers';
 import { draftItem } from './draft';
 import { EditActionsContext } from './editActions';
-import { isEdge, isLane, isNode, labelEdit, sameItem, type BoardItem } from './items';
+import {
+  editedItem,
+  isEdge,
+  isGroup,
+  isLane,
+  isNode,
+  labelEdit,
+  sameItem,
+  type BoardEdit,
+  type BoardItem,
+} from './items';
+import { laneSiblings } from './laneSiblings';
 import { anyNodeMoved, type Point, type Rect } from './layout';
 import { MAX_TEXT_WIDTH } from './measure';
 import type { BoardEditor } from './useBoardEditor';
 import type { PlacedBoard } from './useBoardLayout';
 import { useChangeMarks, type PendingMark } from './useChangeMarks';
+import type { DrawingClicks } from './useClickedComments';
 import { ZoomControls } from './ZoomControls';
 
 /** How long nodes take to move to a new layout, ms (matches board.css). */
@@ -56,7 +78,7 @@ const BOUNDS_NODE_ID = '\u0000bounds';
 
 /**
  * An invisible node spanning the whole drawing. React Flow fits nodes only,
- * and an edge route, a label or a lane can lie outside every node, so this node is what
+ * and an edge route, a label, a lane or a group can lie outside every node, so this node is what
  * makes the first view and the fit control show all of it. It cannot be
  * selected, focused, dragged or clicked — a click on it is a click on the
  * empty space under it — is hidden from assistive technology,
@@ -132,16 +154,18 @@ function withoutDraft(changes: BoardChanges, draft: BoardItem | null): BoardChan
 }
 
 /** What the drawing shows of the board's comments, and how it opens them. */
-export interface DrawnComments {
+export interface DrawnComments extends DrawingClicks {
   /** The badge of each item with threads, by `itemKey`. */
   badges: ReadonlyMap<string, CommentBadge>;
   /** What the comment drawer is open on, or `null`. */
   shown: BoardItem | null;
   /** What to bring into view with the drawer, or `null`. */
   reveal: CommentReveal | null;
-  /** Open the comment drawer on a node, an edge or a lane. */
+  /** Whether the drawer is open as the reader left it on an earlier visit. */
+  restored: boolean;
+  /** Open the comment drawer on a node, an edge, a lane or a group. */
   open: (item: BoardItem) => void;
-  /** Close the comment drawer. */
+  /** Close the comment drawer, and clear the selection. */
   close: () => void;
 }
 
@@ -159,14 +183,37 @@ function badgeOf(comments: DrawnComments, item: BoardItem): CommentBadge | null 
   return shown !== null && sameItem(shown, item) ? NO_THREADS_BADGE : null;
 }
 
+function contains({ x, y, width, height }: Rect, point: Point): boolean {
+  return point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height;
+}
+
 /** The id of the lane whose band `point` of the drawing of `placed` lies on, or `null`. */
-function laneAt({ layout }: PlacedBoard, { x, y }: Point): string | null {
+function laneAt({ layout }: PlacedBoard, point: Point): string | null {
   for (const [id, lane] of layout.lanes) {
-    if (x >= lane.x && x <= lane.x + lane.width && y >= lane.y && y <= lane.y + lane.height) {
+    if (contains(lane, point)) {
       return id;
     }
   }
   return null;
+}
+
+/**
+ * What a node added at `point` of the drawing of `placed` goes in: the lane whose
+ * band is there, or else the innermost group whose frame is; or `null`.
+ */
+function containerAt(placed: PlacedBoard, point: Point): Container | null {
+  const lane = laneAt(placed, point);
+  if (lane !== null) {
+    return { kind: 'lane', id: lane };
+  }
+  // The frames around one point are one inside another, the inner ones later.
+  const around = nestedGroups(placed.board.groups)
+    .filter(({ group }) => {
+      const frame = placed.layout.groups.get(group.id)?.frame;
+      return frame !== undefined && contains(frame, point);
+    })
+    .at(-1);
+  return around === undefined ? null : { kind: 'group', id: around.group.id };
 }
 
 /**
@@ -175,6 +222,28 @@ function laneAt({ layout }: PlacedBoard, { x, y }: Point): string | null {
  */
 function amongLanes(placed: PlacedBoard, { x, y }: Point): boolean {
   return [x - LANE_GAP / 2, x + LANE_GAP / 2].some((beside) => laneAt(placed, { x: beside, y }) !== null);
+}
+
+/**
+ * What `point` of the drawing of `placed` lies on: a lane, or the gap between
+ * two; else a group's frame, all of one colour however deep; else nothing but
+ * the drawing. No frame is ever on a lane.
+ */
+function groundAt(placed: PlacedBoard, point: Point): Ground | null {
+  if (amongLanes(placed, point)) {
+    return 'lane';
+  }
+  return [...placed.layout.groups.values()].some(({ frame }) => contains(frame, point))
+    ? 'group'
+    : null;
+}
+
+/** Whether `edge` leaves the node (`out`) or comes into it (`in`); `null` when neither. */
+function joinedTo(edge: BoardEdge, node: string | null): 'out' | 'in' | null {
+  if (node === null) {
+    return null;
+  }
+  return edge.from === node ? 'out' : edge.to === node ? 'in' : null;
 }
 
 /** How much more than its node a note input needs in view, px. */
@@ -186,30 +255,36 @@ const NO_EXTRA = { width: 0, height: 0 };
  * every edge along its route. Nodes cannot be dragged; the reader pans and
  * zooms, and hovering an edge or its label highlights that edge.
  *
- * The board's lanes are drawn as bands behind both (see `LaneBands`).
+ * The board's lanes are drawn as bands behind both (see `LaneBands`), and its
+ * groups as frames behind those (see `GroupFrames`).
  *
- * The person edits nodes, edges and lanes on the drawing itself, through `editor`.
+ * The person edits nodes, edges, lanes and groups on the drawing itself, through
+ * `editor`.
  * Clicking a node selects it and shows a toolbar of its actions just above it;
- * double-clicking it, or Enter, renames it in place; Delete or Backspace
+ * double-clicking it once selected, or Enter, renames it in place; Delete or Backspace
  * removes it; and double-clicking empty space, or the add-node tool in the
  * column of editing tools at the top left (see `DrawingTools`), adds an
- * unconnected node, in the lane whose band was double-clicked, if any. The pane draws a board only when it can be edited, so the
+ * unconnected node, in the lane or the group that was double-clicked, if any. The pane draws a board only when it can be edited, so the
  * tools are always shown with it.
  * Dragging the handle at a node's bottom to another node connects the two:
  * the line follows the pointer, and the node a drop would join is outlined
  * (see `ConnectionTarget`). Clicking an edge (along a wide band around its
  * route) or its label selects the edge and shows its toolbar by the label, or
- * by the middle of the route when it has none; double-clicking it, or Enter,
+ * by the middle of the route when it has none; double-clicking it once selected, or Enter,
  * opens its label in place, even when it has none yet; Delete or Backspace removes it.
- * Clicking a lane's header selects the lane and shows its toolbar by its name;
+ * Clicking a lane's header selects the lane, which marks its band, and shows its toolbar by its name;
  * the same double-click and keys rename and remove it, and the add-lane tool
- * adds one at the right end. One node, edge or lane
+ * adds one at the right end. A group is edited the same way by its name, and its
+ * toolbar adds a lane in it. One node, edge, lane or group
  * is selected at a time; clicking empty space or Escape clears the selection.
  * The keys act only while focus is in the drawing, which clicking it gives,
- * and never while it is in an input. A node, or a lane's name, the pane cuts off
+ * and never while it is in an input. A node, or a lane's or a group's name, the pane cuts off
  * is brought into view when it is selected or edited, and so are a selected
- * node that goes to another lane and the name of a selected lane that moves. The toolbars hide while an input is
- * open and while nodes glide.
+ * node that goes to another lane or group and the name of a selected lane or group
+ * that moves. The toolbars hide while an input is
+ * open, while nodes glide, and while the pointer is elsewhere (see `useIdleToolbar`). A comment
+ * badge is only about the comments: pointing at it hides the toolbar, and what is selected
+ * by its badge shows none until it is itself clicked.
  *
  * Mounted once per board (the pane keys it by session and path), so the view
  * fits the whole drawing, edge routes and labels included, when it is first
@@ -229,20 +304,19 @@ const NO_EXTRA = { width: 0, height: 0 };
  * (Delta's visual-effects setting governs decorative painting, not motion, so
  * it does not apply here.)
  *
- * What has comment threads shows a badge (`comments.badges`); the
- * toolbars' thread button, or a badge, opens the comment drawer
- * on it (`comments.open`); its badge, clicked again, closes it
- * (`comments.close`). What the drawer is open on
+ * What has comment threads shows a badge (`comments.badges`). The click that
+ * selects an item opens the comment drawer on it too (`comments.click`), leaving
+ * the focus in the drawing for its keys; the toolbars' thread button, or a badge,
+ * opens it with the focus in its input (`comments.open`), and the badge, clicked
+ * again, closes it and clears the selection (`comments.close`). What the drawer is open on
  * (`comments.shown`) is marked by its badge, drawn in the foreground colour
- * and shown even while it has no thread, to start one. The drawer's target is
- * kept apart from the selection, so the drawer can stay on one item while the
- * toolbar acts on another. The toolbars' thread button, like their other
- * buttons, puts the toolbar away: it clears the selection as it opens the
- * drawer.
+ * and shown even while it has no thread, to start one. It is always the
+ * selected item (see `useClickedComments`).
  *
  * The node under the pointer is marked lightly, as the selected one is, and
- * the edges joined to it are drawn in the accent colour, those leaving it
- * solid and those coming into it dashed (see board.css).
+ * the edges joined to either are drawn in the accent colour, those leaving it
+ * solid and those coming into it dashed (see board.css). An edge between the two
+ * is drawn as the one under the pointer has it.
  *
  * React Flow sets itself up in effects after the drawing is first committed:
  * until then edge labels are not drawn and a handle starts no connection. The
@@ -316,9 +390,11 @@ export function BoardView({
     }
   }, [editingOpen]);
 
+  const selectedNode = selected?.kind === 'node' ? selected.id : null;
   const editingNode =
     editing !== null && (editing.kind === 'label' || editing.kind === 'note') ? editing : null;
   const editingLane = editing?.kind === 'lane-name' ? editing.id : null;
+  const editingGroup = editing?.kind === 'group-name' ? editing.id : null;
   const nodes = useMemo(
     (): (BoardFlowNode | BoundsFlowNode)[] => [
       ...placed.board.nodes.flatMap((node): BoardFlowNode[] => {
@@ -391,7 +467,7 @@ export function BoardView({
             points,
             label: edge.label,
             labelBox,
-            onLane: points.length > 1 && amongLanes(placed, labelCentre(points, labelBox)),
+            ground: points.length > 1 ? groundAt(placed, labelCentre(points, labelBox)) : null,
             changed: !removing && marked.edges.has(edge.id),
             removing,
             selected: !removing && isEdge(selected, edge.id),
@@ -399,25 +475,27 @@ export function BoardView({
             comments: badgeOf(comments, { kind: 'edge', id: edge.id }),
             commentsOpen: !removing && isEdge(comments.shown, edge.id),
             joined:
-              removing || hoveredNode === null
-                ? null
-                : edge.from === hoveredNode
-                  ? 'out'
-                  : edge.to === hoveredNode
-                    ? 'in'
-                    : null,
+              removing ? null : (joinedTo(edge, hoveredNode) ?? joinedTo(edge, selectedNode)),
           },
           ...(removing ? REMOVING_EDGE : {}),
         };
       }),
-    [placed, marked, selected, hoveredNode, editing, comments.shown, comments.badges],
+    [
+      placed,
+      marked,
+      selected,
+      selectedNode,
+      hoveredNode,
+      editing,
+      comments.shown,
+      comments.badges,
+    ],
   );
 
   // The node the selection or the open input is on, while it is on the board
   // and not being removed.
   const liveNode = (id: string | null) =>
     id === null || placed.removing.nodes.has(id) ? undefined : placed.layout.nodes.get(id);
-  const selectedNode = selected?.kind === 'node' ? selected.id : null;
   const selectedRect = liveNode(selectedNode);
   const focus = editingNode?.id ?? selectedNode;
   const focusRect = liveNode(focus);
@@ -437,22 +515,39 @@ export function BoardView({
     return placed.labels.get(id) ?? { ...labelCentre(points, undefined), width: 0, height: 0 };
   };
   const edgeAnchor = selectedEdge === null ? undefined : liveEdgeAnchor(selectedEdge);
-  // The lanes on the board, without a draft one, and where the selected lane's
-  // name is.
+  // The lanes and the groups on the board, without a draft one.
   const lanes = placed.board.lanes.filter((lane) => !isLane(placed.draft, lane.id));
-  const laneOf = (id: string) => placed.board.nodes.find((node) => node.id === id)?.lane ?? null;
-  const selectedLane = selected?.kind === 'lane' ? selected.id : null;
-  const laneRect = selectedLane === null ? undefined : placed.layout.lanes.get(selectedLane);
+  const groups = placed.board.groups.filter((group) => !isGroup(placed.draft, group.id));
+  const containerOfNode = (id: string) => {
+    const node = placed.board.nodes.find((candidate) => candidate.id === id);
+    return node === undefined ? null : containerOf(node);
+  };
+  // The selected lane or group, drafts included; where its name is, and where the
+  // name is typed; and what changes when it moves.
+  const selectedLane = placed.board.lanes.find((lane) => isLane(selected, lane.id));
+  const selectedGroup = placed.board.groups.find((group) => isGroup(selected, group.id));
+  const selectedSiblings = selectedLane === undefined ? [] : laneSiblings(lanes, selectedLane.id);
+  const laneRect = selectedLane && placed.layout.lanes.get(selectedLane.id);
   const laneName = laneRect && laneNameRect(laneRect);
-  const laneInput = laneRect === undefined ? undefined : laneInputRect(laneRect);
-  const lanePlace = placed.board.lanes.findIndex((lane) => lane.id === selectedLane);
-  /** Where the part of `item` to keep in view is now: a lane's is its name. */
+  const groupRects = selectedGroup && placed.layout.groups.get(selectedGroup.id);
+  const nameInput =
+    (laneRect && laneInputRect(laneRect)) ??
+    (groupRects && nameInputRect(groupRects.frame, groupRects.name));
+  const namePlace = [
+    selectedLane === undefined ? null : placed.board.lanes.indexOf(selectedLane),
+    (selectedLane ?? selectedGroup)?.group,
+  ];
+  const editingName = editingLane !== null || editingGroup !== null;
+  /** Where the part of `item` to keep in view is now: a lane's or a group's is its name. */
   const liveRect = ({ kind, id }: BoardItem): Rect | undefined => {
     if (kind === 'node') {
       return liveNode(id);
     }
     if (kind === 'edge') {
       return liveEdgeAnchor(id);
+    }
+    if (kind === 'group') {
+      return placed.layout.groups.get(id)?.name;
     }
     const lane = placed.layout.lanes.get(id);
     return lane && laneNameRect(lane);
@@ -473,7 +568,7 @@ export function BoardView({
       event.key === 'Enter' &&
       !(event.target instanceof HTMLElement && event.target.tagName === 'BUTTON');
     // Only what is still drawn is acted on.
-    const drawn = selectedRect ?? edgeAnchor ?? laneName;
+    const drawn = selectedRect ?? edgeAnchor ?? laneName ?? groupRects;
     if (event.key === 'Escape') {
       editor.select(null);
     } else if (selected !== null && drawn !== undefined && !posting && (remove || rename)) {
@@ -486,17 +581,47 @@ export function BoardView({
     }
   };
 
+  const { startEdit } = editor;
+  const {
+    click: clickItem,
+    takesDoubleClick,
+    open: openComments,
+    close: closeComments,
+  } = comments;
+  // What was last clicked by its badge, until the drawing is clicked. Pointing at the
+  // item does not bring its toolbar back: the drawer may move it under the pointer.
+  const [clickedByBadge, setClickedByBadge] = useState<BoardItem | null>(null);
+  const click = useCallback<DrawnComments['click']>(
+    (item, event) => {
+      setClickedByBadge(null);
+      clickItem(item, event);
+    },
+    [clickItem],
+  );
+  const editByDoubleClick = useCallback(
+    (edit: BoardEdit) => {
+      if (takesDoubleClick(editedItem(edit))) {
+        startEdit(edit);
+      }
+    },
+    [takesDoubleClick, startEdit],
+  );
   const actions = useMemo(
     () => ({
       finishEdit: editor.finishEdit,
-      select: editor.select,
-      startEdit: editor.startEdit,
-      openComments: comments.open,
-      closeComments: comments.close,
+      select: click,
+      editByDoubleClick,
+      // Only the badges use this; the toolbars open the drawer themselves.
+      openComments: (item: BoardItem) => {
+        setClickedByBadge(item);
+        openComments(item);
+      },
+      closeComments,
     }),
-    [editor.finishEdit, editor.select, editor.startEdit, comments.open, comments.close],
+    [editor.finishEdit, editByDoubleClick, click, openComments, closeComments],
   );
   const toolbarShown = editing === null && !moving;
+  const toolbarAway = selected !== null && sameItem(clickedByBadge, selected);
   const tools: DrawingTool[] = [
     {
       id: 'add-node',
@@ -504,8 +629,23 @@ export function BoardView({
       icon: <AddNodeIcon size={30} />,
       onClick: () => editor.addNode(null),
     },
-    { id: 'add-lane', label: 'Add a lane', icon: <AddLaneIcon size={30} />, onClick: editor.addLane },
+    {
+      id: 'add-lane',
+      label: 'Add a lane',
+      icon: <AddLaneIcon size={30} />,
+      onClick: () => editor.addLane(null),
+    },
+    {
+      id: 'add-group',
+      label: 'Add a group',
+      icon: <AddGroupIcon size={30} />,
+      onClick: editor.addGroup,
+    },
   ];
+  // The drawer moves what it is on into view beside it, at the zoom the reader has.
+  const commentsOnSelected = selected !== null && sameItem(comments.shown, selected);
+  // One open as the reader left it keeps the view they left too.
+  const revealSelected = editing !== null || !(commentsOnSelected && comments.restored);
 
   return (
     <EditActionsContext.Provider value={actions}>
@@ -531,10 +671,11 @@ export function BoardView({
         onDoubleClick={(event) => {
           if (
             event.target instanceof Element &&
-            event.target.classList.contains('react-flow__pane')
+            event.target.classList.contains('react-flow__pane') &&
+            takesDoubleClick(null)
           ) {
             const at = flow.current?.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-            editor.addNode(at === undefined ? null : laneAt(placed, at));
+            editor.addNode(at === undefined ? null : containerAt(placed, at));
           }
         }}
       >
@@ -562,9 +703,9 @@ export function BoardView({
           deleteKeyCode={null}
           selectionKeyCode={null}
           multiSelectionKeyCode={null}
-          onNodeClick={(_, node) => {
+          onNodeClick={(event, node) => {
             if (node.type === 'board' && !placed.removing.nodes.has(node.id)) {
-              editor.select({ kind: 'node', id: node.id });
+              click({ kind: 'node', id: node.id }, event);
             }
           }}
           onNodeMouseEnter={(_, node) => {
@@ -580,17 +721,17 @@ export function BoardView({
               const onNote =
                 event.target instanceof Element &&
                 event.target.closest('[data-board-note]') !== null;
-              editor.startEdit({ kind: onNote ? 'note' : 'label', id: node.id });
+              editByDoubleClick({ kind: onNote ? 'note' : 'label', id: node.id });
             }
           }}
-          onEdgeClick={(_, edge) => {
+          onEdgeClick={(event, edge) => {
             if (!placed.removing.edges.has(edge.id)) {
-              editor.select({ kind: 'edge', id: edge.id });
+              click({ kind: 'edge', id: edge.id }, event);
             }
           }}
           onEdgeDoubleClick={(_, edge) => {
             if (!placed.removing.edges.has(edge.id)) {
-              editor.startEdit({ kind: 'edge-label', id: edge.id });
+              editByDoubleClick({ kind: 'edge-label', id: edge.id });
             }
           }}
           onConnectEnd={(_, connection) => {
@@ -603,7 +744,7 @@ export function BoardView({
               editor.connect(from, to);
             }
           }}
-          onPaneClick={() => editor.select(null)}
+          onPaneClick={(event) => click(null, event)}
           onInit={(instance) => {
             flow.current = instance;
             setReady(true);
@@ -619,6 +760,13 @@ export function BoardView({
           )}
           <ZoomControls minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
           <DrawingTools tools={tools} />
+          <GroupFrames
+            placed={placed}
+            selected={selected}
+            editing={editingGroup}
+            commentsShown={comments.shown}
+            badgeOf={(id) => badgeOf(comments, { kind: 'group', id })}
+          />
           <LaneBands
             placed={placed}
             selected={selected}
@@ -629,69 +777,92 @@ export function BoardView({
           <ConnectionTarget placed={placed} />
           {selectedNode !== null && selectedRect !== undefined && toolbarShown && !posting && (
             <NodeToolbar
+              key={selectedNode}
               rect={selectedRect}
               lanes={lanes}
-              lane={laneOf(selectedNode)}
+              groups={groups}
+              container={containerOfNode(selectedNode)}
               onAddAfter={() => editor.addNodeAfter(selectedNode)}
               onNote={() => editor.startEdit({ kind: 'note', id: selectedNode })}
-              onLane={(lane) => editor.setNodeLane(selectedNode, lane)}
-              onThreads={() => {
-                comments.open({ kind: 'node', id: selectedNode });
-                editor.select(null);
-              }}
+              onMove={(container) => editor.moveNode(selectedNode, container)}
+              onThreads={() => comments.open({ kind: 'node', id: selectedNode })}
               onRemove={() => editor.remove({ kind: 'node', id: selectedNode })}
+              away={toolbarAway}
             />
           )}
           {selectedEdge !== null && edgeAnchor !== undefined && toolbarShown && (
             <EdgeToolbar
+              key={selectedEdge}
               at={edgeAnchor}
-              onThreads={() => {
-                comments.open({ kind: 'edge', id: selectedEdge });
-                editor.select(null);
-              }}
+              onThreads={() => comments.open({ kind: 'edge', id: selectedEdge })}
               onRemove={() => editor.remove({ kind: 'edge', id: selectedEdge })}
+              away={toolbarAway}
             />
           )}
-          {selectedLane !== null && laneName !== undefined && toolbarShown && !posting && (
+          {selectedLane !== undefined && laneName !== undefined && toolbarShown && !posting && (
             <LaneToolbar
+              key={selectedLane.id}
               rect={laneName}
-              first={lanes[0]?.id === selectedLane}
-              last={lanes.at(-1)?.id === selectedLane}
+              lane={selectedLane}
+              groups={groups}
+              first={selectedSiblings[0]?.id === selectedLane.id}
+              last={selectedSiblings.at(-1)?.id === selectedLane.id}
               onMove={(direction) => {
                 // The button may be disabled once the lane has moved.
                 drawing.current?.focus({ preventScroll: true });
-                editor.moveLane(selectedLane, direction);
+                editor.moveLane(selectedLane.id, direction);
               }}
-              onThreads={() => {
-                comments.open({ kind: 'lane', id: selectedLane });
-                editor.select(null);
-              }}
-              onRemove={() => editor.remove({ kind: 'lane', id: selectedLane })}
+              onGroup={(group) => editor.moveToGroup({ kind: 'lane', id: selectedLane.id }, group)}
+              onThreads={() => comments.open({ kind: 'lane', id: selectedLane.id })}
+              onRemove={() => editor.remove({ kind: 'lane', id: selectedLane.id })}
+              away={toolbarAway}
             />
           )}
-          {focus !== null && focusRect !== undefined && (
+          {selectedGroup !== undefined && groupRects !== undefined && toolbarShown && !posting && (
+            <GroupToolbar
+              key={selectedGroup.id}
+              rect={groupRects.name}
+              group={selectedGroup}
+              groups={groups}
+              onAddLane={() => editor.addLane(selectedGroup.id)}
+              onGroup={(group) =>
+                editor.moveToGroup({ kind: 'group', id: selectedGroup.id }, group)
+              }
+              onThreads={() => comments.open({ kind: 'group', id: selectedGroup.id })}
+              onRemove={() => editor.remove({ kind: 'group', id: selectedGroup.id })}
+              away={toolbarAway}
+            />
+          )}
+          {focus !== null && focusRect !== undefined && revealSelected && (
             <RevealNode
-              // Its lane too, so a node that goes to another lane is followed.
-              target={[editingNode?.kind ?? 'selected', focus, laneOf(focus)].join('\u0000')}
+              // Its lane or group too, so a node that goes to another is followed.
+              target={[
+                editingNode?.kind ?? 'selected',
+                focus,
+                containerOfNode(focus)?.kind,
+                containerOfNode(focus)?.id,
+              ].join('\u0000')}
               rect={focusRect}
               extra={editingNode?.kind === 'note' ? NOTE_EDITOR_EXTRA : NO_EXTRA}
+              keepZoom={editingNode === null && commentsOnSelected}
             />
           )}
-          {selectedLane !== null && laneInput !== undefined && (
+          {selected !== null && nameInput !== undefined && revealSelected && (
             <RevealNode
-              // Its place among the lanes and its width too, so a lane that
-              // moves is followed, and a new name is shown whole.
+              // Its place and its width too, so a lane or a group that moves is
+              // followed, and a new name is shown whole.
               target={[
-                editingLane === null ? 'selected' : 'name',
-                selectedLane,
-                lanePlace,
-                laneInput.width,
+                editingName ? 'name' : 'selected',
+                itemKey(selected),
+                ...namePlace,
+                nameInput.width,
               ].join('\u0000')}
-              rect={laneInput}
+              rect={nameInput}
               extra={NO_EXTRA}
               // Zooming in on a selected lane would hide the lanes it is moved
-              // among; only a name being typed must be large enough to read.
-              keepZoom={editingLane === null}
+              // among, and on a group what it holds; only a name being typed must
+              // be large enough to read.
+              keepZoom={!editingName}
             />
           )}
           {ready && comments.reveal !== null && revealedRect !== undefined && (

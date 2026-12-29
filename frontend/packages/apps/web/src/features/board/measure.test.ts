@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_TEXT_WIDTH,
-  measureLaneName,
+  measureName,
   measureNode,
   NOTE_FONT,
   wrapNote,
@@ -28,17 +28,17 @@ describe('wrapNote', () => {
   });
 });
 
-describe('measureLaneName', () => {
+describe('measureName', () => {
   it('is as wide as the name, up to the width a node’s text may take', () => {
-    expect(measureLaneName('Shop', measure).width).toBeGreaterThanOrEqual(40);
-    expect(measureLaneName('Shop', measure).width).toBeLessThan(45);
-    expect(measureLaneName('x'.repeat(200), measure).width).toBe(MAX_TEXT_WIDTH);
+    expect(measureName('Shop', measure).width).toBeGreaterThanOrEqual(40);
+    expect(measureName('Shop', measure).width).toBeLessThan(45);
+    expect(measureName('x'.repeat(200), measure).width).toBe(MAX_TEXT_WIDTH);
   });
 });
 
 describe('measureNode', () => {
   it('makes the box taller by a line for each line break in the note, none in the label', () => {
-    const node = { id: 'n', label: 'API server', note: 'a b', lane: null };
+    const node = { id: 'n', label: 'API server', note: 'a b', lane: null, group: null };
     const one = measureNode(node, measure);
     const three = measureNode({ ...node, label: 'API\nserver', note: 'a\n\nb' }, measure);
     expect(three.labelLines).toEqual(one.labelLines);

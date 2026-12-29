@@ -106,7 +106,7 @@ export class BoardEndpoints extends SendEndpoints {
 
   /**
    * `GET /api/sessions/{id}/board/threads?path=` — the comment threads on the
-   * nodes and edges the board has now, those awaiting the agent's reply first,
+   * nodes, edges, lanes and groups the board has now, those awaiting the agent's reply first,
    * each saying whether it holds an agent's comment the person has not read.
    */
   getSessionCommentThreads(
@@ -119,8 +119,8 @@ export class BoardEndpoints extends SendEndpoints {
   }
 
   /**
-   * `POST /api/sessions/{id}/board/threads?path=` — start a thread on a node
-   * or edge of the board with the person's first comment; answers the thread
+   * `POST /api/sessions/{id}/board/threads?path=` — start a thread on a node,
+   * edge, lane or group of the board with the person's first comment; answers the thread
    * and whether the session's agent was told of the comment. A target the
    * board does not have, or an empty or too long body, is an
    * {@link ApiError} (`422`, `comment_refused`).
@@ -139,7 +139,7 @@ export class BoardEndpoints extends SendEndpoints {
   /**
    * `GET /api/sessions/{id}/board/threads/{thread_id}?path=` — one thread with
    * all its comments, oldest first. A thread the board does not have, or whose
-   * node or edge is not on it now, is an {@link ApiError} (`404`,
+   * target is not on it now, is an {@link ApiError} (`404`,
    * `thread_not_found`).
    */
   getSessionCommentThread(

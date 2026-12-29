@@ -2,7 +2,7 @@
 import type { CommentTargetRef } from "./CommentTargetRef";
 
 /**
- * Request body for `POST /board/board/threads`: start a thread on a node or
- * edge of the board with its first comment. Unknown fields are refused.
+ * Request body for `POST /board/board/threads`: start a thread on a node,
+ * edge, lane or group of the board with its first comment. Unknown fields are refused.
  */
 export type StartCommentThreadRequest = { target: CommentTargetRef, body: string, };

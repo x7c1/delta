@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useReactFlow, useViewportStore, type Viewport } from '@xyflow/react';
-import type { BoardLane } from '@delta/wire-gen';
+import type { BoardGroup, BoardLane } from '@delta/wire-gen';
 import { CrossIcon, PlusIcon } from '@delta/ui-kit';
-import { ArrowLeftIcon, ArrowRightIcon, PencilIcon, ThreadIcon } from './BoardIcons';
-import { LaneMenu } from './LaneMenu';
+import { AddLaneIcon, ArrowLeftIcon, ArrowRightIcon, PencilIcon, ThreadIcon } from './BoardIcons';
+import { GroupMenu, NodeContainerMenu } from './ContainerMenu';
+import type { Container } from './containers';
 import type { Rect, Size } from './layout';
+import { useIdleToolbar } from './useIdleToolbar';
 
 /** The toolbar's distance from what it acts on, and the least from the pane's edge, px. */
 const TOOLBAR_GAP = 8;
@@ -18,14 +20,16 @@ const DANGER_BUTTON = `${BUTTON} text-danger enabled:hover:bg-danger/10`;
  * A small toolbar just above `rect` — below it when there is no room above —
  * centred on it, in screen pixels (it does not scale with the zoom) and never
  * outside the pane nor under the drawing's tools at the top left (see
- * `DrawingTools`). When it is taken away while it has the focus, the drawing
- * takes the focus, so that its keys still work. Rendered inside React Flow,
- * whose viewport it follows.
+ * `DrawingTools`). It is out of sight while the pointer is elsewhere (see
+ * `useIdleToolbar`), or while `away`, yet still reached by the keyboard. When it is
+ * taken away while it has the focus, the drawing takes the focus, so that its keys
+ * still work. Rendered inside React Flow, whose viewport it follows.
  */
 function FloatingToolbar({
   rect,
   label,
   testId,
+  away,
   children,
 }: {
   /** What the toolbar acts on, in flow coordinates. */
@@ -33,12 +37,15 @@ function FloatingToolbar({
   /** The toolbar's accessible name. */
   label: string;
   testId: string;
+  /** Whether it stays out of sight, wherever the pointer is. */
+  away: boolean;
   children: ReactNode;
 }) {
   const [x, y, zoom] = useViewportStore((state) => state.transform);
   const paneWidth = useViewportStore((state) => state.width);
   const paneHeight = useViewportStore((state) => state.height);
   const ref = useRef<HTMLDivElement>(null);
+  const idle = useIdleToolbar(ref);
   const [size, setSize] = useState({ width: 0, height: 0 });
   // The corner of the pane the drawing's tools take, from its top left.
   const [tools, setTools] = useState({ width: 0, height: 0 });
@@ -84,6 +91,8 @@ function FloatingToolbar({
       aria-label={label}
       data-testid={testId}
       data-placement={above ? 'above' : 'below'}
+      data-idle={idle || undefined}
+      data-away={away || undefined}
       className="delta-board-toolbar absolute flex gap-0.5 whitespace-nowrap rounded-md border border-border-strong bg-surface p-0.5 text-body text-fg shadow-md"
       style={{ left, top: placedTop }}
     >
@@ -144,44 +153,54 @@ function RemoveButton({ onClick }: { onClick: () => void }) {
 
 /**
  * The actions on the selected node, in a toolbar just above it: add a node
- * after it, its note (a pencil), its lane on a board that has any (see
- * `LaneMenu`), its threads (the badge's icon), and remove it. Renaming is by
+ * after it, its note (a pencil), the lane or the group it is in on a board that
+ * has any (see `NodeContainerMenu`), its threads (the badge's icon), and remove it. Renaming is by
  * double-click or Enter, so it has no button.
  */
 export function NodeToolbar({
   rect,
   lanes,
-  lane,
+  groups,
+  container,
   onAddAfter,
   onNote,
-  onLane,
+  onMove,
   onThreads,
   onRemove,
+  away,
 }: {
   /** The node's rectangle, in flow coordinates. */
   rect: Rect;
   /** The board's lanes, in order. */
   lanes: readonly BoardLane[];
-  /** The node's lane, or `null` when it is in none. */
-  lane: string | null;
+  /** The board's groups. */
+  groups: readonly BoardGroup[];
+  /** The lane or the group the node is in, or `null` when it is in neither. */
+  container: Container | null;
   onAddAfter: () => void;
   onNote: () => void;
-  /** Put the node in a lane, or with `null` in none. */
-  onLane: (lane: string | null) => void;
+  /** Put the node in a lane or a group, or with `null` in neither. */
+  onMove: (container: Container | null) => void;
   onThreads: () => void;
   onRemove: () => void;
+  /** Whether it stays out of sight, wherever the pointer is. */
+  away: boolean;
 }) {
   return (
-    <FloatingToolbar rect={rect} label="Node actions" testId="board-node-toolbar">
+    <FloatingToolbar rect={rect} label="Node actions" testId="board-node-toolbar" away={away}>
       <ToolbarButton label="Add after" onClick={onAddAfter}>
         <PlusIcon size={ICON_SIZE} />
       </ToolbarButton>
       <ToolbarButton label="Note" onClick={onNote}>
         <PencilIcon size={ICON_SIZE} />
       </ToolbarButton>
-      {lanes.length > 0 && (
-        <LaneMenu node={rect} lanes={lanes} current={lane} onChoose={onLane} />
-      )}
+      <NodeContainerMenu
+        subject={rect}
+        lanes={lanes}
+        groups={groups}
+        current={container}
+        onChoose={onMove}
+      />
       <ThreadsButton onClick={onThreads} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
@@ -198,13 +217,16 @@ export function EdgeToolbar({
   at,
   onThreads,
   onRemove,
+  away,
 }: {
   at: Rect;
   onThreads: () => void;
   onRemove: () => void;
+  /** Whether it stays out of sight, wherever the pointer is. */
+  away: boolean;
 }) {
   return (
-    <FloatingToolbar rect={at} label="Arrow actions" testId="board-edge-toolbar">
+    <FloatingToolbar rect={at} label="Arrow actions" testId="board-edge-toolbar" away={away}>
       <ThreadsButton onClick={onThreads} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
@@ -213,35 +235,101 @@ export function EdgeToolbar({
 
 /**
  * The actions on the selected lane, in a toolbar just above its name: move it
- * one place to the left or the right, its threads, and remove it. Renaming is
- * by double-click or Enter, so it has no button.
+ * one place to the left or the right, the group it is in on a board that has any
+ * (see `GroupMenu`), its threads, and remove it. Renaming is by double-click or
+ * Enter, so it has no button.
  */
 export function LaneToolbar({
   rect,
+  lane,
+  groups,
   first,
   last,
   onMove,
+  onGroup,
   onThreads,
   onRemove,
+  away,
 }: {
   /** The rectangle of the lane's name, in flow coordinates. */
   rect: Rect;
+  lane: BoardLane;
+  /** The board's groups. */
+  groups: readonly BoardGroup[];
   /** Whether it is the first lane, which cannot move left. */
   first: boolean;
   /** Whether it is the last lane, which cannot move right. */
   last: boolean;
   onMove: (direction: 'left' | 'right') => void;
+  /** Put the lane in a group, or with `null` in none. */
+  onGroup: (group: string | null) => void;
   onThreads: () => void;
   onRemove: () => void;
+  /** Whether it stays out of sight, wherever the pointer is. */
+  away: boolean;
 }) {
   return (
-    <FloatingToolbar rect={rect} label="Lane actions" testId="board-lane-toolbar">
+    <FloatingToolbar rect={rect} label="Lane actions" testId="board-lane-toolbar" away={away}>
       <ToolbarButton label="Move left" disabled={first} onClick={() => onMove('left')}>
         <ArrowLeftIcon size={ICON_SIZE} />
       </ToolbarButton>
       <ToolbarButton label="Move right" disabled={last} onClick={() => onMove('right')}>
         <ArrowRightIcon size={ICON_SIZE} />
       </ToolbarButton>
+      <GroupMenu
+        subject={rect}
+        item={{ kind: 'lane', id: lane.id }}
+        groups={groups}
+        current={lane.group}
+        onChoose={onGroup}
+      />
+      <ThreadsButton onClick={onThreads} />
+      <RemoveButton onClick={onRemove} />
+    </FloatingToolbar>
+  );
+}
+
+/**
+ * The actions on the selected group, in a toolbar just above its name: add a
+ * lane in it, the group it is in, when there is another it can be in (see
+ * `GroupMenu`), its threads, and remove it. Renaming is by double-click or
+ * Enter, so it has no button.
+ */
+export function GroupToolbar({
+  rect,
+  group,
+  groups,
+  onAddLane,
+  onGroup,
+  onThreads,
+  onRemove,
+  away,
+}: {
+  /** The rectangle of the group's name, in flow coordinates. */
+  rect: Rect;
+  group: BoardGroup;
+  /** The board's groups. */
+  groups: readonly BoardGroup[];
+  onAddLane: () => void;
+  /** Put the group in another, or with `null` in none. */
+  onGroup: (group: string | null) => void;
+  onThreads: () => void;
+  onRemove: () => void;
+  /** Whether it stays out of sight, wherever the pointer is. */
+  away: boolean;
+}) {
+  return (
+    <FloatingToolbar rect={rect} label="Group actions" testId="board-group-toolbar" away={away}>
+      <ToolbarButton label="Add a lane inside" onClick={onAddLane}>
+        <AddLaneIcon size={ICON_SIZE} />
+      </ToolbarButton>
+      <GroupMenu
+        subject={rect}
+        item={{ kind: 'group', id: group.id }}
+        groups={groups}
+        current={group.group}
+        onChoose={onGroup}
+      />
       <ThreadsButton onClick={onThreads} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
@@ -276,7 +364,7 @@ const NUDGE_MS = 200;
 const CENTRE_MS = 300;
 
 /**
- * Bring `rect` into view whenever `target`, the node, edge or lane it
+ * Bring `rect` into view whenever `target`, the node, edge, lane or group it
  * is the rectangle of, changes. At a readable zoom, one cut off by the pane's edge is moved
  * just within it, no further, so the drawing does not jump; one already
  * within the pane stays put. Below a readable zoom, it is centred and zoomed

@@ -1,6 +1,6 @@
 //! Reading a board from the text of a board file.
 
-use delta_model::{Board, Edge, Lane, Node};
+use delta_model::{Board, Edge, Group, Lane, Node};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -13,9 +13,18 @@ pub const FORMAT_VERSION: u64 = 1;
 /// The key that holds the format version.
 pub(crate) const VERSION_KEY: &str = "delta-board";
 
-const BOARD_KEYS: &[&str] = &[VERSION_KEY, "id", "title", "lanes", "nodes", "edges"];
-const LANE_KEYS: &[&str] = &["id", "label"];
-const NODE_KEYS: &[&str] = &["id", "label", "note", "lane"];
+const BOARD_KEYS: &[&str] = &[
+    VERSION_KEY,
+    "id",
+    "title",
+    "groups",
+    "lanes",
+    "nodes",
+    "edges",
+];
+const GROUP_KEYS: &[&str] = &["id", "label", "group"];
+const LANE_KEYS: &[&str] = &["id", "label", "group"];
+const NODE_KEYS: &[&str] = &["id", "label", "note", "lane", "group"];
 const EDGE_KEYS: &[&str] = &["id", "from", "to", "label"];
 
 /// The JSON twin of [`Board`]. Its keys match `BOARD_KEYS`.
@@ -26,11 +35,23 @@ struct BoardRecord {
     version: u64,
     id: String,
     title: String,
+    /// Absent from the file of a board with no groups.
+    #[serde(default)]
+    groups: Vec<GroupRecord>,
     /// Absent from the file of a board with no lanes.
     #[serde(default)]
     lanes: Vec<LaneRecord>,
     nodes: Vec<NodeRecord>,
     edges: Vec<EdgeRecord>,
+}
+
+/// The JSON twin of [`Group`]. Its keys match `GROUP_KEYS`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GroupRecord {
+    id: String,
+    label: String,
+    group: Option<String>,
 }
 
 /// The JSON twin of [`Lane`]. Its keys match `LANE_KEYS`.
@@ -39,6 +60,7 @@ struct BoardRecord {
 struct LaneRecord {
     id: String,
     label: String,
+    group: Option<String>,
 }
 
 /// The JSON twin of [`Node`]. Its keys match `NODE_KEYS`.
@@ -49,6 +71,7 @@ struct NodeRecord {
     label: String,
     note: Option<String>,
     lane: Option<String>,
+    group: Option<String>,
 }
 
 /// The JSON twin of [`Edge`]. Its keys match `EDGE_KEYS`.
@@ -91,12 +114,13 @@ pub fn parse(text: &str) -> Result<Board, ParseError> {
     Ok(board)
 }
 
-/// Fails on the first key of the board, a lane, a node or an edge that this format
-/// version does not define. Values of the wrong type are left for the typed
+/// Fails on the first key of the board, a group, a lane, a node or an edge that
+/// this format version does not define. Values of the wrong type are left for the typed
 /// decoding to report.
 fn check_keys(board: &Map<String, Value>) -> Result<(), ParseError> {
     check_object_keys(board, BOARD_KEYS, || "board".to_owned())?;
     for (list, allowed) in [
+        ("groups", GROUP_KEYS),
         ("lanes", LANE_KEYS),
         ("nodes", NODE_KEYS),
         ("edges", EDGE_KEYS),
@@ -133,6 +157,7 @@ impl BoardRecord {
             version,
             id,
             title,
+            groups,
             lanes,
             nodes,
             edges,
@@ -141,11 +166,20 @@ impl BoardRecord {
         Board {
             id: id.into(),
             title,
+            groups: groups
+                .into_iter()
+                .map(|group| Group {
+                    id: group.id.into(),
+                    label: group.label,
+                    group: group.group.map(Into::into),
+                })
+                .collect(),
             lanes: lanes
                 .into_iter()
                 .map(|lane| Lane {
                     id: lane.id.into(),
                     label: lane.label,
+                    group: lane.group.map(Into::into),
                 })
                 .collect(),
             nodes: nodes
@@ -155,6 +189,7 @@ impl BoardRecord {
                     label: node.label,
                     note: node.note,
                     lane: node.lane.map(Into::into),
+                    group: node.group.map(Into::into),
                 })
                 .collect(),
             edges: edges

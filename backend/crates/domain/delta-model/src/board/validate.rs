@@ -1,9 +1,9 @@
 //! The rules a valid board obeys, shared by [`Board::validate`] and the
 //! operations of [`Board::apply`].
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use super::{Board, BoardError, IdKind, TextField};
+use super::{Board, BoardError, GroupId, GroupMember, IdKind, TextField};
 
 /// The longest an id may be, in bytes.
 pub const MAX_BOARD_ID_BYTES: usize = 64;
@@ -18,6 +18,28 @@ impl Board {
         check_id(self.id.as_str(), IdKind::Board)?;
         check_line(&self.title, || TextField::Title)?;
 
+        let mut group_ids = HashSet::with_capacity(self.groups.len());
+        for group in &self.groups {
+            check_id(group.id.as_str(), IdKind::Group)?;
+            if !group_ids.insert(&group.id) {
+                return Err(BoardError::DuplicateGroup {
+                    id: group.id.clone(),
+                });
+            }
+            check_line(&group.label, || TextField::GroupLabel(group.id.clone()))?;
+        }
+        let check_group = |group: &Option<GroupId>, member: &dyn Fn() -> GroupMember| match group {
+            Some(group) if !group_ids.contains(group) => Err(BoardError::DanglingGroup {
+                member: member(),
+                group: group.clone(),
+            }),
+            _ => Ok(()),
+        };
+        for group in &self.groups {
+            check_group(&group.group, &|| GroupMember::Group(group.id.clone()))?;
+        }
+        self.check_group_cycles()?;
+
         let mut lane_ids = HashSet::with_capacity(self.lanes.len());
         for lane in &self.lanes {
             check_id(lane.id.as_str(), IdKind::Lane)?;
@@ -27,6 +49,7 @@ impl Board {
                 });
             }
             check_line(&lane.label, || TextField::LaneLabel(lane.id.clone()))?;
+            check_group(&lane.group, &|| GroupMember::Lane(lane.id.clone()))?;
         }
 
         let mut node_ids = HashSet::with_capacity(self.nodes.len());
@@ -38,6 +61,12 @@ impl Board {
                 });
             }
             check_line(&node.label, || TextField::NodeLabel(node.id.clone()))?;
+            if node.lane.is_some() && node.group.is_some() {
+                return Err(BoardError::TwoContainers {
+                    node: node.id.clone(),
+                });
+            }
+            check_group(&node.group, &|| GroupMember::Node(node.id.clone()))?;
             if let Some(lane) = &node.lane {
                 if !lane_ids.contains(lane) {
                     return Err(BoardError::DanglingLane {
@@ -65,6 +94,40 @@ impl Board {
                         edge: edge.id.clone(),
                         node: end.clone(),
                     });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Fails with a group that is inside itself, if there is one. Every group
+    /// a group names must exist.
+    ///
+    /// It walks outwards in a loop and passes each group once: a board file is
+    /// large enough to nest groups so deep that recursion would overflow the
+    /// stack.
+    fn check_group_cycles(&self) -> Result<(), BoardError> {
+        let around: HashMap<&GroupId, Option<&GroupId>> = self
+            .groups
+            .iter()
+            .map(|group| (&group.id, group.group.as_ref()))
+            .collect();
+        // Each group reached so far, with the group its walk started at.
+        let mut reached_from: HashMap<&GroupId, &GroupId> = HashMap::with_capacity(around.len());
+        for group in &self.groups {
+            let mut next = Some(&group.id);
+            while let Some(id) = next {
+                match reached_from.get(id) {
+                    // This walk has come back to a group it passed.
+                    Some(start) if *start == &group.id => {
+                        return Err(BoardError::GroupCycle { id: id.clone() })
+                    }
+                    // An earlier walk went on from here and ended.
+                    Some(_) => break,
+                    None => {
+                        reached_from.insert(id, &group.id);
+                        next = around.get(id).copied().flatten();
+                    }
                 }
             }
         }

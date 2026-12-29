@@ -11,8 +11,9 @@ const BOARD: BoardResponse = {
   board: {
     id: 'b-1',
     title: 'Orders',
+    groups: [],
     lanes: [],
-    nodes: [{ id: 'a', label: 'A', note: null, lane: null }],
+    nodes: [{ id: 'a', label: 'A', note: null, lane: null, group: null }],
     edges: [],
   },
   revision: 'r1',
@@ -94,10 +95,11 @@ const APPLIED: BoardOpsResponse = {
   board: {
     id: 'b-1',
     title: 'Orders',
+    groups: [],
     lanes: [],
     nodes: [
-      { id: 'a', label: 'A', note: null, lane: null },
-      { id: 'b', label: 'B', note: null, lane: null },
+      { id: 'a', label: 'A', note: null, lane: null, group: null },
+      { id: 'b', label: 'B', note: null, lane: null, group: null },
     ],
     edges: [],
   },

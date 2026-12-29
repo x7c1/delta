@@ -39,6 +39,34 @@ describe('Menu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
+  it('indents a nested choice, with its glyph, and names it in full', () => {
+    const choice = { checked: false, onSelect: vi.fn() };
+    render(
+      <Menu
+        label="Group"
+        items={[
+          { ...choice, label: 'VPC' },
+          {
+            ...choice,
+            label: 'Subnet',
+            name: 'Group Subnet in VPC',
+            icon: <svg data-testid="glyph" />,
+            depth: 1,
+          },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Group' }));
+
+    const indent = (label: string) =>
+      parseInt(screen.getByText(label).parentElement?.style.paddingLeft ?? '');
+    expect(indent('VPC')).toBe(0);
+    expect(indent('Subnet')).toBeGreaterThan(0);
+    expect(screen.getByRole('menuitemradio', { name: 'Group Subnet in VPC' })).toContainElement(
+      screen.getByTestId('glyph'),
+    );
+  });
+
   it('moves the focus with the arrows, Home and End, round the ends', () => {
     render(
       <Menu

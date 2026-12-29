@@ -37,16 +37,19 @@ const COMMENT_BADGE_RISE = 4;
  */
 const COMMENT_BADGE_STANDOFF = 4;
 
+/** What an edge's label lies on, when not on the drawing itself: a lane's band, or a group's frame. */
+export type Ground = 'lane' | 'group';
+
 export type RouteEdgeData = {
   points: readonly Point[];
   label: string | null;
   /** Where the label's box goes; `undefined` when the edge has no label. */
   labelBox: Rect | undefined;
   /**
-   * Whether its label, or its middle when it has none, lies on a lane's band
-   * or between two, whose colour then breaks the line under the label (see board.css).
+   * What its label, or its middle when it has none, lies on, whose colour then
+   * breaks the line under the label (see board.css); `null` for the drawing.
    */
-  onLane: boolean;
+  ground: Ground | null;
   /** Whether the edge is marked as just added or changed. */
   changed: boolean;
   /** Whether the edge is being removed (see `Removals`). */
@@ -127,7 +130,7 @@ function badgePlace(
 /**
  * An edge drawn along the route the layout gave it, as it is, with an
  * arrowhead at its target and its label where `placeLabels` put it, on a part
- * of the route no other edge shares. The positions React Flow computes from
+ * of the route clear of other edges. The positions React Flow computes from
  * the handles are ignored.
  *
  * While the pointer is over the route (a band {@link EDGE_HIT_WIDTH} wide) or
@@ -137,7 +140,7 @@ function badgePlace(
  * board.css). No mark boxes the label in.
  *
  * Clicking the band selects the edge through React Flow (see `BoardView`);
- * clicking its label selects it here, and double-clicking the label opens it
+ * clicking its label selects it here, and double-clicking the label, once selected, opens it
  * in an input. The selected edge is marked lightly, in the faded accent
  * colour, beside its toolbar (see board.css). The edge the comment
  * drawer is open on is drawn heavier in the accent colour, as the hovered one
@@ -156,7 +159,7 @@ function badgePlace(
  * pointer.
  */
 export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
-  const { finishEdit, select, startEdit, openComments, closeComments } =
+  const { finishEdit, select, editByDoubleClick, openComments, closeComments } =
     useContext(EditActionsContext);
   const [hovered, setHovered] = useState(false);
   const zoom = useViewportStore((state) => state.transform[2]);
@@ -179,7 +182,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
     : data.changed
       ? ' delta-board-changed'
       : '';
-  const ground = data.onLane ? ' delta-board-on-lane' : '';
+  const ground = data.ground === null ? '' : ` delta-board-on-${data.ground}`;
   const hover = data.removing
     ? {}
     : {
@@ -192,21 +195,21 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
     : {
         onClick: (event: MouseEvent) => {
           event.stopPropagation();
-          select({ kind: 'edge', id });
+          select({ kind: 'edge', id }, event);
         },
         onDoubleClick: (event: MouseEvent) => {
           event.stopPropagation();
-          startEdit({ kind: 'edge-label', id });
+          editByDoubleClick({ kind: 'edge-label', id });
         },
       };
   return (
     <>
-      <g {...hover} className={ground.trim() || undefined}>
+      <g {...hover} data-selected={selected || undefined}>
         <BaseEdge
           id={id}
           path={path}
           interactionWidth={data.removing ? 0 : EDGE_HIT_WIDTH}
-          className={`delta-board-edge${look}`}
+          className={`delta-board-edge${look}${joined === 'in' ? ' delta-board-edge-hidden' : ''}`}
         />
         <path
           d={arrow}
@@ -227,7 +230,6 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
         )}
         {joined !== null && (
           <>
-            {joined === 'in' && <path d={path} className="delta-board-edge-erased" />}
             <path d={path} className={`delta-board-edge-joined delta-board-joined-${joined}`} />
             <path d={arrow} className={`delta-board-arrow-joined delta-board-joined-${joined}`} />
           </>
@@ -303,6 +305,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
             className="absolute"
             style={badge.place.style}
             origin={badge.place.origin}
+            onHover={setHovered}
             onOpen={() => openComments({ kind: 'edge', id })}
             onClose={closeComments}
           />

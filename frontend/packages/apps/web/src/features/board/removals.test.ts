@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Board } from '@delta/wire-gen';
+import { groupedBoard } from './groupLayout.testkit';
 import { lanedBoard } from './laneLayout.testkit';
 import { REMOVAL_MS, Removals } from './removals';
 
@@ -36,6 +38,45 @@ describe('Removals on a board with lanes', () => {
       ['a', 'one'],
       ['b', null],
       ['c', null],
+    ]);
+    removals.dispose();
+  });
+});
+
+describe('Removals on a board with groups', () => {
+  it('keeps removed nodes in the innermost group left around them', () => {
+    const removals = new Removals(() => {});
+    const before = groupedBoard(
+      ['outer', 'outer/inner', 'inner/core', 'gone'],
+      ['inner/lane'],
+      ['outer/a', 'core/b', 'lane/c', 'gone/d', 'inner/e'],
+      [],
+    );
+    removals.take(before, null);
+    const placesOf = (board: Board) => board.nodes.map(({ id, lane, group }) => [id, lane, group]);
+
+    // `core`, `lane` and `gone` go with the nodes in them.
+    const next = groupedBoard(['outer', 'outer/inner'], [], ['outer/a'], []);
+    const first = removals.take(next, before);
+
+    expect(first.board.groups).toEqual(next.groups);
+    expect(placesOf(first.board)).toEqual([
+      ['a', null, 'outer'],
+      ['b', null, 'inner'],
+      ['c', null, 'inner'],
+      ['d', null, null],
+      ['e', null, 'inner'],
+    ]);
+
+    // Then `inner` goes too, while they are still shown.
+    const second = removals.take(groupedBoard(['outer'], [], ['outer/a'], []), first.board);
+
+    expect(placesOf(second.board)).toEqual([
+      ['a', null, 'outer'],
+      ['b', null, 'outer'],
+      ['c', null, 'outer'],
+      ['d', null, null],
+      ['e', null, 'outer'],
     ]);
     removals.dispose();
   });

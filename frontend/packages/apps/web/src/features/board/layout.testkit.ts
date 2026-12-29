@@ -1,3 +1,4 @@
+import Elk from 'elkjs/lib/elk.bundled.js';
 import { setLayoutEngineFactory, type LayoutEngine } from './layout';
 
 /** What the layout's tests and the board pane's share. */
@@ -20,4 +21,18 @@ export function stalledEngines(): { terminated: boolean }[] {
     };
   });
   return engines;
+}
+
+/** Count the runs of ELK from here on. Undone by `setLayoutEngineFactory(null)`. */
+export function countRuns(): () => number {
+  const elk = new Elk();
+  let runs = 0;
+  setLayoutEngineFactory(() => ({
+    layout: (graph) => {
+      runs += 1;
+      return elk.layout(graph);
+    },
+    terminate: () => {},
+  }));
+  return () => runs;
 }

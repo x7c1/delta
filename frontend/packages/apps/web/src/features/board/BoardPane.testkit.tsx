@@ -16,6 +16,10 @@ import { LAYOUT_TIMEOUT_MS, layout } from './layout';
  * `board_changed` event `/ws` would.
  */
 
+// A click opens the comment drawer a moment later, and its heading repeats the name
+// of what was clicked: queries by text leave it out, to find the drawing's.
+configure({ defaultIgnore: 'script, style, [data-testid="board-comment-target"]' });
+
 // A board is drawn only once its layout is done, which on a machine busy with
 // other suites can take longer than the testing library's default second.
 // Waiting as long as the layout itself is allowed keeps the board's tests from
@@ -30,12 +34,14 @@ export function board(id: string, title: string, labels: string[]): Board {
   return {
     id,
     title,
+    groups: [],
     lanes: [],
     nodes: labels.map((label, index) => ({
       id: `n${index}`,
       label,
       note: index === 0 ? `about ${label}` : null,
       lane: null,
+      group: null,
     })),
     edges: labels.slice(1).map((_, index) => ({
       id: `e${index}`,
@@ -80,6 +86,7 @@ export async function warmUpLayout(): Promise<void> {
       nodes: new Map(warm.nodes.map((node) => [node.id, { width: 40, height: 20 }])),
       edgeLabels: new Map(),
       laneNames: new Map(),
+      groupNames: new Map(),
     },
     null,
   );
@@ -107,10 +114,18 @@ export function renderPane(): QueryClient {
  * edge labels are not and its handles start no connection.
  */
 export async function drawingReady(): Promise<void> {
-  await waitFor(() =>
-    expect(screen.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false'),
+  await waitFor(
+    () => expect(screen.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false'),
+    LAYOUT_WAIT,
   );
 }
+
+/**
+ * How long to wait for a layout: as long as the layout is given before it is
+ * stopped, since on a machine busy with other suites it can take longer than
+ * `waitFor`'s default second.
+ */
+export const LAYOUT_WAIT = { timeout: LAYOUT_TIMEOUT_MS };
 
 /**
  * Deliver a `board_changed` for the focused session, as `/ws` would: by
@@ -191,10 +206,31 @@ export function click(element: Element) {
   fireEvent.click(element);
 }
 
-/** Double-click `element` in the drawing. */
+/** Double-click `element` in the drawing, once a click has selected it. */
 export function doubleClick(element: Element) {
   click(element);
-  fireEvent.doubleClick(element);
+  quickDoubleClick(element);
+}
+
+/** Double-click `element` in the drawing as it is, its clicks counted as a browser does. */
+export function quickDoubleClick(element: Element) {
+  fireEvent.pointerDown(element);
+  fireEvent.click(element, { detail: 1 });
+  fireEvent.click(element, { detail: 2 });
+  fireEvent.doubleClick(element, { detail: 2 });
+}
+
+/** Double-click the drawing's empty space at a point of the drawing. */
+export function doubleClickAt(clientX: number, clientY: number) {
+  click(emptySpace());
+  fireEvent.doubleClick(emptySpace(), { clientX, clientY });
+}
+
+/** Where `element` is placed on the drawing: its own style says, as jsdom lays nothing out. */
+export function placeOf(element: HTMLElement) {
+  const { transform, width, height } = element.style;
+  const [x, y] = (transform.match(/-?[\d.]+(?=px)/g) ?? []).map(Number);
+  return { x, y, width: parseFloat(width), height: parseFloat(height) };
 }
 
 /** Let the pane settle, so that a post it would make has been made. */

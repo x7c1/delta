@@ -8,7 +8,6 @@ import {
   elkLayout,
   keptLayout,
   layout,
-  placeLabels,
   previousFromKept,
   setLayoutEngineFactory,
   type BoardLayout,
@@ -18,6 +17,7 @@ import {
   type Rect,
   type Size,
 } from './layout';
+import { placeLabels } from './edgeLabels';
 import { stalledEngines } from './layout.testkit';
 
 /** A board from node ids and `from>to` edges, each node labelled by its id. */
@@ -25,8 +25,9 @@ function board(ids: string[], edges: string[]): Board {
   return {
     id: 'b-test',
     title: 'Test',
+    groups: [],
     lanes: [],
-    nodes: ids.map((id) => ({ id, label: id, note: null, lane: null })),
+    nodes: ids.map((id) => ({ id, label: id, note: null, lane: null, group: null })),
     edges: edges.map((pair, index): BoardEdge => {
       const [from, to] = pair.split('>');
       return { id: `e-${index}`, from, to, label: null };
@@ -34,9 +35,9 @@ function board(ids: string[], edges: string[]): Board {
   };
 }
 
-/** `nodes` as the sizes of a board with no labels and no lanes. */
+/** `nodes` as the sizes of a board with no labels, no lanes and no groups. */
 function nodeSizes(nodes: Map<string, Size>): BoardSizes {
-  return { nodes, edgeLabels: new Map(), laneNames: new Map() };
+  return { nodes, edgeLabels: new Map(), laneNames: new Map(), groupNames: new Map() };
 }
 
 function sizes(subject: Board): BoardSizes {
@@ -155,6 +156,7 @@ describe('layout', () => {
       ),
       edges: new Map(),
       lanes: new Map(),
+      groups: new Map(),
     };
 
     const second = await layout(GROWN_DIAMOND, sizes(GROWN_DIAMOND), previous);
@@ -291,10 +293,18 @@ describe('kept layouts', () => {
 
   it('ignores a layout kept under another engine', () => {
     expect(previousFromKept('another/1', { nodes: {} })).toBeNull();
-    // An earlier version of this engine: its nodes are no anchor for this one.
-    expect(
-      previousFromKept('elk-layered/1', { nodes: { a: { x: 0, y: 0, width: 1, height: 1 } } }),
-    ).toBeNull();
+    // Earlier versions of this engine: their nodes are no anchor for this one.
+    for (const engine of [
+      'elk-layered/1',
+      'elk-layered-lanes/1',
+      'elk-layered-groups/1',
+      'elk-layered-wrapped-groups/1',
+      'elk-layered-wrapped-groups/2',
+    ]) {
+      expect(
+        previousFromKept(engine, { nodes: { a: { x: 0, y: 0, width: 1, height: 1 } } }),
+      ).toBeNull();
+    }
   });
 
   it.each([
@@ -306,120 +316,6 @@ describe('kept layouts', () => {
     ['a size below zero', { nodes: { a: { x: 0, y: 0, width: -1, height: 1 } } }],
   ])('ignores a malformed layout: %s', (_, kept) => {
     expect(previousFromKept(LAYOUT_ENGINE, kept)).toBeNull();
-  });
-});
-
-describe('placeLabels', () => {
-  /** Whether two boxes overlap; boxes that only touch do not. */
-  function overlaps(a: Rect, b: Rect): boolean {
-    return (
-      a.x < b.x + b.width &&
-      b.x < a.x + a.width &&
-      a.y < b.y + b.height &&
-      b.y < a.y + a.height
-    );
-  }
-  const centre = (box: Rect | undefined) =>
-    box && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  const size = { width: 40, height: 16 };
-
-  it('keeps labels off the trunk two edges share, each on its own segments', () => {
-    // Both leave (100, 40) down a shared trunk to y = 80, then part left and
-    // right and go down to their targets at y = 200.
-    const edges = new Map([
-      ['left', [
-        { x: 100, y: 40 }, { x: 100, y: 80 }, { x: 20, y: 80 }, { x: 20, y: 200 },
-      ]],
-      ['right', [
-        { x: 100, y: 40 }, { x: 100, y: 80 }, { x: 180, y: 80 }, { x: 180, y: 200 },
-      ]],
-    ]);
-
-    const boxes = placeLabels(edges, new Map([['left', size], ['right', size]]));
-
-    // Each on its own vertical run, the longest piece no other route shares.
-    expect(centre(boxes.get('left'))).toEqual({ x: 20, y: 140 });
-    expect(centre(boxes.get('right'))).toEqual({ x: 180, y: 140 });
-    // The shared trunk, x = 100 from y 40 to 80, a stroke's width wide.
-    const trunk: Rect = { x: 99, y: 40, width: 2, height: 40 };
-    for (const box of boxes.values()) {
-      expect(overlaps(box, trunk)).toBe(false);
-    }
-    expect(overlaps(boxes.get('left') as Rect, boxes.get('right') as Rect)).toBe(false);
-  });
-
-  it('slides a label along its piece off one placed before it', () => {
-    // Two horizontal runs 6 apart: both labels' places, at the runs' middles,
-    // would overlap.
-    const edges = new Map([
-      ['upper', [{ x: 0, y: 80 }, { x: 200, y: 80 }]],
-      ['lower', [{ x: 0, y: 86 }, { x: 200, y: 86 }]],
-    ]);
-
-    const boxes = placeLabels(edges, new Map([['upper', size], ['lower', size]]));
-
-    expect(centre(boxes.get('upper'))).toEqual({ x: 100, y: 80 });
-    const lower = boxes.get('lower') as Rect;
-    expect(overlaps(lower, boxes.get('upper') as Rect)).toBe(false);
-    // Still on its own run, as near the middle as it can be.
-    expect(lower.y + lower.height / 2).toBe(86);
-    expect(Math.abs(lower.x + lower.width / 2 - 100)).toBeLessThanOrEqual(44);
-  });
-
-  it('tries the other free pieces when its own is taken, and overlaps only when all are', () => {
-    // `b`'s longest run lies just under `a`'s, whose label takes every place
-    // along it; its shorter vertical run is free.
-    const edges = new Map([
-      ['a', [{ x: 0, y: 0 }, { x: 60, y: 0 }]],
-      ['b', [{ x: 0, y: 4 }, { x: 60, y: 4 }, { x: 60, y: 44 }]],
-      ['c', [{ x: 200, y: 0 }, { x: 240, y: 0 }]],
-      ['d', [{ x: 200, y: 2 }, { x: 240, y: 2 }]],
-    ]);
-    const sizes = new Map([['a', size], ['b', size], ['c', size], ['d', size]]);
-
-    const boxes = placeLabels(edges, sizes);
-
-    expect(overlaps(boxes.get('a') as Rect, boxes.get('b') as Rect)).toBe(false);
-    expect(centre(boxes.get('b'))).toEqual({ x: 60, y: 24 });
-    // `d` has nowhere else to go, so it takes its own place over `c`'s label.
-    expect(centre(boxes.get('d'))).toEqual({ x: 220, y: 2 });
-  });
-
-  it('prefers a free piece the label fits along over a longer one it does not', () => {
-    // A horizontal run 30 long (too short for a label 40 wide) and a vertical
-    // run 20 long (long enough for one 16 high).
-    const edges = new Map([
-      ['e', [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 20 }]],
-    ]);
-
-    const boxes = placeLabels(edges, new Map([['e', size]]));
-
-    expect(centre(boxes.get('e'))).toEqual({ x: 30, y: 10 });
-  });
-
-  it('puts the label of a route no other edge touches on that route', () => {
-    const edges = new Map([
-      ['e', [{ x: 50, y: 40 }, { x: 50, y: 60 }, { x: 150, y: 60 }, { x: 150, y: 100 }]],
-      ['apart', [{ x: 400, y: 0 }, { x: 400, y: 300 }]],
-    ]);
-
-    const boxes = placeLabels(edges, new Map([['e', size]]));
-
-    // The horizontal run is the longest and fits the label.
-    expect(centre(boxes.get('e'))).toEqual({ x: 100, y: 60 });
-    expect(boxes.has('apart')).toBe(false);
-  });
-
-  it('falls back to the last segment when the whole route is shared', () => {
-    // `short` runs entirely along `long`, within a pixel of it.
-    const edges = new Map([
-      ['short', [{ x: 10, y: 0 }, { x: 10, y: 50 }, { x: 60, y: 50 }]],
-      ['long', [{ x: 10.5, y: -10 }, { x: 10.5, y: 50.5 }, { x: 100, y: 50.5 }]],
-    ]);
-
-    const boxes = placeLabels(edges, new Map([['short', size]]));
-
-    expect(centre(boxes.get('short'))).toEqual({ x: 35, y: 50 });
   });
 });
 
@@ -446,15 +342,17 @@ describe('drawingBounds', () => {
         ],
       ]),
       lanes: new Map(),
+      groups: new Map(),
     };
-    const labels = placeLabels(placed.edges, new Map([['e', { width: 60, height: 16 }]]));
-    // The loop's vertical run, x = 20 from y 60 to 180, is the longest piece (the runs out and back are 100).
-    expect(labels.get('e')).toEqual({ x: -10, y: 112, width: 60, height: 16 });
+    const labels = placeLabels(placed.edges, new Map([['e', { width: 90, height: 16 }]]));
+    // The run out, 100 long, would leave too little of itself seen: the label goes on
+    // the loop's vertical run, x = 20 from y 60 to 180.
+    expect(labels.get('e')).toEqual({ x: -25, y: 72, width: 90, height: 16 });
 
     const bounds = drawingBounds(placed, labels);
 
-    // The label's left edge, 20 - 60 / 2, is the leftmost point drawn.
-    expect(bounds).toEqual({ x: -10, y: 0, width: 180, height: 240 });
+    // The label's left edge, 20 - 90 / 2, is the leftmost point drawn.
+    expect(bounds).toEqual({ x: -25, y: 0, width: 195, height: 240 });
   });
 
   it('is the nodes’ box when every route stays inside it', () => {
@@ -462,13 +360,16 @@ describe('drawingBounds', () => {
       nodes: new Map([['a', { x: 10, y: 20, width: 30, height: 40 }]]),
       edges: new Map(),
       lanes: new Map(),
+      groups: new Map(),
     };
 
     expect(drawingBounds(placed, new Map())).toEqual({ x: 10, y: 20, width: 30, height: 40 });
   });
 
   it('is null for an empty board', () => {
-    expect(drawingBounds({ nodes: new Map(), edges: new Map(), lanes: new Map() }, new Map())).toBeNull();
+    const nothing = { nodes: new Map(), edges: new Map(), lanes: new Map(), groups: new Map() };
+
+    expect(drawingBounds(nothing, new Map())).toBeNull();
   });
 });
 
@@ -537,9 +438,9 @@ describe('the layout time limit', () => {
 
 describe('the layout boundary', () => {
   it('is the only module of the app that imports elkjs, besides ELK’s worker', () => {
-    // Every source module of the app, as text (tests aside).
+    // Every source module of the app, as text (tests and what they share aside).
     const sources = import.meta.glob<string>(
-      ['../../**/*.{ts,tsx}', '!../../**/*.test.{ts,tsx}'],
+      ['../../**/*.{ts,tsx}', '!../../**/*.{test,testkit}.{ts,tsx}'],
       { query: '?raw', import: 'default', eager: true },
     );
     const importers = Object.entries(sources)

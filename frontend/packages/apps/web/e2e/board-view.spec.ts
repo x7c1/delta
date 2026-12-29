@@ -137,14 +137,22 @@ test('a node with a note keeps its text centred by its glyphs', async ({ page })
   expect(note.height).toBeLessThan(note.lineHeight);
 });
 
-/** Serve the mock's boards with `lanes`, each node in the lane `laneOf` gives for its id, or in none. */
-async function putInLanes(
+/**
+ * Serve the mock's boards with `groups` and `lanes`, each node in the lane or
+ * the group `placeOf` gives for its id, or in none. `drawing` stands in for the
+ * mock's own nodes and edges.
+ */
+async function putIn(
   page: Page,
-  lanes: { id: string; label: string }[],
-  laneOf: Record<string, string>,
+  groups: { id: string; label: string; group?: string }[],
+  lanes: { id: string; label: string; group?: string }[],
+  placeOf: Record<string, string>,
+  drawing?: { nodes: { id: string; label: string }[]; edges: { id: string; from: string; to: string }[] },
 ): Promise<void> {
   await page.addInitScript(
-    ([lanes, laneOf]) => {
+    ([groups, lanes, placeOf, drawing]) => {
+      const among = (all: { id: string }[], id: string | undefined) =>
+        all.some((item) => item.id === id) ? id : null;
       const real = window.fetch.bind(window);
       window.fetch = async (input, init) => {
         const response = await real(input, init);
@@ -154,21 +162,36 @@ async function putInLanes(
           return response;
         }
         const body = (await response.json()) as { board: { nodes: { id: string }[] } };
-        const nodes = body.board.nodes.map((node) => ({ ...node, lane: laneOf[node.id] ?? null }));
+        const nodes = (drawing?.nodes ?? body.board.nodes).map((node) => ({
+          note: null,
+          ...node,
+          lane: among(lanes, placeOf[node.id]),
+          group: among(groups, placeOf[node.id]),
+        }));
         return Response.json(
-          { ...body, board: { ...body.board, lanes, nodes } },
+          {
+            ...body,
+            board: {
+              ...body.board,
+              groups: groups.map((group) => ({ group: null, ...group })),
+              lanes: lanes.map((lane) => ({ group: null, ...lane })),
+              nodes,
+              ...(drawing && { edges: drawing.edges.map((edge) => ({ label: null, ...edge })) }),
+            },
+          },
           { headers: response.headers },
         );
       };
     },
-    [lanes, laneOf] as const,
+    [groups, lanes, placeOf, drawing] as const,
   );
 }
 
 test('a board with lanes shows them as columns in order, each node in its own', async ({ page }) => {
   await useManualEventControl(page);
-  await putInLanes(
+  await putIn(
     page,
+    [],
     [
       { id: 'person', label: 'Person' },
       { id: 'delta', label: 'Delta' },
@@ -209,6 +232,107 @@ test('a board with lanes shows them as columns in order, each node in its own', 
   );
   await expect(page.getByTestId('board-node')).toHaveCount(6);
   await expect(page.getByRole('textbox', { name: 'Node name' })).toBeFocused();
+});
+
+test('a board with groups shows each as a frame around what it holds', async ({ page }) => {
+  await useManualEventControl(page);
+  await putIn(
+    page,
+    [
+      { id: 'host', label: 'Host', group: 'network' },
+      { id: 'network', label: 'Network' },
+    ],
+    [
+      { id: 'delta', label: 'Delta', group: 'host' },
+      { id: 'agent', label: 'Agent', group: 'host' },
+    ],
+    { server: 'delta', store: 'delta', pane: 'agent', transcript: 'network' },
+  );
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  await expect(page.getByTestId('board-node')).toHaveCount(5);
+  await settled(page);
+
+  type Box = { x: number; y: number; width: number; height: number };
+  const box = async (name: string) => (await page.getByRole('group', { name, exact: true }).boundingBox())!;
+  const nodeBox = async (label: string) =>
+    (await page.getByTestId('board-node').filter({ hasText: label }).boundingBox())!;
+  const within = (inner: Box, outer: Box) =>
+    inner.x > outer.x &&
+    inner.x + inner.width < outer.x + outer.width &&
+    inner.y > outer.y &&
+    inner.y + inner.height < outer.y + outer.height;
+  const apart = (one: Box, other: Box) =>
+    one.x >= other.x + other.width ||
+    other.x >= one.x + one.width ||
+    one.y >= other.y + other.height ||
+    other.y >= one.y + one.height;
+  const [network, host] = [await box('Network'), await box('Host')];
+  const [delta, agent] = [await box('Delta'), await box('Agent')];
+
+  expect(within(host, network)).toBe(true);
+  expect(within(delta, host)).toBe(true);
+  expect(within(agent, host)).toBe(true);
+  for (const label of ['delta-server', 'SQLite']) {
+    expect(within(await nodeBox(label), delta), label).toBe(true);
+  }
+  expect(within(await nodeBox('Agent pane'), agent)).toBe(true);
+  expect(within(await nodeBox('Transcript'), network)).toBe(true);
+  expect(apart(await nodeBox('Transcript'), host)).toBe(true);
+  expect(apart(await nodeBox('Browser'), network)).toBe(true);
+
+  // A frame lets the pointer through beside its name: a click on it selects
+  // nothing, and a double-click adds a node there.
+  const name = page.getByTestId('board-group-name').filter({ hasText: 'Host' });
+  await name.click();
+  await expect(page.getByTestId('board-group-toolbar')).toBeVisible();
+  // The frame shows that it is selected; its name gets no outline of its own.
+  await expect(page.getByRole('group', { name: 'Host', exact: true })).toHaveCSS('border-top-style', 'solid');
+  await expect(name).toHaveCSS('outline-style', 'none');
+  const beside = { x: host.x + 4, y: host.y + host.height - 4 };
+  await page.mouse.click(beside.x, beside.y);
+  await expect(page.getByTestId('board-group-toolbar')).toHaveCount(0);
+  await page.mouse.dblclick(beside.x, beside.y);
+  await expect(page.getByTestId('board-node')).toHaveCount(6);
+  await expect(page.getByRole('textbox', { name: 'Node name' })).toBeFocused();
+});
+
+test('a board with several large groups in one group shows them on more than one row', async ({ page }) => {
+  await useManualEventControl(page);
+  const names = ['Orders', 'Stock', 'Payments', 'Shipping', 'Notices', 'Reports'];
+  const steps = names.flatMap((name) => ['in', 'work', 'out'].map((step) => ({ name, id: `${name}-${step}` })));
+  await putIn(
+    page,
+    [{ id: 'system', label: 'System' }, ...names.map((name) => ({ id: name, label: name, group: 'system' }))],
+    [],
+    Object.fromEntries(steps.map(({ name, id }) => [id, name])),
+    {
+      nodes: steps.map(({ id }) => ({ id, label: id })),
+      edges: names.flatMap((name) => [
+        { id: `${name}-1`, from: `${name}-in`, to: `${name}-work` },
+        { id: `${name}-2`, from: `${name}-in`, to: `${name}-out` },
+      ]),
+    },
+  );
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  await expect(page.getByTestId('board-node')).toHaveCount(steps.length);
+  await settled(page);
+
+  const box = async (name: string) => (await page.getByRole('group', { name, exact: true }).boundingBox())!;
+  const system = await box('System');
+  const frames = await Promise.all(names.map(box));
+  const [first, last] = [frames[0], frames[frames.length - 1]];
+  expect(frames[1].x).toBeGreaterThan(first.x + first.width);
+  expect(frames[1].y).toBeCloseTo(first.y, 0);
+  expect(last.y).toBeGreaterThan(first.y + first.height);
+  for (const [index, frame] of frames.entries()) {
+    expect(frame.x + frame.width, names[index]).toBeLessThan(system.x + system.width);
+    expect(frame.y + frame.height, names[index]).toBeLessThan(system.y + system.height);
+  }
+  expect(system.width / system.height).toBeLessThan(2.25);
 });
 
 test('a person adds two lanes and moves a node into one of them', async ({ page }) => {
@@ -285,7 +409,7 @@ test('a person adds two lanes and moves a node into one of them', async ({ page 
   }).toPass({ timeout: 5_000 });
 
   // The pointer reaches a lane's header behind the nodes and edges: a click
-  // selects the lane, a double-click opens its name.
+  // selects the lane, and a double-click then opens its name.
   await page.getByRole('button', { name: 'Fit View' }).click();
   await settled(page);
   const header = band.getByTestId('board-lane-header');
@@ -312,4 +436,53 @@ test('a person adds two lanes and moves a node into one of them', async ({ page 
     expect(to.y - from.y).toBeCloseTo(40, 0);
   }).toPass({ timeout: 5_000 });
   await expect(page.getByTestId('board-lane-toolbar')).toHaveCount(0);
+});
+
+test('a person adds a group and puts a node in it', async ({ page }) => {
+  await useManualEventControl(page);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  await expect(page.getByTestId('board-node')).toHaveCount(5);
+  await settled(page);
+  await expect(page.getByTestId('board-group')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Add a group' }).click();
+  await expect(page.getByRole('textbox', { name: 'Group name' })).toBeFocused();
+  await page.keyboard.type('Server side');
+  await page.keyboard.press('Enter');
+  // The toolbar appears only once the group is written.
+  await expect(page.getByTestId('board-group-toolbar')).toBeVisible();
+
+  const node = page.getByTestId('board-node').filter({ hasText: 'delta-server' });
+  await page.getByRole('button', { name: 'Fit View' }).click();
+  await settled(page);
+  await node.click();
+  await page.getByRole('button', { name: 'Group', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: 'Server side' }).click();
+
+  const frame = page.getByRole('group', { name: 'Server side', exact: true });
+  await expect(async () => {
+    const [at, around] = [(await node.boundingBox())!, (await frame.boundingBox())!];
+    expect(at.x).toBeGreaterThan(around.x);
+    expect(at.x + at.width).toBeLessThan(around.x + around.width);
+    expect(at.y).toBeGreaterThan(around.y);
+    expect(at.y + at.height).toBeLessThan(around.y + around.height);
+  }).toPass({ timeout: 5_000 });
+
+  // The name takes a double-click, which opens it in place, within the frame.
+  // The node's toolbar, just above the node, is over the name until it goes.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Fit View' }).click();
+  await settled(page);
+  // The first click selects it and opens its comments, beside which the view rests.
+  await page.getByTestId('board-group-name').click();
+  await settled(page);
+  await page.getByTestId('board-group-name').dblclick();
+  const input = page.getByRole('textbox', { name: 'Group name' });
+  await expect(input).toHaveValue('Server side');
+  await settled(page);
+  const [typed, around] = [(await input.boundingBox())!, (await frame.boundingBox())!];
+  expect(typed.x).toBeGreaterThan(around.x);
+  expect(typed.x + typed.width).toBeLessThan(around.x + around.width);
 });

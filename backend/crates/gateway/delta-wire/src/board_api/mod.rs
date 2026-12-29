@@ -19,8 +19,8 @@
 //! and writes responses, and the agent's command (`board-client`) does the
 //! reverse with the same types, so the two cannot drift.
 //!
-//! The comment threads on a board's nodes, edges and lanes are read and written
-//! through the same surface (`/board/board/threads…`), and by the browser
+//! The comment threads on a board's nodes, edges, lanes and groups are read and
+//! written through the same surface (`/board/board/threads…`), and by the browser
 //! under `/api/sessions/{id}/board/threads…` with the same shapes, besides
 //! its listing, which also says what the person has not read, and the answer
 //! to a person's comment, which also says whether the agent was told of it.
@@ -46,6 +46,8 @@ mod board_entry;
 pub use board_entry::WireBoardEntry;
 mod board_error_body;
 pub use board_error_body::WireBoardErrorBody;
+mod board_group;
+pub use board_group::WireBoardGroup;
 mod board_lane;
 pub use board_lane::WireBoardLane;
 mod board_list_response;
@@ -72,8 +74,10 @@ mod comment_request;
 pub use comment_request::WireCommentRequest;
 mod comment_target;
 pub use comment_target::WireCommentTarget;
+mod comment_target_kind;
+pub use comment_target_kind::WireCommentTargetKind;
 mod comment_target_ref;
-pub use comment_target_ref::{WireCommentTargetKind, WireCommentTargetRef};
+pub use comment_target_ref::WireCommentTargetRef;
 mod comment_thread;
 pub use comment_thread::WireCommentThread;
 mod comment_thread_entry;
@@ -84,6 +88,10 @@ mod create_board_request;
 pub use create_board_request::WireCreateBoardRequest;
 mod edge_mention;
 pub use edge_mention::WireEdgeMention;
+mod group_change;
+pub use group_change::WireGroupChange;
+mod group_mention;
+pub use group_mention::WireGroupMention;
 mod lane_change;
 pub use lane_change::WireLaneChange;
 mod lane_mention;

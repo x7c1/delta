@@ -55,28 +55,31 @@
   outline-offset: -1px;
 }
 
-/* The strip at a lane's top with its name, which selects the lane. Selected or
- * under the pointer, it is marked as a node is. */
+/* The selected lane's band, marked as a selected group's frame is, and the band
+ * of the lane whose name is under the pointer, as lightly. The band the comment
+ * drawer is open on keeps its darker mark (below). */
+.delta-board .delta-board-lane.delta-board-selected:not(.delta-board-draft, .delta-board-threads-open),
+.delta-board .delta-board-lane.delta-board-hovered {
+  outline: 1px solid rgb(var(--delta-color-accent) / 0.6);
+  outline-offset: -1px;
+}
+
+/* The band of the lane the comment drawer is open on, marked as a node is. */
+.delta-board .delta-board-lane.delta-board-threads-open {
+  outline: 2px solid rgb(var(--delta-color-accent));
+  outline-offset: -2px;
+}
+
+/* The strip at a lane's top with its name, which selects the lane. It has no
+ * outline, selected or not: the band's is what shows that. Under the pointer the
+ * name brightens, as a group's does. */
 .delta-board .delta-board-lane-header {
   position: relative;
   cursor: pointer;
 }
 
-.delta-board .delta-board-lane-header.delta-board-selected,
-.delta-board .delta-board-lane-header:hover {
-  outline: 1px solid rgb(var(--delta-color-accent) / 0.6);
-  outline-offset: -1px;
-}
-
-/* The lane the comment drawer is open on, marked as a node is. */
-.delta-board .delta-board-lane-header.delta-board-threads-open {
-  outline: 2px solid rgb(var(--delta-color-accent));
-  outline-offset: -2px;
-}
-
-/* While the name is edited, its input's border is the only frame. */
-.delta-board .delta-board-lane-header.delta-board-editing {
-  outline: none;
+.delta-board .delta-board-lane-header:hover .delta-board-lane-name {
+  color: rgb(var(--delta-color-fg));
 }
 
 /* A lane's name open in an input, on the plane of the bands and over them. */
@@ -96,11 +99,86 @@
   text-align: center;
 }
 
-/* The parts of an edge that cover its line with the background colour, such as
- * its label, use the band's colour where they lie on a band or
- * between two. */
+/* A group's frame, dashed, so it reads apart from a lane's band at a glance. Its
+ * fill is a shade away from the drawing's background, towards the text's colour:
+ * the other way from a band's, so the two read apart in every theme. Every frame
+ * has the same one, opaque, whatever it is in; an inner frame is told by its
+ * line. */
+.delta-board {
+  --delta-board-group-color: color-mix(
+    in srgb,
+    rgb(var(--delta-color-fg)) 8%,
+    rgb(var(--delta-color-surface-sunken))
+  );
+}
+
+.delta-board .delta-board-group {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -2;
+  box-sizing: border-box;
+  border: 1px dashed rgb(var(--delta-color-fg-muted) / 0.65);
+  border-radius: 6px;
+  background: var(--delta-board-group-color);
+}
+
+/* A group being added, not written yet: in the accent colour, as a draft lane is. */
+.delta-board .delta-board-group.delta-board-draft {
+  border-color: rgb(var(--delta-color-accent));
+}
+
+/* The selected group's frame, and that of the group whose name is under the
+ * pointer: a solid line, as light as a selected node's outline. */
+.delta-board .delta-board-group.delta-board-selected:not(.delta-board-draft),
+.delta-board .delta-board-group.delta-board-hovered {
+  border: 1px solid rgb(var(--delta-color-accent) / 0.6);
+}
+
+/* The frame of the group the comment drawer is open on, marked as a node is. */
+.delta-board .delta-board-group.delta-board-threads-open {
+  outline: 2px solid rgb(var(--delta-color-accent));
+  outline-offset: -2px;
+}
+
+/* A group's name, over the edges: one that runs through it shows on either side
+ * of it, not under the text. It has no outline, selected or not: the frame
+ * around it is what shows that. Under the pointer its text brightens. */
+.delta-board .delta-board-group-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: var(--delta-board-group-color);
+  cursor: pointer;
+}
+
+.delta-board .delta-board-group-name:hover {
+  color: rgb(var(--delta-color-fg));
+}
+
+/* A group's name open in an input, over the edges as the name is. */
+.delta-board .delta-board-group-editor {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.delta-board .delta-board-inline.delta-board-inline-group {
+  background: var(--delta-board-group-color);
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* What covers an edge's line with the background colour, its label or the input
+ * in the label's place, uses the colour of what it lies on: a band, or the gap
+ * between two, or else a frame. */
 .delta-board .delta-board-on-lane {
   --xy-background-color: var(--delta-board-lane-color);
+}
+
+.delta-board .delta-board-on-group {
+  --xy-background-color: var(--delta-board-group-color);
 }
 
 .delta-board .delta-board-edge {
@@ -161,7 +239,9 @@
   transition: transform 250ms ease-in-out;
 }
 
-.delta-board--moving .delta-board-lane {
+.delta-board--moving .delta-board-lane,
+.delta-board--moving .delta-board-group,
+.delta-board--moving .delta-board-group-name {
   transition-property: transform, width, height;
   transition-duration: 250ms;
   transition-timing-function: ease-in-out;
@@ -270,19 +350,16 @@
   outline-offset: -1px;
 }
 
-/* The edges joined to the node under the pointer, in the accent colour at a
+/* The edges joined to the node under the pointer or the selected one, in the accent colour at a
  * little more than their own width, with their label's text in it too: those
  * leaving it solid, those coming into it dashed. Told apart by the line
  * rather than by colour, since no pair of colours reads as plain direction,
  * and a colour for one direction only would make it look the more important. A dashed
- * one is drawn over its own line erased in the drawing's colour, so the line
- * does not show between the dashes. The marks of the hovered edge and of the
+ * one is drawn in place of its own line, which is hidden so that it does not
+ * show between the dashes. The marks of the hovered edge and of the
  * edge the drawer is open on take over. */
-.delta-board .delta-board-edge-erased {
-  fill: none;
-  stroke: var(--xy-background-color);
-  stroke-width: 3;
-  pointer-events: none;
+.delta-board .delta-board-edge.delta-board-edge-hidden {
+  stroke: none;
 }
 
 .delta-board .delta-board-edge-joined {
@@ -445,8 +522,8 @@
   background: var(--xy-background-color);
 }
 
-/* A node's, edge's or lane's comment badge (see CommentBadge): it takes clicks, which
- * open the comment drawer, even where React Flow's label layer takes none, and
+/* A node's, edge's, lane's or group's comment badge (see CommentBadge): it takes
+ * clicks, which open the comment drawer, even where React Flow's label layer takes none, and
  * sits over the edges and labels around it. */
 .delta-board .delta-board-comment-badge {
   --thread-fill: rgb(var(--delta-color-surface));
@@ -477,6 +554,12 @@
   z-index: 6;
 }
 
+/* An open badge of an inner frame stays behind that of the frame around it (see
+ * GroupFrames). */
+.delta-board .delta-board-group-badge.delta-board-comment-badge[data-open] {
+  z-index: 5;
+}
+
 /* A thread icon drawn as a filled bubble, in the colours its container sets
  * (--thread-fill, --thread-edge and --thread-lines): the comment badges, and
  * the comment drawer's heading. Not scoped to .delta-board, since the drawer
@@ -502,9 +585,19 @@
   --thread-lines: rgb(var(--delta-color-surface));
 }
 
-/* The selected node's, edge's or lane's toolbar, over the drawing and its controls. */
+/* The selected node's, edge's, lane's or group's toolbar, over the drawing and its controls. */
 .delta-board .delta-board-toolbar {
   z-index: 10;
+}
+
+/* Out of the way while the pointer is on neither it nor the selected item (see
+ * useIdleToolbar), and after a click on the item's comment badge: what it covered is seen and takes the pointer. It stays while
+ * its menu is open, and shows when the keyboard reaches one of its buttons. It
+ * comes and goes at once, like the other marks. */
+.delta-board
+  .delta-board-toolbar:is([data-idle], [data-away]):not(:has([role='menu'], :focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* While its menu is open, over the drawing's tools too, which the menu may

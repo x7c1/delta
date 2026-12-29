@@ -11,8 +11,8 @@ export type MockBoardFile =
 
 /**
  * One comment thread on a board, as the server's store keeps it: the node,
- * edge or lane it is about by kind and id, its comments oldest first, and how many of
- * them the person has read. A thread is unread for the person while it holds
+ * edge, lane or group it is about by kind and id, its comments oldest first, and
+ * how many of them the person has read. A thread is unread for the person while it holds
  * an agent's comment past `personRead`.
  */
 export interface MockCommentThread {
@@ -50,13 +50,14 @@ export function mockBoardRevision(board: Board): string {
 export const mockArchitectureBoard: Board = {
   id: 'b-0a1b2c3d',
   title: 'Request flow',
+  groups: [],
   lanes: [],
   nodes: [
-    { id: 'browser', label: 'Browser', note: 'the web UI', lane: null },
-    { id: 'server', label: 'delta-server', note: null, lane: null },
-    { id: 'store', label: 'SQLite', note: 'sessions, threads, sends', lane: null },
-    { id: 'pane', label: 'Agent pane', note: 'tmux', lane: null },
-    { id: 'transcript', label: 'Transcript', note: null, lane: null },
+    { id: 'browser', label: 'Browser', note: 'the web UI', lane: null, group: null },
+    { id: 'server', label: 'delta-server', note: null, lane: null, group: null },
+    { id: 'store', label: 'SQLite', note: 'sessions, threads, sends', lane: null, group: null },
+    { id: 'pane', label: 'Agent pane', note: 'tmux', lane: null, group: null },
+    { id: 'transcript', label: 'Transcript', note: null, lane: null, group: null },
   ],
   edges: [
     { id: 'e-1', from: 'browser', to: 'server', label: 'REST + /ws' },

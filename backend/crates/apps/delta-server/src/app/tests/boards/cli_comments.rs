@@ -267,8 +267,52 @@ async fn the_command_starts_a_thread_on_a_lane_and_asks_which_when_ids_are_share
 
     let (code, _, stderr) = comment(&["api"]).await;
     assert_ne!(code, 0);
-    assert!(stderr.contains("give --node, --edge or --lane"), "{stderr}");
+    assert!(
+        stderr.contains("give --node, --edge, --lane or --group"),
+        "{stderr}"
+    );
     let (code, started, stderr) = comment(&["api", "--lane"]).await;
     assert_eq!(code, 0, "{stderr}");
     assert!(started.contains(" on lane api \"API team\"\n"), "{started}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_starts_a_thread_on_a_group_and_asks_which_when_a_node_has_its_id() {
+    let served = Served::start().await;
+    board_file_at(served.workdir(), "a.board.json", "b-a", "Network");
+    let workdir = served.workdir().to_owned();
+    let batch = serde_json::json!({ "ops": [
+        { "op": "add-group", "id": "vpc", "label": "VPC" },
+        { "op": "add-group", "id": "api", "label": "API subnet", "group": "vpc" },
+        { "op": "add-node", "id": "api", "label": "API", "group": "api" },
+    ] });
+    let (code, _, stderr) = served
+        .run(&workdir, &["apply", "a.board.json"], &batch.to_string())
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+
+    let comment = |args: &'static [&'static str]| {
+        let (served, workdir) = (&served, &workdir);
+        async move {
+            let args = [&["comment", "a.board.json"], args, &["--body", "Shared?"]].concat();
+            served.run(workdir, &args, "").await
+        }
+    };
+    let (code, started, stderr) = comment(&["vpc"]).await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(started.contains(" on group vpc \"VPC\"\n"), "{started}");
+
+    let (code, stdout, stderr) = comment(&["api"]).await;
+    assert_eq!(code, 1);
+    assert!(stdout.is_empty(), "{stdout}");
+    assert!(
+        stderr.contains("give --node, --edge, --lane or --group"),
+        "{stderr}"
+    );
+    let (code, started, stderr) = comment(&["api", "--group"]).await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        started.contains(" on group api \"API subnet\"\n"),
+        "{started}"
+    );
 }

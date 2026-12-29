@@ -1,5 +1,6 @@
 //! The `board_thread` and `board_comment` tables: the comment threads a
-//! person and the agent hold about one node, edge or lane of a board.
+//! person and the agent hold about one node, edge, lane or group of a
+//! board.
 //!
 //! `board_thread` holds one row per thread, keyed by its minted id and, like
 //! `board_change`, belonging to a board by the board's own id (the `id` in

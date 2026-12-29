@@ -38,6 +38,7 @@ fn target_columns(target: &CommentTarget) -> (&'static str, &str) {
         CommentTarget::Node(id) => ("node", id.as_str()),
         CommentTarget::Edge(id) => ("edge", id.as_str()),
         CommentTarget::Lane(id) => ("lane", id.as_str()),
+        CommentTarget::Group(id) => ("group", id.as_str()),
     }
 }
 
@@ -49,6 +50,7 @@ fn target_of(kind: &str, id: String) -> Option<CommentTarget> {
         "node" => Some(CommentTarget::Node(id.into())),
         "edge" => Some(CommentTarget::Edge(id.into())),
         "lane" => Some(CommentTarget::Lane(id.into())),
+        "group" => Some(CommentTarget::Group(id.into())),
         other => {
             debug!(kind = other, "left out a comment thread of an unknown kind");
             None

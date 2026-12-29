@@ -177,6 +177,80 @@ fn rm_board() {
 }
 
 #[test]
+fn add_group() {
+    assert_eq!(
+        change(&["add-group", "a.board.json", "--label", "VPC"]),
+        WireBoardOp::AddGroup {
+            id: None,
+            label: "VPC".into(),
+            group: None,
+        }
+    );
+    assert_eq!(
+        change(&[
+            "add-group",
+            "a.board.json",
+            "--label",
+            "Subnet",
+            "--id",
+            "subnet",
+            "--group",
+            "vpc",
+        ]),
+        WireBoardOp::AddGroup {
+            id: Some("subnet".into()),
+            label: "Subnet".into(),
+            group: Some("vpc".into()),
+        }
+    );
+    assert_usage_error(&["add-group", "a.board.json"], Some("add-group"));
+    assert_usage_error(&["add-group", "--label", "VPC"], Some("add-group"));
+    assert_usage_error(
+        &["add-group", "a.board.json", "--label", "VPC", "--no-group"],
+        Some("add-group"),
+    );
+}
+
+#[test]
+fn set_group() {
+    let set_group = |label: Option<&str>, group: Option<Option<&str>>| WireBoardOp::SetGroup {
+        id: "subnet".into(),
+        label: label.map(Into::into),
+        group: group.map(|group| group.map(Into::into)),
+    };
+    let args =
+        |options: &[&'static str]| [&["set-group", "a.board.json", "subnet"], options].concat();
+    assert_eq!(
+        change(&args(&["--label", "Private"])),
+        set_group(Some("Private"), None)
+    );
+    assert_eq!(
+        change(&args(&["--group", "vpc"])),
+        set_group(None, Some(Some("vpc")))
+    );
+    assert_eq!(
+        change(&args(&["--no-group", "--label", "Private"])),
+        set_group(Some("Private"), Some(None))
+    );
+    assert_usage_error(&args(&[]), Some("set-group"));
+    assert_usage_error(&args(&["--group", "vpc", "--no-group"]), Some("set-group"));
+    assert_usage_error(
+        &["set-group", "a.board.json", "--no-group"],
+        Some("set-group"),
+    );
+}
+
+#[test]
+fn rm_group() {
+    assert_eq!(
+        change(&["rm-group", "a.board.json", "vpc"]),
+        WireBoardOp::RemoveGroup { id: "vpc".into() }
+    );
+    assert_usage_error(&["rm-group", "a.board.json"], Some("rm-group"));
+    assert_usage_error(&["rm-group", "a.board.json", "a", "b"], Some("rm-group"));
+}
+
+#[test]
 fn add_lane() {
     assert_eq!(
         change(&["add-lane", "a.board.json", "--label", "Shop"]),
@@ -184,6 +258,7 @@ fn add_lane() {
             id: None,
             label: "Shop".into(),
             before: None,
+            group: None,
         }
     );
     assert_eq!(
@@ -196,11 +271,14 @@ fn add_lane() {
             "shop",
             "--before",
             "depot",
+            "--group",
+            "store",
         ]),
         WireBoardOp::AddLane {
             id: Some("shop".into()),
             label: "Shop".into(),
             before: Some("depot".into()),
+            group: Some("store".into()),
         }
     );
     assert_usage_error(&["add-lane", "a.board.json"], Some("add-lane"));
@@ -217,6 +295,7 @@ fn set_lane() {
         id: "shop".into(),
         label: label.map(Into::into),
         before: before.map(|before| before.map(Into::into)),
+        group: None,
     };
     assert_eq!(
         change(&["set-lane", "a.board.json", "shop", "--label", "Store"]),
@@ -256,6 +335,33 @@ fn set_lane() {
 }
 
 #[test]
+fn set_lane_takes_a_group_alone_or_with_a_place() {
+    let args = |options: &[&'static str]| [&["set-lane", "a.board.json", "shop"], options].concat();
+    for (options, before, group) in [
+        (&["--group", "vpc"][..], None, Some("vpc")),
+        (&["--no-group"], None, None),
+        (
+            &["--group", "vpc", "--before", "depot"],
+            Some(Some("depot")),
+            Some("vpc"),
+        ),
+        (&["--no-group", "--last"], Some(None), None),
+    ] {
+        assert_eq!(
+            change(&args(options)),
+            WireBoardOp::SetLane {
+                id: "shop".into(),
+                label: None,
+                before: before.map(|before: Option<&str>| before.map(Into::into)),
+                group: Some(group.map(Into::into)),
+            },
+            "{options:?}"
+        );
+    }
+    assert_usage_error(&args(&["--group", "vpc", "--no-group"]), Some("set-lane"));
+}
+
+#[test]
 fn rm_lane() {
     assert_eq!(
         change(&["rm-lane", "a.board.json", "shop"]),
@@ -274,6 +380,7 @@ fn add_node() {
             label: "Order".into(),
             note: None,
             lane: None,
+            group: None,
         }
     );
     assert_eq!(
@@ -294,6 +401,7 @@ fn add_node() {
             label: "Order".into(),
             note: Some("-- a note --".into()),
             lane: Some("shop".into()),
+            group: None,
         }
     );
     assert_usage_error(&["add-node", "a.board.json"], Some("add-node"));
@@ -317,6 +425,7 @@ fn set_node() {
             label: Some("Order".into()),
             note: None,
             lane: None,
+            group: None,
         }
     );
     assert_eq!(
@@ -326,6 +435,7 @@ fn set_node() {
             label: None,
             note: Some(Some("n".into())),
             lane: None,
+            group: None,
         }
     );
     assert_eq!(
@@ -335,6 +445,7 @@ fn set_node() {
             label: None,
             note: Some(None),
             lane: None,
+            group: None,
         }
     );
     assert_eq!(
@@ -344,6 +455,7 @@ fn set_node() {
             label: None,
             note: None,
             lane: Some(Some("shop".into())),
+            group: None,
         }
     );
     assert_eq!(
@@ -353,6 +465,7 @@ fn set_node() {
             label: None,
             note: None,
             lane: Some(None),
+            group: None,
         }
     );
     assert_usage_error(
@@ -398,6 +511,89 @@ fn set_node() {
     assert_usage_error(
         &["set-node", "a.board.json", "order", "--no-note=x"],
         Some("set-node"),
+    );
+}
+
+#[test]
+fn a_node_is_put_in_a_group_or_taken_out_of_it() {
+    assert_eq!(
+        change(&[
+            "add-node",
+            "a.board.json",
+            "--label",
+            "DB",
+            "--group",
+            "vpc"
+        ]),
+        WireBoardOp::AddNode {
+            id: None,
+            label: "DB".into(),
+            note: None,
+            lane: None,
+            group: Some("vpc".into()),
+        }
+    );
+    for (options, group) in [
+        (&["--group", "vpc"][..], Some("vpc")),
+        (&["--no-group"], None),
+    ] {
+        assert_eq!(
+            change(&[&["set-node", "a.board.json", "db"], options].concat()),
+            WireBoardOp::SetNode {
+                id: "db".into(),
+                label: None,
+                note: None,
+                lane: None,
+                group: Some(group.map(Into::into)),
+            }
+        );
+    }
+}
+
+#[test]
+fn a_node_takes_one_of_the_lane_and_group_options() {
+    assert_usage_error(
+        &[
+            "add-node",
+            "a.board.json",
+            "--label",
+            "DB",
+            "--lane",
+            "shop",
+            "--group",
+            "vpc",
+        ],
+        Some("add-node"),
+    );
+    let options: [&[&str]; 4] = [
+        &["--lane", "shop"],
+        &["--no-lane"],
+        &["--group", "vpc"],
+        &["--no-group"],
+    ];
+    for (i, first) in options.iter().enumerate() {
+        for second in &options[i + 1..] {
+            assert_usage_error(
+                &[&["set-node", "a.board.json", "db"], *first, *second].concat(),
+                Some("set-node"),
+            );
+        }
+    }
+}
+
+#[test]
+fn conflicting_options_are_named() {
+    let message = |options: &[&'static str]| {
+        let args = [&["comment", "a.board.json", "x", "--body", "b"], options].concat();
+        parse(&args).unwrap_err().to_string()
+    };
+    assert_eq!(
+        message(&["--group", "--node"]),
+        "--node and --group conflict"
+    );
+    assert_eq!(
+        message(&["--lane", "--group", "--edge"]),
+        "--edge, --lane and --group conflict"
     );
 }
 
@@ -548,7 +744,14 @@ fn a_double_dash_ends_the_options() {
 
 #[test]
 fn no_command_takes_a_position() {
-    for name in ["add-lane", "add-node", "set-node", "add-edge", "create"] {
+    for name in [
+        "add-group",
+        "add-lane",
+        "add-node",
+        "set-node",
+        "add-edge",
+        "create",
+    ] {
         assert_usage_error(&[name, "a.board.json", "--x", "1"], Some(name));
     }
 }
@@ -604,6 +807,10 @@ fn comment() {
     assert_eq!(
         parse(&["comment", "a.board.json", "x", "--lane", "--body", "b"]).unwrap(),
         comment("x", Some(WireCommentTargetKind::Lane), "b")
+    );
+    assert_eq!(
+        parse(&["comment", "a.board.json", "x", "--group", "--body", "b"]).unwrap(),
+        comment("x", Some(WireCommentTargetKind::Group), "b")
     );
     assert_usage_error(&["comment", "a.board.json", "api"], Some("comment"));
     assert_usage_error(&["comment", "a.board.json", "--body", "b"], Some("comment"));

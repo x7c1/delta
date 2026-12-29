@@ -6,14 +6,39 @@ pub(crate) fn applied_text(applied: &[WireBoardApplied]) -> String {
     let mut text = String::new();
     for applied in applied {
         let line = match applied {
+            WireBoardApplied::GroupAdded { id } => format!("added group {id}"),
+            WireBoardApplied::GroupSet { id } => format!("changed group {id}"),
+            WireBoardApplied::GroupRemoved {
+                id,
+                nodes,
+                lanes,
+                groups,
+                group,
+            } => {
+                let left: Vec<String> = [("nodes", nodes), ("lanes", lanes), ("groups", groups)]
+                    .into_iter()
+                    .filter(|(_, ids)| !ids.is_empty())
+                    .map(|(kind, ids)| format!("{kind} {}", ids.join(", ")))
+                    .collect();
+                if left.is_empty() {
+                    format!("removed group {id}")
+                } else {
+                    let place = place_text(group.as_deref(), "no group");
+                    format!(
+                        "removed group {id}, leaving in {place}: {}",
+                        left.join("; ")
+                    )
+                }
+            }
             WireBoardApplied::LaneAdded { id } => format!("added lane {id}"),
             WireBoardApplied::LaneSet { id } => format!("changed lane {id}"),
-            WireBoardApplied::LaneRemoved { id, nodes } if nodes.is_empty() => {
+            WireBoardApplied::LaneRemoved { id, nodes, .. } if nodes.is_empty() => {
                 format!("removed lane {id}")
             }
-            WireBoardApplied::LaneRemoved { id, nodes } => {
+            WireBoardApplied::LaneRemoved { id, nodes, group } => {
                 format!(
-                    "removed lane {id}, leaving in no lane: {}",
+                    "removed lane {id}, leaving in {}: {}",
+                    place_text(group.as_deref(), "no lane"),
                     nodes.join(", ")
                 )
             }
@@ -36,6 +61,11 @@ pub(crate) fn applied_text(applied: &[WireBoardApplied]) -> String {
     text
 }
 
+/// Where a removal left things: `group <id>`, or `none` when in no group.
+fn place_text(group: Option<&str>, none: &str) -> String {
+    group.map_or_else(|| none.to_owned(), |id| format!("group {id}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -43,15 +73,45 @@ mod tests {
     #[test]
     fn each_applied_operation_names_its_id() {
         let applied = [
+            WireBoardApplied::GroupAdded { id: "g-1".into() },
+            WireBoardApplied::GroupSet { id: "g-1".into() },
+            WireBoardApplied::GroupRemoved {
+                id: "g-1".into(),
+                nodes: vec!["a".into(), "b".into()],
+                lanes: vec![],
+                groups: vec!["g-3".into()],
+                group: Some("g-2".into()),
+            },
+            WireBoardApplied::GroupRemoved {
+                id: "g-2".into(),
+                nodes: vec![],
+                lanes: vec!["l-1".into()],
+                groups: vec![],
+                group: None,
+            },
+            WireBoardApplied::GroupRemoved {
+                id: "g-3".into(),
+                nodes: vec![],
+                lanes: vec![],
+                groups: vec![],
+                group: None,
+            },
             WireBoardApplied::LaneAdded { id: "l-1".into() },
             WireBoardApplied::LaneSet { id: "l-1".into() },
             WireBoardApplied::LaneRemoved {
                 id: "l-1".into(),
                 nodes: vec!["a".into(), "b".into()],
+                group: None,
+            },
+            WireBoardApplied::LaneRemoved {
+                id: "l-3".into(),
+                nodes: vec!["a".into()],
+                group: Some("g-1".into()),
             },
             WireBoardApplied::LaneRemoved {
                 id: "l-2".into(),
                 nodes: vec![],
+                group: None,
             },
             WireBoardApplied::NodeAdded { id: "n-1".into() },
             WireBoardApplied::NodeSet { id: "a".into() },
@@ -70,9 +130,15 @@ mod tests {
         ];
         assert_eq!(
             applied_text(&applied),
-            "added lane l-1\n\
+            "added group g-1\n\
+             changed group g-1\n\
+             removed group g-1, leaving in group g-2: nodes a, b; groups g-3\n\
+             removed group g-2, leaving in no group: lanes l-1\n\
+             removed group g-3\n\
+             added lane l-1\n\
              changed lane l-1\n\
              removed lane l-1, leaving in no lane: a, b\n\
+             removed lane l-3, leaving in group g-1: a\n\
              removed lane l-2\n\
              added node n-1\n\
              changed node a\n\

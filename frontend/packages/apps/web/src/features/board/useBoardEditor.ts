@@ -2,25 +2,35 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SessionId } from '@delta/model';
 import type { Board, BoardOp } from '@delta/wire-gen';
 import { canConnect } from './connect';
-import { confirmed, draftItem, isWritten, mintId, type BoardDraft } from './draft';
+import { containerOf, heldIn, sameContainer, type Container } from './containers';
+import {
+  confirmed,
+  draftItem,
+  draftOrigin,
+  isWritten,
+  mintId,
+  withoutMissingContainer,
+  type BoardDraft,
+} from './draft';
 import { editedItem, labelEdit, sameItem, type BoardEdit, type BoardItem } from './items';
+import { laneSiblings } from './laneSiblings';
 import { useBoardWriter, type BoardEditOps } from './useBoardWriter';
 
 /**
- * The person's editing of the board the pane shows: the node, edge or
- * lane selected, the input open, the node or lane being added, and why the
- * last change was refused.
+ * The person's editing of the board the pane shows: the node, edge,
+ * lane or group selected, the input open, the node, lane or group being added,
+ * and why the last change was refused.
  */
 export interface BoardEditor {
-  /** The selected node, edge or lane, or `null`. */
+  /** The selected node, edge, lane or group, or `null`. */
   selected: BoardItem | null;
-  /** The input open on a node, an edge or a lane, or `null`. */
+  /** The input open on a node, an edge, a lane or a group, or `null`. */
   editing: BoardEdit | null;
-  /** The node or lane being added, until the board holds it; or `null`. */
+  /** The node, lane or group being added, until the board holds it; or `null`. */
   draft: BoardDraft | null;
   /** Why the last change was refused, until the next one; or `null`. */
   error: string | null;
-  /** Select a node, an edge or a lane, or clear the selection with `null`. */
+  /** Select a node, an edge, a lane or a group, or clear the selection with `null`. */
   select: (item: BoardItem | null) => void;
   /** Select what `edit` names and open the input for its text. */
   startEdit: (edit: BoardEdit) => void;
@@ -31,25 +41,35 @@ export interface BoardEditor {
    */
   finishEdit: (value: string | null) => void;
   /**
-   * Start adding an unconnected node, in the lane `lane` or, with `null`, in
-   * none: a draft with its name input open.
+   * Start adding an unconnected node, in the lane or the group `container` or,
+   * with `null`, in neither: a draft with its name input open.
    */
-  addNode: (lane: string | null) => void;
+  addNode: (container: Container | null) => void;
   /**
    * Start adding a node joined by an edge from the node `from`, in the same
-   * lane as it: a draft with its name input open.
+   * lane or group as it: a draft with its name input open.
    */
   addNodeAfter: (from: string) => void;
-  /** Start adding a lane at the right end: a draft with its name input open. */
-  addLane: () => void;
   /**
-   * Remove `item` from the board: a node with its edges, or a lane, whose
-   * nodes stay on the board in no lane.
+   * Start adding a lane at the right end of those in `group` or, with `null`, of
+   * those in no group: a draft with its name input open.
+   */
+  addLane: (group: string | null) => void;
+  /** Start adding an empty group, in no group: a draft with its name input open. */
+  addGroup: () => void;
+  /**
+   * Remove `item` from the board: a node with its edges; or a lane or a group,
+   * and what was in it stays on the board, in the group around it, if any.
    */
   remove: (item: BoardItem) => void;
-  /** Put the node `id` in the lane `lane`, or with `null` in none. */
-  setNodeLane: (id: string, lane: string | null) => void;
-  /** Swap the lane `id` with its neighbour to the left or the right, if any. */
+  /** Put the node `id` in the lane or the group `container`, or with `null` in neither. */
+  moveNode: (id: string, container: Container | null) => void;
+  /**
+   * Put the lane or the group `item` directly in `group`, or with `null` in none:
+   * a lane at the right end of the lanes there.
+   */
+  moveToGroup: (item: Container, group: string | null) => void;
+  /** Swap the lane `id` with its sibling to the left or the right, if any. */
   moveLane: (id: string, direction: 'left' | 'right') => void;
   /**
    * Add an edge from the node `from` to the node `to`; nothing when they are
@@ -92,8 +112,8 @@ function initialState(key: string): EditorState {
  *
  * A draft is drawn on the board but not written until its name is confirmed;
  * it lasts until the board holds it, or until the batch adding it is
- * refused. State that names a node, an edge or a lane the board no longer has (the
- * agent removed it) is dropped.
+ * refused. State that names a node, an edge, a lane or a group the
+ * board no longer has (the agent removed it) is dropped.
  */
 export function useBoardEditor(
   sessionId: SessionId,
@@ -167,6 +187,7 @@ export function useBoardEditor(
     const nodeOf = (id: string) => latest.current.board?.nodes.find((node) => node.id === id);
     const edgeOf = (id: string) => latest.current.board?.edges.find((edge) => edge.id === id);
     const laneOf = (id: string) => latest.current.board?.lanes.find((lane) => lane.id === id);
+    const groupOf = (id: string) => latest.current.board?.groups.find((group) => group.id === id);
     // Drop the selection and the input when they are on `item`.
     const forget = (item: BoardItem) =>
       update((current) => ({
@@ -178,7 +199,7 @@ export function useBoardEditor(
             : current.editing,
       }));
 
-    // The text of a node, an edge or a lane that is on the board, confirmed as
+    // The text of a node, an edge, a lane or a group that is on the board, confirmed as
     // `value` (`null`: cancelled).
     const finishText = (editing: BoardEdit, value: string | null) => {
       if (value === null) {
@@ -200,6 +221,13 @@ export function useBoardEditor(
         }
         return;
       }
+      if (editing.kind === 'group-name') {
+        const group = groupOf(editing.id);
+        if (group !== undefined && text !== '' && text !== group.label) {
+          post([{ op: 'set-group', id: group.id, label: text }]);
+        }
+        return;
+      }
       const node = nodeOf(editing.id);
       if (node === undefined) {
         return;
@@ -216,15 +244,29 @@ export function useBoardEditor(
       }
     };
 
-    // The operations that add `draft`. A node goes in no lane when the board no
-    // longer has its lane, and gets no edge when the node before it is gone.
-    const opsAdding = (draft: BoardDraft): BoardOp[] => {
-      if (draft.kind === 'lane') {
-        return [{ op: 'add-lane', id: draft.lane.id, label: draft.lane.label }];
+    // The operations that add `asked`. A node or a lane goes in none when the
+    // board no longer has the lane or the group it was added to, and a node gets
+    // no edge when the node before it is gone.
+    const opsAdding = (asked: BoardDraft): BoardOp[] => {
+      const { board } = latest.current;
+      const draft = board === undefined ? asked : withoutMissingContainer(board, asked);
+      if (draft.kind === 'group') {
+        return [{ op: 'add-group', id: draft.group.id, label: draft.group.label }];
       }
-      const { id, label, lane } = draft.node;
-      const inLane = lane !== null && laneOf(lane) !== undefined;
-      const ops: BoardOp[] = [{ op: 'add-node', id, label, ...(inLane ? { lane } : {}) }];
+      if (draft.kind === 'lane') {
+        const { id, label, group } = draft.lane;
+        return [{ op: 'add-lane', id, label, ...(group === null ? {} : { group }) }];
+      }
+      const { id, label, lane, group } = draft.node;
+      const ops: BoardOp[] = [
+        {
+          op: 'add-node',
+          id,
+          label,
+          ...(lane === null ? {} : { lane }),
+          ...(group === null ? {} : { group }),
+        },
+      ];
       if (draft.from !== null && nodeOf(draft.from) !== undefined) {
         ops.push({ op: 'add-edge', from: draft.from, to: id });
       }
@@ -241,10 +283,16 @@ export function useBoardEditor(
       const item = draftItem(draft);
       update((state) => ({ ...state, draft, selected: item, editing: labelEdit(item) }));
     };
-    const nodeDraft = (board: Board, from: string | null, lane: string | null): BoardDraft => {
-      const id = mintId('n', (taken) => board.nodes.some((node) => node.id === taken));
-      return { kind: 'node', node: { id, label: '', note: null, lane }, from, posting: false };
-    };
+    const nodeDraft = (
+      board: Board,
+      from: string | null,
+      container: Container | null,
+    ): BoardDraft => ({
+      kind: 'node',
+      node: { id: mintId('n', board.nodes), label: '', note: null, ...heldIn(container) },
+      from,
+      posting: false,
+    });
 
     return {
       select: (item: BoardItem | null) =>
@@ -268,12 +316,7 @@ export function useBoardEditor(
         }
         const text = value?.trim() ?? '';
         if (text === '') {
-          const from = draft.kind === 'node' ? draft.from : null;
-          update((current) => ({
-            ...current,
-            draft: null,
-            selected: from === null ? null : { kind: 'node', id: from },
-          }));
+          update((current) => ({ ...current, draft: null, selected: draftOrigin(draft) }));
           return;
         }
         const posted = confirmed(draft, text);
@@ -290,14 +333,25 @@ export function useBoardEditor(
           })),
         );
       },
-      addNode: (lane: string | null) => startDraft((board) => nodeDraft(board, null, lane)),
+      addNode: (container: Container | null) =>
+        startDraft((board) => nodeDraft(board, null, container)),
       addNodeAfter: (from: string) =>
-        startDraft((board) => nodeDraft(board, from, nodeOf(from)?.lane ?? null)),
-      addLane: () =>
         startDraft((board) => {
-          const id = mintId('l', (taken) => board.lanes.some((lane) => lane.id === taken));
-          return { kind: 'lane', lane: { id, label: '' }, posting: false };
+          const node = nodeOf(from);
+          return nodeDraft(board, from, node === undefined ? null : containerOf(node));
         }),
+      addLane: (group: string | null) =>
+        startDraft((board) => ({
+          kind: 'lane',
+          lane: { id: mintId('l', board.lanes), label: '', group },
+          posting: false,
+        })),
+      addGroup: () =>
+        startDraft((board) => ({
+          kind: 'group',
+          group: { id: mintId('g', board.groups), label: '', group: null },
+          posting: false,
+        })),
       remove: (item: BoardItem) => {
         if (!holds(latest.current.board, null, item)) {
           return;
@@ -305,18 +359,34 @@ export function useBoardEditor(
         forget(item);
         post([removal(item)]);
       },
-      setNodeLane: (id: string, lane: string | null) =>
+      moveNode: (id: string, container: Container | null) =>
         post((board) => {
           const node = board.nodes.find((candidate) => candidate.id === id);
-          return node === undefined || node.lane === lane ? [] : [{ op: 'set-node', id, lane }];
+          if (node === undefined || sameContainer(containerOf(node), container)) {
+            return [];
+          }
+          // Putting it in a lane takes it out of its group, and the other way round; to
+          // leave both, the one it is in is cleared.
+          const kind = container?.kind ?? (node.lane === null ? 'group' : 'lane');
+          return [{ op: 'set-node', id, [kind]: container?.id ?? null }];
+        }),
+      moveToGroup: ({ kind, id }: Container, group: string | null) =>
+        post((board) => {
+          const items = kind === 'lane' ? board.lanes : board.groups;
+          const item = items.find((candidate) => candidate.id === id);
+          return item === undefined || item.group === group
+            ? []
+            : [{ op: `set-${kind}`, id, group }];
         }),
       moveLane: (id: string, direction: 'left' | 'right') =>
         post(({ lanes }) => {
-          const at = lanes.findIndex((lane) => lane.id === id);
-          if (at === -1 || at === (direction === 'left' ? 0 : lanes.length - 1)) {
+          const siblings = laneSiblings(lanes, id);
+          const at = siblings.findIndex((lane) => lane.id === id);
+          if (at === -1 || at === (direction === 'left' ? 0 : siblings.length - 1)) {
             return [];
           }
-          const before = direction === 'left' ? lanes[at - 1].id : (lanes[at + 2]?.id ?? null);
+          const before =
+            direction === 'left' ? siblings[at - 1].id : (siblings[at + 2]?.id ?? null);
           return [{ op: 'set-lane', id, before }];
         }),
       connect: (from: string, to: string) => {
@@ -350,6 +420,8 @@ function removal({ kind, id }: BoardItem): BoardOp {
       return { op: 'remove-edge', id };
     case 'lane':
       return { op: 'remove-lane', id };
+    case 'group':
+      return { op: 'remove-group', id };
   }
 }
 
@@ -366,5 +438,7 @@ function holds(board: Board | undefined, draft: BoardDraft | null, item: BoardIt
       return board?.edges.some(isIt) ?? false;
     case 'lane':
       return board?.lanes.some(isIt) ?? false;
+    case 'group':
+      return board?.groups.some(isIt) ?? false;
   }
 }

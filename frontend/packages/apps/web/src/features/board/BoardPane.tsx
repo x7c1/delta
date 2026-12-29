@@ -15,6 +15,7 @@ import { BoardView, isTextField, type DrawnComments } from './BoardView';
 import { isPersonRevision } from './personRevisions';
 import { keepView, keptView, type BoardViewport } from './keptViews';
 import { useBoardComments } from './useBoardComments';
+import { useClickedComments } from './useClickedComments';
 import { useBoardEditor, type BoardEditor } from './useBoardEditor';
 import { useBoardLayout } from './useBoardLayout';
 import { useSessionBoard } from './useSessionBoard';
@@ -155,7 +156,7 @@ function CommentedBoard({
 }) {
   const comments = useBoardComments(sessionId, path, response.board);
   const container = useRef<HTMLDivElement>(null);
-  const { open: openComments, close: closeDrawer, badges, shown, reveal } = comments;
+  const { open: openComments, close: closeDrawer, badges, shown, reveal, restored } = comments;
   // Closing the drawer takes the focus with it when it was in it: the drawing
   // takes it back, so its keys work at once.
   const closeComments = useCallback(() => {
@@ -168,9 +169,26 @@ function CommentedBoard({
       });
     }
   }, [closeDrawer]);
+  const { click, takesDoubleClick } = useClickedComments(editor, comments, closeComments, response.board);
+  // Closed by the person, it takes the selection with it. Both at once, so the
+  // drawing is never seen with one of the two.
+  const { select } = editor;
+  const dismissComments = useCallback(() => {
+    select(null);
+    closeComments();
+  }, [select, closeComments]);
   const drawn = useMemo(
-    () => ({ badges, shown, reveal, open: openComments, close: closeComments }),
-    [badges, shown, reveal, openComments, closeComments],
+    () => ({
+      badges,
+      shown,
+      reveal,
+      restored,
+      click,
+      takesDoubleClick,
+      open: openComments,
+      close: dismissComments,
+    }),
+    [badges, shown, reveal, restored, click, takesDoubleClick, openComments, dismissComments],
   );
   return (
     <div
@@ -178,7 +196,7 @@ function CommentedBoard({
       className="flex h-full flex-col"
       onKeyDown={(event) => {
         if (event.key === 'Escape' && shown !== null && !isTextField(event.target)) {
-          closeComments();
+          dismissComments();
         }
       }}
     >
@@ -211,8 +229,8 @@ function CommentedBoard({
           item={shown}
           threads={comments.threads}
           reveal={reveal}
-          restored={comments.restored}
-          onClose={closeComments}
+          focus={comments.focus}
+          onClose={dismissComments}
           height={comments.height}
           onResize={comments.resize}
         />
@@ -235,11 +253,10 @@ function CommentedBoard({
  * it back. Deleting the board shown shows its right neighbour, or its left
  * one when it was the last tab.
  *
- * Under the drawing, the comment drawer opens on the node, edge or lane whose
- * thread button or badge was clicked (see `BoardCommentDrawer`). A badge
- * leaves the selection as it was, so reading a thread brings up no toolbar;
- * Escape, in the drawer or on the drawing, closes it and gives the drawing
- * back the focus.
+ * Under the drawing, the comment drawer opens on the node, edge, lane or group
+ * selected by a click, or whose badge was clicked (see `BoardCommentDrawer`), and
+ * is never on anything but the selection (see `useClickedComments`). Closing it
+ * clears the selection, and gives the drawing back the focus.
  *
  * A board that cannot be drawn takes down only the drawing and its drawer: the
  * tabs stay, to choose another from.

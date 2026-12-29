@@ -1,29 +1,32 @@
 //! What a comment thread is about.
 
 use crate::board::{
-    Board, BoardError, BoardIndex, EdgeId, EdgeMention, LaneId, LaneMention, NodeId, NodeMention,
+    Board, BoardError, BoardIndex, EdgeId, EdgeMention, GroupId, GroupMention, LaneId, LaneMention,
+    NodeId, NodeMention,
 };
 
-/// The node, edge or lane of a board a comment thread is about.
+/// The node, edge, lane or group of a board a comment thread is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommentTarget {
     Node(NodeId),
     Edge(EdgeId),
     Lane(LaneId),
+    Group(GroupId),
 }
 
-/// A thread's target as `board` has it now: the node or the lane with its
-/// label, or the edge with its ends and its label.
+/// A thread's target as `board` has it now: the node, the lane or the
+/// group with its label, or the edge with its ends and its label.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommentTargetMention {
     Node(NodeMention),
     Edge(EdgeMention),
     Lane(LaneMention),
+    Group(GroupMention),
 }
 
 impl CommentTarget {
     /// The target as `board` has it now, or `None` when the board has no such
-    /// node, edge or lane.
+    /// node, edge, lane or group.
     pub fn mention(&self, board: &Board) -> Option<CommentTargetMention> {
         match self {
             CommentTarget::Node(id) => board
@@ -35,6 +38,9 @@ impl CommentTarget {
             CommentTarget::Lane(id) => board
                 .lane(id)
                 .map(|lane| CommentTargetMention::Lane(LaneMention::of(lane))),
+            CommentTarget::Group(id) => board
+                .group(id)
+                .map(|group| CommentTargetMention::Group(GroupMention::of(group))),
         }
     }
 
@@ -51,16 +57,20 @@ impl CommentTarget {
             CommentTarget::Lane(id) => index
                 .lane(id)
                 .map(|lane| CommentTargetMention::Lane(LaneMention::of(lane))),
+            CommentTarget::Group(id) => index
+                .group(id)
+                .map(|group| CommentTargetMention::Group(GroupMention::of(group))),
         }
     }
 
     /// The target as `board` has it now, or the error an operation naming a
-    /// missing node, edge or lane is refused with.
+    /// missing node, edge, lane or group is refused with.
     pub fn mention_on(&self, board: &Board) -> Result<CommentTargetMention, BoardError> {
         self.mention(board).ok_or_else(|| match self {
             CommentTarget::Node(id) => BoardError::UnknownNode { id: id.clone() },
             CommentTarget::Edge(id) => BoardError::UnknownEdge { id: id.clone() },
             CommentTarget::Lane(id) => BoardError::UnknownLane { id: id.clone() },
+            CommentTarget::Group(id) => BoardError::UnknownGroup { id: id.clone() },
         })
     }
 }
@@ -68,7 +78,7 @@ impl CommentTarget {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{Edge, Lane, Node};
+    use crate::board::{Edge, Group, Lane, Node};
 
     fn board() -> Board {
         let node = |id: &str, label: &str| Node {
@@ -76,13 +86,20 @@ mod tests {
             label: label.to_owned(),
             note: None,
             lane: None,
+            group: None,
         };
         Board {
             id: "b-1".into(),
             title: "Orders".to_owned(),
+            groups: vec![Group {
+                id: "vpc".into(),
+                label: "VPC".to_owned(),
+                group: None,
+            }],
             lanes: vec![Lane {
                 id: "backend".into(),
                 label: "Backend".to_owned(),
+                group: Some("vpc".into()),
             }],
             nodes: vec![node("api", "API"), node("q", "Queue")],
             edges: vec![Edge {
@@ -109,6 +126,13 @@ mod tests {
             Some(CommentTargetMention::Lane(LaneMention {
                 id: "backend".into(),
                 label: "Backend".to_owned(),
+            }))
+        );
+        assert_eq!(
+            CommentTarget::Group("vpc".into()).mention(&board),
+            Some(CommentTargetMention::Group(GroupMention {
+                id: "vpc".into(),
+                label: "VPC".to_owned(),
             }))
         );
         let Some(CommentTargetMention::Edge(edge)) =
@@ -142,6 +166,8 @@ mod tests {
             CommentTarget::Edge("api".into()),
             CommentTarget::Lane("backend".into()),
             CommentTarget::Lane("api".into()),
+            CommentTarget::Group("vpc".into()),
+            CommentTarget::Group("backend".into()),
         ];
         for target in &targets {
             assert_eq!(
@@ -182,6 +208,10 @@ mod tests {
         assert!(matches!(
             CommentTarget::Lane("api".into()).mention_on(&board),
             Err(BoardError::UnknownLane { .. })
+        ));
+        assert!(matches!(
+            CommentTarget::Group("api".into()).mention_on(&board),
+            Err(BoardError::UnknownGroup { .. })
         ));
     }
 }

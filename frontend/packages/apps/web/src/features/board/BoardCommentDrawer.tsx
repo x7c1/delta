@@ -20,10 +20,10 @@ export const MIN_DRAWING_HEIGHT = 96;
 
 /**
  * The comment drawer at the bottom of the board column, open on one node,
- * edge or lane (`item`) of `board`: not floating over the drawing, which stays in
+ * edge, lane or group (`item`) of `board`: not floating over the drawing, which stays in
  * view above it and moves when the agent changes the board. It names what it
- * is about beside the threads' icon — whether that is a node, an arrow or a lane is
- * said to assistive technology only, since an arrow's name already reads
+ * is about beside the threads' icon — whether that is a node, an arrow, a lane or a
+ * group is said to assistive technology only, since an arrow's name already reads
  * `A → B` — shows the threads on it in the server's order (those awaiting the
  * agent's reply first), each with its comments oldest first, and ends in an
  * input that replies in a thread or, when there is none, starts one (see
@@ -46,7 +46,7 @@ export function BoardCommentDrawer({
   item,
   threads,
   reveal,
-  restored,
+  focus,
   onClose,
   height,
   onResize,
@@ -59,8 +59,8 @@ export function BoardCommentDrawer({
   threads: readonly SessionCommentThreadEntry[];
   /** What the drawer was last opened on, with the comment asked for, if any. */
   reveal: CommentReveal | null;
-  /** Whether it is open as it was left, not because the person just opened it. */
-  restored: boolean;
+  /** Each new object puts the focus in the input (see `CommentReply`). */
+  focus: object | null;
   onClose: () => void;
   /** The height the reader gave it, px, or `null` for its own. */
   height: number | null;
@@ -179,7 +179,7 @@ export function BoardCommentDrawer({
         path={path}
         item={item}
         threadId={chosenId}
-        focus={!restored}
+        focus={focus}
         onNotified={(threadId, index, notice) =>
           setNotified((map) => new Map(map).set(threadId, { index, notice }))
         }

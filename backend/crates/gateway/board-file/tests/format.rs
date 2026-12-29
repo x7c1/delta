@@ -1,7 +1,7 @@
 //! `render` and `parse`: the board file's text.
 
 use board_file::{parse, render, ParseError};
-use delta_model::{Board, BoardError, Edge, Lane, Node};
+use delta_model::{Board, BoardError, Edge, Group, GroupMember, Lane, Node};
 
 const EXAMPLE: &str = r#"{
   "delta-board": 1,
@@ -21,6 +21,7 @@ fn example() -> Board {
     Board {
         id: "b-3f9a1c".into(),
         title: "オンライン書店の注文".to_owned(),
+        groups: vec![],
         lanes: vec![],
         nodes: vec![
             Node {
@@ -28,12 +29,14 @@ fn example() -> Board {
                 label: "顧客".to_owned(),
                 note: Some("書店で買い物をする人".to_owned()),
                 lane: None,
+                group: None,
             },
             Node {
                 id: "order".into(),
                 label: "注文".to_owned(),
                 note: None,
                 lane: None,
+                group: None,
             },
         ],
         edges: vec![Edge {
@@ -73,6 +76,7 @@ fn parse_of_render_returns_the_board() {
         label: "  \"quoted\" \\ label  ".to_owned(),
         note: Some("line one\nline two\n\ttabbed — 日本語\r\n".to_owned()),
         lane: None,
+        group: None,
     });
     board.edges.push(Edge {
         id: "e-unlabelled".into(),
@@ -97,6 +101,7 @@ fn a_board_with_lanes_renders_one_lane_per_line_and_parses_back() {
     let lane = |id: &str, label: &str| Lane {
         id: id.into(),
         label: label.to_owned(),
+        group: None,
     };
     let mut board = example();
     board.lanes = vec![lane("shop", "店頭"), lane("l-52b0", "倉庫")];
@@ -118,6 +123,58 @@ fn a_board_with_lanes_renders_one_lane_per_line_and_parses_back() {
         .replace("\"注文\"}", "\"注文\", \"lane\": \"shop\"}");
     assert_eq!(render(&board), expected);
     assert_eq!(parse(&expected).unwrap(), board);
+}
+
+#[test]
+fn a_board_with_groups_renders_one_group_per_line_and_parses_back() {
+    let group = |id: &str, label: &str, outer: Option<&str>| Group {
+        id: id.into(),
+        label: label.to_owned(),
+        group: outer.map(Into::into),
+    };
+    let lane = |id: &str, label: &str, group: Option<&str>| Lane {
+        id: id.into(),
+        label: label.to_owned(),
+        group: group.map(Into::into),
+    };
+    let mut board = example();
+    // The inner group comes before the one it is in.
+    board.groups = vec![
+        group("store", "書店", Some("mall")),
+        group("mall", "街", None),
+    ];
+    board.lanes = vec![
+        lane("shop", "店頭", Some("store")),
+        lane("l-52b0", "倉庫", None),
+    ];
+    board.nodes[0].group = Some("mall".into());
+    board.nodes[1].lane = Some("shop".into());
+    let expected = EXAMPLE
+        .replace(
+            "  \"nodes\": [",
+            r#"  "groups": [
+    {"id": "store", "label": "書店", "group": "mall"},
+    {"id": "mall", "label": "街"}
+  ],
+  "lanes": [
+    {"id": "shop", "label": "店頭", "group": "store"},
+    {"id": "l-52b0", "label": "倉庫"}
+  ],
+  "nodes": ["#,
+        )
+        .replace(
+            "買い物をする人\"}",
+            "買い物をする人\", \"group\": \"mall\"}",
+        )
+        .replace("\"注文\"}", "\"注文\", \"lane\": \"shop\"}");
+    assert_eq!(render(&board), expected);
+    assert_eq!(parse(&expected).unwrap(), board);
+}
+
+#[test]
+fn an_empty_list_of_groups_reads_as_no_groups() {
+    let text = EXAMPLE.replace("  \"nodes\": [", "  \"groups\": [],\n  \"nodes\": [");
+    assert_eq!(parse(&text).unwrap(), example());
 }
 
 #[test]
@@ -206,6 +263,14 @@ fn an_unknown_key_is_refused_with_where_it_is() {
             "lanes[0]",
             "width",
         ),
+        (
+            EXAMPLE.replace(
+                "\"nodes\": [",
+                "\"groups\": [{\"id\": \"g\", \"label\": \"G\", \"nodes\": []}], \"nodes\": [",
+            ),
+            "groups[0]",
+            "nodes",
+        ),
     ];
     for (text, expected_location, expected_key) in cases {
         match parse(&text).unwrap_err() {
@@ -255,5 +320,56 @@ fn a_node_naming_a_missing_lane_is_invalid() {
             assert_eq!((node.as_str(), lane.as_str()), ("order", "shop"));
         }
         other => panic!("{other:?}"),
+    }
+}
+
+/// Why a file whose groups, lanes and nodes are these is refused.
+fn refused(groups: &str, lanes: &str, node: &str) -> BoardError {
+    let text = format!(
+        r#"{{"delta-board": 1, "id": "b", "title": "T", "groups": [{groups}],
+            "lanes": [{lanes}], "nodes": [{{"id": "a", "label": "A"{node}}}], "edges": []}}"#
+    );
+    match parse(&text).unwrap_err() {
+        ParseError::InvalidBoard(err) => err,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_file_breaking_a_rule_about_groups_is_invalid() {
+    const VPC: &str = r#"{"id": "vpc", "label": "VPC"}"#;
+    const LANE: &str = r#"{"id": "l", "label": "L"}"#;
+
+    let err = refused(&format!("{VPC}, {VPC}"), "", "");
+    assert!(matches!(err, BoardError::DuplicateGroup { .. }), "{err:?}");
+    let err = refused(
+        r#"{"id": "x", "label": "X", "group": "y"}, {"id": "y", "label": "Y", "group": "x"}"#,
+        "",
+        "",
+    );
+    assert!(matches!(err, BoardError::GroupCycle { .. }), "{err:?}");
+    let err = refused(VPC, LANE, r#", "lane": "l", "group": "vpc""#);
+    assert!(matches!(err, BoardError::TwoContainers { .. }), "{err:?}");
+
+    for (groups, lanes, node, expected) in [
+        (
+            r#"{"id": "x", "label": "X", "group": "zz"}"#,
+            "",
+            "",
+            GroupMember::Group("x".into()),
+        ),
+        (
+            VPC,
+            r#"{"id": "l", "label": "L", "group": "zz"}"#,
+            "",
+            GroupMember::Lane("l".into()),
+        ),
+        (VPC, "", r#", "group": "zz""#, GroupMember::Node("a".into())),
+    ] {
+        let err = refused(groups, lanes, node);
+        assert!(
+            matches!(err, BoardError::DanglingGroup { ref member, .. } if *member == expected),
+            "{err:?}"
+        );
     }
 }

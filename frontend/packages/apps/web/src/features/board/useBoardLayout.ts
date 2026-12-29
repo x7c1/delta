@@ -5,6 +5,7 @@ import { useApiClient } from '../../data/apiContext';
 import { reportError, reportWarning } from '../../reporting/report';
 import type { BoardChanges } from './changes';
 import { draftItem, withDraft, type BoardDraft } from './draft';
+import { placeLabels } from './edgeLabels';
 import type { BoardItem } from './items';
 import {
   fetchKeptLayout,
@@ -15,7 +16,6 @@ import {
   drawingBounds,
   layout,
   LayoutTimeoutError,
-  placeLabels,
   samePicture,
   withoutNodes,
   type BoardLayout,
@@ -25,7 +25,7 @@ import {
 import {
   createTextMeasurer,
   measureEdgeLabel,
-  measureLaneName,
+  measureName,
   measureNode,
   type MeasuredNode,
 } from './measure';
@@ -40,7 +40,7 @@ export interface PlacedBoard {
   /** The revision of the newest version. */
   revision: string;
   /**
-   * The node or lane drawn on `board` as a draft (see `withDraft`), or `null`
+   * The node, lane or group drawn on `board` as a draft (see `withDraft`), or `null`
    * when none is.
    */
   draft: BoardItem | null;
@@ -54,7 +54,7 @@ export interface PlacedBoard {
   /** Each labelled edge's label box, by edge id (see `placeLabels`). */
   labels: ReadonlyMap<string, Rect>;
   /**
-   * What the whole drawing covers, edge routes, labels and lanes included:
+   * What the whole drawing covers, edge routes, labels, lanes and groups included:
    * what the view fits. `null` for an empty board.
    */
   bounds: Rect | null;
@@ -168,7 +168,10 @@ export function useBoardLayout(
       nodes: new Map([...measured].map(([id, node]) => [id, node.size])),
       edgeLabels: labelSizes,
       laneNames: new Map(
-        merged.lanes.map((lane) => [lane.id, measureLaneName(lane.label, measure)]),
+        merged.lanes.map((lane) => [lane.id, measureName(lane.label, measure)]),
+      ),
+      groupNames: new Map(
+        merged.groups.map((group) => [group.id, measureName(group.label, measure)]),
       ),
     };
     const remembered = layoutMemory.get(key);
@@ -190,7 +193,7 @@ export function useBoardLayout(
         // Kept with what is being removed, so the next run lines up with it
         // while it is; the run after it has gone forgets it.
         layoutMemory.set(key, result);
-        const labels = placeLabels(result.edges, labelSizes);
+        const labels = placeLabels(result.edges, labelSizes, result);
         if (!samePicture(start, result)) {
           scheduleLayoutSave(client, board.id, withoutNodes(result, unkept));
         }

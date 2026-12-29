@@ -1,48 +1,8 @@
 //! The lanes of a board through both board APIs: the agent's `/board/*` and
 //! the browser's `/api/sessions/{id}/board`.
 
+use super::surface::surfaces;
 use super::*;
-
-/// One of the two board APIs: where it reads a board, and the header that
-/// opens it.
-struct Surface {
-    base: &'static str,
-    authorization: String,
-}
-
-/// A session working in `cwd`, and both APIs onto its boards.
-async fn surfaces(state: &AppState, cwd: &Path) -> [Surface; 2] {
-    let token = session_in(state, "sess-a", cwd).await;
-    [
-        Surface {
-            base: "/board/board",
-            authorization: format!("Bearer {token}"),
-        },
-        Surface {
-            base: "/api/sessions/sess-a/board",
-            authorization: bearer(),
-        },
-    ]
-}
-
-impl Surface {
-    async fn apply(
-        &self,
-        state: &AppState,
-        ops: serde_json::Value,
-    ) -> (StatusCode, serde_json::Value) {
-        let uri = format!("{}/ops?path=a.board.json", self.base);
-        let body = Some(serde_json::json!({ "ops": ops }));
-        send(state, Some(&self.authorization), "POST", &uri, body).await
-    }
-
-    async fn read(&self, state: &AppState) -> serde_json::Value {
-        let uri = format!("{}?path=a.board.json", self.base);
-        let (status, body) = send(state, Some(&self.authorization), "GET", &uri, None).await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        body["board"].clone()
-    }
-}
 
 #[tokio::test]
 async fn both_apis_add_lanes_and_nodes_in_them_and_read_them_back() {
@@ -71,8 +31,8 @@ async fn both_apis_add_lanes_and_nodes_in_them_and_read_them_back() {
         assert_eq!(
             board["lanes"],
             serde_json::json!([
-                { "id": "shop", "label": "Shop" },
-                { "id": "depot", "label": "Depot" },
+                { "id": "shop", "label": "Shop", "group": null },
+                { "id": "depot", "label": "Depot", "group": null },
             ])
         );
         assert_eq!(board["nodes"][0]["lane"], "shop");
@@ -92,7 +52,7 @@ async fn both_apis_add_lanes_and_nodes_in_them_and_read_them_back() {
             body["applied"],
             serde_json::json!([
                 { "kind": "lane-set", "id": "shop" },
-                { "kind": "lane-removed", "id": "shop", "nodes": ["pack"] },
+                { "kind": "lane-removed", "id": "shop", "nodes": ["pack"], "group": null },
             ])
         );
         assert_eq!(body["board"]["nodes"][0]["lane"], serde_json::Value::Null);
@@ -160,6 +120,7 @@ async fn lane_changes_are_recorded_and_told_to_the_agent() {
             "kind": "lane-added",
             "lane": { "id": "shop", "label": "Shop" },
             "before": null,
+            "group": null,
         })
     );
     assert_eq!(

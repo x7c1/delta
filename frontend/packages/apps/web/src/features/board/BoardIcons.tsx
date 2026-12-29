@@ -52,6 +52,28 @@ export function AddLaneIcon(props: IconProps) {
   );
 }
 
+/**
+ * A dashed frame, as a group is drawn, and a small plus beside it: add a group.
+ */
+export function AddGroupIcon(props: IconProps) {
+  return (
+    <Icon {...props} name="add-group">
+      <rect x="2" y="5" width="11" height="14" rx="2" strokeDasharray="3 2.5" />
+      <path d="M16 12h6M19 9v6" />
+    </Icon>
+  );
+}
+
+/** A box in a dashed frame: the group the selected item is in. */
+export function GroupIcon(props: IconProps) {
+  return (
+    <Icon {...props} name="group">
+      <rect x="3" y="3" width="18" height="18" rx="2" strokeDasharray="3.5 2.5" />
+      <rect x="8" y="9" width="8" height="6" rx="1" />
+    </Icon>
+  );
+}
+
 /** Three columns side by side: the lane the selected node is in. */
 export function LanesIcon(props: IconProps) {
   return (

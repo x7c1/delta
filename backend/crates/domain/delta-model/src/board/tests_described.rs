@@ -1,16 +1,7 @@
 //! [`Board::apply_described`]: what each operation is told to have done.
 
+use super::testing::CountingMint;
 use super::*;
-
-/// Hands out `t1`, `t2`, … in order.
-struct CountingMint(usize);
-
-impl IdMint for CountingMint {
-    fn fresh_token(&mut self) -> String {
-        self.0 += 1;
-        format!("t{}", self.0)
-    }
-}
 
 fn mention(id: &str, label: &str) -> NodeMention {
     NodeMention {
@@ -38,6 +29,7 @@ fn sample() -> Board {
     Board {
         id: "b-1".into(),
         title: "Sample".to_owned(),
+        groups: vec![],
         lanes: vec![],
         nodes: vec![
             Node {
@@ -45,12 +37,14 @@ fn sample() -> Board {
                 label: "API".to_owned(),
                 note: Some("public".to_owned()),
                 lane: None,
+                group: None,
             },
             Node {
                 id: "db".into(),
                 label: "Database".to_owned(),
                 note: None,
                 lane: None,
+                group: None,
             },
         ],
         edges: vec![Edge {
@@ -76,6 +70,7 @@ fn each_kind_of_operation_is_described_with_its_labels() {
             label: "Queue".to_owned(),
             note: Some("jobs".to_owned()),
             lane: None,
+            group: None,
         },
         BoardOp::AddEdge {
             id: None,
@@ -88,6 +83,7 @@ fn each_kind_of_operation_is_described_with_its_labels() {
             label: Some("API server".to_owned()),
             note: Some(None),
             lane: None,
+            group: None,
         },
         BoardOp::SetEdge {
             id: "e-1".into(),
@@ -105,6 +101,7 @@ fn each_kind_of_operation_is_described_with_its_labels() {
                 node: mention("q", "Queue"),
                 note: Some("jobs".to_owned()),
                 lane: None,
+                group: None,
             },
             OpDescription::EdgeAdded {
                 edge: edge_mention("e-t1", ("api", "API"), ("q", "Queue"), Some("enqueues")),
@@ -114,6 +111,7 @@ fn each_kind_of_operation_is_described_with_its_labels() {
                 renamed_from: Some("API".to_owned()),
                 note: NoteChange::Cleared,
                 lane: LaneChange::Kept,
+                group: GroupChange::Kept,
             },
             OpDescription::EdgeSet {
                 edge: edge_mention("e-1", ("api", "API server"), ("db", "Database"), None),
@@ -150,12 +148,14 @@ fn a_set_that_changes_nothing_is_told_so() {
             label: Some("API".to_owned()),
             note: Some(Some("public".to_owned())),
             lane: None,
+            group: None,
         },
         BoardOp::SetNode {
             id: "db".into(),
             label: None,
             note: Some(Some("rows".to_owned())),
             lane: None,
+            group: None,
         },
     ];
     assert_eq!(
@@ -166,12 +166,14 @@ fn a_set_that_changes_nothing_is_told_so() {
                 renamed_from: None,
                 note: NoteChange::Kept,
                 lane: LaneChange::Kept,
+                group: GroupChange::Kept,
             },
             OpDescription::NodeSet {
                 node: mention("db", "Database"),
                 renamed_from: None,
                 note: NoteChange::Set("rows".to_owned()),
                 lane: LaneChange::Kept,
+                group: GroupChange::Kept,
             },
         ]
     );
@@ -185,6 +187,7 @@ fn a_moved_edge_is_told_with_its_ends_before_and_after() {
             label: "Cache".to_owned(),
             note: None,
             lane: None,
+            group: None,
         },
         BoardOp::SetEdge {
             id: "e-1".into(),
@@ -240,6 +243,7 @@ fn later_operations_of_a_batch_do_not_blur_earlier_ones() {
         label: Some(label.to_owned()),
         note: None,
         lane: None,
+        group: None,
     };
     let renames: Vec<Option<String>> = described(&[rename("Store"), rename("Cache")])
         .into_iter()
@@ -261,6 +265,7 @@ fn apply_answers_what_apply_described_does() {
         label: "New".to_owned(),
         note: None,
         lane: None,
+        group: None,
     }];
     let (board, applied) = sample().apply(&ops, &mut CountingMint(0)).unwrap();
     let (described_board, described_applied, _) = sample()

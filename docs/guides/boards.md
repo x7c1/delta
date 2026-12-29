@@ -11,13 +11,16 @@ beside the conversation.
   ([board-cli.md](board-cli.md)).
 - The **Board** button above the conversation opens the session's board in a
   pane beside the conversation, where you can also add, rename, annotate and
-  remove its nodes, and connect, label and remove its arrows, yourself, and
-  comment on them to ask the agent about them, add, rename, reorder and
-  remove its lanes, and delete a board you no longer need from its tab.
+  remove its nodes, connect, label and remove its arrows, add, rename, reorder
+  and remove its lanes, and add, rename, nest and remove its groups, yourself;
+  comment on any of them to ask the agent about it; and delete a board you no
+  longer need from its tab.
 - A board can group its nodes into lanes, drawn as columns side by side: who
   does each step, say, or which system.
+- A board can also have groups, drawn as frames around what they hold, one
+  inside another: the subnets of a network, say, or the modules of an app.
 - Delta lays the board out itself: the file holds the nodes, edges, lanes,
-  labels and notes, never a position.
+  groups, labels and notes, never a position.
 - The pane keeps up with the file: a change the agent makes appears at once,
   and a change made outside Delta appears within a few seconds.
 
@@ -27,9 +30,15 @@ A board has a title, nodes and edges. A node has a label and, optionally, a
 note, shown under the label in smaller, muted type with its line breaks. An edge is an arrow from
 one node to another, optionally labelled. A board may also have an ordered
 list of lanes, and each node may belong to one of them. A lane says whom or
-what its nodes belong to: a person, a team, a system, a category. The file is plain JSON in the
-session's working directory, so it is committed, diffed and reviewed like any
-other file. Its format and the rules it follows are in the
+what its nodes belong to: a person, a team, a system, a category.
+
+A board may also have groups. A group is a named container, such as a network
+or a module, and says what is inside what: it holds nodes, lanes and other
+groups, to any depth, or nothing yet. A node, a lane or a group is directly in
+one group at most, and a node in a lane is in the group its lane is in.
+
+The file is plain JSON in the session's working directory, so it is committed,
+diffed and reviewed like any other file. Its format and the rules it follows are in the
 [board API guide](api/boards.md).
 
 ## Drawing a board
@@ -101,9 +110,15 @@ it is not in the undo history.
 
 Drag the background to pan, scroll or pinch to zoom, and use the buttons in
 the bottom-left corner to zoom or fit the whole board in view. An arrow's
-label sits on a stretch of the arrow that no other arrow shares. Point at an
+label sits on the arrow, near the node it leaves and clear of other arrows; Delta
+spreads the nodes to make room for it. An arrow from a node to
+itself is a small loop that comes back in above where it left, with its label
+beside it. It is at the node's right; in a lane, it is at the left when more of the
+node's other arrows lead right. Point at an
 arrow or its label to highlight that arrow in the accent colour, so you can
-tell which arrow a label belongs to.
+tell which arrow a label belongs to. Point at a node to highlight the arrows
+joined to it: those leaving it solid, those coming into it dashed. They stay
+highlighted while the node is selected.
 
 Delta places the nodes top to bottom along the arrows, routes the arrows
 around them, and sizes each node to its text. A board is fitted to the pane
@@ -139,10 +154,52 @@ lane that has no node, never through a node.
 
 A board may mix nodes in lanes with nodes in none. The lanes then stand
 together as one block, and the other nodes are placed around it, in the
-direction of the arrows, or to its left when no arrow joins them to it. But for
-the strip at its top with the lane's name, a band is part of the drawing's
-empty space: clicking and dragging on it act as they do outside the lanes. How
-to change the lanes is under [Editing lanes](#editing-lanes).
+direction of the arrows, or to its left when no arrow joins them to it; on a
+board that has groups too, those go on rows with it instead (see
+[Reading a board with groups](#reading-a-board-with-groups)). But for the strip
+at its top with the lane's name, a band is part of the drawing's empty space:
+clicking and dragging on it act as they do outside the lanes. How to change the
+lanes is under [Editing lanes](#editing-lanes).
+
+### Reading a board with groups
+
+Each group is a dashed frame around everything in it, with its name at the top.
+A frame inside another is a group inside that group, so read inwards to see what
+is part of what; whatever stands outside a frame is not in that group.
+
+- The arrows lead down here too, from frame to frame as from node to node. When
+  they run both ways between frames, the frames are ordered so that as few arrows
+  as possible lead back up. Where several orders do equally well, the frames
+  stand in the one closest to that in which you meet them as you follow the
+  arrows.
+- What no arrow joins stands side by side, on several rows where a single row
+  would make the frame too wide: the rows break where the frame comes nearest to
+  three wide and two high. Groups, lanes and nodes that arrows join come first,
+  single nodes after them on rows of their own. Which row something is in means
+  nothing.
+  - Where arrows join part of what is in a frame to something outside it, the
+    rest stands to the right of that part, or below it.
+  - Several such parts, as groups that one node outside leads to, are put on
+    rows too where that brings their frame nearer to three wide and two high and
+    makes no more arrows cross. Where there are only nodes among them, no groups
+    or lanes, the whole drawing is what has to come nearer, so they stay side by
+    side in a drawing that is tall already.
+  - What is in no group is treated the same, on a board that has groups.
+  - Adding, renaming or removing something can move a break, and with it all that
+    follows.
+- Lanes in a group stand side by side inside its frame, and are read as lanes
+  are elsewhere, with steps of their own: a step in one group is not level with
+  the same step in another, or with that of lanes in no group.
+- A group's name always stands at the left of the frame's top, and arrows come in
+  at the right of it: what is in the frame moves to the right where it has to.
+  Should an arrow run through a name all the same, the name is drawn over it.
+- A frame widens to fit its name, up to the limit a lane has; a longer name is
+  cut short. A group with nothing in it still has its frame.
+
+Except for its name, a frame is part of the drawing's empty space: clicking and
+dragging on it act as they do outside the frames, and a double-click adds a node
+in the group. How to change the groups is under
+[Editing groups](#editing-groups).
 
 ## Editing nodes
 
@@ -150,22 +207,28 @@ You can change a board's nodes right on the drawing.
 
 - **Select** a node by clicking it. It is outlined, and a small toolbar
   appears just above it (below it when there is no room above) with **+**
-  (Add after), **Note**, on a board with lanes the lane button (Lane, see
-  [Editing lanes](#editing-lanes)), the thread icon (Threads) and **×** (Remove), each
-  icon named by its tooltip. Click empty space or press Escape to clear the
-  selection. A node the pane cuts off is brought into view when you select
+  (Add after), **Note**, on a board with lanes or groups the button for
+  what the node is in (Lane, Group, or Lane or group, see
+  [Moving a node](#moving-a-node-to-a-lane-or-a-group)), the thread icon (Threads) and **×** (Remove), each
+  icon named by its tooltip. The toolbar goes a moment after the pointer has left
+  both it and the node, so it does not cover the drawing; point at the node again to
+  bring it back. The toolbars of arrows, lanes and groups do the same. Selecting
+  the node also opens its comments under the drawing
+  (see [Commenting on the board](#commenting-on-the-board)). Click empty space or
+  press Escape to clear the selection, which closes them too. A node the pane cuts off is brought into view when you select
   or edit it.
 - **Add after** adds a node joined by a new arrow from the selected one and
   opens a name input on it. The add-node tool (a box with a small
   **+** beside it) in the column of drawing tools at the drawing's top left, or
   a double-click on empty space, adds a node joined to nothing. A node added
-  after another goes in the same lane as it, and one added by a double-click
-  inside a lane's band in that lane; any other goes in no lane. The
+  after another goes in the same lane or group as it. One added by a double-click
+  goes in the lane under the pointer, or else in the innermost group there. One
+  added by a double-click outside both, or with the tool, goes in neither. The
   drawing tools are apart from the zoom controls at the bottom left, and are
   shown whenever the board can be edited, even when it has no nodes. The new
   node is drawn dashed until you confirm its name with Enter or by leaving the input;
   Escape, or an empty name, drops it. Nothing is written until you confirm.
-- **Rename** a node by a double-click on it, or Enter on the selected node:
+- **Rename** the selected node by a double-click on it, or Enter:
   either turns its label into an input in place. Enter, or leaving the
   input, saves the new name; Escape cancels; an empty or unchanged name
   changes nothing.
@@ -200,10 +263,10 @@ Arrows are edited on the drawing the same way, with the same keys.
   than the line — or its label. It is drawn heavier in the accent colour, and
   a toolbar with the thread icon (Threads) and **×** (Remove) appears just
   above its label (above the middle of the arrow when it has none; below
-  when there is no room above). Selecting a node clears it, and the other way
-  round; click empty space or press Escape to clear it.
-- **Label** an arrow by a double-click on it or its label, or Enter on the
-  selected arrow: either turns the label into an input exactly where it is,
+  when there is no room above). Selecting a node, a lane or a group clears it, and
+  the other way round; click empty space or press Escape to clear it.
+- **Label** the selected arrow by a double-click on it or its label, or
+  Enter: either turns the label into an input exactly where it is,
   at its size, that grows as you type; an arrow with no label gets a small
   input at its middle. Enter, or leaving the input, saves the label; Escape cancels;
   an empty label removes it; an unchanged one changes nothing.
@@ -215,36 +278,84 @@ Arrows are edited on the drawing the same way, with the same keys.
 Lanes are edited on the drawing too, with the same keys.
 
 - **Add** a lane with the add-lane tool (a column with a small **+**), under
-  the add-node tool. A new column appears at the right end with a name input in
-  its header. As with a new node, Enter or leaving the input adds the lane, and
+  the add-node tool. A new column, with a name input in its header, appears
+  at the right end of the lanes that are in no group. As with a new node, Enter or leaving the input adds the lane, and
   Escape, or an empty name, drops it.
 - **Select** a lane by clicking its header, the strip at the top of the column
-  with the name. A toolbar appears by it with **←** (Move left), **→** (Move
-  right), the thread icon (Threads) and **×** (Remove). Selecting a lane clears
-  a selected node or arrow, and the other way round.
-- **Rename** a lane by a double-click on its header, or Enter on the selected
-  lane; the input works as a node's name does.
-- **Move left** and **Move right** swap the lane with its neighbour. Move left is
-  disabled on the first lane, and Move right on the last.
+  with the name. The column is outlined, and a toolbar appears by the name with **←** (Move left), **→** (Move
+  right), on a board with groups the group button (Group), the thread icon (Threads) and **×** (Remove). Selecting a lane clears
+  a selected node, arrow or group, and the other way round.
+  Pointing at the header outlines the column at once, as lightly as a selected
+  one, so you see what a click would select; pointing at the rest of the column
+  marks nothing. A column being added, or the one whose comments are open,
+  keeps its own outline.
+- **Rename** the selected lane by a double-click on its header, or
+  Enter; the input works as a node's name does.
+- **Move left** and **Move right** swap the lane with its neighbour among the
+  lanes in the same group, or in no group. Move left is disabled on the first of
+  them, and Move right on the last.
 - **Remove**, or Delete or Backspace on the selected lane, removes it at once,
-  without asking. Its nodes stay on the board, in no lane.
-- **Move a node to another lane** with the lane button in the node's toolbar: it
-  opens a menu of the board's lanes and **No lane**, with the node's own
-  checked. Choose with a click, or with the arrow keys and Enter; Escape closes
-  the menu. A board without lanes has no such button.
+  without asking. Its nodes stay on the board, in no lane, and in the group the
+  lane was in, if any.
+- **Move a lane to a group** with the group button in the lane's toolbar: it opens
+  a menu of the board's groups and **No group**, with the lane's own checked. The
+  lane goes to the right end of the lanes there, with its nodes.
 
-Nodes and lanes cannot be dragged.
+## Editing groups
+
+Groups are edited on the drawing too, by their names, with the same keys.
+
+- **Add** a group with the add-group tool (a dashed frame with a small **+**),
+  under the add-lane tool. An empty frame, in no group, appears with a name input
+  open. As with a new node, Enter or leaving the input adds the group, and Escape,
+  or an empty name, drops it.
+- **Select** a group by clicking its name; the rest of the frame is empty space.
+  The frame is marked, and a toolbar appears by the name with the add-lane icon
+  (Add a lane inside), the group button (Group), the thread icon (Threads) and
+  **×** (Remove). Selecting a group clears a selected node, arrow or lane, and
+  the other way round.
+  Pointing at the name marks the frame at once, as lightly as a selected one;
+  pointing at the rest of the frame marks nothing. A group being added, or the
+  one whose comments are open, keeps its own mark.
+- **Rename** the selected group by a double-click on its name, or
+  Enter; the input works as a node's name does.
+- **Add a lane inside** adds one in the group, at the right end of its lanes. The
+  add-lane tool adds one in no group.
+- **Move a group into another**, or out of the one it is in, with the group
+  button: it opens a menu of the board's groups and **No group**, with the one it
+  is in checked. The group itself and those inside it are not in the menu, and
+  there is no button when no other group is left. What is in the group goes with
+  it.
+- **Remove**, or Delete or Backspace on the selected group, removes it at once,
+  without asking. What was directly in it stays on the board, in the group that
+  was around it, or in none.
+
+### Moving a node to a lane or a group
+
+The button for what a node is in, in its toolbar, opens a menu of everything the
+node can be in: the groups, those inside another indented under it, each followed
+by its lanes; the lanes in no group; and **No lane or group**. An icon tells the
+lanes and the groups apart, and the current one is checked. Choose with a click,
+or with the arrow keys and Enter; Escape closes the menu. A node is in one of
+them at a time, so choosing one takes it out of the other.
+
+On a board with lanes only, the button is **Lane**, and its menu has the lanes and
+**No lane**; with groups only, it is **Group**, with **No group**. A board with
+neither has no such button.
+
+Nodes, lanes and groups cannot be dragged.
 
 ## Undo and redo
 
 Ctrl+Z (Cmd+Z on a Mac) undoes your last edit of the board shown, and
 Ctrl+Shift+Z (Cmd+Shift+Z) or Ctrl+Y redoes it. A removed node comes back
-with its name, its note, its lane and every arrow it took with it;
+with its name, its note, its lane or group and every arrow it took with it;
 a renamed node, a changed note, a relabelled arrow or a retitled board gets
 its old text back;
-an added node, arrow or lane is removed again; a renamed or moved lane gets its
-name and place back, a node moved to another lane goes back to the one it was
-in, and a removed lane comes back in its place with its nodes in it. What comes
+an added node, arrow, lane or group is removed again; a renamed or moved lane or
+group gets its name and place back, a node moved to another lane or group goes back
+to the one it was in, a removed lane comes back in its place with its nodes in it,
+and a removed group comes back with the nodes, lanes and groups that were in it. What comes
 back keeps the id it had, so the agent can still name it by the id it read
 before. An undo or redo is written to the board file at once, like any other
 edit, and a new edit clears what you could redo.
@@ -262,31 +373,40 @@ typing instead.
 ## Commenting on the board
 
 A comment thread is a conversation between you and the agent about one
-node, arrow or lane of a board, kept by Delta beside the board rather than in
+node, arrow, lane or group of a board, kept by Delta beside the board rather than in
 the conversation, so the question stays attached to what it is about.
 
 A node with comment threads shows a small badge with a thread icon at its top
-right, and so does a lane; an arrow shows it beside its label, or at its middle
-when it has none. The badge's tooltip says how many comments there are. The
+right, and so do a lane and the frame of a group; an arrow shows it beside its label, or at its middle
+when it has none. The badge's tooltip says how many comments there are, and
+pointing at it marks what it belongs to, as pointing at that does. The
 badge is filled in the accent colour when a thread holds a reply from the agent
 you have not read, and outlined in the accent colour when a thread awaits the
 agent's reply. New comments, the agent's or those written in another window,
 appear while you watch, without a reload.
 
-To read or write comments, select the node, arrow or lane and press the thread
-icon in its toolbar, or click its badge. A drawer opens at the bottom of the
+To read or write comments, click the node or the arrow, or the name of the lane or
+the group. That selects it and opens a drawer at the bottom of the
 board column, under the drawing — which stays in view — rather than over it,
 since the drawing moves when the agent changes the board. If the drawer would
-leave the node, arrow or lane's name out of view, the drawing moves just enough
+leave the node, the arrow, or the lane's or group's name out of view, the drawing moves just enough
 to show it, also as the drawer grows, until you move the drawing yourself. Drag
 the drawer's top edge to give it another height, to leave more room for the
 drawing on a small screen, say: the board keeps that height whatever the drawer
 is open on. Double-click the edge to have the drawer fit its comments again.
 The badge of what the drawer is open on is drawn larger, in a ring; one with no
 thread yet shows that badge while the drawer is open on it, so you can see what
-you are writing about. Selecting another node, arrow or lane leaves the drawer
-where it is: the selection outline shows what the toolbar acts on, the ringed
-badge what the drawer is about.
+you are writing about.
+
+The drawer is always about what is selected. Clicking something else moves it
+there, and clicking empty space closes it with the selection. A click leaves the keys
+with the drawing, so Delete removes what you clicked; to write at once, click the
+badge or the thread icon in the toolbar instead, which puts the focus in the
+input. The badge is for the comments only: pointing at it hides the toolbar, and after a
+click on it the toolbar stays away until you click the item itself. A double-click on what is not selected yet does
+the same as a click; on what is selected, it opens the name to edit. What you have typed and
+not sent is kept for each item until you reload the page.
+
 The drawer names what it is about beside the thread icon and shows its threads,
 each comment oldest first and marked as yours or the agent's. Opening a
 thread marks it read. Write in the input at the bottom: its send
@@ -296,8 +416,8 @@ Where there is no thread yet, it starts one; otherwise it replies
 in the thread, and when there are several, **Reply here** chooses which.
 After sending, the drawer says whether the agent was notified, or that it
 was not and why. Escape, in the drawer or on the drawing, or its `×` button
-closes the drawer. The keys you type in the
-drawer stay there: Ctrl+Z undoes your typing, not an edit of the board, and
+closes the drawer, and so does a second click on the badge; each clears the
+selection too. The keys you type in the drawer stay there: Ctrl+Z undoes your typing, not an edit of the board, and
 Delete never removes what is selected on the drawing.
 
 When you start a thread or reply in one, Delta tells the agent at once, so
@@ -341,7 +461,7 @@ next change; the browser console says which board it gave up on. A board shown
 for the first time has no picture to keep, so the pane waits for its layout.
 
 Once they are in place, the nodes and arrows the change added or changed —
-a new or renamed node, a node with a new note or in another lane, a new arrow, or an arrow with a
+a new or renamed node, a node with a new note or in another lane or group, a new arrow, or an arrow with a
 new label or that now joins other nodes — are marked in the accent colour for
 about three seconds, then the mark fades (with reduced motion it just goes).
 Only a change the agent made, or one made outside Delta, is marked: your own

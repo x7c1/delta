@@ -1,6 +1,8 @@
 import type { Board, BoardEdge, BoardLane, BoardNode } from '@delta/wire-gen';
-import { placeLabels, type BoardLayout, type BoardSizes, type Point, type Rect } from './layout';
+import { placeLabels } from './edgeLabels';
+import type { BoardLayout, BoardSizes, Point, Rect } from './layout';
 import { LANE_GAP } from './laneGrid';
+import { laneSiblings } from './laneSiblings';
 import { segmentsOf, type Piece } from './pieces';
 
 /** Boards with lanes to lay out, and what must hold of every layout of one. */
@@ -13,10 +15,11 @@ export function lanedBoard(lanes: string[], nodes: string[], edges: string[]): B
   return {
     id: 'b-lanes',
     title: 'Lanes',
-    lanes: lanes.map((id): BoardLane => ({ id, label: id })),
+    groups: [],
+    lanes: lanes.map((id): BoardLane => ({ id, label: id, group: null })),
     nodes: nodes.map((spec): BoardNode => {
       const [id, lane = null] = spec.split('/').reverse();
-      return { id, label: id, note: null, lane };
+      return { id, label: id, note: null, lane, group: null };
     }),
     edges: edges.map((spec, index): BoardEdge => {
       const [ends, label = null] = spec.split(':');
@@ -40,11 +43,12 @@ export function lanedSizes(board: Board): BoardSizes {
       board.edges.flatMap((edge) => (edge.label === null ? [] : [[edge.id, text(edge.label)]])),
     ),
     laneNames: new Map(board.lanes.map((lane) => [lane.id, text(lane.label)])),
+    groupNames: new Map(board.groups.map((group) => [group.id, text(group.label)])),
   };
 }
 
 /** Whether two boxes overlap; boxes that only touch do not. */
-function boxesOverlap(a: Rect, b: Rect): boolean {
+export function boxesOverlap(a: Rect, b: Rect): boolean {
   const slack = 0.01;
   return (
     a.x + slack < b.x + b.width &&
@@ -88,11 +92,21 @@ function runTogether(a: Piece, b: Piece): number {
   return 0;
 }
 
+/** Whether `inner` lies within `outer`. */
+export function isWithin(inner: Rect, outer: Rect): boolean {
+  return (
+    inner.x >= outer.x &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y >= outer.y &&
+    inner.y + inner.height <= outer.y + outer.height
+  );
+}
+
 /**
  * What is wrong with a layout of a board with lanes, in words; nothing when
  * all of it is right: every node lies in its lane's band and at its size, the
- * bands are in order and `LANE_GAP` apart with no route running down between
- * them, every route is orthogonal, joins its ends, runs through no other node
+ * bands of the lanes in one group, or in none, are in order and `LANE_GAP`
+ * apart with no route running down between them, every route is orthogonal, joins its ends, runs through no other node
  * and along no other route, and no label covers a node.
  */
 export function faults(board: Board, sizes: BoardSizes, placed: BoardLayout): string[] {
@@ -107,12 +121,7 @@ export function faults(board: Board, sizes: BoardSizes, placed: BoardLayout): st
       found.push(`${node.id} is not at its size`);
     }
     for (const [id, lane] of placed.lanes) {
-      const inside =
-        rect.x >= lane.x &&
-        rect.x + rect.width <= lane.x + lane.width &&
-        rect.y >= lane.y &&
-        rect.y + rect.height <= lane.y + lane.height;
-      if (id === node.lane ? !inside : boxesOverlap(rect, lane)) {
+      if (id === node.lane ? !isWithin(rect, lane) : boxesOverlap(rect, lane)) {
         found.push(`${node.id} is ${id === node.lane ? 'not within' : 'on'} lane ${id}`);
       }
     }
@@ -124,8 +133,13 @@ export function faults(board: Board, sizes: BoardSizes, placed: BoardLayout): st
       }
     }
   });
-  board.lanes.slice(1).forEach((lane, index) => {
-    const [left, right] = [placed.lanes.get(board.lanes[index].id), placed.lanes.get(lane.id)];
+  board.lanes.forEach((lane) => {
+    const siblings = laneSiblings(board.lanes, lane.id);
+    const before = siblings[siblings.indexOf(lane) - 1];
+    if (before === undefined) {
+      return;
+    }
+    const [left, right] = [placed.lanes.get(before.id), placed.lanes.get(lane.id)];
     if (!left || !right || Math.abs(left.x + left.width + LANE_GAP - right.x) > 0.01) {
       found.push(`lane ${lane.id} does not follow the lane before it`);
       return;
@@ -145,8 +159,9 @@ export function faults(board: Board, sizes: BoardSizes, placed: BoardLayout): st
     const meets = (point: Point | undefined, id: string, bottom: boolean) => {
       const rect = rectOf(id);
       const at = (side: number) => point !== undefined && Math.abs(point.y - side) < 0.01;
-      // ELK may turn an edge of a node in no lane round, to leave at the top.
-      const eitherSide = laneOf.get(id) === null;
+      // An edge of a node in no lane may be turned round, to leave at the top,
+      // and so may any edge on a board with groups.
+      const eitherSide = laneOf.get(id) === null || board.groups.length > 0;
       return (
         point !== undefined &&
         point.x > rect.x &&
@@ -155,7 +170,25 @@ export function faults(board: Board, sizes: BoardSizes, placed: BoardLayout): st
           (at(rect.y + rect.height) && (eitherSide || bottom)))
       );
     };
-    if (!meets(points[0], edge.from, true) || !meets(points.at(-1), edge.to, false)) {
+    // An edge from a node to itself leaves at one side, and comes back in above.
+    const isLoop = (id: string) => {
+      const rect = rectOf(id);
+      const [start, end] = [points[0], points[points.length - 1]];
+      return (
+        points.length > 2 &&
+        [rect.x, rect.x + rect.width].some((side) =>
+          [start, end].every(({ x }) => Math.abs(x - side) < 0.01),
+        ) &&
+        rect.y < end.y &&
+        end.y < start.y &&
+        start.y < rect.y + rect.height
+      );
+    };
+    const isJoined =
+      edge.from === edge.to
+        ? isLoop(edge.from)
+        : meets(points[0], edge.from, true) && meets(points.at(-1), edge.to, false);
+    if (!isJoined) {
       found.push(`${edge.id} does not join ${edge.from} to ${edge.to}`);
     }
     if (own.some(({ from, to }) => from.x !== to.x && from.y !== to.y)) {
@@ -175,7 +208,7 @@ export function faults(board: Board, sizes: BoardSizes, placed: BoardLayout): st
       }
     }
   }
-  for (const [edge, label] of placeLabels(placed.edges, sizes.edgeLabels)) {
+  for (const [edge, label] of placeLabels(placed.edges, sizes.edgeLabels, placed)) {
     for (const [id, rect] of nodes) {
       if (boxesOverlap(label, rect)) {
         found.push(`the label of ${edge} covers ${id}`);

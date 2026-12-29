@@ -1,19 +1,16 @@
 import type { Board } from '@delta/wire-gen';
+import { labelBoxOf } from './edgeLabels';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, PlacedGraph, Port } from './graph';
 import { tidy, type BoardSizes } from './laneGrid';
 import { layoutUncrossedGrid } from './laneOrder';
-import { pieceLength, segmentsOf, unshared } from './pieces';
-import { straightenJogs } from './straighten';
+import { ROUNDING, straightened } from './routes';
 
 /** The id the grid has as a node of the graph around it, apart from board ids by its NUL. */
 const GRID_ID = '\u0000lanes';
 
 /** The space between the grid and the rest of the board where no edge joins them, px. */
 const BESIDE_GAP = 64;
-
-/** Coordinates that differ by less than this are the same, but for rounding, px. */
-const ROUNDING = 1e-3;
 
 function portId(edge: string): string {
   return `\u0000port:${edge}`;
@@ -64,6 +61,7 @@ export async function layoutWithLanes(
         id: edge.id,
         from: grid.nodes.has(edge.from) ? portId(edge.id) : edge.from,
         to: grid.nodes.has(edge.to) ? portId(edge.id) : edge.to,
+        labelBox: labelBoxOf(sizes, edge.id, 'from'),
       })),
     },
     largest(outer.flatMap((edge) => sizes.edgeLabels.get(edge.id) ?? [])),
@@ -113,55 +111,14 @@ function besideAll(
   };
 }
 
-function largest(labels: readonly Size[]): Size | null {
+/** The least size that holds each of `labels`; `null` for none. */
+export function largest(labels: readonly Size[]): Size | null {
   return labels.length === 0
     ? null
     : {
         width: Math.max(...labels.map((label) => label.width)),
         height: Math.max(...labels.map((label) => label.height)),
       };
-}
-
-/**
- * The routes of `placed` with the jogs at their ends straightened (see
- * {@link straightenJogs}), but for those at a port, which stays where it is,
- * and those whose straightening would put the route on another.
- */
-function straightened(
-  placed: PlacedGraph,
-  edges: readonly { id: string; from: string; to: string }[],
-): Map<string, Point[]> {
-  const ends = new Map(edges.map(({ id, from, to }) => [id, { source: from, target: to }]));
-  const routes = new Map([...placed.edges].map(([id, points]) => [id, squared(points)]));
-  for (const [id, points] of straightenJogs(placed.nodes, routes, ends)) {
-    const others = [...routes].filter(([other]) => other !== id).map(([, other]) => other);
-    if (!runsAlong(points, others)) {
-      routes.set(id, points);
-    }
-  }
-  return routes;
-}
-
-/** `points` with each run that is horizontal or vertical but for rounding made exactly so. */
-function squared(points: readonly Point[]): Point[] {
-  const kept: Point[] = [];
-  for (const { x, y } of points) {
-    const last = kept.at(-1) ?? { x, y };
-    kept.push({
-      x: Math.abs(last.x - x) < ROUNDING ? last.x : x,
-      y: Math.abs(last.y - y) < ROUNDING ? last.y : y,
-    });
-  }
-  return kept;
-}
-
-/** Whether more than a pixel of `points` lies on one of `others`. */
-function runsAlong(points: readonly Point[], others: readonly (readonly Point[])[]): boolean {
-  const pieces = others.flatMap(segmentsOf);
-  return segmentsOf(points).some((segment) => {
-    const free = unshared(segment, pieces).reduce((sum, piece) => sum + pieceLength(piece), 0);
-    return pieceLength(segment) - free > 1;
-  });
 }
 
 /**

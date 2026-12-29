@@ -9,10 +9,12 @@ import { useNavStore } from '../../store/navStore';
 import {
   click,
   doubleClick,
+  doubleClickAt,
   drawingReady,
   emptySpace,
   flowNode,
   node,
+  placeOf,
   recordBoardOps,
   renderPane,
   settle,
@@ -92,21 +94,14 @@ function header(lane: string): HTMLElement {
   return within(screen.getByRole('group', { name: lane })).getByTestId('board-lane-header');
 }
 
-/** Double-click the drawing's empty space at a point of the drawing. */
-function doubleClickAt(clientX: number, clientY: number) {
-  fireEvent.doubleClick(emptySpace(), { clientX, clientY });
-}
-
 /** Where the band of `lane` is, in the drawing's coordinates. */
 function band(lane: string) {
-  const { transform, width, height } = screen.getByRole('group', { name: lane }).style;
-  const [x, y] = (transform.match(/-?[\d.]+(?=px)/g) ?? []).map(Number);
-  return { x, y, width: parseFloat(width), height: parseFloat(height) };
+  return placeOf(screen.getByRole('group', { name: lane }));
 }
 
 /** Which lane's band the node `drawn` is drawn in, or `null`. */
 function laneAround(drawn: HTMLElement): string | null {
-  const [x, y] = (flowNode(drawn).style.transform.match(/-?[\d.]+(?=px)/g) ?? []).map(Number);
+  const { x, y } = placeOf(flowNode(drawn));
   return (
     laneNames().find((name) => {
       const at = band(name as string);
@@ -153,6 +148,7 @@ describe('BoardPane editing lanes', () => {
       expect(tools.getAllByRole('button').map((tool) => tool.dataset.tool)).toEqual([
         'add-node',
         'add-lane',
+        'add-group',
       ]);
       const tool = tools.getByRole('button', { name: 'Add a lane' });
       expect(tool).toHaveAttribute('title', 'Add a lane');
@@ -284,7 +280,7 @@ describe('BoardPane editing lanes', () => {
       await expectPosted([{ op: 'set-lane', id: 'depot', label: 'Warehouse' }]);
       await undoneAndRedone(user, FLOW, {
         ...FLOW,
-        lanes: [FLOW.lanes[0], { id: 'depot', label: 'Warehouse' }, FLOW.lanes[2]],
+        lanes: [FLOW.lanes[0], { ...FLOW.lanes[1], label: 'Warehouse' }, FLOW.lanes[2]],
       });
     });
 
@@ -315,7 +311,7 @@ describe('BoardPane editing lanes', () => {
   describe('moving', () => {
     const inOrder = (...ids: string[]): Board => ({
       ...FLOW,
-      lanes: ids.map((id) => ({ id, label: id })),
+      lanes: ids.map((id) => ({ id, label: id, group: null })),
     });
 
     it.each([

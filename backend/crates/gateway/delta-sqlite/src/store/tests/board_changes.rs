@@ -16,6 +16,7 @@ fn added(label: &str) -> OpDescription {
         },
         note: None,
         lane: None,
+        group: None,
     }
 }
 
