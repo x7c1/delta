@@ -8,8 +8,8 @@ use serde::Deserialize;
 
 use delta_usecase::{SessionId, ThreadId};
 use delta_wire::rest::{
-    WireMessagesResponse, WireRemoveSessionResponse, WireSendsResponse, WireSessionListItem,
-    WireSessionsResponse, WireThreadsResponse,
+    WireConfirmAgentSettingsRequest, WireMessagesResponse, WireRemoveSessionResponse,
+    WireSendsResponse, WireSessionListItem, WireSessionsResponse, WireThreadsResponse,
 };
 
 use crate::state::AppState;
@@ -121,6 +121,41 @@ pub(crate) async fn close_session(
 ) -> Result<StatusCode, ApiError> {
     let id = SessionId::from(id);
     let events = state.interactor().close_session(&id).await?;
+    state.broadcast(events);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/sessions/{id}/agent-settings/confirm` — confirm the agent
+/// settings a starting session's branch changes, for the commit it showed, and
+/// go on with its launch.
+///
+/// `204`. `409` (`agent_settings_not_awaited`) when the session waits for no
+/// confirmation, or for one of another commit; `404` for an unknown session.
+pub(crate) async fn confirm_agent_settings(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<WireConfirmAgentSettingsRequest>,
+) -> Result<StatusCode, ApiError> {
+    let id = SessionId::from(id);
+    state
+        .interactor()
+        .confirm_agent_settings(&id, &req.commit)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/sessions/{id}/agent-settings/refuse` — refuse the agent
+/// settings a starting session's branch changes: the session fails, keeping
+/// its sends, broadcast as a `spawn_failed`.
+///
+/// `204`. `409` (`agent_settings_not_awaited`) when the session waits for no
+/// confirmation; `404` for an unknown session.
+pub(crate) async fn refuse_agent_settings(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let id = SessionId::from(id);
+    let events = state.interactor().refuse_agent_settings(&id).await?;
     state.broadcast(events);
     Ok(StatusCode::NO_CONTENT)
 }

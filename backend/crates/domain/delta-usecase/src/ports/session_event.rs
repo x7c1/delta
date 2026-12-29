@@ -3,6 +3,7 @@
 use delta_model::{CommentThreadId, MessageUuid, SessionId, ThreadId};
 
 use crate::agent::AgentFileChangeDetail;
+use crate::agent_settings_confirmation::AgentSettingsConfirmation;
 
 use super::{BoardChangeAuthor, StatusSnapshot};
 
@@ -360,6 +361,23 @@ pub enum SessionEvent {
         /// browser present a requested cancel neutrally instead of as a
         /// failure.
         cancelled: bool,
+    },
+    /// A session still starting stopped before its agent, to wait for the
+    /// user: it works in a worktree of one of Delta's own clones, on a branch
+    /// that changes agent configuration of its own (compared from its merge
+    /// base with the default branch), and Claude Code's trust is not
+    /// pre-accepted for it until the user confirms that commit
+    /// (`POST /api/sessions/{id}/agent-settings/confirm`) — or refuses it,
+    /// which fails the session.
+    ///
+    /// Emitted once, on the async seam, when the launch stops. The session
+    /// stays `spawning` meanwhile, and its session-list row carries the same
+    /// confirmation, which is what a client that missed this (a reload) reads.
+    AgentSettingsConfirmationRequired {
+        /// The session that waits.
+        session_id: SessionId,
+        /// The branch, the commit to confirm, and the diff to show.
+        confirmation: AgentSettingsConfirmation,
     },
     /// How far the clone a **preparing** session waits for has got: the
     /// session was started from a repository Delta had no clone of, and Delta

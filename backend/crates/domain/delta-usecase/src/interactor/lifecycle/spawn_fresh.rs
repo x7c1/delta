@@ -370,6 +370,8 @@ where
                 args,
             }),
             accepted_at: Instant::now(),
+            worktree_built: false,
+            awaiting_agent_settings: None,
         };
         self.state.start_launching(launching.clone());
         spawn_launch_preparation(

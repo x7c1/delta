@@ -30,20 +30,21 @@ use delta_wire::board_api::{
 };
 use delta_wire::rest::{
     WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse, WireBoardLayout,
-    WireCloneRepositoryRequest, WireCloneRootsResponse, WireCreateCloneRootRequest,
-    WireCreateLaunchOptionRequest, WireCreatePromptTemplateRequest, WireCreateSendRequest,
-    WireDeleteSnapshotRequest, WireEraseResponse, WireErrorBody, WireFailureReportRequest,
-    WireGitBranchesResponse, WireGitRepoResponse, WireLatestReleaseResponse,
-    WireLaunchOptionsResponse, WireLaunchTrustRequest, WireLaunchTrustResponse,
-    WireMessagesResponse, WireOpenCwdRequest, WireOpenPathRequest, WireOpenablePathResponse,
-    WirePermissionDecisionRequest, WirePromptTemplatesResponse, WireProvidersResponse,
-    WirePrunePreviewResponse, WirePruneSessionsRequest, WirePruneSessionsResponse,
-    WirePullRequestsResponse, WireQuestionAnswerRequest, WireQuestionCancelRequest,
-    WireRemoveSessionResponse, WireRemoveWorktreeRequest, WireRepositoriesResponse,
-    WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse, WireSessionsResponse,
-    WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload,
-    WireUpdateInstall, WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest,
-    WireVersionResponse, WireWorkdirListResponse, WireWorkdirRecentResponse,
+    WireCloneRepositoryRequest, WireCloneRootsResponse, WireConfirmAgentSettingsRequest,
+    WireCreateCloneRootRequest, WireCreateLaunchOptionRequest, WireCreatePromptTemplateRequest,
+    WireCreateSendRequest, WireDeleteSnapshotRequest, WireEraseResponse, WireErrorBody,
+    WireFailureReportRequest, WireGitBranchesResponse, WireGitRepoResponse,
+    WireLatestReleaseResponse, WireLaunchOptionsResponse, WireLaunchTrustRequest,
+    WireLaunchTrustResponse, WireMessagesResponse, WireOpenCwdRequest, WireOpenPathRequest,
+    WireOpenablePathResponse, WirePermissionDecisionRequest, WirePromptTemplatesResponse,
+    WireProvidersResponse, WirePrunePreviewResponse, WirePruneSessionsRequest,
+    WirePruneSessionsResponse, WirePullRequestsResponse, WireQuestionAnswerRequest,
+    WireQuestionCancelRequest, WireRemoveSessionResponse, WireRemoveWorktreeRequest,
+    WireRepositoriesResponse, WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse,
+    WireSessionsResponse, WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse,
+    WireUpdateDownload, WireUpdateInstall, WireUpdateLaunchOptionRequest,
+    WireUpdatePromptTemplateRequest, WireVersionResponse, WireWorkdirListResponse,
+    WireWorkdirRecentResponse,
 };
 use delta_wire::{event_kinds, export_config, WireCommsFrame, WireSessionEvent};
 use ts_rs::TS;
@@ -76,6 +77,8 @@ fn main() {
     WireCreateSendRequest::export_all(&config).expect("export CreateSendRequest.ts");
     WireSendResponse::export_all(&config).expect("export SendResponse.ts");
     WireLaunchTrustRequest::export_all(&config).expect("export LaunchTrustRequest.ts");
+    WireConfirmAgentSettingsRequest::export_all(&config)
+        .expect("export ConfirmAgentSettingsRequest.ts");
     WireLaunchTrustResponse::export_all(&config).expect("export LaunchTrustResponse.ts");
     WireSendsResponse::export_all(&config).expect("export SendsResponse.ts");
     WireOpenCwdRequest::export_all(&config).expect("export OpenCwdRequest.ts");

@@ -104,6 +104,15 @@ impl GitWorktree for NoopGitWorktree {
         Ok(String::new())
     }
 
+    async fn merge_base(
+        &self,
+        _repo_root: &str,
+        _a: &str,
+        _b: &str,
+    ) -> delta_usecase::Result<Option<String>> {
+        Ok(None)
+    }
+
     async fn head_commit(&self, _dir: &str) -> delta_usecase::Result<String> {
         Ok(String::new())
     }

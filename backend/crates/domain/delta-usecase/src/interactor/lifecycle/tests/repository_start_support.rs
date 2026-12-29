@@ -27,6 +27,15 @@ pub(super) struct RepositoryStart {
 
 impl RepositoryStart {
     pub(super) fn new(gh: FakeGhCli) -> Self {
+        Self::with_git(gh, |git, _| git)
+    }
+
+    /// As [`Self::new`], with the git fake further scripted by `script`,
+    /// which is handed the canonical path of the clone too.
+    pub(super) fn with_git(
+        gh: FakeGhCli,
+        script: impl FnOnce(FakeGitWorktree, &str) -> FakeGitWorktree,
+    ) -> Self {
         let home = tempfile::tempdir().unwrap();
         let clone = clone_path(home.path());
         let canonical = FakeWorkspace::canonical(&clone);
@@ -34,6 +43,7 @@ impl RepositoryStart {
             .with_repo(&canonical, &canonical)
             .with_origin_url(&canonical, "https://github.com/x7c1/delta.git")
             .with_default_branch("main");
+        let git = script(git, &canonical);
         let gh = Arc::new(gh);
         let (sink, events) = crate::ports::AsyncEventSink::channel();
         let ix = interactor_with_git(git)
@@ -41,18 +51,28 @@ impl RepositoryStart {
             .with_event_sink(sink)
             .with_delta_home(home.path().to_str().unwrap());
         // The fake workspace stands in for the directory resolution the launch
-        // runs once the clone is there.
-        ix.workspace_fake()
-            .existing_dirs
-            .lock()
-            .unwrap()
-            .push(clone);
+        // runs once the clone is there, and for the resolution of Delta's
+        // `repos/` that tells a clone of Delta's apart.
+        ix.workspace_fake().existing_dirs.lock().unwrap().extend([
+            clone,
+            home.path().join("repos").to_str().unwrap().to_owned(),
+        ]);
         Self {
             ix,
             gh,
             events,
             home,
         }
+    }
+
+    /// As built, with a Codex adapter factory registered, so a Codex session
+    /// can start (Codex does not run Claude Code, so Claude Code's trust does
+    /// not apply to it).
+    pub(super) fn with_codex(mut self) -> Self {
+        self.ix = self
+            .ix
+            .with_adapter_factory(FakeAgentFactory::new("thr_1", None));
+        self
     }
 
     /// `<home>/repos/x7c1/delta`: where Delta's clone of the repository goes.
@@ -90,6 +110,43 @@ impl RepositoryStart {
             .unwrap()
             .expect("the session row exists")
             .status
+    }
+
+    /// Start a session from `x7c1/delta` in a worktree from `start_point`,
+    /// confirming trust in the repository or not.
+    pub(super) async fn start_from(
+        &self,
+        start_point: WorktreeStartPoint,
+        trust_confirmed: bool,
+    ) -> crate::Result<SessionId> {
+        let mut target = from_repository();
+        if let SendTarget::NewSessionFromRepository {
+            worktree,
+            trust_confirmed: confirmed,
+            ..
+        } = &mut target
+        {
+            *worktree = WorktreeSpec::new(start_point);
+            *confirmed = trust_confirmed;
+        }
+        let (send, _) = self.ix.enqueue_send(target, "hello", None).await?;
+        Ok(send.session_id)
+    }
+
+    /// Wait for the next event on the seam that `pick` accepts.
+    pub(super) async fn next_event<R>(
+        &mut self,
+        mut pick: impl FnMut(&SessionEvent) -> Option<R>,
+    ) -> R {
+        loop {
+            let event = tokio::time::timeout(WAIT, self.events.recv())
+                .await
+                .expect("the awaited event arrives")
+                .expect("the event seam stays open");
+            if let Some(found) = pick(&event) {
+                return found;
+            }
+        }
     }
 
     /// Wait for the next `spawn_failed` on the seam, skipping progress.
@@ -134,6 +191,7 @@ pub(super) fn from_repository() -> SendTarget {
         worktree: WorktreeSpec::new(WorktreeStartPoint::Head),
         provider: AgentProvider::Claude,
         pull_request_number: None,
+        trust_confirmed: false,
     }
 }
 

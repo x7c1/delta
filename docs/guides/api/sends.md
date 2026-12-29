@@ -125,7 +125,11 @@ only with `new_session: true` and are ignored on a thread send:
   `worktree` may be omitted and defaults to
   `{ "start_point": { "kind": "head" } }`: a branch off the clone's `HEAD`,
   its default branch. A `remote_branch` or `use_remote_branch` start point is
-  accepted too.
+  accepted too. Claude Code must trust the repository first (see
+  [Starting in a repository](#starting-in-a-repository)).
+- `repository_trust_confirmed` (optional, default `false`) — with
+  `repository`: the user confirmed trusting the repository, after
+  [`POST /api/launch-trust`](#post-apilaunch-trust) reported it untrusted.
 - `provider` (optional) — `"claude"` or `"codex"`. Defaults to `"claude"`.
 - `launch_option_ids` (optional) — ids of registered
   [launch options](settings.md#get-apilaunch-options) to apply, in selection
@@ -258,6 +262,11 @@ Response:
   clone then fails for the same reason and the session reports it.
 - **409** — a `repository` send whose clone path in Delta's home is taken by
   something that is not a git repository. Nothing is created.
+- **409** (body `code: "repository_needs_trust"`) — a `repository` send for a
+  Claude session whose repository Claude Code does not trust yet, without
+  `repository_trust_confirmed`. Nothing is created and nothing is cloned; ask
+  the user ([`POST /api/launch-trust`](#post-apilaunch-trust) with the
+  `repository`) and send again with the confirmation.
 - **409** — the target's session is closed and cannot be resumed because its
   transcript is gone (body `code: "resume_unavailable"`). No send is enqueued and
   the session stays closed.
@@ -300,10 +309,45 @@ Delta's own clone of that repository, in Delta's home
 (`<home>/repos/<owner>/<repo>`; owner and repository directories already
 there are matched whatever their case, as GitHub names are).
 
+Trust is decided differently for Delta's own clones than for a `workdir`,
+since the user never works in such a clone and its `HEAD` says nothing about
+what they trust (the rule is in
+[security.md](../security.md#the-claude-code-trust-seeding-trade-off)):
+
+- **The repository is asked about before the clone.** For a Claude session,
+  a repository Claude Code does not trust is refused (`409
+  repository_needs_trust`, above) unless the send carries
+  `repository_trust_confirmed`; with it, Delta records the trust in
+  `~/.claude.json` for the path the clone takes, before cloning, as it records
+  a confirmed repository root for a `workdir`. Trusting the repository covers
+  whatever reaches its default branch: a worktree off `HEAD` or off the
+  default branch's name launches without asking, whatever the clone's `HEAD`
+  holds. Removing the clone forgets that trust, so cloning it again asks
+  again.
+- **Another branch is asked about only when it changes agent configuration
+  of its own.** For a `remote_branch` or `use_remote_branch` start point, once
+  the worktree is built, its agent configuration (`.claude/`, `.mcp.json`,
+  `CLAUDE.md`) is compared with the branch's merge base with the default
+  branch. Nothing changed: the session launches. Something changed: the
+  session stays `spawning` with no agent, and reports the branch, the commit
+  and the diff on its live channel
+  ([`agent_settings_confirmation_required`](live-channels.md#session-lifecycle))
+  and on its session-list row (`agent_settings_confirmation`, see
+  [`GET /api/sessions`](sessions.md#get-apisessions)). It waits, with no
+  deadline, for
+  [`POST /api/sessions/{id}/agent-settings/confirm`](#post-apisessionsidagent-settingsconfirm),
+  which launches it, or
+  [`POST /api/sessions/{id}/agent-settings/refuse`](#post-apisessionsidagent-settingsrefuse),
+  which fails it. Closing it meanwhile cancels its launch, as for any session
+  still starting.
+
+What happens next depends on whether the clone is there:
+
 - **The clone is there** — the send is exactly a `workdir` send whose
   `workdir` is the clone, with the `worktree` given (or the default `head`
   one): the session is listed `spawning`, its worktree is built off the clone
-  in the background, and everything above applies unchanged.
+  in the background, and everything above applies unchanged, except that the
+  trust rule for Delta's clones (above) replaces the launch-trust rule.
 - **The clone is not there** — the session row and its `main` thread are
   created at once and the `201` carries the `Send` as for any new-session send,
   but the session is listed **`preparing`** (see
@@ -320,10 +364,9 @@ there are matched whatever their case, as GitHub names are).
 
   Once the clone is in place the session's launch starts as it would for a
   `workdir` send in a worktree of the clone: the session reads `spawning`, the
-  worktree is cut off the clone, the launch-trust rule applies (a worktree that
-  needs the user's confirmation and carries no `confirmed_commit` for its
-  commit ends the launch with a `spawn_failed` saying so, as above), and the
-  queued sends are delivered from the first once the agent binds.
+  worktree is cut off the clone, the trust rule for Delta's clones applies
+  (above), and the queued sends are delivered from the first once the agent
+  binds.
 
   The session ends `failed`, with a
   [`spawn_failed`](live-channels.md#session-lifecycle) and the reason stored on
@@ -363,15 +406,35 @@ Request:
 }
 ```
 
-- `workdir` (required) — the directory the user selected; it must exist and be
-  inside a git repository.
+Request (a session to start in a repository):
+
+```json
+{
+  "repository": { "owner": "x7c1", "name": "delta" },
+  "start_point": { "kind": "head" }
+}
+```
+
+- `workdir` — the directory the user selected; it must exist and be inside a
+  git repository.
+- `repository` — in place of `workdir`, the repository a `repository` send
+  will start from, exactly as the send's. Exactly one of the two is required.
 - `start_point` (required) — exactly as the send's `worktree.start_point`.
 - `provider` (optional, default `"claude"`) — a provider that does not run
   Claude Code in a pane never needs a confirmation.
 
 Nothing is created: no worktree, no session, no change to `~/.claude.json`. For
-a `remote_branch` or `use_remote_branch` start point the branch is fetched
-first, as the launch would.
+a `workdir` with a `remote_branch` or `use_remote_branch` start point the
+branch is fetched first, as the launch would.
+
+For a `repository`, nothing is fetched or cloned, and only the repository is
+asked about (see [Starting in a repository](#starting-in-a-repository)):
+untrusted, the answer is `needs_confirmation` and `repository_untrusted` with
+`commit` `null` and no `agent_config_changes` (there is nothing local to
+diff), and the send then carries `repository_trust_confirmed`; trusted,
+nothing needs confirming, whatever the start point. What a branch other than
+the default changes in agent configuration is asked after the clone, by the
+session itself.
 
 Response:
 
@@ -403,9 +466,53 @@ Response:
     git's unified diff against the repository's `HEAD`. A diff longer than
     64 KiB is cut, and paths past the first 50 are listed without one; both
     are flagged `diff_truncated`.
-- **400** — `workdir` does not exist, is not a git repository, or the branch
-  name is malformed.
+- **400** — neither or both of `workdir` and `repository` given, `workdir`
+  does not exist or is not a git repository, a `repository` whose owner or
+  name is not a GitHub name, or the branch name is malformed.
+- **409** — a `repository` whose clone path in Delta's home is taken by
+  something that is not a git repository.
 - **500** — a git failure (the fetch, say).
+
+### `POST /api/sessions/{id}/agent-settings/confirm`
+
+Confirm the agent settings a session started in a repository waits on (see
+[Starting in a repository](#starting-in-a-repository)), and go on with its
+launch: Claude Code's trust is pre-accepted for its worktree, on exactly the
+commit confirmed, and the agent starts as for any launch, binding and
+delivering the session's sends.
+
+Request:
+
+```json
+{ "commit": "4f1c2e…" }
+```
+
+- `commit` (required) — the commit the session showed
+  (`agent_settings_confirmation.commit`).
+
+Response:
+
+- **204 No Content** — the launch goes on; its outcome arrives as usual
+  (`spawn_pane_ready`, `session_registered`, or a `spawn_failed`).
+- **404** — no such session.
+- **409** (body `code: "agent_settings_not_awaited"`) — the session waits for
+  no confirmation (it never did, or it was already confirmed, refused or
+  closed), or waits for one of another commit. Refetch the session list for
+  what it waits for now.
+
+### `POST /api/sessions/{id}/agent-settings/refuse`
+
+Refuse the agent settings a session started in a repository waits on: the
+session ends `failed`, its reason saying the branch's agent settings were
+refused, and keeps every send it holds, as any launch that never bound does.
+The `spawn_failed` (not `cancelled`) is broadcast.
+
+Response:
+
+- **204 No Content**.
+- **404** — no such session.
+- **409** (body `code: "agent_settings_not_awaited"`) — the session waits for
+  no confirmation.
 
 ### `GET /api/sessions/{id}/sends`
 

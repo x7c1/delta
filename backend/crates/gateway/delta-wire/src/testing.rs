@@ -58,6 +58,7 @@ pub(crate) fn listing() -> SessionListing {
         open: true,
         pane_starting: false,
         hooks_unreachable: false,
+        agent_settings_confirmation: None,
         main_thread_id: ThreadId(1),
         threads: vec![main_thread()],
         last_activity_at: None,

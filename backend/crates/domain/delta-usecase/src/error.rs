@@ -220,6 +220,22 @@ pub enum Error {
     #[error("{0} has no default branch (it has no commit yet), so no session can start in it")]
     RepositoryHasNoDefaultBranch(String),
 
+    /// A new session was asked to start from a repository (`owner/repo`, the
+    /// payload) that Claude Code does not trust yet, and the send carried no
+    /// confirmation of it. Refused as `409` with a stable code before anything
+    /// is created or cloned: the page asks the user first
+    /// (`POST /api/launch-trust`) and sends again with the confirmation.
+    #[error("{0} is not trusted yet; confirm trusting it before starting a session in it")]
+    RepositoryNeedsTrust(String),
+
+    /// A confirmation or refusal of a branch's own agent settings aimed at a
+    /// session that is not waiting for one — it never was, its launch has
+    /// already gone on or ended — or, for a confirmation, one naming another
+    /// commit than the one the session showed. Surfaced as `409` with a stable
+    /// code; the payload says which.
+    #[error("{0}")]
+    AgentSettingsNotAwaited(String),
+
     /// A worktree request named a remote branch/ref whose short name git could
     /// mistake for a flag or that carries characters an argument must not: blank,
     /// beginning with `-`, or containing whitespace, an ASCII control character,

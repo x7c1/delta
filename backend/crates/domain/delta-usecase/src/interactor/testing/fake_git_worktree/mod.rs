@@ -1,63 +1,24 @@
 //! In-memory [`GitWorktree`] fake recording the calls the interactor makes and
 //! modelling a small set of "git repositories" for the worktree spawn path.
+//!
+//! The fake's state, its builders and the scripted answers live here; the
+//! port's methods are in [`git_worktree`], and the hold a test puts on the
+//! worktree build in [`worktree_gate`].
+//!
+//! [`GitWorktree`]: crate::ports::GitWorktree
+
+mod git_worktree;
+mod worktree_gate;
+pub(crate) use worktree_gate::WorktreeGate;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use async_trait::async_trait;
-use tokio::sync::Notify;
-
 use super::CallJournal;
 use crate::error::Result;
 use crate::ports::{
-    BranchDeletion, CloneWork, GitWorktree, RemoteBranches, WorktreeInspection, WorktreeRemoval,
-    WorktreeStartPoint,
+    BranchDeletion, CloneWork, WorktreeInspection, WorktreeRemoval, WorktreeStartPoint,
 };
-
-/// A hold on the fake's worktree build, so a test can observe the window in
-/// which a session is accepted but not yet launched.
-///
-/// The real cost this stands in for is a `git fetch` plus a full checkout of a
-/// large repository — the whole reason the launch moved off the request path.
-/// Holding it open is what lets a test prove the `POST` answered *first*: while
-/// the gate is closed, `create_worktree` / `add_worktree_checkout` park before
-/// recording anything, so an empty `created` log is evidence that the build has
-/// not run rather than a race that happened to be won.
-#[derive(Clone)]
-pub(crate) struct WorktreeGate(Arc<WorktreeGateInner>);
-
-struct WorktreeGateInner {
-    open: Mutex<bool>,
-    opened: Notify,
-}
-
-impl WorktreeGate {
-    /// A gate that is closed: every worktree build waits until [`Self::open`].
-    pub(crate) fn closed() -> Self {
-        Self(Arc::new(WorktreeGateInner {
-            open: Mutex::new(false),
-            opened: Notify::new(),
-        }))
-    }
-
-    /// Let the held (and every later) worktree build through.
-    pub(crate) fn open(&self) {
-        *self.0.open.lock().unwrap() = true;
-        self.0.opened.notify_waiters();
-    }
-
-    async fn wait(&self) {
-        loop {
-            // Register for the notification *before* re-reading the flag, so an
-            // `open()` landing between the two is not missed.
-            let opened = self.0.opened.notified();
-            if *self.0.open.lock().unwrap() {
-                return;
-            }
-            opened.await;
-        }
-    }
-}
 
 /// The commit the fake reports for a repository's `HEAD`, and for every
 /// branch no test scripted otherwise — so an unscripted branch has the same
@@ -70,6 +31,16 @@ pub(crate) const FAKE_HEAD_COMMIT: &str = "head0000";
 pub(crate) struct ScriptedBranch {
     pub(crate) name: String,
     pub(crate) commit: String,
+    pub(crate) changes: Vec<(String, String)>,
+}
+
+/// One scripted merge base: `commit`'s merge base with any other commit is
+/// `base`, and the paths (with their diffs) whose content differs between the
+/// two.
+#[derive(Debug, Clone)]
+pub(crate) struct ScriptedMergeBase {
+    pub(crate) commit: String,
+    pub(crate) base: String,
     pub(crate) changes: Vec<(String, String)>,
 }
 
@@ -213,6 +184,14 @@ pub(crate) struct FakeGitWorktree {
     /// [`Self::with_branch_commit`]. A test may move a branch (rewrite its
     /// `commit`) after the check, as a push between check and build would.
     pub(crate) branches: Mutex<Vec<ScriptedBranch>>,
+    /// Scripted `merge_base` answers; see [`Self::with_merge_base`]. An
+    /// unscripted commit's merge base is [`FAKE_HEAD_COMMIT`] (it was cut from
+    /// the default branch's tip), and a commit's merge base with itself is
+    /// itself.
+    pub(crate) merge_bases: Mutex<Vec<ScriptedMergeBase>>,
+    /// Commits that share no history with any other; see
+    /// [`Self::with_unrelated_history`].
+    pub(crate) unrelated_commits: Mutex<Vec<String>>,
     /// The start points `launch_commit` was asked to resolve, in order.
     pub(crate) launch_commit_calls: Mutex<Vec<WorktreeStartPoint>>,
     /// When set, every worktree build waits on this gate before recording (or
@@ -397,6 +376,69 @@ impl FakeGitWorktree {
         self
     }
 
+    /// Script the merge base of `commit` with any other commit to be `base`,
+    /// whose tree differs from `commit`'s at each `(path, diff)` of `changes`.
+    pub(crate) fn with_merge_base(
+        self,
+        commit: &str,
+        base: &str,
+        changes: &[(&str, &str)],
+    ) -> Self {
+        self.merge_bases.lock().unwrap().push(ScriptedMergeBase {
+            commit: commit.to_owned(),
+            base: base.to_owned(),
+            changes: changes
+                .iter()
+                .map(|(path, diff)| ((*path).to_owned(), (*diff).to_owned()))
+                .collect(),
+        });
+        self
+    }
+
+    /// Script `commit` to share no history with any other commit, so that
+    /// `merge_base` of it with another answers `None`.
+    pub(crate) fn with_unrelated_history(self, commit: &str) -> Self {
+        self.unrelated_commits
+            .lock()
+            .unwrap()
+            .push(commit.to_owned());
+        self
+    }
+
+    /// The changes between `from` and `to`: those scripted for the merge
+    /// base `from` of `to`, else those scripted between [`FAKE_HEAD_COMMIT`]
+    /// and `to`.
+    fn changes_between(&self, from: &str, to: &str) -> Vec<(String, String)> {
+        if from == FAKE_HEAD_COMMIT {
+            return self.changes_at(to);
+        }
+        self.merge_bases
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|scripted| scripted.commit == to && scripted.base == from)
+            .map(|scripted| scripted.changes.clone())
+            .unwrap_or_else(|| {
+                panic!(
+                    "changes are compared against the trusted HEAD or a scripted merge base, \
+                     not {from}"
+                )
+            })
+    }
+
+    /// The commit `rev` names: a remote-tracking branch (`origin/<name>`,
+    /// `refs/remotes/origin/<name>`) resolves as the branch does, anything
+    /// else is taken to be a commit already.
+    fn resolve_rev(&self, rev: &str) -> String {
+        match rev
+            .strip_prefix("refs/remotes/origin/")
+            .or_else(|| rev.strip_prefix("origin/"))
+        {
+            Some(name) => self.branch_commit(name),
+            None => rev.to_owned(),
+        }
+    }
+
     /// The commit branch `name` resolves to.
     fn branch_commit(&self, name: &str) -> String {
         self.branches
@@ -510,332 +552,5 @@ impl FakeGitWorktree {
         } else {
             answers.front().cloned()
         }
-    }
-}
-
-#[async_trait]
-impl GitWorktree for FakeGitWorktree {
-    async fn repo_root(&self, path: &str) -> Result<Option<String>> {
-        Ok(self
-            .repo_roots
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(dir, _)| dir == path)
-            .map(|(_, root)| root.clone()))
-    }
-
-    async fn current_branch(&self, path: &str) -> Result<Option<String>> {
-        if self.fail_current_branch {
-            return Err(crate::error::Error::Git("git rev-parse failed".into()));
-        }
-        Ok(self
-            .current_branches
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(dir, _)| dir == path)
-            .map(|(_, branch)| branch.clone()))
-    }
-
-    async fn default_branch(&self, _repo_root: &str) -> Result<Option<String>> {
-        Ok(self.default_branch.lock().unwrap().clone())
-    }
-
-    async fn origin_url(&self, path: &str) -> Result<Option<String>> {
-        Ok(self
-            .origins
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(dir, _)| dir == path)
-            .map(|(_, url)| url.clone()))
-    }
-
-    async fn fetch_remote_branches(&self, _repo_root: &str) -> Result<RemoteBranches> {
-        Ok(RemoteBranches {
-            default_branch: self.default_branch.lock().unwrap().clone(),
-            branches: self.remote_branches.lock().unwrap().clone(),
-        })
-    }
-
-    async fn create_worktree(
-        &self,
-        repo_root: &str,
-        worktree_path: &str,
-        branch: &str,
-        start_point: WorktreeStartPoint,
-    ) -> Result<()> {
-        if let Some(gate) = &self.gate {
-            gate.wait().await;
-        }
-        if self.fail_create {
-            return Err(crate::error::Error::Git("worktree add failed".into()));
-        }
-        self.created.lock().unwrap().push(CreatedWorktree {
-            repo_root: repo_root.to_owned(),
-            worktree_path: worktree_path.to_owned(),
-            branch: branch.to_owned(),
-            start_point,
-        });
-        Ok(())
-    }
-
-    async fn worktree_path_for_branch(
-        &self,
-        _repo_root: &str,
-        branch: &str,
-    ) -> Result<Option<String>> {
-        if let Some(scripted) = self.next_scripted_lookup(branch) {
-            return Ok(scripted);
-        }
-        Ok(self
-            .checked_out_branches
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(name, _)| name == branch)
-            .map(|(_, path)| path.clone()))
-    }
-
-    async fn add_worktree_checkout(
-        &self,
-        repo_root: &str,
-        worktree_path: &str,
-        branch: &str,
-    ) -> Result<()> {
-        if let Some(gate) = &self.gate {
-            gate.wait().await;
-        }
-        if self.fail_create {
-            return Err(crate::error::Error::Git("worktree add failed".into()));
-        }
-        self.checked_out.lock().unwrap().push(CheckedOutWorktree {
-            repo_root: repo_root.to_owned(),
-            worktree_path: worktree_path.to_owned(),
-            branch: branch.to_owned(),
-        });
-        if let Some(missing) = &self.workspace_missing_dirs {
-            missing.lock().unwrap().retain(|dir| dir != worktree_path);
-        }
-        Ok(())
-    }
-
-    async fn restore_worktree_checkout(
-        &self,
-        repo_root: &str,
-        worktree_path: &str,
-        branch: &str,
-    ) -> Result<()> {
-        self.restored.lock().unwrap().push(worktree_path.to_owned());
-        self.add_worktree_checkout(repo_root, worktree_path, branch)
-            .await
-    }
-
-    async fn has_branch(&self, repo_root: &str, branch: &str) -> Result<bool> {
-        self.has_branch_calls
-            .lock()
-            .unwrap()
-            .push((repo_root.to_owned(), branch.to_owned()));
-        Ok(!self
-            .absent_branches
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|absent| absent == branch))
-    }
-
-    async fn ensure_dir_trusted(&self, dir: &str) -> Result<()> {
-        self.trusted.lock().unwrap().push(dir.to_owned());
-        Ok(())
-    }
-
-    async fn is_dir_trusted(&self, dir: &str) -> Result<bool> {
-        let is_trusted_repo = self
-            .repo_roots
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|(_, root)| root == dir)
-            && !self
-                .untrusted_repos
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|root| root == dir);
-        let has = |list: &Mutex<Vec<String>>| list.lock().unwrap().iter().any(|d| d == dir);
-        Ok(is_trusted_repo
-            || has(&self.pre_trusted)
-            || has(&self.trusted)
-            || has(&self.recorded_trust))
-    }
-
-    async fn record_dir_trust(&self, dir: &str) -> Result<()> {
-        self.recorded_trust.lock().unwrap().push(dir.to_owned());
-        Ok(())
-    }
-
-    async fn launch_commit(
-        &self,
-        _repo_root: &str,
-        start_point: &WorktreeStartPoint,
-    ) -> Result<String> {
-        self.launch_commit_calls
-            .lock()
-            .unwrap()
-            .push(start_point.clone());
-        Ok(self.start_point_commit(start_point))
-    }
-
-    async fn head_commit(&self, dir: &str) -> Result<String> {
-        let created = self
-            .created
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|c| c.worktree_path == dir)
-            .map(|c| c.start_point.clone());
-        if let Some(start_point) = created {
-            return Ok(self.start_point_commit(&start_point));
-        }
-        let checked_out = self
-            .checked_out
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|c| c.worktree_path == dir)
-            .map(|c| c.branch.clone());
-        if let Some(branch) = checked_out {
-            return Ok(self.branch_commit(&branch));
-        }
-        // A worktree the fake did not build (one a branch lookup reports) is
-        // on that branch.
-        let held = self
-            .checked_out_branches
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(_, path)| path == dir)
-            .map(|(branch, _)| branch.clone());
-        Ok(held.map_or_else(
-            || FAKE_HEAD_COMMIT.to_owned(),
-            |branch| self.branch_commit(&branch),
-        ))
-    }
-
-    async fn changed_paths(&self, _repo_root: &str, from: &str, to: &str) -> Result<Vec<String>> {
-        assert_eq!(
-            from, FAKE_HEAD_COMMIT,
-            "changes are compared against the trusted HEAD"
-        );
-        Ok(self
-            .changes_at(to)
-            .into_iter()
-            .map(|(path, _)| path)
-            .collect())
-    }
-
-    async fn file_diff(
-        &self,
-        _repo_root: &str,
-        _from: &str,
-        to: &str,
-        path: &str,
-    ) -> Result<String> {
-        Ok(self
-            .changes_at(to)
-            .into_iter()
-            .find(|(p, _)| p == path)
-            .map(|(_, diff)| diff)
-            .unwrap_or_default())
-    }
-
-    async fn remove_worktree(&self, repo_root: &str, path: &str) -> Result<WorktreeRemoval> {
-        self.journal.record(format!("remove_worktree {path}"));
-        self.removed_worktrees
-            .lock()
-            .unwrap()
-            .push((repo_root.to_owned(), path.to_owned()));
-        scripted(
-            &self.worktree_removal_script,
-            path,
-            WorktreeRemoval::Removed,
-        )
-        .into_result("worktree remove")
-    }
-
-    async fn delete_branch_if_merged(
-        &self,
-        repo_root: &str,
-        branch: &str,
-    ) -> Result<BranchDeletion> {
-        self.deleted_branches
-            .lock()
-            .unwrap()
-            .push((repo_root.to_owned(), branch.to_owned()));
-        scripted(
-            &self.branch_deletion_script,
-            branch,
-            BranchDeletion::Deleted,
-        )
-        .into_result("branch -d")
-    }
-
-    async fn is_branch_merged(&self, _repo_root: &str, branch: &str) -> Result<Option<bool>> {
-        Ok(
-            match scripted(
-                &self.branch_deletion_script,
-                branch,
-                BranchDeletion::Deleted,
-            )
-            .into_result("merge-base --is-ancestor")?
-            {
-                BranchDeletion::Deleted => Some(true),
-                BranchDeletion::KeptUnmerged => Some(false),
-                BranchDeletion::Absent => None,
-            },
-        )
-    }
-
-    async fn prune_worktrees(&self, repo_root: &str) -> Result<()> {
-        self.pruned.lock().unwrap().push(repo_root.to_owned());
-        Ok(())
-    }
-
-    async fn forget_dir_trusted(&self, dir: &str) -> Result<()> {
-        self.forgotten.lock().unwrap().push(dir.to_owned());
-        if self
-            .forget_failures
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|d| d == dir)
-        {
-            return Err(crate::error::Error::Git("forget trust failed".into()));
-        }
-        Ok(())
-    }
-
-    async fn inspect_worktree(&self, path: &str) -> Result<Option<WorktreeInspection>> {
-        Ok(self
-            .inspections
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(p, _)| p == path)
-            .map(|(_, inspection)| inspection.clone()))
-    }
-
-    async fn force_remove_worktree(&self, repo_root: &str, path: &str) -> Result<()> {
-        self.force_removed
-            .lock()
-            .unwrap()
-            .push((repo_root.to_owned(), path.to_owned()));
-        Ok(())
-    }
-
-    async fn clone_work(&self, path: &str) -> Result<Option<CloneWork>> {
-        self.clone_work_calls.lock().unwrap().push(path.to_owned());
-        scripted(&self.clone_work_script, path, None).into_result("clone work")
     }
 }

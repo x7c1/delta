@@ -107,6 +107,7 @@ export function sessionHandlers({
         // The mock never restarts, so no session is ever a re-adopted pane
         // whose hooks stopped arriving.
         hooks_unreachable: false,
+        agent_settings_confirmation: null,
         main_thread_id: entry.mainThreadId,
         // The same array the threads route below returns: the list carries
         // each session's threads in that route's shape and order.

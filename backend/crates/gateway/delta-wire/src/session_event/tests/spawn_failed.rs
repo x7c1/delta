@@ -1,4 +1,5 @@
-//! A session whose launch failed, and one still preparing to launch.
+//! A session whose launch failed, one still preparing to launch, and one
+//! waiting for the user before its agent starts.
 
 use super::*;
 
@@ -121,6 +122,37 @@ fn preparation_progress_serializes_with_the_phase_and_an_optional_percent() {
             "repo_owner": "x7c1",
             "repo_name": "delta",
             "phase": "Counting objects",
+        }),
+    );
+}
+
+/// A session waiting for its branch's agent settings carries the branch, the
+/// commit to confirm and the diff, nested as the session list carries them.
+#[test]
+fn agent_settings_confirmation_required_serializes_with_the_diff() {
+    assert_eq!(
+        json(&WireSessionEvent::AgentSettingsConfirmationRequired {
+            session_id: "sess-1".into(),
+            confirmation: crate::rest::WireAgentSettingsConfirmation {
+                branch: "feature".into(),
+                commit: "4f1c2e".into(),
+                agent_config_changes: vec![crate::rest::WireAgentConfigChange {
+                    path: ".claude/settings.json".into(),
+                    diff: "@@\n-a\n+b".into(),
+                    diff_truncated: false,
+                }],
+            },
+        }),
+        serde_json::json!({
+            "kind": "agent_settings_confirmation_required",
+            "session_id": "sess-1",
+            "confirmation": {
+                "branch": "feature",
+                "commit": "4f1c2e",
+                "agent_config_changes": [
+                    { "path": ".claude/settings.json", "diff": "@@\n-a\n+b", "diff_truncated": false }
+                ],
+            },
         }),
     );
 }

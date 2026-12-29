@@ -344,6 +344,7 @@ export function singleSessionList(
         open,
         pane_starting: paneStarting,
         hooks_unreachable: hooksUnreachable,
+        agent_settings_confirmation: null,
         turn,
         running_subagents: runningSubagents,
         main_thread_id: mainThreadId,

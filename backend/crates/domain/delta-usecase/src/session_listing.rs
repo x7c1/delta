@@ -2,6 +2,7 @@
 
 use delta_model::{Session, Thread, ThreadId};
 
+use crate::agent_settings_confirmation::AgentSettingsConfirmation;
 use crate::turn::TurnState;
 use crate::RunningSubagent;
 
@@ -47,6 +48,13 @@ pub struct SessionListing {
     /// close the session and send again, which resumes it with fresh settings.
     /// Always `false` for a session that is not open.
     pub hooks_unreachable: bool,
+    /// What the session waits for the user to confirm before its agent
+    /// starts — the agent settings its branch changes, in a worktree of one of
+    /// Delta's own clones — while it waits (it is `spawning` then). Carried on
+    /// the row so a browser that missed the
+    /// `agent_settings_confirmation_required` event can still ask. `None`
+    /// otherwise.
+    pub agent_settings_confirmation: Option<AgentSettingsConfirmation>,
     /// The id of the session's trunk (`main`) thread, for drilling in.
     pub main_thread_id: ThreadId,
     /// Every thread of the session — the trunk and its branches — ascending

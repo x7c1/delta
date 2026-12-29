@@ -84,5 +84,11 @@ pub enum SendTarget {
         provider: AgentProvider,
         /// As for [`Self::NewSession`].
         pull_request_number: Option<i64>,
+        /// Whether the user confirmed trusting the repository (the launch
+        /// trust check reported it untrusted). On it, Delta records the trust
+        /// for the path its clone takes before cloning; without it, a
+        /// repository Claude Code does not trust is refused with
+        /// [`Error::RepositoryNeedsTrust`](crate::Error::RepositoryNeedsTrust).
+        trust_confirmed: bool,
     },
 }
