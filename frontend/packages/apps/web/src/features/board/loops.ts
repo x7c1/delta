@@ -19,8 +19,12 @@ export interface Loop {
   reach: number;
 }
 
-/** How far a loop runs from its node, or from the label of the loop within it, px. */
-const LOOP_OUT = 10;
+/**
+ * How far a loop runs from its node, or from the label of the loop within it,
+ * px: far enough that the line coming back into the node shows beyond its
+ * arrowhead (`ARROW_LENGTH` in `drawing.ts`), so the loop reads as an arrow.
+ */
+const LOOP_OUT = 16;
 
 /** The loops of one node, the innermost first: each runs round those before it and their labels. */
 export function loopsOf(edges: readonly { id: string; label: Size | undefined }[]): Loop[] {

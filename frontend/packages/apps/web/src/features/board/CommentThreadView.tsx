@@ -9,6 +9,7 @@ import { CheckIcon } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import { formatLocalDateTime } from '../../utils/formatLocalDateTime';
 import { REVEAL_RING_MS } from '../../utils/revealRing';
+import { AssistantMarkdown } from '../transcript/AssistantMarkdown';
 import { MessageTimestamp } from '../transcript/MessageTimestamp';
 import { MESSAGE_BLOCK_PADDING } from '../transcript/messageSpacing';
 import { ClockIcon } from './BoardIcons';
@@ -38,7 +39,10 @@ const AWAITING = "Awaiting the agent's reply";
  * the time it was written under the bubble, at its right. Both sides keep to
  * the left, unlike the conversation pane, and the person's is indented, as
  * the conversation pane sets the person's apart on the right. Who wrote it is told by the
- * bubble, and named only to assistive technology. The time matches the
+ * bubble, and named only to assistive technology. The agent's text is
+ * Markdown, rendered as its messages are in the conversation pane
+ * (`AssistantMarkdown`); the person's is shown as typed, line breaks kept.
+ * The time matches the
  * conversation pane's message timestamps, to the second, because the reader
  * compares the two panes' times side by side. Comments are spaced
  * as the conversation pane's messages are, each time nearer its own bubble than
@@ -91,9 +95,15 @@ export function CommentView({
         className={`rounded-lg px-3 py-2 ${agent ? 'bg-surface-elevated' : 'bg-info/10'} ${ringed ? 'ring-2 ring-accent' : ''}`}
       >
         <span className="sr-only">{agent ? 'Agent' : 'You'}</span>
-        <p data-comment-body className="whitespace-pre-wrap break-words text-body text-fg">
-          {comment.body}
-        </p>
+        {agent ? (
+          <div data-comment-body className="text-body">
+            <AssistantMarkdown text={comment.body} />
+          </div>
+        ) : (
+          <p data-comment-body className="whitespace-pre-wrap break-words text-body text-fg">
+            {comment.body}
+          </p>
+        )}
       </div>
       {(time !== null || mark !== null) && (
         <div className="mt-0.5 flex items-center justify-end gap-1 text-fg-subtle">
