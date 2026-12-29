@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 mod adapter_launch;
 mod adapter_session;
 mod adopt_pane;
+mod agent_settings;
 mod cancel_launch;
 mod claude_command;
 mod close_if_pane_vanished;

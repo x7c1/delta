@@ -89,6 +89,12 @@ which frames arrive, and a client must handle each event whenever it lands.
 { "kind": "spawn_failed", "session_id": "sess-3", "pane_token": "delta-3",
   "reason": "closed while starting", "cancelled": true }
 
+{ "kind": "agent_settings_confirmation_required", "session_id": "sess-5",
+  "confirmation": { "branch": "feature", "commit": "4f1c2e…",
+    "agent_config_changes": [ { "path": ".claude/settings.json",
+      "diff": "diff --git a/.claude/settings.json b/.claude/settings.json\n…",
+      "diff_truncated": false } ] } }
+
 { "kind": "preparation_progress", "session_id": "sess-4", "repo_owner": "x7c1",
   "repo_name": "delta", "phase": "Receiving objects", "percent": 45 }
 ```
@@ -217,6 +223,20 @@ which frames arrive, and a client must handle each event whenever it lands.
   that was preparing when the server stopped hears nothing: it is marked
   `failed` at the next start, before any client connects, with a `reason` saying
   its preparation was interrupted.
+- `agent_settings_confirmation_required` — a session started from a
+  repository (see [sends.md](sends.md#starting-in-a-repository)) built its
+  worktree on a branch that changes agent configuration of its own, compared
+  from its merge base with the default branch, and stopped before its agent
+  to wait for the user. `confirmation` names the `branch`, the `commit` to
+  confirm, and the changed paths with their diffs, in the shape
+  [`POST /api/launch-trust`](sends.md#post-apilaunch-trust) gives
+  `agent_config_changes`. The session stays `spawning`, with no pane, until
+  [`POST /api/sessions/{id}/agent-settings/confirm`](sends.md#post-apisessionsidagent-settingsconfirm)
+  launches it or
+  [`.../refuse`](sends.md#post-apisessionsidagent-settingsrefuse) fails it
+  (a `spawn_failed`). Sent once; the session-list row's
+  `agent_settings_confirmation` carries the same object while the session
+  waits, for a client that missed it.
 - `preparation_progress` — how far the clone a `preparing` session waits for
   has got. `repo_owner` and `repo_name` name the repository; `phase` is the
   phase git reports, in git's own words (`Counting objects`, `Receiving

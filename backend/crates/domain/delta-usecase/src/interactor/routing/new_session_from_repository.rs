@@ -20,6 +20,8 @@ pub(super) struct RepositoryLaunch {
     pub(super) worktree: WorktreeSpec,
     pub(super) provider: AgentProvider,
     pub(super) pull_request_number: Option<i64>,
+    /// Whether the user confirmed trusting the repository.
+    pub(super) trust_confirmed: bool,
 }
 
 impl<T, X, S, W, G> Interactor<T, X, S, W, G>
@@ -39,8 +41,19 @@ where
     ///   the repository into its home (see the `prepare_clone` lifecycle
     ///   module).
     ///
-    /// Either way a repository with no default branch — no commit, so nothing
-    /// to cut a worktree from — is refused first, with
+    /// Either way the repository must be trusted in Claude Code first, for a
+    /// provider that runs it in a pane: a repository that is not, sent
+    /// without `launch.trust_confirmed`, is refused with
+    /// [`Error::RepositoryNeedsTrust`] and nothing created; with it, the trust
+    /// is recorded for the path the clone takes (see
+    /// [`InteractorCore::record_delta_clone_trust`]) before the session is
+    /// accepted and the clone starts. Trusting the repository covers its
+    /// default branch; what another branch changes in agent configuration is
+    /// asked after the clone, by the session (see the `agent_settings`
+    /// lifecycle module).
+    ///
+    /// A repository with no default branch — no commit, so nothing
+    /// to cut a worktree from — is refused before any trust is recorded, with
     /// [`Error::RepositoryHasNoDefaultBranch`] and nothing created. Of a clone
     /// that is there, git answers; of one that is not, GitHub does through
     /// `gh`. A `gh` that cannot answer (no network, no such repository) does
@@ -48,6 +61,7 @@ where
     /// session reports it.
     ///
     /// [`InteractorCore::locate_delta_clone`]: crate::interactor::InteractorCore::locate_delta_clone
+    /// [`InteractorCore::record_delta_clone_trust`]: crate::interactor::InteractorCore::record_delta_clone_trust
     pub(super) async fn enqueue_new_session_from_repository(
         &self,
         repository: RepositoryRef,
@@ -62,7 +76,15 @@ where
             worktree,
             provider,
             pull_request_number,
+            trust_confirmed,
         } = launch;
+        // Asked first, being local and cheap; recorded only once nothing
+        // else refuses the send.
+        let record_trust = self.adapter_backed_factory(provider).is_none()
+            && !self.is_delta_clone_trusted(&clone.path).await?;
+        if record_trust && !trust_confirmed {
+            return Err(Error::RepositoryNeedsTrust(repository.slug()));
+        }
         let id = Self::mint_session_id();
         let first_prompt = text.to_owned();
         let spawn = if clone.cloned {
@@ -73,6 +95,9 @@ where
                 .is_none()
             {
                 return Err(Error::RepositoryHasNoDefaultBranch(repository.slug()));
+            }
+            if record_trust {
+                self.record_delta_clone_trust(&clone.path).await?;
             }
             self.request(&id, move |reply| SessionInput::SpawnFresh {
                 first_prompt: Some(first_prompt),
@@ -98,6 +123,9 @@ where
                     "could not ask GitHub for the repository's default branch; cloning \
                      it anyway, so a clone that fails for the same reason says so"
                 ),
+            }
+            if record_trust {
+                self.record_delta_clone_trust(&clone.path).await?;
             }
             self.request(&id, move |reply| SessionInput::SpawnPreparing {
                 first_prompt,

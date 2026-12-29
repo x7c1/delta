@@ -4,6 +4,7 @@
 
 use std::time::Instant;
 
+use crate::agent_settings_confirmation::AgentSettingsConfirmation;
 use crate::pane_token::PaneToken;
 
 use super::LaunchTarget;
@@ -76,6 +77,18 @@ pub struct LaunchingSpawn {
     /// preparation actually took, which is the number this whole split exists
     /// to keep out of the request.
     pub accepted_at: Instant,
+    /// Whether [`Self::worktree`] is already built: set once a launch stopped
+    /// after its build to wait for the user (see
+    /// [`Self::awaiting_agent_settings`]), so the launch that goes on after the
+    /// confirmation does not build it again.
+    pub worktree_built: bool,
+    /// What the session waits for the user to confirm before its agent
+    /// starts, while it waits: the launch task built the worktree of one of
+    /// Delta's own clones and found the branch changing agent configuration
+    /// of its own (rule B' of the `launch_trust` lifecycle module). No task
+    /// runs while this is set; a confirmation of its commit starts a new one,
+    /// a refusal (or a close) ends the launch. `None` while the launch runs.
+    pub awaiting_agent_settings: Option<AgentSettingsConfirmation>,
 }
 
 impl SessionRuntime {
@@ -123,6 +136,42 @@ impl SessionRuntime {
     /// [`LaunchApproval::Abandon`]: crate::interactor::lifecycle::LaunchApproval::Abandon
     pub fn take_launching(&mut self) -> Option<LaunchingSpawn> {
         self.launching_spawn.take()
+    }
+
+    /// The in-flight launch carrying this token, to change in place — the
+    /// launch task stopping to wait for the user's confirmation.
+    pub fn launching_for_token_mut(&mut self, token: &PaneToken) -> Option<&mut LaunchingSpawn> {
+        self.launching_spawn
+            .as_mut()
+            .filter(|launching| &launching.token == token)
+    }
+
+    /// The in-flight launch, when it waits for the user to confirm a branch's
+    /// own agent settings, to change in place.
+    pub fn launching_awaiting_agent_settings_mut(&mut self) -> Option<&mut LaunchingSpawn> {
+        self.launching_spawn
+            .as_mut()
+            .filter(|launching| launching.awaiting_agent_settings.is_some())
+    }
+
+    /// Take the in-flight launch back out when it waits for the user to
+    /// confirm a branch's own agent settings — the user refusing them.
+    pub fn take_launching_awaiting_agent_settings(&mut self) -> Option<LaunchingSpawn> {
+        if self
+            .launching_spawn
+            .as_ref()
+            .is_some_and(|launching| launching.awaiting_agent_settings.is_some())
+        {
+            return self.launching_spawn.take();
+        }
+        None
+    }
+
+    /// What the session waits for the user to confirm, while it waits.
+    pub fn awaited_agent_settings(&self) -> Option<&AgentSettingsConfirmation> {
+        self.launching_spawn
+            .as_ref()
+            .and_then(|launching| launching.awaiting_agent_settings.as_ref())
     }
 
     /// The in-flight launch, for the test seams that read launch state back.

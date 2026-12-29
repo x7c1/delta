@@ -7,6 +7,7 @@ use ts_rs::TS;
 
 use crate::board_change_author::WireBoardChangeAuthor;
 use crate::file_change_detail::WireFileChangeDetail;
+use crate::rest::WireAgentSettingsConfirmation;
 use crate::status_snapshot::WireStatusSnapshot;
 
 mod event_kinds;
@@ -192,6 +193,18 @@ pub enum WireSessionEvent {
         /// `reason` is prose to display, not something to match on — so a
         /// client that words the two differently branches here.
         cancelled: bool,
+    },
+    /// A session still starting stopped before its agent, to wait for the
+    /// user: it works in a worktree of one of Delta's own clones, on a branch
+    /// that changes agent configuration of its own (compared from its merge
+    /// base with the default branch). It stays `spawning` until the user
+    /// confirms that commit (`POST /api/sessions/{id}/agent-settings/confirm`),
+    /// which launches it, or refuses it, which fails it. Its session-list row
+    /// carries the same confirmation while it waits.
+    AgentSettingsConfirmationRequired {
+        session_id: String,
+        /// The branch, the commit to confirm, and the diff to show.
+        confirmation: WireAgentSettingsConfirmation,
     },
     /// How far the clone a `preparing` session waits for has got. The session
     /// was started from a repository Delta had no clone of; Delta is cloning

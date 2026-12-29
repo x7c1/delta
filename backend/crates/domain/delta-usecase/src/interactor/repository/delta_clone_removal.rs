@@ -14,7 +14,7 @@ use crate::interactor::InteractorCore;
 use crate::ports::{CloneWork, GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
 use crate::session_removal::{DiskItem, KeepReason, SessionRemoval};
 
-use super::delta_clones::repos_dir;
+use super::delta_clones::{is_owner_and_repo, repos_dir};
 use super::scan::scan_delta_home_repos;
 
 /// One of Delta's clones a removal considers.
@@ -243,15 +243,7 @@ where
 /// Whether the resolved `dir` is `<repos>/<owner>/<repo>` for the resolved
 /// `repos`, with neither name dot-named (a clone still being assembled).
 fn is_clone_dir(repos: &Path, dir: &Path) -> bool {
-    let Ok(rest) = dir.strip_prefix(repos) else {
-        return false;
-    };
-    let names: Vec<_> = rest.components().collect();
-    names.len() == 2
-        && names.iter().all(|name| match name {
-            std::path::Component::Normal(name) => !name.to_string_lossy().starts_with('.'),
-            _ => false,
-        })
+    dir.strip_prefix(repos).is_ok_and(is_owner_and_repo)
 }
 
 /// The reason the work git found keeps a clone.

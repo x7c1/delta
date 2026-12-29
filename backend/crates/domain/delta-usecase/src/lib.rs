@@ -9,6 +9,7 @@
 //! gateway crates; the composition root wires them together.
 
 mod agent;
+mod agent_settings_confirmation;
 mod clone;
 mod delta_clone;
 mod erase_report;
@@ -51,6 +52,7 @@ pub use agent::{
     SessionIdentityCapability, SessionScopedAllowCapability, TerminalCapability,
     TranscriptCapability, TurnStatus,
 };
+pub use agent_settings_confirmation::AgentSettingsConfirmation;
 pub use clone::Clone;
 pub use delta_clone::DeltaClone;
 pub use erase_report::EraseReport;

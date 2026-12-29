@@ -31,6 +31,7 @@ function item(
     open,
     pane_starting: false,
     hooks_unreachable: false,
+    agent_settings_confirmation: null,
     turn: { state: 'idle', send_id: null, thread_id: null },
     running_subagents: [],
     main_thread_id: 1,

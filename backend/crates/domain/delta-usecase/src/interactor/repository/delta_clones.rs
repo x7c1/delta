@@ -78,6 +78,66 @@ where
         }
         Ok(DeltaClone { path, cloned: true })
     }
+
+    /// Whether the repository root `repo_root` (canonical, as git reports a
+    /// working tree's top) is one of Delta's own clones: exactly
+    /// `<repos>/<owner>/<repo>` under Delta's home's `repos/`, resolved the
+    /// way a launch resolves directories, neither name dot-named. `false`
+    /// without a home, or when its `repos/` does not exist.
+    ///
+    /// What decides which launch-trust rule a worktree launch is under (see
+    /// the `launch_trust` lifecycle module).
+    pub(in crate::interactor) async fn is_delta_clone_root(&self, repo_root: &str) -> bool {
+        let Some(home) = &self.delta_home else {
+            return false;
+        };
+        let Ok(repos) = self.workspace.resolve_existing_dir(&repos_dir(home)).await else {
+            return false;
+        };
+        Path::new(repo_root)
+            .strip_prefix(&repos)
+            .is_ok_and(is_owner_and_repo)
+    }
+
+    /// The path Claude Code's trust for Delta's clone at `path` is recorded
+    /// and read under, whether or not the clone is there yet: the path as a
+    /// launch resolves it (the form git reports the clone's top in, which the
+    /// launch reads trust under, and the clone removal forgets it under).
+    ///
+    /// Before the clone exists, its nearest existing ancestor is resolved and
+    /// the rest of the path appended to it.
+    pub(in crate::interactor) async fn delta_clone_trust_path(&self, path: &str) -> String {
+        let path = Path::new(path);
+        for ancestor in path.ancestors() {
+            let Some(dir) = ancestor.to_str() else {
+                continue;
+            };
+            if let Ok(resolved) = self.workspace.resolve_existing_dir(dir).await {
+                let rest = path.strip_prefix(ancestor).unwrap_or(Path::new(""));
+                return if rest.as_os_str().is_empty() {
+                    resolved
+                } else {
+                    Path::new(&resolved)
+                        .join(rest)
+                        .to_string_lossy()
+                        .into_owned()
+                };
+            }
+        }
+        path.to_string_lossy().into_owned()
+    }
+}
+
+/// Whether `rest`, a path relative to Delta's `repos/`, is `<owner>/<repo>`
+/// with neither name dot-named (a dot-named one is a clone still being
+/// assembled).
+pub(super) fn is_owner_and_repo(rest: &Path) -> bool {
+    let names: Vec<_> = rest.components().collect();
+    names.len() == 2
+        && names.iter().all(|name| match name {
+            std::path::Component::Normal(name) => !name.to_string_lossy().starts_with('.'),
+            _ => false,
+        })
 }
 
 /// The name of the entry in `dir` called `name`, ignoring ASCII case: `name`

@@ -69,6 +69,8 @@ fn api_router(state: AppState) -> Router {
         .bind(endpoint::ListSessions, api::list_sessions)
         .bind(endpoint::OpenSession, api::open_session)
         .bind(endpoint::CloseSession, api::close_session)
+        .bind(endpoint::ConfirmAgentSettings, api::confirm_agent_settings)
+        .bind(endpoint::RefuseAgentSettings, api::refuse_agent_settings)
         .bind(endpoint::DeleteSession, api::delete_session)
         .bind(endpoint::PreviewPruneSessions, api::preview_prune_sessions)
         .bind(endpoint::PruneSessions, api::prune_sessions)

@@ -244,6 +244,18 @@ where
         SessionInput::LaunchFinished { token, outcome } => {
             ctx.finish_launch(&token, outcome).await;
         }
+        SessionInput::LaunchAwaitsAgentSettings {
+            token,
+            confirmation,
+        } => {
+            ctx.await_agent_settings(&token, confirmation);
+        }
+        SessionInput::ConfirmAgentSettings { commit, reply } => {
+            let _ = reply.send(ctx.confirm_agent_settings(&commit).await);
+        }
+        SessionInput::RefuseAgentSettings { reply } => {
+            let _ = reply.send(ctx.refuse_agent_settings().await);
+        }
         SessionInput::OpenSession { reply } => {
             let _ = reply.send(ctx.open_session().await);
         }

@@ -65,6 +65,27 @@ where
             .await
     }
 
+    /// Confirm the agent settings session `id`'s branch changes, for exactly
+    /// `commit` — the commit the session showed while it waited — and go on
+    /// with its launch. See `SessionContext::confirm_agent_settings` for the
+    /// refusals.
+    pub async fn confirm_agent_settings(&self, id: &SessionId, commit: &str) -> Result<()> {
+        let commit = commit.to_owned();
+        self.request(id, |reply| SessionInput::ConfirmAgentSettings {
+            commit,
+            reply,
+        })
+        .await
+    }
+
+    /// Refuse the agent settings session `id`'s branch changes: its launch
+    /// ends `failed`, keeping its sends. Returns the `SpawnFailed` for the
+    /// transport to broadcast. See `SessionContext::refuse_agent_settings`.
+    pub async fn refuse_agent_settings(&self, id: &SessionId) -> Result<Vec<SessionEvent>> {
+        self.request(id, |reply| SessionInput::RefuseAgentSettings { reply })
+            .await
+    }
+
     /// Remove a closed session from Delta: delete its row and, by cascade,
     /// every row that hangs off it, then the worktree and branch Delta created
     /// for it when they hold no work.

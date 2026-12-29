@@ -70,6 +70,8 @@ export type { WorktreeSpec } from './generated/WorktreeSpec';
 export type { LaunchTrustRequest } from './generated/LaunchTrustRequest';
 export type { LaunchTrustResponse } from './generated/LaunchTrustResponse';
 export type { AgentConfigChange } from './generated/AgentConfigChange';
+export type { AgentSettingsConfirmation } from './generated/AgentSettingsConfirmation';
+export type { ConfirmAgentSettingsRequest } from './generated/ConfirmAgentSettingsRequest';
 export type { WorktreeStartPoint } from './generated/WorktreeStartPoint';
 export type { LaunchOption } from './generated/LaunchOption';
 export type { LaunchOptionsResponse } from './generated/LaunchOptionsResponse';

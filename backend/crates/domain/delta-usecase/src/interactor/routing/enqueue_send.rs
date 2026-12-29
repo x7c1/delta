@@ -111,6 +111,7 @@ where
                 worktree,
                 provider,
                 pull_request_number,
+                trust_confirmed,
             } => {
                 // `locator_quote` is dropped, as for `NewSession`.
                 let launch = RepositoryLaunch {
@@ -118,6 +119,7 @@ where
                     worktree,
                     provider,
                     pull_request_number,
+                    trust_confirmed,
                 };
                 let send = self
                     .enqueue_new_session_from_repository(repository, launch, text)

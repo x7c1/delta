@@ -107,6 +107,14 @@ pub struct WireCreateSendRequest {
     #[serde(default)]
     #[ts(optional)]
     pub pull_request_number: Option<i64>,
+    /// Whether the user confirmed trusting `repository`, after
+    /// `POST /api/launch-trust` reported it untrusted. With it, Delta records
+    /// the trust for the path its clone takes before cloning; without it, a
+    /// repository Claude Code does not trust is refused (`409`,
+    /// `repository_needs_trust`). Only meaningful with `repository`.
+    #[serde(default)]
+    #[ts(optional, as = "Option<_>")]
+    pub repository_trust_confirmed: bool,
 }
 
 impl WireCreateSendRequest {
@@ -164,6 +172,7 @@ impl WireCreateSendRequest {
                             .into(),
                         provider,
                         pull_request_number: self.pull_request_number,
+                        trust_confirmed: self.repository_trust_confirmed,
                     },
                 }
             }
@@ -192,6 +201,7 @@ mod tests {
             worktree: None,
             provider: None,
             pull_request_number: None,
+            repository_trust_confirmed: false,
         };
         let (target, text, quote) = req.into_target().expect("a plain thread send is valid");
         assert!(
@@ -224,6 +234,7 @@ mod tests {
             worktree: None,
             provider: None,
             pull_request_number: None,
+            repository_trust_confirmed: false,
         };
         let (target, _, _) = req.into_target().expect("a branch send is valid");
         match target {
@@ -257,6 +268,7 @@ mod tests {
             worktree: None,
             provider: None,
             pull_request_number: None,
+            repository_trust_confirmed: false,
         };
         let (target, _, _) = req.into_target().expect("a new-session send is valid");
         assert!(matches!(
@@ -286,6 +298,7 @@ mod tests {
                 worktree: None,
                 provider: None,
                 pull_request_number: None,
+                repository_trust_confirmed: false,
             };
             assert_eq!(
                 req.into_target().unwrap_err(),
@@ -311,6 +324,7 @@ mod tests {
             worktree: None,
             provider: None,
             pull_request_number: None,
+            repository_trust_confirmed: false,
         };
         let (target, _, _) = req.into_target().expect("a new-session send is valid");
         assert!(
@@ -336,6 +350,7 @@ mod tests {
             worktree: None,
             provider: None,
             pull_request_number: None,
+            repository_trust_confirmed: false,
         };
         let (target, _, _) = req.into_target().expect("a plain thread send is valid");
         assert!(matches!(
@@ -363,6 +378,7 @@ mod tests {
             worktree: None,
             provider: None,
             pull_request_number: None,
+            repository_trust_confirmed: false,
         };
         assert_eq!(req.into_target().unwrap_err(), SendTargetError::Unspecified);
     }
@@ -384,6 +400,7 @@ mod tests {
             worktree: None,
             provider: None,
             pull_request_number: None,
+            repository_trust_confirmed: false,
         };
         assert_eq!(req.into_target().unwrap_err(), SendTargetError::Conflicting);
     }
@@ -405,6 +422,7 @@ mod tests {
             worktree: None,
             provider: None,
             pull_request_number: None,
+            repository_trust_confirmed: false,
         };
         assert_eq!(
             req.into_target().unwrap_err(),
@@ -449,6 +467,7 @@ mod tests {
             worktree: None,
             provider: None,
             pull_request_number: None,
+            repository_trust_confirmed: false,
         };
         let (target, _, _) = req.into_target().expect("a new-session send is valid");
         assert!(
@@ -579,6 +598,7 @@ mod tests {
             worktree: None,
             provider: None,
             pull_request_number: Some(138),
+            repository_trust_confirmed: false,
         };
         let (target, _, _) = req.into_target().expect("a plain thread send is valid");
         assert!(matches!(
@@ -607,6 +627,7 @@ mod tests {
                 worktree: None,
                 provider: None,
                 pull_request_number: Some(number),
+                repository_trust_confirmed: false,
             };
             assert_eq!(
                 req.into_target().unwrap_err(),
@@ -635,6 +656,7 @@ mod tests {
             }),
             provider: None,
             pull_request_number: None,
+            repository_trust_confirmed: false,
         };
         let (target, _, _) = req.into_target().expect("a plain thread send is valid");
         assert!(matches!(
@@ -667,6 +689,7 @@ mod tests {
             worktree,
             provider: None,
             pull_request_number: None,
+            repository_trust_confirmed: false,
         }
     }
 
@@ -731,5 +754,32 @@ mod tests {
             new_session_in(None, None, None).into_target().unwrap_err(),
             SendTargetError::WorkdirRequired
         );
+    }
+
+    /// The user's confirmation of trusting the repository rides on the
+    /// repository target; omitted, the send carries none.
+    #[test]
+    fn a_repository_send_carries_its_trust_confirmation() {
+        for (body, confirmed) in [
+            (
+                r#"{"new_session":true,"text":"go","repository":{"owner":"x7c1","name":"delta"},"repository_trust_confirmed":true}"#,
+                true,
+            ),
+            (
+                r#"{"new_session":true,"text":"go","repository":{"owner":"x7c1","name":"delta"}}"#,
+                false,
+            ),
+        ] {
+            let req: WireCreateSendRequest = serde_json::from_str(body).unwrap();
+            let (target, _, _) = req.into_target().expect("a repository start is valid");
+            assert!(
+                matches!(
+                    target,
+                    SendTarget::NewSessionFromRepository { trust_confirmed, .. }
+                        if trust_confirmed == confirmed
+                ),
+                "{body}"
+            );
+        }
     }
 }

@@ -149,4 +149,25 @@ impl Git {
         }
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
+
+    /// The best common ancestor of commits `a` and `b`, as `git merge-base`
+    /// finds it, or `None` when they share no history (git exits with `1`
+    /// and prints nothing).
+    pub(super) async fn merge_base_of(
+        &self,
+        repo_root: &str,
+        a: &str,
+        b: &str,
+    ) -> Result<Option<String>, Error> {
+        let output = self
+            .output(repo_root, &["merge-base", "--end-of-options", a, b])
+            .await?;
+        if output.status.success() {
+            return Ok(Some(trimmed_stdout(&output)));
+        }
+        if output.status.code() == Some(1) && output.stderr.is_empty() {
+            return Ok(None);
+        }
+        Err(command_error("merge-base", &output))
+    }
 }

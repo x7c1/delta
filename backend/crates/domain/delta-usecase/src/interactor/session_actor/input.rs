@@ -174,6 +174,23 @@ pub(in crate::interactor) enum SessionInput {
         token: crate::pane_token::PaneToken,
         outcome: Result<()>,
     },
+    /// The background launch preparation of a freshly-accepted session built
+    /// its worktree and stopped: the branch changes agent configuration of its
+    /// own, which the user is to confirm before the agent starts. Fire-and-
+    /// forget like `LaunchFinished`, which it replaces for that launch. See
+    /// `SessionContext::await_agent_settings`.
+    LaunchAwaitsAgentSettings {
+        token: crate::pane_token::PaneToken,
+        confirmation: crate::agent_settings_confirmation::AgentSettingsConfirmation,
+    },
+    /// The user confirmed the agent settings the session waits on, for
+    /// `commit`: go on with the launch. See
+    /// `SessionContext::confirm_agent_settings`.
+    ConfirmAgentSettings { commit: String, reply: Reply<()> },
+    /// The user refused the agent settings the session waits on: fail the
+    /// launch, replying with the `SpawnFailed` to broadcast. See
+    /// `SessionContext::refuse_agent_settings`.
+    RefuseAgentSettings { reply: Reply<Vec<SessionEvent>> },
     /// Resume the (closed but known) session.
     OpenSession { reply: Reply<()> },
     /// Boot-time re-adoption: bind the pane this session's row remembers if it

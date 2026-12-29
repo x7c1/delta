@@ -574,6 +574,17 @@ impl GitWorktree for Git {
             .map_err(delta_usecase::Error::from)
     }
 
+    async fn merge_base(
+        &self,
+        repo_root: &str,
+        a: &str,
+        b: &str,
+    ) -> std::result::Result<Option<String>, delta_usecase::Error> {
+        self.merge_base_of(repo_root, a, b)
+            .await
+            .map_err(delta_usecase::Error::from)
+    }
+
     async fn remove_worktree(
         &self,
         repo_root: &str,

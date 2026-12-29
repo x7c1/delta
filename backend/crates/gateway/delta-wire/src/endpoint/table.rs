@@ -18,21 +18,21 @@ use crate::hooks::{
 };
 use crate::rest::{
     WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse, WireBoardLayout,
-    WireCloneRepositoryRequest, WireCloneRoot, WireCloneRootsResponse, WireCreateCloneRootRequest,
-    WireCreateLaunchOptionRequest, WireCreatePromptTemplateRequest, WireCreateSendRequest,
-    WireDeleteSnapshotRequest, WireEraseResponse, WireFailureReportRequest,
-    WireGitBranchesResponse, WireGitRepoResponse, WireLatestReleaseResponse, WireLaunchOption,
-    WireLaunchOptionsResponse, WireLaunchTrustRequest, WireLaunchTrustResponse,
-    WireMessagesResponse, WireOpenCwdRequest, WireOpenPathRequest, WireOpenablePathResponse,
-    WirePermissionDecisionRequest, WirePromptTemplate, WirePromptTemplatesResponse,
-    WireProvidersResponse, WirePrunePreviewResponse, WirePruneSessionsRequest,
-    WirePruneSessionsResponse, WirePullRequestsResponse, WireQuestionAnswerRequest,
-    WireQuestionCancelRequest, WireRemoveSessionResponse, WireRemoveWorktreeRequest,
-    WireRepositoriesResponse, WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse,
-    WireSessionsResponse, WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse,
-    WireUpdateDownload, WireUpdateInstall, WireUpdateLaunchOptionRequest,
-    WireUpdatePromptTemplateRequest, WireVersionResponse, WireWorkdirListResponse,
-    WireWorkdirRecentResponse,
+    WireCloneRepositoryRequest, WireCloneRoot, WireCloneRootsResponse,
+    WireConfirmAgentSettingsRequest, WireCreateCloneRootRequest, WireCreateLaunchOptionRequest,
+    WireCreatePromptTemplateRequest, WireCreateSendRequest, WireDeleteSnapshotRequest,
+    WireEraseResponse, WireFailureReportRequest, WireGitBranchesResponse, WireGitRepoResponse,
+    WireLatestReleaseResponse, WireLaunchOption, WireLaunchOptionsResponse, WireLaunchTrustRequest,
+    WireLaunchTrustResponse, WireMessagesResponse, WireOpenCwdRequest, WireOpenPathRequest,
+    WireOpenablePathResponse, WirePermissionDecisionRequest, WirePromptTemplate,
+    WirePromptTemplatesResponse, WireProvidersResponse, WirePrunePreviewResponse,
+    WirePruneSessionsRequest, WirePruneSessionsResponse, WirePullRequestsResponse,
+    WireQuestionAnswerRequest, WireQuestionCancelRequest, WireRemoveSessionResponse,
+    WireRemoveWorktreeRequest, WireRepositoriesResponse, WireSaveBoardLayoutRequest,
+    WireSendResponse, WireSendsResponse, WireSessionsResponse, WireStorageResponse,
+    WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload, WireUpdateInstall,
+    WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest, WireVersionResponse,
+    WireWorkdirListResponse, WireWorkdirRecentResponse,
 };
 use crate::{WireCommsFrame, WireSessionEvent};
 
@@ -112,6 +112,18 @@ declare_endpoints! {
 
     /// Closes a session's pane, leaving its history intact.
     CloseSession: POST "/api/sessions/{id}/close";
+
+    /// Confirms the agent settings a starting session's branch changes, for
+    /// the commit the session showed, and goes on with its launch. Refused
+    /// (`409`) when the session waits for no confirmation or for another
+    /// commit.
+    ConfirmAgentSettings: POST "/api/sessions/{id}/agent-settings/confirm",
+        request = WireConfirmAgentSettingsRequest;
+
+    /// Refuses the agent settings a starting session's branch changes: the
+    /// session fails, keeping its sends. Refused (`409`) when the session
+    /// waits for no confirmation.
+    RefuseAgentSettings: POST "/api/sessions/{id}/agent-settings/refuse";
 
     /// Removes a closed session from Delta: its row and every row that hangs
     /// off it, then the git worktree and `delta-<id>` branch Delta created for
@@ -228,8 +240,10 @@ declare_endpoints! {
     /// Whether a new worktree session needs the user's confirmation before
     /// Claude Code's trust is pre-accepted for its worktree: its repository is
     /// not trusted yet, or (for a remote start point) the branch changes agent
-    /// configuration relative to the trusted `HEAD`, with the diff. Creates
-    /// nothing; a remote start point is fetched first, as the launch would.
+    /// configuration relative to the trusted `HEAD`, with the diff. For a
+    /// `repository` in place of a `workdir`, only whether the repository is
+    /// trusted, before Delta clones it. Creates nothing; a remote start point
+    /// of a `workdir` is fetched first, as the launch would.
     CheckLaunchTrust: POST "/api/launch-trust",
         request = WireLaunchTrustRequest,
         response = WireLaunchTrustResponse;

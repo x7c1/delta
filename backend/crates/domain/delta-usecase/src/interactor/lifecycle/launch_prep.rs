@@ -39,6 +39,7 @@ use std::sync::Arc;
 use delta_model::SessionId;
 use tokio::sync::{mpsc, oneshot};
 
+use crate::agent_settings_confirmation::AgentSettingsConfirmation;
 use crate::error::{Error, Result};
 use crate::interactor::session_actor::input::SessionInput;
 use crate::interactor::session_actor::runtime::{LaunchTarget, LaunchingSpawn, PaneLaunch};
@@ -46,6 +47,20 @@ use crate::interactor::InteractorCore;
 use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
 
 use super::LaunchApproval;
+
+/// How far a launch preparation that did not fail got.
+#[derive(Debug)]
+enum LaunchProgress {
+    /// The agent was started (or the launch was abandoned at its checkpoint,
+    /// which leaves nothing to report either).
+    Launched,
+    /// The worktree is built, and the session waits for the user to confirm
+    /// the agent settings its branch changes before the agent starts (rule B'
+    /// of the `launch_trust` module). Reported on
+    /// [`SessionInput::LaunchAwaitsAgentSettings`]; a confirmation starts a new
+    /// preparation, which skips the build.
+    AwaitingAgentSettings(AgentSettingsConfirmation),
+}
 
 /// Run an accepted session's launch preparation on a background task and post
 /// its outcome back to the session's actor.
@@ -90,7 +105,19 @@ pub(in crate::interactor) fn spawn_launch_preparation<T, X, S, W, G>(
             ))),
         };
         if let Some(sender) = self_sender.upgrade() {
-            let _ = sender.send(SessionInput::LaunchFinished { token, outcome });
+            let report = match outcome {
+                Ok(LaunchProgress::AwaitingAgentSettings(confirmation)) => {
+                    SessionInput::LaunchAwaitsAgentSettings {
+                        token,
+                        confirmation,
+                    }
+                }
+                outcome => SessionInput::LaunchFinished {
+                    token,
+                    outcome: outcome.map(|_| ()),
+                },
+            };
+            let _ = sender.send(report);
         }
         #[cfg(test)]
         core.launches_in_flight
@@ -120,13 +147,21 @@ where
     /// half-prepared launch leaves nothing behind but the (side-effect-free)
     /// launch key and, for a failure after the build, a worktree that a retry
     /// reuses.
+    ///
+    /// A launch that goes on after the user confirmed a branch's agent
+    /// settings ([`LaunchingSpawn::worktree_built`]) skips the build: the
+    /// worktree is the one the confirmation was shown for.
     async fn prepare_launch(
         &self,
         session_id: &SessionId,
         launching: &LaunchingSpawn,
         self_sender: &mpsc::WeakUnboundedSender<SessionInput>,
-    ) -> Result<()> {
-        if let Some(worktree) = &launching.worktree {
+    ) -> Result<LaunchProgress> {
+        if let Some(worktree) = launching
+            .worktree
+            .as_ref()
+            .filter(|_| !launching.worktree_built)
+        {
             let built = self
                 .resolve_worktree_launch_dir(
                     session_id,
@@ -148,10 +183,10 @@ where
                 self.prepare_pane_launch(session_id, launching, pane, self_sender)
                     .await
             }
-            LaunchTarget::Adapter(spec) => {
-                self.prepare_adapter_launch(session_id, launching, spec, self_sender)
-                    .await
-            }
+            LaunchTarget::Adapter(spec) => self
+                .prepare_adapter_launch(session_id, launching, spec, self_sender)
+                .await
+                .map(|()| LaunchProgress::Launched),
         }
     }
 
@@ -168,6 +203,10 @@ where
     ///    not carry fails here, before any pane exists — `claude` would
     ///    otherwise open a blocking dialog at startup, no `UserPromptSubmit`
     ///    would ever fire, and the spawn would be reaped at the bind deadline.
+    ///    A worktree of one of Delta's own clones whose branch changes agent
+    ///    configuration of its own stops here instead, reporting
+    ///    [`LaunchProgress::AwaitingAgentSettings`]: the session waits for the
+    ///    user, with no pane.
     /// 2. Write Delta's session settings (hooks + theme) to the Delta-owned
     ///    path the launch argv points `--settings` at.
     /// 3. Check in with the session's actor ([`SessionInput::LaunchPrepared`]),
@@ -192,23 +231,26 @@ where
         launching: &LaunchingSpawn,
         pane: &PaneLaunch,
         self_sender: &mpsc::WeakUnboundedSender<SessionInput>,
-    ) -> Result<()> {
+    ) -> Result<LaunchProgress> {
         self.ensure_launch_dir_exists(&launching.workdir).await?;
         // Only a git working tree (`seed_trust`) is a candidate; the
         // launch-trust rule decides the rest, starting with "under Delta's own
         // worktree base" (see [`super::is_under_worktree_base`]).
         if pane.seed_trust {
-            self.pre_accept_launch_trust(launching).await?;
+            if let Some(confirmation) = self.pre_accept_launch_trust(launching).await? {
+                return Ok(LaunchProgress::AwaitingAgentSettings(confirmation));
+            }
         }
         self.write_session_settings().await?;
         if await_recorded_spawn(self_sender, launching).await == LaunchApproval::Abandon {
-            return Ok(());
+            return Ok(LaunchProgress::Launched);
         }
         let command =
             self.claude_command(session_id, &launching.token, &launching.workdir, &pane.args)?;
         self.tmux
             .create_session(launching.token.as_str(), &launching.workdir, &command)
-            .await
+            .await?;
+        Ok(LaunchProgress::Launched)
     }
 
     /// Fail with [`Error::LaunchDirMissing`] unless `workdir` is an existing
