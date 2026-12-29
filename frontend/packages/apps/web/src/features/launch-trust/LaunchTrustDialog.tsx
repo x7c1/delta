@@ -1,5 +1,6 @@
 import { Button, Dialog } from '@delta/ui-kit';
 import type { LaunchTrustResponse } from '@delta/wire-gen';
+import { AgentConfigChanges } from './AgentConfigChanges';
 import { useLaunchTrustStore } from './launchTrustStore';
 
 /** The sentences saying why this launch is being asked about. */
@@ -68,36 +69,7 @@ export function LaunchTrustDialog() {
             </p>
           ))}
           {check.agent_config_changes.length > 0 && (
-            <ul
-              className="flex flex-col gap-3"
-              data-testid="launch-trust-changes"
-            >
-              {check.agent_config_changes.map((change) => (
-                <li key={change.path} className="flex flex-col gap-1">
-                  <span
-                    className="break-all font-mono text-code font-medium text-fg"
-                    data-testid="launch-trust-path"
-                  >
-                    {change.path}
-                  </span>
-                  {change.diff.length > 0 && (
-                    <pre
-                      className="max-h-80 overflow-auto rounded-sm border border-border-default bg-surface-sunken p-2 font-mono text-code text-fg-muted"
-                      data-testid="launch-trust-diff"
-                    >
-                      {change.diff}
-                    </pre>
-                  )}
-                  {change.diff_truncated && (
-                    <span className="text-caption text-fg-subtle">
-                      {change.diff.length > 0
-                        ? 'The diff is too large to show in full.'
-                        : 'The diff is too large to show.'}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <AgentConfigChanges changes={check.agent_config_changes} />
           )}
           {check.commit !== null && (
             <p className="text-caption text-fg-subtle">

@@ -23,6 +23,7 @@ fn fixture_pr(owner: &str, name: &str, head_ref: &str) -> PullRequest {
         title: format!("PR for {owner}/{name}"),
         repo_owner: owner.into(),
         repo_name: name.into(),
+        repo_disk_usage_kb: None,
         head_ref: head_ref.into(),
         head_repo_owner: owner.into(),
         head_repo_name: name.into(),

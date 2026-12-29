@@ -209,6 +209,27 @@ are in one.
   them. On both macOS and Linux this is Ctrl, not Cmd. Browsers keep Ctrl-Tab
   for their own tabs, so this works in the desktop app only.
 
+## Starting a session from a pull request
+
+The new-session screen's **PR** tab lists the open pull requests that ask for
+your review and the ones you opened. Pick one and send your first message: the
+session works on the pull request's branch, in a worktree of its repository.
+When you have a clone of that repository, the worktree comes from it. When you
+do not, the session starts in the repository itself, and Delta clones it into
+its home first (see
+[a session waiting for its repository](#a-session-waiting-for-its-repository)).
+For a repository of 500 MB or more, the screen says above the message box that
+the first setup takes a while.
+
+If Claude Code does not trust the repository yet, Delta asks before sending,
+and before cloning anything; **Cancel** sends nothing and keeps your message.
+Once the repository is cloned, if the pull request's branch changes agent
+configuration of its own (`.claude/`, `.mcp.json`, `CLAUDE.md`) compared with
+the default branch, the session stops before the agent starts and shows the
+changes above the message box: **Start** starts the agent on exactly the
+commit shown, and **Don't start** ends the session without starting it,
+keeping the messages you sent to it.
+
 ## A session waiting for its repository
 
 A session started from a GitHub repository that Delta has no clone of yet

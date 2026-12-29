@@ -95,6 +95,7 @@ export function resetTranscriptPaneState(): void {
     drafts: {},
     branchOrigin: null,
     newSessionWorkdir: null,
+    newSessionRepository: null,
     workdirDialogOpen: false,
   });
   // Clear the timeline-expanded persisted preference and the in-memory

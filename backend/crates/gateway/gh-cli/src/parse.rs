@@ -63,6 +63,10 @@ struct SearchNode {
 struct NodeRepository {
     #[serde(rename = "nameWithOwner")]
     name_with_owner: String,
+    /// The repository's size in kilobytes. Asked for on the base repository
+    /// only; GitHub answers `null` when it does not tell the viewer.
+    #[serde(rename = "diskUsage", default)]
+    disk_usage: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -117,6 +121,7 @@ fn into_pr(raw: SearchNode) -> Result<PullRequest> {
         .repository
         .ok_or_else(|| Error::Parse(format!("PR {number} missing `repository`")))?;
     let (repo_owner, repo_name) = split_owner(&base_repo.name_with_owner)?;
+    let repo_disk_usage_kb = base_repo.disk_usage;
     // A same-repo PR may have `headRepository: null` for very old
     // ancestry data; fall back to the base repo so cross-fork is the
     // only case where they actually differ.
@@ -136,6 +141,7 @@ fn into_pr(raw: SearchNode) -> Result<PullRequest> {
         title,
         repo_owner,
         repo_name,
+        repo_disk_usage_kb,
         head_ref,
         head_repo_owner,
         head_repo_name,
@@ -188,7 +194,7 @@ mod tests {
               "updatedAt": "2026-06-20T11:33:21Z",
               "headRefName": "feat/repo-tab",
               "author": { "login": "x7c1" },
-              "repository": { "nameWithOwner": "x7c1/delta" },
+              "repository": { "nameWithOwner": "x7c1/delta", "diskUsage": 1887436 },
               "headRepository": { "nameWithOwner": "x7c1/delta" }
             },
             {
@@ -200,7 +206,7 @@ mod tests {
               "updatedAt": "2026-06-19T08:00:00Z",
               "headRefName": "phaseA/recent",
               "author": { "login": "forky" },
-              "repository": { "nameWithOwner": "x7c1/delta" },
+              "repository": { "nameWithOwner": "x7c1/delta", "diskUsage": null },
               "headRepository": { "nameWithOwner": "forky/delta" }
             }
           ]
@@ -221,6 +227,11 @@ mod tests {
         );
         assert_eq!(pr.repo_owner, "x7c1");
         assert_eq!(pr.repo_name, "delta");
+        assert_eq!(
+            pr.repo_disk_usage_kb,
+            Some(1_887_436),
+            "the base repository's size is carried"
+        );
         assert_eq!(pr.head_ref, "feat/repo-tab");
         assert_eq!(pr.head_repo_owner, "x7c1");
         assert_eq!(pr.head_repo_name, "delta");
@@ -236,6 +247,10 @@ mod tests {
         );
         assert_eq!(cross.head_repo_name, "delta");
         assert_eq!(cross.repo_owner, "x7c1", "base repo owner stays the same");
+        assert_eq!(
+            cross.repo_disk_usage_kb, None,
+            "a size GitHub does not tell is carried as unknown"
+        );
     }
 
     #[test]
@@ -278,6 +293,10 @@ mod tests {
         }"#;
         let rows = parse_search_response(raw.as_bytes()).unwrap();
         assert_eq!(rows[0].author_login, "ghost");
+        assert_eq!(
+            rows[0].repo_disk_usage_kb, None,
+            "a response without `diskUsage` leaves the size unknown"
+        );
     }
 
     #[test]

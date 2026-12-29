@@ -1,5 +1,6 @@
 import type { SessionId, ThreadId } from '@delta/model';
 import type {
+  ConfirmAgentSettingsRequest,
   MessagesResponse,
   RemoveSessionResponse,
   SendsResponse,
@@ -51,6 +52,40 @@ export class SessionEndpoints extends ApiTransport {
   closeSession(sessionId: SessionId): Promise<void> {
     return this.requestNoContent(
       `/api/sessions/${encodeURIComponent(sessionId)}/close`,
+      { method: 'POST' },
+    );
+  }
+
+  /**
+   * `POST /api/sessions/{id}/agent-settings/confirm` — confirm the agent
+   * settings a session started in a repository waits on, naming the commit
+   * the session showed, and go on with its launch (204). A `409`
+   * (`agent_settings_not_awaited`) when the session no longer waits for that
+   * confirmation surfaces as {@link ApiError}.
+   */
+  confirmAgentSettings(
+    sessionId: SessionId,
+    body: ConfirmAgentSettingsRequest,
+  ): Promise<void> {
+    return this.requestNoContent(
+      `/api/sessions/${encodeURIComponent(sessionId)}/agent-settings/confirm`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+  }
+
+  /**
+   * `POST /api/sessions/{id}/agent-settings/refuse` — refuse the agent
+   * settings a session started in a repository waits on: the session ends
+   * `failed` and keeps its sends (204). A `409` (`agent_settings_not_awaited`)
+   * surfaces as {@link ApiError}.
+   */
+  refuseAgentSettings(sessionId: SessionId): Promise<void> {
+    return this.requestNoContent(
+      `/api/sessions/${encodeURIComponent(sessionId)}/agent-settings/refuse`,
       { method: 'POST' },
     );
   }

@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'msw';
 import type {
+  AgentSettingsConfirmation,
   PendingPermission,
   PendingQuestion,
   PruneStatus,
@@ -102,6 +103,17 @@ export interface MockApi {
    * {@link applyEvent}.
    */
   launchPreparedSession: (sessionId: string) => void;
+  /**
+   * A `spawning` session started in a repository stopped to ask about its
+   * branch's own agent settings: the row lists `confirmation` from here, and
+   * the `agent_settings_confirmation_required` event is announced to the
+   * {@link onServerEvent} subscribers. Answered through the confirm and
+   * refuse routes.
+   */
+  requireAgentSettings: (
+    sessionId: string,
+    confirmation: AgentSettingsConfirmation,
+  ) => void;
   /**
    * The clone a `preparing` session waits for failed: the row is marked
    * `failed`, keeping its sends, with a reason naming the repository and
@@ -398,6 +410,18 @@ export function createMockApi(): MockApi {
         }
         break;
       }
+      case 'agent_settings_confirmation_required': {
+        // A starting session in a repository waits for its branch's agent
+        // settings to be confirmed: the server lists the question on its row,
+        // which is what the session screen reads back.
+        const entry = store.sessions.find(
+          (s) => s.session.id === event.session_id,
+        );
+        if (entry?.spawning) {
+          entry.agentSettingsConfirmation = event.confirmation;
+        }
+        break;
+      }
       case 'session_registered': {
         // The spawn bound: the already-listed row activates and gains a live
         // pane — exactly what the real registration implies. Binding is one end
@@ -410,6 +434,7 @@ export function createMockApi(): MockApi {
         if (entry) {
           entry.spawning = false;
           entry.awaitedRepository = undefined;
+          entry.agentSettingsConfirmation = undefined;
           entry.open = true;
           entry.paneStarting = false;
           entry.session.status = 'active';
@@ -443,6 +468,7 @@ export function createMockApi(): MockApi {
         if (entry?.spawning) {
           entry.spawning = false;
           entry.awaitedRepository = undefined;
+          entry.agentSettingsConfirmation = undefined;
           entry.paneStarting = false;
           entry.session.status = 'failed';
           entry.session.failure_reason = event.reason ?? null;
@@ -575,6 +601,21 @@ export function createMockApi(): MockApi {
     entry.session.status = 'spawning';
   };
 
+  const requireAgentSettings = (
+    sessionId: string,
+    confirmation: AgentSettingsConfirmation,
+  ) => {
+    const entry = store.sessions.find((s) => s.session.id === sessionId);
+    if (entry?.session.status !== 'spawning') {
+      throw new Error(`mock session ${sessionId} is not spawning`);
+    }
+    emitServerEvent({
+      kind: 'agent_settings_confirmation_required',
+      session_id: sessionId,
+      confirmation,
+    });
+  };
+
   const failPreparation = (sessionId: string, message: string) => {
     const { repository } = preparingEntry(sessionId);
     emitServerEvent({
@@ -593,6 +634,7 @@ export function createMockApi(): MockApi {
     setBoardComments,
     reportPreparationProgress,
     launchPreparedSession,
+    requireAgentSettings,
     failPreparation,
   };
 }

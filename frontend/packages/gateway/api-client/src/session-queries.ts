@@ -255,6 +255,44 @@ export function useCloseSessionMutation(
 }
 
 /**
+ * Confirm the agent settings a session started in a repository waits on
+ * (`POST /api/sessions/{id}/agent-settings/confirm`), naming the commit shown.
+ *
+ * The session list is refetched either way: on success the row no longer
+ * waits (its launch goes on), and on a `409` it waits for something else, or
+ * nothing, and the list says which.
+ */
+export function useConfirmAgentSettingsMutation(
+  client: ApiClient,
+): UseMutationResult<void, Error, { sessionId: SessionId; commit: string }> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sessionId, commit }) =>
+      client.confirmAgentSettings(sessionId, { commit }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+    },
+  });
+}
+
+/**
+ * Refuse the agent settings a session started in a repository waits on
+ * (`POST /api/sessions/{id}/agent-settings/refuse`); the session ends
+ * `failed`. Refetches the session list either way, as the confirmation does.
+ */
+export function useRefuseAgentSettingsMutation(
+  client: ApiClient,
+): UseMutationResult<void, Error, SessionId> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionId: SessionId) => client.refuseAgentSettings(sessionId),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+    },
+  });
+}
+
+/**
  * Remove a closed session from the list (`DELETE /api/sessions/{id}`).
  *
  * The server broadcasts `session_removed`, which every other tab applies; this

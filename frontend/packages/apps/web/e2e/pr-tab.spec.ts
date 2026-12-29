@@ -4,8 +4,8 @@ import { useManualEventControl } from './support/app';
 /**
  * The new-session PR tab. The mock backend's `GET /api/prs` handler
  * serves two lenses (reviewer + author) and pairs the reviewer fixture
- * with a no-local-clone entry so both the happy path and the
- * silently-blocked path are exercised here.
+ * with a no-local-clone entry so both a start in the local clone and a
+ * start in the repository itself are exercised here.
  */
 
 test('picking a PR with a local clone pre-fills the composer and a Send carries the worktree request', async ({
@@ -124,7 +124,7 @@ test('picking a PR with Codex selected sends provider "codex" alongside the work
   await expect(page.getByTestId('pending-item')).toHaveCount(1);
 });
 
-test('a PR whose repo has no local clone opens the inline clone panel instead of pre-filling the composer', async ({
+test('a PR whose repo has no local clone starts the session in the repository, with the large-repository notice', async ({
   page,
 }) => {
   await useManualEventControl(page);
@@ -137,34 +137,48 @@ test('a PR whose repo has no local clone opens the inline clone panel instead of
     .locator('[data-testid="pr-tab-row"][data-has-local-clone="false"]')
     .first();
   await expect(noCloneRow).toBeVisible();
-  await expect(noCloneRow).toHaveAttribute('aria-expanded', 'false');
-  await expect(
-    noCloneRow.getByTestId('pr-tab-row-no-clone-hint'),
-  ).toContainText('click to clone');
-
-  // Capture the composer's chip text BEFORE the click. The Repository
-  // tab's mount-time auto-pick has already written its default clone
-  // (the first registered repo — `delta` in this fixture) into the
-  // composer store, so the chip is visible from the start.
-  const chipBefore = await page.getByTestId('workdir-chip').textContent();
-  expect(chipBefore).not.toBeNull();
+  // Nothing marks the row: it looks and behaves like the others.
+  await expect(noCloneRow).not.toContainText('No local clone');
 
   await noCloneRow.click();
 
-  // The click opens the clone panel — the dialog stays put, and the
-  // mock backend registers no clone roots, so the panel offers the
-  // registration input rather than a root to pick.
-  await expect(page.getByTestId('pr-tab-clone-panel')).toBeVisible();
-  await expect(page.getByTestId('pr-tab-clone-root-input')).toBeVisible();
-  await expect(noCloneRow).toHaveAttribute('aria-expanded', 'true');
+  // The pick starts in the repository itself, which Delta clones first, on
+  // the PR's head branch; no clone-root panel is offered.
+  await expect(page.getByTestId('pr-tab-clone-panel')).toHaveCount(0);
+  await expect(page.getByTestId('workdir-chip')).toContainText('x7c1/other');
+  await expect(page.getByTestId('worktree-pr-lock')).toContainText(
+    'On fix/obscure — PR #9’s head branch.',
+  );
+  // The mock repository is about 1.8 GB, so cloning it takes a while.
+  await expect(page.getByTestId('large-repository-notice')).toContainText(
+    'This repository is large (about 1.8 GB), so the first setup takes a while.',
+  );
 
-  // Opening the panel is not a pick: the composer is untouched until a
-  // clone actually lands. Use `toHaveText`'s built-in polling so any
-  // (incorrect) state change would have settled before we check.
-  await expect(page.getByTestId('workdir-chip')).toHaveText(chipBefore!);
-  // The no-clone fixture is `x7c1/other`; its repo name must not appear
-  // in the chip.
-  await expect(page.getByTestId('workdir-chip')).not.toContainText('other');
+  const sendRequest = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/api/sends') && request.method() === 'POST',
+  );
+  await page
+    .getByPlaceholder('Message to start a new session…')
+    .fill('review this PR');
+  await page.getByRole('button', { name: 'Send' }).click();
+
+  // The mock trusts every repository, so nothing is asked before the send.
+  const request = await sendRequest;
+  expect(request.postDataJSON()).toMatchObject({
+    new_session: true,
+    text: 'review this PR',
+    repository: { owner: 'x7c1', name: 'other' },
+    worktree: {
+      start_point: { kind: 'use_remote_branch', name: 'fix/obscure' },
+    },
+    pull_request_number: 9,
+  });
+  expect(request.postDataJSON()).not.toHaveProperty('workdir');
+  // The session waits for its clone.
+  await expect(page.getByTestId('preparation-notice')).toContainText(
+    'Preparing x7c1/other',
+  );
 });
 
 // The gh-unavailable inline hint behaviour is exercised end-to-end in

@@ -4,6 +4,7 @@ import type { MessageUuid, ThreadId } from '@delta/model';
 import type {
   AgentProvider,
   PullRequest,
+  RepositoryRef,
   WorktreeStartPoint,
 } from '@delta/wire-gen';
 import { DEFAULT_PROVIDER } from '../providers';
@@ -40,6 +41,14 @@ export interface ComposerState {
    * new-session send and whenever the new-session state is left.
    */
   newSessionWorkdir: string | null;
+  /**
+   * The GitHub repository the new session starts in, in place of
+   * {@link ComposerState.newSessionWorkdir}: set by a PR pick whose repository
+   * has no local clone, so the session works in a worktree of Delta's own
+   * clone, which the server makes first. At most one of the two is set; every
+   * write of one clears the other, and both reset together.
+   */
+  newSessionRepository: NewSessionRepository | null;
   /**
    * How the current {@link ComposerState.newSessionWorkdir} was picked. Written
    * atomically with the workdir itself, so the two can never disagree.
@@ -160,6 +169,13 @@ export interface ComposerState {
    * first would momentarily reset the worktree state it then has to set again.
    */
   setNewSessionWorkdirFromPr: (workdir: string, pr: PullRequest) => void;
+  /**
+   * Commit a PR pick whose repository has no local clone: the PR's repository
+   * as {@link ComposerState.newSessionRepository}, `pr` provenance, and the
+   * worktree forced on at the PR's head branch, exactly as
+   * `setNewSessionWorkdirFromPr` does for a row with a clone.
+   */
+  setNewSessionRepositoryFromPr: (pr: PullRequest) => void;
   setNewSessionWorktreeEnabled: (enabled: boolean) => void;
   setNewSessionWorktreeStartPoint: (startPoint: WorktreeStartPointSelection) => void;
   /**
@@ -215,6 +231,50 @@ export type NewSessionPrWorkdirSource = { kind: 'pr' } & Pick<
   PullRequest,
   'url' | 'number' | 'repo_owner' | 'repo_name' | 'head_ref'
 >;
+
+/**
+ * A repository to start the new session in (see
+ * {@link ComposerState.newSessionRepository}).
+ */
+export interface NewSessionRepository {
+  /** The repository, as the send's `repository` names it. */
+  repository: RepositoryRef;
+  /**
+   * The repository's size on GitHub in kilobytes, or `null` when it is not
+   * known; a large one gets a notice that the first setup takes a while.
+   */
+  diskUsageKb: number | null;
+}
+
+/**
+ * The worktree half of a PR pick: forced on, at the PR's head branch, checked
+ * out itself (`use_remote_branch`) so resuming a PR's work attaches to its
+ * branch — the head ref is by definition a non-default branch. Shared by the
+ * pick with a local clone and the pick without one, which differ only in
+ * where the session starts.
+ */
+function prPick(pr: PullRequest): Pick<
+  ComposerState,
+  | 'newSessionWorkdirSource'
+  | 'newSessionWorktreeEnabled'
+  | 'newSessionWorktreeStartPoint'
+> {
+  return {
+    newSessionWorkdirSource: {
+      kind: 'pr',
+      url: pr.url,
+      number: pr.number,
+      repo_owner: pr.repo_owner,
+      repo_name: pr.repo_name,
+      head_ref: pr.head_ref,
+    },
+    newSessionWorktreeEnabled: true,
+    newSessionWorktreeStartPoint: {
+      kind: 'use_remote_branch',
+      name: pr.head_ref,
+    },
+  };
+}
 
 /**
  * How the new session's working directory was picked — see
@@ -296,6 +356,7 @@ export const useComposerStore = create<ComposerState>()(
       drafts: {},
       branchOrigin: null,
       newSessionWorkdir: null,
+      newSessionRepository: null,
       newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
       newSessionWorktreeEnabled: false,
       newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
@@ -326,30 +387,27 @@ export const useComposerStore = create<ComposerState>()(
         // pick (or a clear), so a stale `pr` provenance must not outlive it.
         set({
           newSessionWorkdir: workdir,
+          newSessionRepository: null,
           newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
           newSessionWorktreeEnabled: false,
           newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
         }),
 
       setNewSessionWorkdirFromPr: (workdir, pr) =>
-        // The PR's head ref is by definition a non-default branch: cut the
-        // worktree to check that branch out itself (the `use_remote_branch`
-        // mode) so resuming a PR's work simply attaches to its branch.
         set({
           newSessionWorkdir: workdir,
-          newSessionWorkdirSource: {
-            kind: 'pr',
-            url: pr.url,
-            number: pr.number,
-            repo_owner: pr.repo_owner,
-            repo_name: pr.repo_name,
-            head_ref: pr.head_ref,
+          newSessionRepository: null,
+          ...prPick(pr),
+        }),
+
+      setNewSessionRepositoryFromPr: (pr) =>
+        set({
+          newSessionWorkdir: null,
+          newSessionRepository: {
+            repository: { owner: pr.repo_owner, name: pr.repo_name },
+            diskUsageKb: pr.repo_disk_usage_kb,
           },
-          newSessionWorktreeEnabled: true,
-          newSessionWorktreeStartPoint: {
-            kind: 'use_remote_branch',
-            name: pr.head_ref,
-          },
+          ...prPick(pr),
         }),
 
       setNewSessionWorktreeEnabled: (enabled) =>

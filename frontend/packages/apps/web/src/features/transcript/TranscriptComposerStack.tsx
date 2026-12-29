@@ -1,4 +1,4 @@
-import type { Thread } from '@delta/wire-gen';
+import type { AgentSettingsConfirmation as PendingAgentSettings, Thread } from '@delta/wire-gen';
 import { Badge, Button } from '@delta/ui-kit';
 import { useComposerStore } from '../../store/composerStore';
 import { noticeOf, useLiveStore } from '../../store/liveStore';
@@ -13,7 +13,9 @@ import type { SendActivityEntry } from '../composer/useSendActivity';
 import { WorkdirChip } from '../composer/WorkdirDialog';
 import { WorktreeOptions } from '../composer/WorktreeOptions';
 import { LaunchOptionsPicker } from '../composer/LaunchOptionsPicker';
+import { LargeRepositoryNotice } from '../new-session/LargeRepositoryNotice';
 import { FLOATING_CARD_CLASS } from './floatingCard';
+import { AgentSettingsConfirmation } from '../session-start/AgentSettingsConfirmation';
 import { PreparationNotice, type PreparingSession } from './PreparationNotice';
 
 interface TranscriptComposerStackProps {
@@ -27,6 +29,11 @@ interface TranscriptComposerStackProps {
   spawning: boolean;
   /** Set while the focused session waits for its repository's clone. */
   preparing: PreparingSession | null;
+  /**
+   * What the focused starting session waits for the user to confirm before
+   * its agent starts, or `null`.
+   */
+  agentSettingsConfirmation: PendingAgentSettings | null;
   /** True when the focused session's pane lost hook contact. */
   hooksUnreachable: boolean;
   /** Why Delta closed the focused session on its own, if it did. */
@@ -53,6 +60,7 @@ export function TranscriptComposerStack({
   readOnly,
   spawning,
   preparing,
+  agentSettingsConfirmation,
   hooksUnreachable,
   closedReason,
   composerMode,
@@ -61,6 +69,11 @@ export function TranscriptComposerStack({
 }: TranscriptComposerStackProps) {
   const openWorkdirDialog = useComposerStore(
     (state) => state.openWorkdirDialog,
+  );
+  // The size of the repository a new session will clone first (a PR pick with
+  // no local clone), when GitHub told it.
+  const cloneDiskUsageKb = useComposerStore(
+    (state) => state.newSessionRepository?.diskUsageKb ?? null,
   );
   // The focused session's external-input notice, if any. Keyed per session like
   // the permission notice; visibility is further gated to the active thread below.
@@ -109,6 +122,14 @@ export function TranscriptComposerStack({
   // has got: nothing else on the screen moves while it waits.
   const showPreparation =
     !newSession && activeThread !== null && preparing !== null;
+  // A starting session started in a repository whose branch changes agent
+  // configuration of its own waits for the user to confirm it: nothing starts
+  // until they answer, so the question leads the notices.
+  const showAgentSettingsConfirmation =
+    !newSession &&
+    activeThread !== null &&
+    spawning &&
+    agentSettingsConfirmation !== null;
   // Only an open session has hooks to lose: once it is closed, the closed
   // notice (and the resume a send performs) is the whole story.
   const showHooksUnreachable = hooksUnreachable && !readOnly && !newSession;
@@ -121,6 +142,7 @@ export function TranscriptComposerStack({
   const hasNotices =
     showClosedNotice ||
     showPreparation ||
+    showAgentSettingsConfirmation ||
     showHooksUnreachable ||
     (showExternalInput && activeThread !== null) ||
     (showSendParked && activeThread !== null) ||
@@ -138,6 +160,15 @@ export function TranscriptComposerStack({
           className={`${FLOATING_CARD_CLASS} space-y-2 px-3 py-2`}
           data-testid="bottom-notices"
         >
+          {showAgentSettingsConfirmation &&
+            activeThread &&
+            agentSettingsConfirmation && (
+              <AgentSettingsConfirmation
+                sessionId={activeThread.session_id}
+                confirmation={agentSettingsConfirmation}
+              />
+            )}
+
           {showPreparation && activeThread && preparing && (
             <PreparationNotice
               sessionId={activeThread.session_id}
@@ -285,6 +316,11 @@ export function TranscriptComposerStack({
               no button to (re)open the picker from here — that is done via
               "New". */}
           {newSession && <WorkdirChip onEdit={openWorkdirDialog} />}
+          {/* A session that has to clone a large repository first takes a
+              while to come up; say so before the user sends. */}
+          {newSession && cloneDiskUsageKb !== null && (
+            <LargeRepositoryNotice diskUsageKb={cloneDiskUsageKb} />
+          )}
           {/* Below the directory chip: when the selected directory is a git
               repo, an opt-in to start the session in a fresh worktree (with a
               start-point choice). Renders nothing for a non-git directory. */}

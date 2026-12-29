@@ -10,8 +10,8 @@
 //!
 //! The `has_local_clone` flag on each PR is derived by the use case (joining
 //! the gh result with the Repository tab's clone aggregation): true when at
-//! least one local clone of the PR's repository is registered, which is the
-//! signal the UI uses to gate the click → pre-fill behaviour.
+//! least one local clone of the PR's repository is registered, which tells
+//! the UI whether to start a session in that clone or in the repository.
 
 #[cfg(doc)]
 use crate::PullRequestList;
@@ -21,8 +21,8 @@ use crate::PullRequestList;
 /// The fields mirror the projection the gateway's PR search asks for, plus
 /// `has_local_clone` which the use case derives from the session-history
 /// aggregation: true when at least one registered clone of
-/// `(repo_owner, repo_name)` exists on disk, so the UI can render the row
-/// as clickable (vs. de-emphasised + inline "no local clone" hint).
+/// `(repo_owner, repo_name)` exists on disk, so the UI can start the
+/// session in that clone rather than in a clone of Delta's own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PullRequest {
     pub number: i64,
@@ -31,6 +31,10 @@ pub struct PullRequest {
     pub repo_owner: String,
     /// The base repository's name segment (e.g. `delta`).
     pub repo_name: String,
+    /// The base repository's size on GitHub in kilobytes (GraphQL's
+    /// `diskUsage`), or `None` when GitHub does not tell it. The UI warns
+    /// that cloning a large repository takes a while.
+    pub repo_disk_usage_kb: Option<i64>,
     /// The branch the PR proposes to merge — typically a non-default
     /// branch, which is why picking the PR starts the session in a worktree
     /// on this branch.
@@ -51,9 +55,8 @@ pub struct PullRequest {
     /// GitHub login of the PR author, surfaced as the row byline.
     pub author_login: String,
     /// Whether at least one local clone of the PR's base repository is
-    /// registered in Delta's session history. The UI gates the click →
-    /// composer pre-fill on this — false rows are visibly de-emphasised
-    /// with a "no local clone" inline hint and the click is silently
-    /// blocked.
+    /// registered in Delta's session history. The UI starts a session from
+    /// such a row in that clone, and from any other row in the repository
+    /// itself, which Delta clones into its home first.
     pub has_local_clone: bool,
 }
