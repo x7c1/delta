@@ -2,6 +2,7 @@ import { ControlButton, Controls, useReactFlow, useViewportStore } from '@xyflow
 import { PlusIcon } from '@delta/ui-kit';
 import { FitIcon, MinusIcon } from './BoardIcons';
 import { FIT_VIEW } from './fitView';
+import { stepZoom } from './zoomSteps';
 
 /** The size of the controls' icons. */
 const ICON_SIZE = 20;
@@ -12,24 +13,41 @@ const ICON_SIZE = 20;
  * than React Flow's filled ones, and which look like the editing tools'
  * (see `DrawingTools`). Rendered inside React Flow, whose zoom goes
  * from `minZoom` to `maxZoom`.
+ *
+ * Zoom in and zoom out go to the next round zoom (see `stepZoom`). Between
+ * them is the zoom as it is now, in per cent but without the sign, which leaves
+ * room for digits of the size of the text around the board: a click on it brings the drawing to its own size, about the middle of the view.
  */
 export function ZoomControls({ minZoom, maxZoom }: { minZoom: number; maxZoom: number }) {
   const flow = useReactFlow();
   const zoom = useViewportStore((state) => state.transform[2]);
+  const percent = Math.round(zoom * 100);
   const buttons = [
     {
+      id: 'zoom-in',
       label: 'Zoom In',
       icon: <PlusIcon size={ICON_SIZE} />,
       disabled: zoom >= maxZoom,
-      onClick: () => void flow.zoomIn(),
+      onClick: () => void flow.zoomTo(Math.min(maxZoom, stepZoom(zoom, 'in'))),
     },
     {
+      id: 'zoom-to-100',
+      label: 'Zoom to 100%',
+      // The text it shows is part of its name.
+      name: `${percent}%, zoom to 100%`,
+      icon: <span className="delta-board-zoom-percent">{percent}</span>,
+      disabled: false,
+      onClick: () => void flow.zoomTo(1),
+    },
+    {
+      id: 'zoom-out',
       label: 'Zoom Out',
       icon: <MinusIcon size={ICON_SIZE} />,
       disabled: zoom <= minZoom,
-      onClick: () => void flow.zoomOut(),
+      onClick: () => void flow.zoomTo(Math.max(minZoom, stepZoom(zoom, 'out'))),
     },
     {
+      id: 'fit-view',
       label: 'Fit View',
       icon: <FitIcon size={ICON_SIZE} />,
       disabled: false,
@@ -43,11 +61,11 @@ export function ZoomControls({ minZoom, maxZoom }: { minZoom: number; maxZoom: n
       showFitView={false}
       showInteractive={false}
     >
-      {buttons.map(({ label, icon, disabled, onClick }) => (
+      {buttons.map(({ id, label, name = label, icon, disabled, onClick }) => (
         <ControlButton
-          key={label}
+          key={id}
           className="delta-board-tool"
-          aria-label={label}
+          aria-label={name}
           title={label}
           disabled={disabled}
           onClick={onClick}
