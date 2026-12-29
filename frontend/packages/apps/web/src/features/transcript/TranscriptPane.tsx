@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { threadAncestry, type ThreadId } from '@delta/model';
 import type {
-  AgentSettingsConfirmation as PendingAgentSettings,
+  AgentSettingsConfirmation,
   Message,
   Thread,
 } from '@delta/wire-gen';
@@ -97,11 +97,10 @@ export interface TranscriptPaneProps {
    */
   preparing?: PreparingSession | null;
   /**
-   * Set while the focused starting session waits for the user to confirm the
-   * agent settings its branch changes (its row's
-   * `agent_settings_confirmation`; see `AgentSettingsConfirmation`).
+   * What the focused starting session waits for the user to confirm before
+   * its agent starts (its row's `agent_settings_confirmation`), or `null`.
    */
-  agentSettingsConfirmation?: PendingAgentSettings | null;
+  agentSettingsConfirmation?: AgentSettingsConfirmation | null;
   /** True for the new-session composer state (no session/thread exists yet). */
   newSession?: boolean;
   /**
@@ -844,13 +843,15 @@ export function TranscriptPane({
               dismissable={!workdirMandatory}
               onClose={() => {
                 closeWorkdirDialog();
-                // Dismissing the picker without a directory cancels the
+                // Dismissing the picker with nowhere to start (no directory,
+                // and no repository from a PR pick) cancels the
                 // new-session intent and returns to the previously-focused
                 // session — but only when there is one to return to. With no
                 // sessions, new-session is the mandatory default, so
                 // cancelNewSession() is a no-op and we stay. Read the live
                 // store value to avoid a stale closure.
-                if (!useComposerStore.getState().newSessionWorkdir) {
+                const picked = useComposerStore.getState();
+                if (!picked.newSessionWorkdir && !picked.newSessionRepository) {
                   cancelNewSession();
                 }
               }}

@@ -233,10 +233,31 @@ say): Delta does not start sessions in those.
 Picking a repository Delta knows a clone of starts in that clone.
 Picking one it has none of starts the session in a clone Delta makes in its
 home: type the first message and send, and the rest happens on its own (see
-the next section). If Claude Code does not trust the repository yet, Delta asks
+[a session waiting for its repository](#a-session-waiting-for-its-repository)). If Claude Code does not trust the repository yet, Delta asks
 first, as it does before trusting a worktree's repository; cancelling sends
 nothing. When the repository is 500 MB or more and Delta has no clone of it, a
 line above the message box says it is large and the first setup takes a while.
+
+## Starting a session from a pull request
+
+The new-session screen's **PR** tab lists the open pull requests that ask for
+your review and the ones you opened. Pick one and send your first message: the
+session works on the pull request's branch, in a worktree of its repository.
+When you have a clone of that repository, the worktree comes from it. When you
+do not, the session starts in the repository itself, and Delta clones it into
+its home first (see
+[a session waiting for its repository](#a-session-waiting-for-its-repository)).
+For a repository of 500 MB or more, the screen says above the message box that
+the first setup takes a while.
+
+If Claude Code does not trust the repository yet, Delta asks before sending,
+and before cloning anything; **Cancel** sends nothing and keeps your message.
+Once the repository is cloned, if the pull request's branch changes agent
+configuration of its own (`.claude/`, `.mcp.json`, `CLAUDE.md`) compared with
+the default branch, the session stops before the agent starts and shows the
+changes above the message box: **Start** starts the agent on exactly the
+commit shown, and **Don't start** ends the session without starting it,
+keeping the messages you sent to it.
 
 ## A session waiting for its repository
 

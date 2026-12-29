@@ -84,9 +84,9 @@ export interface SendToNewSessionInRepository extends SendToNewSessionFields {
   workdir?: never;
   /**
    * The user confirmed trusting the repository, after `POST /api/launch-trust`
-   * reported it untrusted. Without it the server refuses to start a Claude
-   * session in a repository Claude Code does not trust yet
-   * (`repository_needs_trust`).
+   * reported it untrusted. Without it a Claude session in an untrusted
+   * repository is refused (`409 repository_needs_trust`) before anything is
+   * cloned.
    */
   repository_trust_confirmed?: boolean;
 }

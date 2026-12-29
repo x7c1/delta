@@ -61,7 +61,6 @@ export {
   useCloneRootsQuery,
   useAddCloneRootMutation,
   useRemoveCloneRootMutation,
-  useCloneRepositoryMutation,
 } from './repository-queries';
 export {
   useLaunchOptionsQuery,

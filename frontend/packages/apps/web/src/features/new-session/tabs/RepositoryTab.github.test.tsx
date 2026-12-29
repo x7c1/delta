@@ -272,10 +272,8 @@ describe('RepositoryTab: repositories on GitHub', () => {
 
     const state = useComposerStore.getState();
     expect(state.newSessionRepository).toEqual({
-      owner: 'x7c1',
-      name: 'big',
+      repository: { owner: 'x7c1', name: 'big' },
       diskUsageKb: 1_887_437,
-      hasLocalClone: false,
     });
     expect(state.newSessionWorkdir).toBeNull();
     expect(row).toHaveAttribute('aria-pressed', 'true');
@@ -290,6 +288,66 @@ describe('RepositoryTab: repositories on GitHub', () => {
       ),
     );
     expect(useComposerStore.getState().newSessionRepository).toBeNull();
+  });
+
+  it('keeps no size for a repository Delta already has a clone of, since nothing is cloned', async () => {
+    server.use(
+      http.get('*/api/github/repositories', () =>
+        HttpResponse.json<GithubRepositoriesResponse>({
+          gh_available: true,
+          has_more: false,
+          repositories: [
+            {
+              owner: 'x7c1',
+              name: 'cached',
+              disk_usage_kb: 1_887_437,
+              pushed_at: null,
+              default_branch: 'main',
+              has_local_clone: true,
+            },
+          ],
+        }),
+      ),
+    );
+    renderTab();
+    // The known repository's clone is picked first; the pick replaces it.
+    await waitFor(() =>
+      expect(useComposerStore.getState().newSessionWorkdir).toBe(
+        '/home/dev/projects/delta',
+      ),
+    );
+    await waitFor(() => expect(githubNames()).toEqual(['x7c1/cached']));
+
+    fireEvent.click(screen.getAllByTestId('repository-tab-github-row')[0]);
+
+    expect(useComposerStore.getState().newSessionRepository).toEqual({
+      repository: { owner: 'x7c1', name: 'cached' },
+      diskUsageKb: null,
+    });
+  });
+
+  it('does not take a repository a PR pick started in for a pick of its own', async () => {
+    useComposerStore.setState({
+      newSessionRepository: {
+        repository: { owner: 'x7c1', name: 'big' },
+        diskUsageKb: 1_887_437,
+      },
+      newSessionWorkdirSource: {
+        kind: 'pr',
+        url: 'https://github.com/x7c1/big/pull/1',
+        number: 1,
+        repo_owner: 'x7c1',
+        repo_name: 'big',
+        head_ref: 'feature',
+      },
+    });
+    renderTab();
+    await waitFor(() => expect(githubNames()).toContain('x7c1/big'));
+
+    const row = screen
+      .getAllByTestId('repository-tab-github-row')
+      .find((candidate) => candidate.textContent?.includes('x7c1/big'))!;
+    expect(row).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('shows how to fix a missing gh, with the Directory tab, and keeps the known repositories', async () => {

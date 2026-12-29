@@ -255,9 +255,12 @@ export function useCloseSessionMutation(
 }
 
 /**
- * Start a session waiting on its branch's agent settings, bound to the commit
- * its row showed (`POST /api/sessions/{id}/agent-settings/confirm`). The list
- * is refetched on success, so the row stops asking.
+ * Confirm the agent settings a session started in a repository waits on
+ * (`POST /api/sessions/{id}/agent-settings/confirm`), naming the commit shown.
+ *
+ * The session list is refetched either way: on success the row no longer
+ * waits (its launch goes on), and on a `409` it waits for something else, or
+ * nothing, and the list says which.
  */
 export function useConfirmAgentSettingsMutation(
   client: ApiClient,
@@ -265,17 +268,17 @@ export function useConfirmAgentSettingsMutation(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ sessionId, commit }) =>
-      client.confirmAgentSettings(sessionId, commit),
-    onSuccess: () => {
+      client.confirmAgentSettings(sessionId, { commit }),
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
     },
   });
 }
 
 /**
- * Decline a waiting session's branch agent settings, which fails the session
- * (`POST /api/sessions/{id}/agent-settings/refuse`). The list is refetched on
- * success, so the row reads `failed`.
+ * Refuse the agent settings a session started in a repository waits on
+ * (`POST /api/sessions/{id}/agent-settings/refuse`); the session ends
+ * `failed`. Refetches the session list either way, as the confirmation does.
  */
 export function useRefuseAgentSettingsMutation(
   client: ApiClient,
@@ -283,7 +286,7 @@ export function useRefuseAgentSettingsMutation(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (sessionId: SessionId) => client.refuseAgentSettings(sessionId),
-    onSuccess: () => {
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
     },
   });

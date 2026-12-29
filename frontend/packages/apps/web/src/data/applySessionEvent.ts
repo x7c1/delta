@@ -42,7 +42,8 @@ import { useNotificationStore } from '../store/notificationStore';
  *   and open flag stay in sync. `spawn_pane_ready` invalidates the list too:
  *   the row reads `spawning` on both sides of it, but its `pane_starting` flag
  *   — the browser's only durable record that the launch's pane can be attached
- *   to — flips with it. These are rare and refetch at once through
+ *   to — flips with it; so does `agent_settings_confirmation_required`, whose
+ *   confirmation the row carries. These are rare and refetch at once through
  *   `invalidateSessions` (the workspace's focus reconciliation reads
  *   `isFetching` right after them), which also runs any coalesced refetch
  *   still waiting.
@@ -372,6 +373,14 @@ export function applySessionEvent(
       // mid-launch, a second tab) learns the same thing from its own fetch.
       invalidateSessions(queryClient);
       break;
+    case 'agent_settings_confirmation_required':
+      // A session started in a repository waits for the user to confirm its
+      // branch's own agent settings. Its row carries the confirmation
+      // (`agent_settings_confirmation`), which the session screen shows, so
+      // refetch the list rather than keep a second copy of it from the event:
+      // a browser that missed the event learns the same from its own fetch.
+      invalidateSessions(queryClient);
+      break;
     case 'spawn_failed':
       // A freshly-spawned session never bound. Its row is KEPT, marked
       // `failed`, so this event announces a state change rather than a
@@ -430,8 +439,6 @@ export function applySessionEvent(
       // unconditionally — even for a failure, and even when this browser never
       // asked for the clone: `has_local_clone` is a fact about the filesystem,
       // and another tab (or another window) may have been the one to change it.
-      // Whether this browser *acts* on the completion is the clone slice's
-      // decision, made from the active intent, not this refetch's.
       invalidateRepositoriesAndPullRequests(queryClient);
       break;
   }

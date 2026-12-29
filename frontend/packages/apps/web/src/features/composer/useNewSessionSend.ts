@@ -50,12 +50,7 @@ export function useNewSessionSend(): (
       void submitSend({
         target: { kind: 'new-session', ...launch },
         text: trimmed,
-        body: newSessionSendBody(
-          trimmed,
-          launch,
-          decision.confirmedCommit,
-          decision.repositoryTrustConfirmed === true,
-        ),
+        body: newSessionSendBody(trimmed, launch, decision),
       }).catch(() => {
         // Already surfaced as a failed chip by the submission path.
       });

@@ -1,5 +1,4 @@
 import type {
-  CloneRepositoryRequest,
   CloneRoot,
   CloneRootsResponse,
   CreateCloneRootRequest,
@@ -88,27 +87,6 @@ export class RepositoryEndpoints extends WorkdirEndpoints {
     return this.request<GithubRepositoryLookupResponse>(
       `/api/github/repositories/lookup?repository=${encodeURIComponent(repository)}`,
     );
-  }
-
-  /**
-   * `POST /api/repositories/clone` — clone a repository the user has no local
-   * clone of into a registered clone root (`202`, no body).
-   *
-   * The clone runs as a background job on the server: the outcome arrives on
-   * `/ws` as `repository_clone_completed` / `repository_clone_failed`, never in
-   * this response. Requesting a destination that is already being cloned joins
-   * that job rather than starting a second one, so a double-click is harmless.
-   *
-   * An unregistered `clone_root` is a `400` with code
-   * `clone_root_not_registered`; an existing `<clone_root>/<repo_name>` is a
-   * `409` with code `clone_dest_exists`. Both surface as {@link ApiError}.
-   */
-  cloneRepository(body: CloneRepositoryRequest): Promise<void> {
-    return this.requestNoContent('/api/repositories/clone', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
   }
 
   /**

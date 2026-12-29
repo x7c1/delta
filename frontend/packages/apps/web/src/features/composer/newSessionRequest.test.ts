@@ -42,24 +42,40 @@ describe('newSessionSendBody', () => {
     expect(body).not.toHaveProperty('pull_request_number');
   });
 
-  it('names the repository, and its trust only when the user confirmed it', () => {
-    const fromRepository: NewSessionLaunch = {
-      repository: { owner: 'x7c1', name: 'big' },
+  it('sends the repository with its confirmed trust, and the commit with a workdir worktree', () => {
+    const inRepository: NewSessionLaunch = {
+      repository: { owner: 'x7c1', name: 'other' },
       launchOptionIds: [],
       provider: 'claude',
       worktree: null,
       pullRequestNumber: null,
     };
-    expect(newSessionSendBody('hi', fromRepository)).toEqual({
+    expect(
+      newSessionSendBody('hi', inRepository, {
+        confirmedCommit: null,
+        repositoryTrustConfirmed: true,
+      }),
+    ).toEqual({
       new_session: true,
       text: 'hi',
-      repository: { owner: 'x7c1', name: 'big' },
-    });
-    expect(newSessionSendBody('hi', fromRepository, null, true)).toEqual({
-      new_session: true,
-      text: 'hi',
-      repository: { owner: 'x7c1', name: 'big' },
+      repository: { owner: 'x7c1', name: 'other' },
       repository_trust_confirmed: true,
+    });
+    // Unconfirmed, the field is left out rather than sent `false`.
+    expect(newSessionSendBody('hi', inRepository)).not.toHaveProperty(
+      'repository_trust_confirmed',
+    );
+    expect(
+      newSessionSendBody(
+        'hi',
+        { ...bare, worktree: { start_point: { kind: 'head' } } },
+        { confirmedCommit: 'abc123', repositoryTrustConfirmed: false },
+      ),
+    ).toEqual({
+      new_session: true,
+      text: 'hi',
+      workdir: '/projects/delta',
+      worktree: { start_point: { kind: 'head' }, confirmed_commit: 'abc123' },
     });
   });
 });

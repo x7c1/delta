@@ -14,6 +14,11 @@ pub struct WirePullRequest {
     pub repo_owner: String,
     /// `<name>` segment of the base repository (e.g. `delta`).
     pub repo_name: String,
+    /// The base repository's size on GitHub in kilobytes, or `null` when
+    /// GitHub does not tell it. A session started from a PR whose
+    /// repository has no local clone clones it first, and the page warns
+    /// when that clone is large.
+    pub repo_disk_usage_kb: Option<i64>,
     /// Branch the PR proposes to merge — typically non-default, which is
     /// why picking the PR starts the session in a worktree on this branch.
     pub head_ref: String,
@@ -31,9 +36,9 @@ pub struct WirePullRequest {
     /// GitHub login of the author.
     pub author_login: String,
     /// True when Delta knows at least one local clone of the PR's base
-    /// repository. The UI gates the click → composer pre-fill on this:
-    /// false rows are visibly de-emphasised with a "no local clone"
-    /// inline hint and the click is silently blocked.
+    /// repository. The page starts a session from such a row in that clone
+    /// (`workdir`), and from any other row in the repository itself
+    /// (`repository`), which Delta clones into its home first.
     pub has_local_clone: bool,
 }
 
@@ -44,6 +49,7 @@ impl From<DomainPullRequest> for WirePullRequest {
             title: pr.title,
             repo_owner: pr.repo_owner,
             repo_name: pr.repo_name,
+            repo_disk_usage_kb: pr.repo_disk_usage_kb,
             head_ref: pr.head_ref,
             head_repo_owner: pr.head_repo_owner,
             head_repo_name: pr.head_repo_name,

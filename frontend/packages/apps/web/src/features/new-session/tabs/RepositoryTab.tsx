@@ -7,10 +7,17 @@ import {
 } from 'react';
 import { useHomeDirQuery, useRepositoriesQuery } from '@delta/api-client';
 import { displayBranch } from '@delta/model';
-import type { GithubRepository, RepositoryEntry } from '@delta/wire-gen';
+import type {
+  GithubRepository,
+  RepositoryEntry,
+  RepositoryRef,
+} from '@delta/wire-gen';
 import { Spinner, cn } from '@delta/ui-kit';
 import { useApiClient } from '../../../data/apiContext';
-import { useComposerStore } from '../../../store/composerStore';
+import {
+  useComposerStore,
+  type ComposerState,
+} from '../../../store/composerStore';
 import { displayPath } from '../../../utils/displayPath';
 import { GithubRepositorySection } from './GithubRepositorySection';
 import {
@@ -33,6 +40,17 @@ const PATH_KEY_PREFIX = '/';
  * seeding effect, which only fills an empty selection, leaves the pick alone.
  */
 const GITHUB_PICK_PREFIX = 'github:';
+
+/**
+ * The repository picked on this tab from GitHub, or `null`: the store's
+ * `newSessionRepository` when a directory-provenance pick wrote it, not when a
+ * PR pick did.
+ */
+function pickedFromGithub(state: ComposerState): RepositoryRef | null {
+  return state.newSessionWorkdirSource.kind === 'directory'
+    ? (state.newSessionRepository?.repository ?? null)
+    : null;
+}
 
 /**
  * The Repository tab: registered repositories (origin-deduplicated),
@@ -72,7 +90,10 @@ export function RepositoryTab() {
     [repositoriesQuery.data],
   );
 
-  const pickedGithub = useComposerStore((state) => state.newSessionRepository);
+  // A repository picked here from GitHub. A PR pick with no local clone also
+  // starts in a repository, but it is the PR tab's pick (`pr` provenance), so
+  // it highlights nothing here.
+  const pickedGithub = useComposerStore((state) => pickedFromGithub(state));
   const pickGithub = useComposerStore((state) => state.setNewSessionRepository);
 
   // The text field: what is typed, and what was last pasted when it named one
@@ -103,7 +124,7 @@ export function RepositoryTab() {
   // clone" — unless a repository from GitHub is already picked (the person
   // left the tab and came back), which the selection then keeps.
   const [selectedRepoKey, setSelectedRepoKey] = useState<string | null>(() => {
-    const picked = useComposerStore.getState().newSessionRepository;
+    const picked = pickedFromGithub(useComposerStore.getState());
     return picked ? `${GITHUB_PICK_PREFIX}${githubSlug(picked)}` : null;
   });
   useEffect(() => {
@@ -197,10 +218,10 @@ export function RepositoryTab() {
     (repository: GithubRepository) => {
       setSelectedRepoKey(`${GITHUB_PICK_PREFIX}${githubSlug(repository)}`);
       pickGithub({
-        owner: repository.owner,
-        name: repository.name,
-        diskUsageKb: repository.disk_usage_kb,
-        hasLocalClone: repository.has_local_clone,
+        repository: { owner: repository.owner, name: repository.name },
+        // The size matters only for a clone still to be made: with Delta's
+        // clone already there, there is no first setup to warn about.
+        diskUsageKb: repository.has_local_clone ? null : repository.disk_usage_kb,
       });
     },
     [pickGithub],

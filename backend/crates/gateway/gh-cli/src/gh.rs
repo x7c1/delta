@@ -37,6 +37,10 @@ const PR_FRESHNESS_DAYS: i64 = 365;
 /// `query` parameter, which carries the GraphQL document itself; a
 /// reused name makes gh reject the call with "unexpected override
 /// existing field".
+///
+/// `repository { diskUsage }` is the base repository's size in kilobytes,
+/// which the PR tab uses to warn that cloning a large repository takes a
+/// while.
 const SEARCH_GRAPHQL: &str = r#"
 query($q: String!, $first: Int!) {
   search(query: $q, type: ISSUE, first: $first) {
@@ -50,7 +54,7 @@ query($q: String!, $first: Int!) {
         updatedAt
         headRefName
         author { login }
-        repository { nameWithOwner }
+        repository { nameWithOwner diskUsage }
         headRepository { nameWithOwner }
       }
     }
@@ -284,6 +288,16 @@ mod tests {
         );
         let args: Vec<_> = command.as_std().get_args().collect();
         assert_eq!(args, ["auth", "status"]);
+    }
+
+    #[test]
+    fn the_search_asks_for_the_base_repository_size() {
+        // The parser reads `repository.diskUsage`; the query has to ask for
+        // it on the base repository, or every row's size is unknown.
+        assert!(
+            SEARCH_GRAPHQL.contains("repository { nameWithOwner diskUsage }"),
+            "{SEARCH_GRAPHQL}"
+        );
     }
 
     /// A fixed reference date used across the query-builder tests so

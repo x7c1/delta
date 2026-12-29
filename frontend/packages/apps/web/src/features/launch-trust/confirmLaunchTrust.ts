@@ -5,60 +5,91 @@ import type { NewSessionLaunch } from '../../store/liveStore';
 import { useLaunchTrustStore } from './launchTrustStore';
 
 /**
+ * What the user confirmed in the launch-trust dialog for one launch attempt,
+ * which the send carries back: the commit shown for a worktree of a chosen
+ * `workdir` (`worktree.confirmed_commit`), or that they trust the repository a
+ * `repository` launch starts in (`repository_trust_confirmed`).
+ */
+export interface LaunchTrustConfirmation {
+  confirmedCommit: string | null;
+  repositoryTrustConfirmed: boolean;
+}
+
+/** A launch nobody was asked about: it carries no confirmation. */
+export const NO_LAUNCH_TRUST_CONFIRMATION: LaunchTrustConfirmation = {
+  confirmedCommit: null,
+  repositoryTrustConfirmed: false,
+};
+
+/**
  * What to do with a new-session launch once the launch-trust check has run:
- * send it, or send nothing because the user cancelled.
- *
- * A launch that goes ahead carries what the user confirmed, when they were
- * asked: for a worktree of a chosen `workdir`, the commit shown
- * (`confirmedCommit`); for a `repository` launch, that they trust the
- * repository (`repositoryTrustConfirmed`, set only when they confirmed it).
+ * send it (carrying what the user confirmed, when they were asked), or send
+ * nothing because the user cancelled.
  */
 export type LaunchTrustDecision =
-  | {
-      proceed: true;
-      confirmedCommit: string | null;
-      repositoryTrustConfirmed?: true;
-    }
+  | ({ proceed: true } & LaunchTrustConfirmation)
   | { proceed: false };
+
+const PROCEED_UNCONFIRMED: LaunchTrustDecision = {
+  proceed: true,
+  ...NO_LAUNCH_TRUST_CONFIRMATION,
+};
+
+/**
+ * The launch-trust check `launch` needs, or `null` when there is nothing to
+ * ask about.
+ *
+ * - A worktree of a chosen `workdir` is checked on its start point: Delta
+ *   pre-accepts trust for nothing else of a `workdir`.
+ * - A `repository` launch is always checked, before its clone exists: only
+ *   the repository is asked about there (the branch's own agent settings are
+ *   asked by the session after the clone). With no `worktree` the server cuts
+ *   one off the default branch, which is what the check is asked about.
+ */
+function trustRequestFor(launch: NewSessionLaunch): LaunchTrustRequest | null {
+  const { worktree, provider } = launch;
+  if (launch.repository !== undefined) {
+    return {
+      repository: launch.repository,
+      start_point: worktree?.start_point ?? { kind: 'head' },
+      provider,
+    };
+  }
+  if (worktree === null) {
+    return null;
+  }
+  return { workdir: launch.workdir, start_point: worktree.start_point, provider };
+}
 
 /**
  * Ask the server whether `launch` needs the user's confirmation before Claude
- * Code's trust is pre-accepted for its worktree, and when it does, ask the
- * user in the launch-trust dialog.
+ * Code's trust is pre-accepted for its worktree (or, for a `repository`
+ * launch, recorded for the repository before it is cloned), and when it does,
+ * ask the user in the launch-trust dialog.
  *
- * Two launches are checked, the two Delta pre-accepts trust for:
- *
- * - a launch with a worktree of a chosen `workdir`, which may need the
- *   repository trusted and the branch's agent configuration reviewed, bound to
- *   the commit shown;
- * - a launch from a `repository`, whose clone may not exist yet: only whether
- *   the repository is trusted is asked (what another branch changes is asked
- *   by the session itself, once its worktree exists), and a confirmation is
- *   sent as `repository_trust_confirmed`.
- *
- * A launch in a plain `workdir` is not checked: Delta pre-accepts nothing for
- * it. When the check itself fails the failure is reported and the launch
- * goes ahead unconfirmed — the server then refuses to pre-accept anything that
- * needed a confirmation, and the launch fails with a reason the user can see,
- * which is better than a send that silently never happens.
+ * When the check itself fails the failure is reported and the launch goes
+ * ahead unconfirmed — the server then refuses to pre-accept anything that
+ * needed a confirmation (for a `repository` launch it refuses the send, which
+ * leaves a failed chip), so the user sees a reason, which is better than a
+ * send that silently never happens.
  */
 export async function confirmLaunchTrust(
   client: ApiClient,
   launch: NewSessionLaunch,
 ): Promise<LaunchTrustDecision> {
-  const request = launchTrustRequest(launch);
+  const request = trustRequestFor(launch);
   if (request === null) {
-    return { proceed: true, confirmedCommit: null };
+    return PROCEED_UNCONFIRMED;
   }
   let check;
   try {
     check = await client.checkLaunchTrust(request);
   } catch (error) {
     reportWarning('launch-trust.check', { caught: error });
-    return { proceed: true, confirmedCommit: null };
+    return PROCEED_UNCONFIRMED;
   }
   if (!check.needs_confirmation) {
-    return { proceed: true, confirmedCommit: null };
+    return PROCEED_UNCONFIRMED;
   }
   const accepted = await useLaunchTrustStore.getState().ask(check);
   if (!accepted) {
@@ -66,22 +97,9 @@ export async function confirmLaunchTrust(
   }
   return launch.repository !== undefined
     ? { proceed: true, confirmedCommit: null, repositoryTrustConfirmed: true }
-    : { proceed: true, confirmedCommit: check.commit };
-}
-
-/** The check to run for `launch`, or `null` when it needs none. */
-function launchTrustRequest(launch: NewSessionLaunch): LaunchTrustRequest | null {
-  const { worktree, provider } = launch;
-  if (launch.repository !== undefined) {
-    return {
-      repository: launch.repository,
-      // A repository launch without a worktree asks for the server's default,
-      // a branch off the clone's default branch.
-      start_point: worktree?.start_point ?? { kind: 'head' },
-      provider,
-    };
-  }
-  return worktree === null
-    ? null
-    : { workdir: launch.workdir, start_point: worktree.start_point, provider };
+    : {
+        proceed: true,
+        confirmedCommit: check.commit,
+        repositoryTrustConfirmed: false,
+      };
 }

@@ -111,14 +111,46 @@ export interface WorkdirChipProps {
  * The selected-cwd chip shown directly above the composer: "Start in: <path>"
  * followed by a folder-icon button. Selection is mandatory, so there is no
  * "clear to default" — the folder button instead reopens the dialog to pick a
- * different directory. Renders nothing when no directory is selected.
+ * different directory. For a session started in a repository rather than a
+ * directory (a PR pick with no local clone) it names the repository instead.
+ * Renders nothing when neither is selected.
  */
 export function WorkdirChip({ onEdit }: WorkdirChipProps) {
   const client = useApiClient();
   const selected = useComposerStore((state) => state.newSessionWorkdir);
+  const repository = useComposerStore(
+    (state) => state.newSessionRepository?.repository ?? null,
+  );
   // Read before the early return to keep the hook order stable. Display-only;
   // the stored `newSessionWorkdir` stays the absolute path.
   const home = useHomeDirQuery(client, true).data?.path ?? null;
+
+  if (!selected && repository !== null) {
+    const name = `${repository.owner}/${repository.name}`;
+    return (
+      <div
+        className="flex items-center gap-2 rounded-sm border border-accent/30 bg-accent/10 px-2 py-1 text-caption"
+        data-testid="workdir-chip"
+      >
+        <span className="shrink-0 font-medium text-accent">Start in:</span>
+        <span
+          className="min-w-0 flex-1 truncate font-mono text-code text-fg"
+          title={`${name}, in a clone Delta makes or reuses in its home`}
+        >
+          {name}
+        </span>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onEdit}
+          aria-label="Change working directory"
+          title="Choose a directory instead"
+        >
+          <FolderIcon size={16} />
+        </Button>
+      </div>
+    );
+  }
 
   if (!selected) {
     return null;

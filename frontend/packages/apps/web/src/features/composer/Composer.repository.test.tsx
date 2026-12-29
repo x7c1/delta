@@ -82,10 +82,8 @@ function sendFromRepository(check: LaunchTrustResponse) {
     }),
   );
   useComposerStore.getState().setNewSessionRepository({
-    owner: 'x7c1',
-    name: 'big',
+    repository: { owner: 'x7c1', name: 'big' },
     diskUsageKb: 1_887_437,
-    hasLocalClone: false,
   });
   render(
     <QueryClientProvider

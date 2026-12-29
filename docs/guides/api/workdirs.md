@@ -383,9 +383,11 @@ Query:
 ### `POST /api/repositories/clone`
 
 Clone a repository the user has no local clone of into one of their registered
-clone roots. This is what makes a PR row whose repository exists nowhere on this
-machine actionable: `gh` is already authenticated (the PR tab is gated on it) and
-the clone roots already say where clones belong, so nothing else has to be asked.
+clone roots, with the authenticated `gh`. The web app does not call it: its PR
+tab starts a session from a row with no local clone in the repository itself
+(`repository`, see
+[sends.md — Starting in a repository](sends.md#starting-in-a-repository)),
+which Delta clones into its own home instead.
 
 Request:
 
@@ -434,12 +436,10 @@ How a clone runs, and what that guarantees:
 - The job is independent of every session lifecycle: starting a session while a
   clone runs neither waits for it nor delays it.
 
-Because the job registry lives only in the server's memory, and the *intent*
-behind a clone (which PR the user meant to open once it lands) lives only in the
-browser's, a page reload while a clone is running loses that intent by design.
-The row still reads as "no local clone" until the next refetch, and clicking it
-again re-issues the request — which the dedupe turns into a join of the job that
-is still running, not a second clone.
+Because the job registry lives only in the server's memory, a client that
+reloads while a clone runs learns of it again only from the completion event or
+a refetch; re-issuing the same request joins the job that is still running
+rather than starting a second clone.
 
 ### `GET /api/clone-roots`
 
@@ -532,6 +532,7 @@ seconds, so a PR opened moments ago may take one more refresh to appear.
         "title": "feat: x",
         "repo_owner": "x7c1",
         "repo_name": "delta",
+        "repo_disk_usage_kb": 1887436,
         "head_ref": "feat/x",
         "head_repo_owner": "x7c1",
         "head_repo_name": "delta",
@@ -553,8 +554,15 @@ seconds, so a PR opened moments ago may take one more refresh to appear.
     until the server is restarted.
   - `repo_owner`/`repo_name` name the base repository; `head_repo_owner`/
     `head_repo_name` differ from them for a cross-fork PR.
+  - `repo_disk_usage_kb` is the base repository's size on GitHub in kilobytes
+    (GraphQL's `diskUsage`), or `null` when GitHub does not tell it. The tab
+    uses it to warn that a session which has to clone a large repository first
+    takes a while to start.
   - `has_local_clone` is `true` when Delta knows at least one local clone of the
-    base repository. The UI de-emphasises rows where it is `false` and blocks
-    the click, since there is nowhere to launch the session.
+    base repository. The tab starts a session from such a row in that clone
+    (`workdir`); from any other row it starts one in the repository itself
+    (`repository`, see
+    [sends.md — Starting in a repository](sends.md#starting-in-a-repository)),
+    which Delta clones into its home first.
 
 - **400** — an unknown `lens`.

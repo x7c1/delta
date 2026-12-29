@@ -48,15 +48,25 @@ export class SessionEndpoints extends ApiTransport {
     );
   }
 
+  /** `POST /api/sessions/{id}/close` — close an open session (204). */
+  closeSession(sessionId: SessionId): Promise<void> {
+    return this.requestNoContent(
+      `/api/sessions/${encodeURIComponent(sessionId)}/close`,
+      { method: 'POST' },
+    );
+  }
+
   /**
-   * `POST /api/sessions/{id}/agent-settings/confirm` — start a session that
-   * waits for the user to confirm the agent settings its branch changes (its
-   * row's `agent_settings_confirmation`), bound to `commit`, the commit that
-   * row showed (204). A `409` with code `agent_settings_not_awaited` means the
-   * session no longer waits, or the branch moved to another commit.
+   * `POST /api/sessions/{id}/agent-settings/confirm` — confirm the agent
+   * settings a session started in a repository waits on, naming the commit
+   * the session showed, and go on with its launch (204). A `409`
+   * (`agent_settings_not_awaited`) when the session no longer waits for that
+   * confirmation surfaces as {@link ApiError}.
    */
-  confirmAgentSettings(sessionId: SessionId, commit: string): Promise<void> {
-    const body: ConfirmAgentSettingsRequest = { commit };
+  confirmAgentSettings(
+    sessionId: SessionId,
+    body: ConfirmAgentSettingsRequest,
+  ): Promise<void> {
     return this.requestNoContent(
       `/api/sessions/${encodeURIComponent(sessionId)}/agent-settings/confirm`,
       {
@@ -68,22 +78,14 @@ export class SessionEndpoints extends ApiTransport {
   }
 
   /**
-   * `POST /api/sessions/{id}/agent-settings/refuse` — decline the agent
-   * settings a waiting session's branch changes, which fails the session
-   * without starting its agent (204). A `409` with code
-   * `agent_settings_not_awaited` means the session no longer waits.
+   * `POST /api/sessions/{id}/agent-settings/refuse` — refuse the agent
+   * settings a session started in a repository waits on: the session ends
+   * `failed` and keeps its sends (204). A `409` (`agent_settings_not_awaited`)
+   * surfaces as {@link ApiError}.
    */
   refuseAgentSettings(sessionId: SessionId): Promise<void> {
     return this.requestNoContent(
       `/api/sessions/${encodeURIComponent(sessionId)}/agent-settings/refuse`,
-      { method: 'POST' },
-    );
-  }
-
-  /** `POST /api/sessions/{id}/close` — close an open session (204). */
-  closeSession(sessionId: SessionId): Promise<void> {
-    return this.requestNoContent(
-      `/api/sessions/${encodeURIComponent(sessionId)}/close`,
       { method: 'POST' },
     );
   }

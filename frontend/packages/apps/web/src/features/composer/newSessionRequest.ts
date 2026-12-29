@@ -1,5 +1,9 @@
 import { PROVIDER_WIRE_DEFAULT, type SendRequest } from '@delta/wire-gen';
 import type { NewSessionLaunch } from '../../store/liveStore';
+import {
+  type LaunchTrustConfirmation,
+  NO_LAUNCH_TRUST_CONFIRMATION,
+} from '../launch-trust/confirmLaunchTrust';
 
 /**
  * The `POST /api/sends` body for a new-session launch — the single place the
@@ -17,21 +21,20 @@ import type { NewSessionLaunch } from '../../store/liveStore';
  * exactly that, so omitting it keeps a send on the default provider
  * byte-for-byte identical to a pre-provider send.
  *
- * `confirmedCommit` is the commit the user confirmed in the launch-trust
- * dialog for this very attempt (see `confirmLaunchTrust`). It rides on the
- * worktree request only; the {@link NewSessionLaunch} a failed spawn retains
- * never carries it, so a Retry asks again about what is there by then.
- * `repositoryTrustConfirmed` is the same for a `repository` launch: the user
- * confirmed trusting the repository for this attempt, sent as
- * `repository_trust_confirmed` and omitted otherwise.
+ * `confirmation` is what the user confirmed in the launch-trust dialog for
+ * this very attempt (see `confirmLaunchTrust`): the commit shown, which rides
+ * on the worktree request, or the repository's trust, sent as
+ * `repository_trust_confirmed` beside the `repository`. The
+ * {@link NewSessionLaunch} a failed spawn retains never carries either, so a
+ * Retry asks again about what is there by then.
  */
 export function newSessionSendBody(
   text: string,
   launch: NewSessionLaunch,
-  confirmedCommit: string | null = null,
-  repositoryTrustConfirmed = false,
+  confirmation: LaunchTrustConfirmation = NO_LAUNCH_TRUST_CONFIRMATION,
 ): SendRequest {
   const { launchOptionIds, provider, worktree, pullRequestNumber } = launch;
+  const { confirmedCommit, repositoryTrustConfirmed } = confirmation;
   return {
     new_session: true,
     text,

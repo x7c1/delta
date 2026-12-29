@@ -87,7 +87,7 @@ describe('WorkspaceScreen: a session waiting on its branch agent settings', () =
 
     const notice = await screen.findByTestId('agent-settings-confirmation');
     expect(notice).toHaveTextContent('feature/x');
-    expect(screen.getByTestId('agent-settings-diff').textContent).toBe(DIFF);
+    expect(screen.getByTestId('agent-config-diff').textContent).toBe(DIFF);
 
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(confirmed).toEqual([{ commit: 'c0ffee1234' }]));

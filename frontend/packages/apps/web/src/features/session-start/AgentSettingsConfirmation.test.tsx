@@ -10,112 +10,135 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
+import { createHandlers } from '@delta/api-mocks';
 import { ApiClient } from '@delta/api-client';
-import type { SessionId } from '@delta/model';
-import type {
-  AgentSettingsConfirmation as PendingAgentSettings,
-  ConfirmAgentSettingsRequest,
-} from '@delta/wire-gen';
+import type { AgentSettingsConfirmation as PendingConfirmation } from '@delta/wire-gen';
 import { ApiProvider } from '../../data/apiContext';
 import { AgentSettingsConfirmation } from './AgentSettingsConfirmation';
 
-const server = setupServer();
+const server = setupServer(...createHandlers());
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
-const SESSION = 'sess-1' as SessionId;
+const SESSION = 'sess-repository';
 
-const DIFF = [
-  'diff --git a/.mcp.json b/.mcp.json',
-  '@@ -0,0 +1 @@',
-  '+{ "mcpServers": { "x": {} } }',
-].join('\n');
-
-const PENDING: PendingAgentSettings = {
-  branch: 'feature/tools',
-  commit: 'c0ffee1234',
+const CONFIRMATION: PendingConfirmation = {
+  branch: 'fix/obscure',
+  commit: '4f1c2e9',
   agent_config_changes: [
-    { path: '.mcp.json', diff: DIFF, diff_truncated: false },
+    {
+      path: '.claude/settings.json',
+      diff: 'diff --git a/.claude/settings.json b/.claude/settings.json\n+  "hooks": {}',
+      diff_truncated: false,
+    },
     { path: 'CLAUDE.md', diff: '', diff_truncated: true },
   ],
 };
 
-/** Render the confirmation, recording what each endpoint was sent. */
-function renderConfirmation(status = 204) {
-  const confirmed: ConfirmAgentSettingsRequest[] = [];
-  const refused: string[] = [];
+/** Record each agent-settings answer the server receives, and answer 204. */
+function recordAnswers(): { url: string; body: unknown }[] {
+  const answers: { url: string; body: unknown }[] = [];
+  const record = async ({ request }: { request: Request }) => {
+    const text = await request.text();
+    answers.push({
+      url: new URL(request.url).pathname,
+      body: text === '' ? null : JSON.parse(text),
+    });
+    return new HttpResponse(null, { status: 204 });
+  };
   server.use(
-    http.post('*/api/sessions/:id/agent-settings/confirm', async ({ request, params }) => {
-      expect(params.id).toBe(SESSION);
-      confirmed.push((await request.json()) as ConfirmAgentSettingsRequest);
-      return status === 204
-        ? new HttpResponse(null, { status })
-        : HttpResponse.json(
-            { error: 'not waiting', code: 'agent_settings_not_awaited' },
-            { status },
-          );
-    }),
-    http.post('*/api/sessions/:id/agent-settings/refuse', ({ params }) => {
-      refused.push(String(params.id));
-      return new HttpResponse(null, { status: 204 });
-    }),
-    http.get('*/api/sessions', () =>
-      HttpResponse.json({ sessions: [], next_cursor: null }),
-    ),
+    http.post('*/api/sessions/:id/agent-settings/confirm', record),
+    http.post('*/api/sessions/:id/agent-settings/refuse', record),
   );
-  render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      <ApiProvider client={new ApiClient({ baseUrl: 'http://localhost' })}>
-        <AgentSettingsConfirmation sessionId={SESSION} confirmation={PENDING} />
+  return answers;
+}
+
+function renderConfirmation() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const client = new ApiClient({ baseUrl: 'http://localhost' });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ApiProvider client={client}>
+        <AgentSettingsConfirmation
+          sessionId={SESSION}
+          confirmation={CONFIRMATION}
+        />
       </ApiProvider>
     </QueryClientProvider>,
   );
-  return { confirmed, refused };
 }
 
 describe('AgentSettingsConfirmation', () => {
   it('shows the branch, every changed path with its diff, and the commit', () => {
     renderConfirmation();
 
-    const notice = screen.getByTestId('agent-settings-confirmation');
-    expect(notice).toHaveTextContent('feature/tools');
+    const question = screen.getByTestId('agent-settings-confirmation');
+    expect(question).toHaveTextContent('The branch fix/obscure changes agent configuration');
     expect(
-      screen.getAllByTestId('agent-settings-path').map((el) => el.textContent),
-    ).toEqual(['.mcp.json', 'CLAUDE.md']);
-    expect(screen.getByTestId('agent-settings-diff').textContent).toBe(DIFF);
-    expect(notice).toHaveTextContent('The diff is too large to show.');
-    expect(notice).toHaveTextContent('c0ffee1234');
+      screen.getAllByTestId('agent-config-path').map((el) => el.textContent),
+    ).toEqual(['.claude/settings.json', 'CLAUDE.md']);
+    expect(screen.getByTestId('agent-config-diff')).toHaveTextContent(
+      '"hooks": {}',
+    );
+    expect(question).toHaveTextContent('The diff is too large to show.');
+    expect(question).toHaveTextContent('Commit 4f1c2e9.');
+    expect(question).toHaveTextContent(
+      "Don't start ends this session without running it, keeping what you wrote.",
+    );
   });
 
-  it('Start confirms with the commit shown', async () => {
-    const { confirmed, refused } = renderConfirmation();
+  it('Start confirms the commit shown', async () => {
+    const answers = recordAnswers();
+    renderConfirmation();
 
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
 
-    await waitFor(() => expect(confirmed).toEqual([{ commit: 'c0ffee1234' }]));
-    expect(refused).toEqual([]);
+    await waitFor(() =>
+      expect(answers).toEqual([
+        {
+          url: `/api/sessions/${SESSION}/agent-settings/confirm`,
+          body: { commit: '4f1c2e9' },
+        },
+      ]),
+    );
   });
 
   it("Don't start refuses", async () => {
-    const { confirmed, refused } = renderConfirmation();
+    const answers = recordAnswers();
+    renderConfirmation();
 
     fireEvent.click(screen.getByRole('button', { name: "Don't start" }));
 
-    await waitFor(() => expect(refused).toEqual([SESSION]));
-    expect(confirmed).toEqual([]);
+    await waitFor(() =>
+      expect(answers).toEqual([
+        { url: `/api/sessions/${SESSION}/agent-settings/refuse`, body: null },
+      ]),
+    );
   });
 
-  it('says so when the session no longer waits', async () => {
-    renderConfirmation(409);
+  it('says so when the session no longer waits for this confirmation', async () => {
+    server.use(
+      http.post('*/api/sessions/:id/agent-settings/confirm', () =>
+        HttpResponse.json(
+          {
+            error: 'the session waits for no agent-settings confirmation',
+            code: 'agent_settings_not_awaited',
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    renderConfirmation();
 
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
 
-    expect(await screen.findByTestId('agent-settings-error')).toHaveTextContent(
-      'no longer waiting',
-    );
+    expect(
+      await screen.findByTestId('agent-settings-confirmation-error'),
+    ).toHaveTextContent('the session waits for no agent-settings confirmation');
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
   });
 });
