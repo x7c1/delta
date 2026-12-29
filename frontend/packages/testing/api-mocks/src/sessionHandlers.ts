@@ -1,5 +1,6 @@
 import { http, HttpResponse, type RequestHandler } from 'msw';
 import type {
+  ConfirmAgentSettingsRequest,
   MessagesResponse,
   RemoveSessionResponse,
   SendsResponse,
@@ -79,6 +80,25 @@ export function resumeUnavailableResponse() {
 export const MOCK_CLOSED_WHILE_STARTING_REASON = 'closed while starting';
 
 /**
+ * The `reason` the mock reports when the user refuses the agent settings of
+ * `branch`, worded as the server words it.
+ */
+function agentSettingsRefusedReason(branch: string): string {
+  return `the session was not started: the changes branch ${branch} makes to the agent settings were refused`;
+}
+
+/** The server's answer to an agent-settings answer nothing waits for. */
+function agentSettingsNotAwaited() {
+  return HttpResponse.json(
+    {
+      error: 'the session is not waiting for its branch’s agent settings to be confirmed',
+      code: 'agent_settings_not_awaited',
+    },
+    { status: 409 },
+  );
+}
+
+/**
  * The session routes: the cursor-paginated list, the lifecycle (spawn, open,
  * close, remove), a session's threads, sends and messages, and the permission
  * and question answers.
@@ -107,7 +127,7 @@ export function sessionHandlers({
         // The mock never restarts, so no session is ever a re-adopted pane
         // whose hooks stopped arriving.
         hooks_unreachable: false,
-        agent_settings_confirmation: null,
+        agent_settings_confirmation: entry.agentSettingsConfirmation ?? null,
         main_thread_id: entry.mainThreadId,
         // The same array the threads route below returns: the list carries
         // each session's threads in that route's shape and order.
@@ -228,6 +248,43 @@ export function sessionHandlers({
         return new HttpResponse(null, { status: 204 });
       }
       entry.open = false;
+      return new HttpResponse(null, { status: 204 });
+    }),
+
+    // Answer the agent settings a starting session in a repository waits on.
+    // The real server launches the session on a confirmation of the commit it
+    // showed, and fails it on a refusal; anything else — a session waiting for
+    // nothing, or for another commit — is `409 agent_settings_not_awaited`. The
+    // mock has no launch to go on with: a confirmation only clears the
+    // question, and the launch ends as a scenario scripts it.
+    http.post('*/api/sessions/:id/agent-settings/confirm', async ({ params, request }) => {
+      const entry = store.sessions.find((s) => s.session.id === params.id);
+      if (!entry) {
+        return HttpResponse.json({ error: 'unknown session' }, { status: 404 });
+      }
+      const body = (await request.json()) as ConfirmAgentSettingsRequest;
+      if (entry.agentSettingsConfirmation?.commit !== body?.commit) {
+        return agentSettingsNotAwaited();
+      }
+      entry.agentSettingsConfirmation = undefined;
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post('*/api/sessions/:id/agent-settings/refuse', ({ params }) => {
+      const entry = store.sessions.find((s) => s.session.id === params.id);
+      if (!entry) {
+        return HttpResponse.json({ error: 'unknown session' }, { status: 404 });
+      }
+      if (entry.agentSettingsConfirmation === undefined) {
+        return agentSettingsNotAwaited();
+      }
+      emitServerEvent({
+        kind: 'spawn_failed',
+        session_id: entry.session.id,
+        reason: agentSettingsRefusedReason(
+          entry.agentSettingsConfirmation.branch,
+        ),
+        cancelled: false,
+      });
       return new HttpResponse(null, { status: 204 });
     }),
 

@@ -1,4 +1,5 @@
 import type {
+  AgentSettingsConfirmation,
   BoardLayout,
   LaunchOption,
   Message,
@@ -79,6 +80,14 @@ export interface MockStore {
      * but it reads `preparing` until the clone lands and its launch starts.
      */
     awaitedRepository?: RepositoryRef;
+    /**
+     * What a `spawning` row started in a repository waits for the user to
+     * confirm before its agent starts — its branch's own agent settings —
+     * set by an `agent_settings_confirmation_required` event and listed as the
+     * row's `agent_settings_confirmation`. Cleared by a confirmation, a
+     * refusal, or the launch ending.
+     */
+    agentSettingsConfirmation?: AgentSettingsConfirmation;
     /**
      * True while a still-`spawning` row's pane is up but nothing has bound it
      * — the window in which the embedded terminal may attach to a launch that

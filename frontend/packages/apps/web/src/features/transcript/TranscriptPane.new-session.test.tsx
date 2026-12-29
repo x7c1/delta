@@ -72,6 +72,46 @@ describe('TranscriptPane', () => {
     expect(useNavStore.getState().focusedSessionId).toBe(NEW_SESSION_FOCUS);
   });
 
+  it('names the repository in the chip, and says a large one takes a while, when a PR pick has no local clone', async () => {
+    useComposerStore.setState({
+      newSessionRepository: {
+        repository: { owner: 'x7c1', name: 'other' },
+        diskUsageKb: 1_887_436,
+      },
+    });
+    renderNewSessionPane();
+
+    expect(screen.getByTestId('workdir-chip')).toHaveTextContent(
+      'Start in:x7c1/other',
+    );
+    expect(screen.getByTestId('large-repository-notice')).toHaveTextContent(
+      'This repository is large (about 1.8 GB), so the first setup takes a while.',
+    );
+  });
+
+  it('shows no large-repository notice for a smaller repository, or one with a local clone', async () => {
+    useComposerStore.setState({
+      newSessionRepository: {
+        repository: { owner: 'x7c1', name: 'other' },
+        diskUsageKb: 500 * 1024 - 1,
+      },
+    });
+    const { unmount } = renderNewSessionPane();
+    expect(screen.getByTestId('workdir-chip')).toBeInTheDocument();
+    expect(screen.queryByTestId('large-repository-notice')).toBeNull();
+    unmount();
+
+    // A row with a local clone starts in that clone: no clone is needed, so no
+    // notice, whatever the repository's size.
+    useComposerStore.setState({
+      newSessionRepository: null,
+      newSessionWorkdir: '/home/dev/projects/delta',
+    });
+    renderNewSessionPane();
+    expect(screen.getByTestId('workdir-chip')).toBeInTheDocument();
+    expect(screen.queryByTestId('large-repository-notice')).toBeNull();
+  });
+
   it('shows a chip with an edit affordance once a directory is selected', async () => {
     useComposerStore.setState({ newSessionWorkdir: '/home/dev/projects/delta' });
     renderNewSessionPane();

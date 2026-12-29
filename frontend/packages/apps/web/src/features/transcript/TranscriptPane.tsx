@@ -8,7 +8,11 @@ import {
   type ReactNode,
 } from 'react';
 import { threadAncestry, type ThreadId } from '@delta/model';
-import type { Message, Thread } from '@delta/wire-gen';
+import type {
+  AgentSettingsConfirmation,
+  Message,
+  Thread,
+} from '@delta/wire-gen';
 import { useThreadMessagesQuery } from '@delta/api-client';
 import { Badge, Panel } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
@@ -92,6 +96,11 @@ export interface TranscriptPaneProps {
    * alongside it. Shows how far the clone has got (see `PreparationNotice`).
    */
   preparing?: PreparingSession | null;
+  /**
+   * What the focused starting session waits for the user to confirm before
+   * its agent starts (its row's `agent_settings_confirmation`), or `null`.
+   */
+  agentSettingsConfirmation?: AgentSettingsConfirmation | null;
   /** True for the new-session composer state (no session/thread exists yet). */
   newSession?: boolean;
   /**
@@ -167,6 +176,7 @@ export function TranscriptPane({
   readOnly,
   spawning = false,
   preparing = null,
+  agentSettingsConfirmation = null,
   newSession = false,
   workdirMandatory = false,
   paneToggleButton = null,
@@ -645,6 +655,7 @@ export function TranscriptPane({
         readOnly={readOnly}
         spawning={spawning}
         preparing={preparing}
+        agentSettingsConfirmation={agentSettingsConfirmation}
         hooksUnreachable={hooksUnreachable}
         closedReason={closedReason}
         composerMode={composerMode}
@@ -832,13 +843,15 @@ export function TranscriptPane({
               dismissable={!workdirMandatory}
               onClose={() => {
                 closeWorkdirDialog();
-                // Dismissing the picker without a directory cancels the
+                // Dismissing the picker with nowhere to start (no directory,
+                // and no repository from a PR pick) cancels the
                 // new-session intent and returns to the previously-focused
                 // session — but only when there is one to return to. With no
                 // sessions, new-session is the mandatory default, so
                 // cancelNewSession() is a no-op and we stay. Read the live
                 // store value to avoid a stale closure.
-                if (!useComposerStore.getState().newSessionWorkdir) {
+                const picked = useComposerStore.getState();
+                if (!picked.newSessionWorkdir && !picked.newSessionRepository) {
                   cancelNewSession();
                 }
               }}

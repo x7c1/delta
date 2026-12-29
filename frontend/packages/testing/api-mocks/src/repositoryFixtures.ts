@@ -1,29 +1,19 @@
+import type { PullRequest } from '@delta/wire-gen';
+
 /** Mock pull requests for the new-session PR tab, shared by `reviewer`
  *  and `author` lens fixtures. The first PR is on a repo with a
  *  registered local clone (`x7c1/delta`, see `mockRepositories`); the
- *  second is on a repo with no local clone (`x7c1/other`) so the
- *  no-clone path — the inline clone panel — is exercisable alongside
- *  the happy path. */
-export function mockReviewerPullRequests(): {
-  number: number;
-  title: string;
-  repo_owner: string;
-  repo_name: string;
-  head_ref: string;
-  head_repo_owner: string;
-  head_repo_name: string;
-  draft: boolean;
-  url: string;
-  updated_at: string;
-  author_login: string;
-  has_local_clone: boolean;
-}[] {
+ *  second is on a large repo with no local clone (`x7c1/other`), which a
+ *  session starts in through Delta's own clone, so both starts — and the
+ *  large-repository notice — are exercisable side by side. */
+export function mockReviewerPullRequests(): PullRequest[] {
   return [
     {
       number: 174,
       title: 'feat: add Repository tab to the new-session screen',
       repo_owner: 'x7c1',
       repo_name: 'delta',
+      repo_disk_usage_kb: 48_213,
       head_ref: 'feat/repo-tab',
       head_repo_owner: 'x7c1',
       head_repo_name: 'delta',
@@ -38,6 +28,8 @@ export function mockReviewerPullRequests(): {
       title: 'fix: something obscure',
       repo_owner: 'x7c1',
       repo_name: 'other',
+      // About 1.8 GB: past the large-repository threshold.
+      repo_disk_usage_kb: 1_887_436,
       head_ref: 'fix/obscure',
       head_repo_owner: 'x7c1',
       head_repo_name: 'other',
@@ -59,6 +51,7 @@ export function mockAuthorPullRequests(): ReturnType<
       title: 'wip: my own draft',
       repo_owner: 'x7c1',
       repo_name: 'delta',
+      repo_disk_usage_kb: 48_213,
       head_ref: 'feat/my-draft',
       head_repo_owner: 'x7c1',
       head_repo_name: 'delta',

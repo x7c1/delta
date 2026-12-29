@@ -32,6 +32,8 @@ export {
   useListedSessionThreads,
   useSessionSendsQuery,
   useCloseSessionMutation,
+  useConfirmAgentSettingsMutation,
+  useRefuseAgentSettingsMutation,
   useDeleteSessionMutation,
   useCreateSendMutation,
   useCancelSendMutation,
@@ -56,7 +58,6 @@ export {
   useCloneRootsQuery,
   useAddCloneRootMutation,
   useRemoveCloneRootMutation,
-  useCloneRepositoryMutation,
 } from './repository-queries';
 export {
   useLaunchOptionsQuery,

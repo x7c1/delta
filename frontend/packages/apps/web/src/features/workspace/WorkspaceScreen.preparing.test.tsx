@@ -211,6 +211,65 @@ describe('WorkspaceScreen: a session preparing its repository', () => {
     ).toBeInTheDocument();
   });
 
+  /** Land the clone and have the launch stop to ask about the branch's agent settings. */
+  async function awaitAgentSettings(api: MockApi): Promise<HTMLElement> {
+    api.launchPreparedSession(PREPARING_ID);
+    const confirmation = {
+      branch: 'fix/obscure',
+      commit: '4f1c2e9',
+      agent_config_changes: [
+        {
+          path: '.mcp.json',
+          diff: 'diff --git a/.mcp.json b/.mcp.json\n+{"mcpServers": {}}',
+          diff_truncated: false,
+        },
+      ],
+    };
+    // The mock mirrors the event onto the row as the server does; the page
+    // hears it (subscribed in `startPreparingSession`) and refetches the row
+    // that carries the question.
+    api.requireAgentSettings(PREPARING_ID, confirmation);
+    return screen.findByTestId('agent-settings-confirmation');
+  }
+
+  it('shows the branch’s agent-settings diff once cloned, and Start confirms the commit shown', async () => {
+    const { api } = await startPreparingSession();
+    const confirmed: unknown[] = [];
+    server.use(
+      http.post('*/api/sessions/:id/agent-settings/confirm', async ({ request }) => {
+        confirmed.push(await request.clone().json());
+      }),
+    );
+
+    const question = await awaitAgentSettings(api);
+
+    expect(question).toHaveTextContent('The branch fix/obscure changes agent configuration');
+    expect(within(question).getByTestId('agent-config-diff')).toHaveTextContent(
+      '{"mcpServers": {}}',
+    );
+    fireEvent.click(within(question).getByRole('button', { name: 'Start' }));
+
+    await waitFor(() => expect(confirmed).toEqual([{ commit: '4f1c2e9' }]));
+    // The row no longer waits once the list refetches.
+    await waitFor(() =>
+      expect(screen.queryByTestId('agent-settings-confirmation')).toBeNull(),
+    );
+  });
+
+  it('Don’t start refuses the branch’s agent settings, and the session shows why it never started', async () => {
+    const { api } = await startPreparingSession();
+
+    const question = await awaitAgentSettings(api);
+    fireEvent.click(
+      within(question).getByRole('button', { name: "Don't start" }),
+    );
+
+    expect(await screen.findByTestId('failed-session-pane')).toBeInTheDocument();
+    expect(screen.getByTestId('failed-session-reason')).toHaveTextContent(
+      'the changes branch fix/obscure makes to the agent settings were refused',
+    );
+  });
+
   it('shows the failed pane with the server’s reason when the clone fails, and Retry starts from the repository again', async () => {
     const { api, sent } = await startPreparingSession();
 

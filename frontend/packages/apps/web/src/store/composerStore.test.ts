@@ -12,6 +12,7 @@ const RESET_STATE = {
   drafts: {},
   branchOrigin: null,
   newSessionWorkdir: null,
+  newSessionRepository: null,
   newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
   newSessionWorktreeEnabled: false,
   newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
@@ -27,6 +28,7 @@ const PR: PullRequest = {
   title: 'feat: add Repository tab to the new-session screen',
   repo_owner: 'x7c1',
   repo_name: 'delta',
+  repo_disk_usage_kb: 48_213,
   head_ref: 'feat/repo-tab',
   head_repo_owner: 'x7c1',
   head_repo_name: 'delta',
@@ -241,6 +243,45 @@ describe('composerStore newSessionWorkdirSource', () => {
     expect(state.newSessionWorktreeStartPoint).toEqual(
       DEFAULT_WORKTREE_START_POINT,
     );
+  });
+
+  it('a PR pick without a local clone starts in the repository, with the same provenance and worktree', () => {
+    useComposerStore
+      .getState()
+      .setNewSessionWorkdir('/home/dev/projects/other');
+    useComposerStore
+      .getState()
+      .setNewSessionRepositoryFromPr({ ...PR, has_local_clone: false });
+
+    const state = useComposerStore.getState();
+    expect(state.newSessionWorkdir).toBeNull();
+    expect(state.newSessionRepository).toEqual({
+      repository: { owner: 'x7c1', name: 'delta' },
+      diskUsageKb: 48_213,
+    });
+    expect(state.newSessionWorkdirSource).toMatchObject({
+      kind: 'pr',
+      number: 174,
+      head_ref: 'feat/repo-tab',
+    });
+    expect(state.newSessionWorktreeEnabled).toBe(true);
+    expect(state.newSessionWorktreeStartPoint).toEqual({
+      kind: 'use_remote_branch',
+      name: 'feat/repo-tab',
+    });
+  });
+
+  it('a directory pick, a PR pick with a clone, or leaving new-session drops the repository', () => {
+    const store = useComposerStore.getState();
+    for (const next of [
+      () => store.setNewSessionWorkdir('/home/dev/projects/other'),
+      () => store.setNewSessionWorkdirFromPr('/home/dev/projects/delta', PR),
+      () => store.setNewSessionWorkdir(null),
+    ]) {
+      store.setNewSessionRepositoryFromPr(PR);
+      next();
+      expect(useComposerStore.getState().newSessionRepository).toBeNull();
+    }
   });
 
   it('clearing the directory (leaving new-session) drops the PR provenance', () => {

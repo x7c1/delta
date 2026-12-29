@@ -90,6 +90,32 @@ describe('applySessionEvent', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['sessions'] });
   });
 
+  it('refetches the session list when a session waits for its agent settings to be confirmed', () => {
+    // The row carries the confirmation the session screen shows, so the event
+    // is a nudge to refetch it, as `spawn_pane_ready` is.
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+
+    applySessionEvent(
+      {
+        kind: 'agent_settings_confirmation_required',
+        session_id: 'sess-spawned',
+        confirmation: {
+          branch: 'feat/x',
+          commit: '4f1c2e',
+          agent_config_changes: [
+            { path: 'CLAUDE.md', diff: '+hi', diff_truncated: false },
+          ],
+        },
+      },
+      queryClient,
+      null,
+      FOCUSED,
+    );
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['sessions'] });
+  });
+
   it('leaves focus on the failed session when it is the focused one', () => {
     // The workspace focuses a spawn as soon as its send is accepted, so a
     // failure usually lands on the session the user is looking at. That screen

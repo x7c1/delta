@@ -95,12 +95,14 @@ export function WorktreeOptions() {
   const repoRoot = repoQuery.data?.repo_root ?? null;
   const defaultBranch = repoQuery.data?.default_branch ?? null;
 
-  if (workdir === null) {
-    return null;
-  }
-
+  // A PR pick is locked whether it starts in a local clone or in the
+  // repository itself (no workdir then): either way the branch is decided.
   if (source.kind === 'pr') {
     return <PrWorktreeLock source={source} />;
+  }
+
+  if (workdir === null) {
+    return null;
   }
 
   if (repoRoot === null) {
