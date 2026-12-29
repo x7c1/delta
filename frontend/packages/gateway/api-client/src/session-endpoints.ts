@@ -1,5 +1,6 @@
 import type { SessionId, ThreadId } from '@delta/model';
 import type {
+  ConfirmAgentSettingsRequest,
   MessagesResponse,
   RemoveSessionResponse,
   SendsResponse,
@@ -43,6 +44,38 @@ export class SessionEndpoints extends ApiTransport {
   openSession(sessionId: SessionId): Promise<void> {
     return this.requestNoContent(
       `/api/sessions/${encodeURIComponent(sessionId)}/open`,
+      { method: 'POST' },
+    );
+  }
+
+  /**
+   * `POST /api/sessions/{id}/agent-settings/confirm` — start a session that
+   * waits for the user to confirm the agent settings its branch changes (its
+   * row's `agent_settings_confirmation`), bound to `commit`, the commit that
+   * row showed (204). A `409` with code `agent_settings_not_awaited` means the
+   * session no longer waits, or the branch moved to another commit.
+   */
+  confirmAgentSettings(sessionId: SessionId, commit: string): Promise<void> {
+    const body: ConfirmAgentSettingsRequest = { commit };
+    return this.requestNoContent(
+      `/api/sessions/${encodeURIComponent(sessionId)}/agent-settings/confirm`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+  }
+
+  /**
+   * `POST /api/sessions/{id}/agent-settings/refuse` — decline the agent
+   * settings a waiting session's branch changes, which fails the session
+   * without starting its agent (204). A `409` with code
+   * `agent_settings_not_awaited` means the session no longer waits.
+   */
+  refuseAgentSettings(sessionId: SessionId): Promise<void> {
+    return this.requestNoContent(
+      `/api/sessions/${encodeURIComponent(sessionId)}/agent-settings/refuse`,
       { method: 'POST' },
     );
   }

@@ -227,6 +227,11 @@ const WORKTREE_UNRECOVERABLE_CODE: &str = "worktree_unrecoverable";
 /// commit, so no worktree can be cut from it. Nothing was created or cloned.
 const REPOSITORY_HAS_NO_DEFAULT_BRANCH_CODE: &str = "repository_has_no_default_branch";
 
+/// Stable machine-readable code for a repository looked up on GitHub that
+/// GitHub does not show this account (it does not exist, or the account cannot
+/// see it). The Repository tab says so and suggests checking `gh`'s access.
+const GITHUB_REPOSITORY_NOT_FOUND_CODE: &str = "github_repository_not_found";
+
 /// Stable machine-readable code for a new session started from a repository
 /// Claude Code does not trust yet, sent without the user's confirmation of it.
 /// Nothing is created or cloned; the page asks the user (`POST
@@ -415,10 +420,12 @@ impl IntoResponse for ApiError {
                     Error::CloneDestinationExists(_) => {
                         (StatusCode::CONFLICT, Some(CLONE_DEST_EXISTS_CODE))
                     }
-                    // An owner/name that cannot be one path component. The click
-                    // site never produces one (these come from gh's own PR rows),
-                    // so this only fires against a hand-crafted request: `400`
-                    // with no code, since no UI branches on it.
+                    // An owner/name that cannot be one path component, or text
+                    // given to the GitHub repository lookup that names no
+                    // repository. The PR rows never produce one (they come from
+                    // gh's own rows), and the Repository tab shows any failed
+                    // lookup alike: `400` with no code, since no UI branches on
+                    // it.
                     Error::InvalidRepositoryRef(_) => (StatusCode::BAD_REQUEST, None),
                     // Something that is not a git workspace occupies the path
                     // Delta's own clone of a repository takes: a conflict with
@@ -426,6 +433,12 @@ impl IntoResponse for ApiError {
                     // A new session started from that repository meets it; no
                     // UI branches on it yet, so no code.
                     Error::DeltaCloneNotAGitWorkspace(_) => (StatusCode::CONFLICT, None),
+                    // A repository GitHub does not show this account: nothing
+                    // to find, with a code so the page tells it from a failure.
+                    Error::GithubRepositoryNotFound(_) => (
+                        StatusCode::NOT_FOUND,
+                        Some(GITHUB_REPOSITORY_NOT_FOUND_CODE),
+                    ),
                     // A repository with no commit gives no worktree: a conflict
                     // with the state of the repository, refused before anything
                     // is created, with a stable code so the page can say so.
@@ -745,6 +758,18 @@ mod tests {
             message.contains("/w/gone") && message.contains("no branch at launch"),
             "the message names the directory and the reason, got {message:?}"
         );
+    }
+
+    /// A repository GitHub does not show this account is a not-found with its
+    /// own stable `github_repository_not_found` code.
+    #[tokio::test]
+    async fn a_repository_github_does_not_show_renders_a_not_found_with_its_own_code() {
+        let (status, code) = rendered(delta_usecase::Error::GithubRepositoryNotFound(
+            "x7c1/missing".into(),
+        ))
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(code.as_deref(), Some("github_repository_not_found"));
     }
 
     /// A new session started from a repository with no commit is a conflict

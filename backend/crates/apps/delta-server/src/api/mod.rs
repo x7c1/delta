@@ -53,6 +53,10 @@ pub(crate) use prompt_templates::{
 };
 mod providers;
 pub(crate) use providers::list_providers;
+mod github_repositories;
+pub(crate) use github_repositories::{
+    list_github_repositories, lookup_github_repository, search_github_repositories,
+};
 mod pull_requests;
 pub(crate) use pull_requests::list_pull_requests;
 mod questions;

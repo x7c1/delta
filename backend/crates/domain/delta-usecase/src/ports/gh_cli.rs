@@ -1,35 +1,42 @@
-//! Driving the `gh` CLI for the PR tab and for Delta's clones.
+//! Driving the `gh` CLI for the PR and Repository tabs and for Delta's clones.
 //!
-//! Delta needs four things from `gh`: whether it is even usable on this host
+//! Delta needs these things from `gh`: whether it is even usable on this host
 //! (installed and authenticated), the search results behind each PR-tab lens,
-//! a repository's default branch, and — for a repository with no local clone
-//! yet — the clone itself. All four go through this port so the gateway owns
-//! subprocess concerns and the use case stays a pure orchestration.
+//! the repositories the Repository tab offers (the account's recent ones, a
+//! search, one looked up by name), a repository's default branch, and — for a
+//! repository with no local clone yet — the clone itself. All of them go
+//! through this port so the gateway owns subprocess concerns and the use case
+//! stays a pure orchestration.
 
 use async_trait::async_trait;
 
 use crate::error::Result;
+use crate::github_repository::GithubRepository;
+use crate::github_repository_page::GithubRepositoryPage;
 use crate::ports::CloneProgress;
 use crate::pull_request::PullRequest;
 use crate::pull_request_lens::PullRequestLens;
+use crate::repository_ref::RepositoryRef;
 
-/// Drives the `gh` CLI for the new-session PR tab and for Delta's clones.
+/// Drives the `gh` CLI for the new-session PR and Repository tabs and for
+/// Delta's clones.
 ///
-/// Four responsibilities: report whether `gh` is even usable on this host
-/// (installed AND authenticated), run the per-lens PR search query, read a
-/// repository's default branch, and clone a repository the user has no local
-/// clone of. The availability check is
+/// Its responsibilities: report whether `gh` is even usable on this host
+/// (installed AND authenticated), run the per-lens PR search query, list,
+/// search and look up repositories on GitHub, read a repository's default
+/// branch, and clone a repository the user has no local clone of. The availability check is
 /// process-cached by the gateway — once answered it stays answered until the
 /// server restarts, so opening the PR tab is cheap on a host where `gh` is
 /// missing; the per-lens results are also briefly memoised so toggling between
 /// tabs does not re-shell on every focus change.
 ///
-/// Neither *query* method must surface a 5xx to the caller when `gh` is missing
-/// or unauthenticated: the use case represents that as
-/// `is_authenticated() == false` and an empty list, so the UI can render
-/// an inline hint without breaking the whole panel. [`Self::clone_repo`] and
-/// [`Self::default_branch`] are the exceptions: their failure is a real error,
-/// which the caller shows or works around.
+/// The use case checks [`Self::is_authenticated`] before any *listing* method
+/// (the PR search and the three repository queries) and represents a missing
+/// or unauthenticated `gh` as `gh_available: false` and an empty answer, so
+/// the UI can render an inline hint without breaking the whole panel; a
+/// listing method failing after that is a real error. [`Self::clone_repo`] and
+/// [`Self::default_branch`] are not gated that way: their failure is a real
+/// error, which the caller shows or works around.
 #[async_trait]
 pub trait GhCli: Send + Sync {
     /// Whether `gh` is installed AND `gh auth status` succeeds.
@@ -46,6 +53,31 @@ pub trait GhCli: Send + Sync {
     /// repositories. The gateway owns only the gh subprocess and its JSON
     /// parsing.
     async fn search_prs(&self, lens: PullRequestLens) -> Result<Vec<PullRequest>>;
+
+    /// The 30 most recently pushed repositories the account can see (its own,
+    /// those it collaborates on, and its organizations'), archived ones left
+    /// out, and whether there are more.
+    ///
+    /// `has_local_clone` on the rows is left `false`; the use case fills it in.
+    /// The gateway may remember who the account is and which organizations it
+    /// belongs to, to scope [`Self::search_repositories`].
+    async fn recent_repositories(&self) -> Result<GithubRepositoryPage>;
+
+    /// The top 30 repositories whose name matches `text`, within the account's
+    /// own and its organizations' repositories — or, when `text` is
+    /// `owner/partial`, within `owner`'s — and whether there are more.
+    ///
+    /// The gateway may answer a repeated `text` from a brief cache.
+    /// `has_local_clone` is left `false`, as for the recent repositories.
+    async fn search_repositories(&self, text: &str) -> Result<GithubRepositoryPage>;
+
+    /// The repository `repository` names, `None` when GitHub does not show it
+    /// to this account (it does not exist or cannot be seen). `pushed_at` is
+    /// not asked, and `has_local_clone` is left `false`.
+    async fn lookup_repository(
+        &self,
+        repository: &RepositoryRef,
+    ) -> Result<Option<GithubRepository>>;
 
     /// The default branch of `owner/name` on GitHub, `None` when the
     /// repository has none — it has no commit yet, so nothing could be checked
@@ -68,7 +100,7 @@ pub trait GhCli: Send + Sync {
     /// `git` it started are ended, so nothing writes into `destination` once
     /// the drop has returned.
     ///
-    /// Unlike the two query methods, a failure here is a genuine
+    /// Unlike the listing methods, a failure here is a genuine
     /// [`crate::Error::Gh`]: a non-zero exit means the clone really failed (`gh`
     /// missing or unauthenticated, no such repository, no network, no
     /// permission), and the message is shown to the user.
@@ -89,6 +121,21 @@ impl GhCli for Box<dyn GhCli> {
 
     async fn search_prs(&self, lens: PullRequestLens) -> Result<Vec<PullRequest>> {
         (**self).search_prs(lens).await
+    }
+
+    async fn recent_repositories(&self) -> Result<GithubRepositoryPage> {
+        (**self).recent_repositories().await
+    }
+
+    async fn search_repositories(&self, text: &str) -> Result<GithubRepositoryPage> {
+        (**self).search_repositories(text).await
+    }
+
+    async fn lookup_repository(
+        &self,
+        repository: &RepositoryRef,
+    ) -> Result<Option<GithubRepository>> {
+        (**self).lookup_repository(repository).await
     }
 
     async fn default_branch(&self, owner: &str, name: &str) -> Result<Option<String>> {

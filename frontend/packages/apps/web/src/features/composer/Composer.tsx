@@ -109,6 +109,13 @@ export function Composer({ mode }: ComposerProps) {
   const newSessionWorkdir = useComposerStore(
     (state) => state.newSessionWorkdir,
   );
+  // A repository picked from GitHub on the Repository tab, in place of a
+  // directory: the send names it as `repository`.
+  const newSessionRepository = useComposerStore(
+    (state) => state.newSessionRepository,
+  );
+  const hasNewSessionPlace =
+    Boolean(newSessionWorkdir) || newSessionRepository !== null;
   const newSessionLaunchOptionIds = useComposerStore(
     (state) => state.newSessionLaunchOptionIds,
   );
@@ -160,10 +167,11 @@ export function Composer({ mode }: ComposerProps) {
         clearResumeUnavailable(activeThread.session_id);
       }
 
-      // A new session must start in a chosen directory: the server refuses a
-      // new-session send without one. Send is disabled until one is picked
-      // (`submitDisabled` below); this guard holds for every submit path.
-      if (isNew && !newSessionWorkdir) {
+      // A new session must start in a chosen directory or repository: the
+      // server refuses a new-session send without one. Send is disabled until
+      // one is picked (`submitDisabled` below); this guard holds for every
+      // submit path.
+      if (isNew && !hasNewSessionPlace) {
         return;
       }
 
@@ -178,32 +186,47 @@ export function Composer({ mode }: ComposerProps) {
       // is filtered here (and gates the Send button below); the backend rejects
       // worktree requests without a concrete branch, so it must never reach the
       // wire.
-      const launch: NewSessionLaunch | null =
-        isNew && newSessionWorkdir
+      const settings = {
+        launchOptionIds: newSessionLaunchOptionIds,
+        provider: newSessionProvider,
+        worktree:
+          newSessionWorktreeEnabled &&
+          newSessionWorktreeStartPoint.kind !== 'pending_remote_branch'
+            ? { start_point: newSessionWorktreeStartPoint }
+            : null,
+        // The session's PR origin, recorded by the backend as a spawn-time
+        // snapshot and rendered on the navigator card. A later directory pick
+        // resets the provenance to `directory`, so it is `null` again.
+        pullRequestNumber:
+          newSessionWorkdirSource.kind === 'pr'
+            ? newSessionWorkdirSource.number
+            : null,
+      };
+      // A repository picked from GitHub starts in Delta's own clone of it, so
+      // it names the repository instead of a directory; the worktree controls
+      // belong to a directory and are never shown for it, so `worktree` is
+      // `null`, which asks for the server's default (a branch off the clone's
+      // default branch).
+      const launch: NewSessionLaunch | null = !isNew
+        ? null
+        : newSessionRepository
           ? {
-              workdir: newSessionWorkdir,
-              launchOptionIds: newSessionLaunchOptionIds,
-              provider: newSessionProvider,
-              worktree:
-                newSessionWorktreeEnabled &&
-                newSessionWorktreeStartPoint.kind !== 'pending_remote_branch'
-                  ? { start_point: newSessionWorktreeStartPoint }
-                  : null,
-              // The session's PR origin, recorded by the backend as a
-              // spawn-time snapshot and rendered on the navigator card. A later
-              // directory pick resets the provenance to `directory`, so it is
-              // `null` again.
-              pullRequestNumber:
-                newSessionWorkdirSource.kind === 'pr'
-                  ? newSessionWorkdirSource.number
-                  : null,
+              ...settings,
+              worktree: null,
+              repository: {
+                owner: newSessionRepository.owner,
+                name: newSessionRepository.name,
+              },
             }
-          : null;
+          : newSessionWorkdir
+            ? { ...settings, workdir: newSessionWorkdir }
+            : null;
 
-      // A new worktree session may need the user's confirmation before
-      // Claude Code's trust is pre-accepted for it (see confirmLaunchTrust).
-      // Cancelling sends nothing and keeps the draft.
+      // A new worktree or repository session may need the user's
+      // confirmation before Claude Code's trust is pre-accepted for it (see
+      // confirmLaunchTrust). Cancelling sends nothing and keeps the draft.
       let confirmedCommit: string | null = null;
+      let repositoryTrustConfirmed = false;
       if (launch) {
         setConfirmingLaunch(true);
         const decision = await confirmLaunchTrust(client, launch).finally(() =>
@@ -213,6 +236,7 @@ export function Composer({ mode }: ComposerProps) {
           return;
         }
         confirmedCommit = decision.confirmedCommit;
+        repositoryTrustConfirmed = decision.repositoryTrustConfirmed === true;
       }
       clearDraft(draftKey);
 
@@ -223,7 +247,12 @@ export function Composer({ mode }: ComposerProps) {
       // stays on that sub-thread instead of jumping to the session's main thread.
       let body: SendRequest;
       if (launch) {
-        body = newSessionSendBody(text, launch, confirmedCommit);
+        body = newSessionSendBody(
+          text,
+          launch,
+          confirmedCommit,
+          repositoryTrustConfirmed,
+        );
       } else if (branching) {
         body = {
           thread_id: activeThread!.id,
@@ -270,6 +299,8 @@ export function Composer({ mode }: ComposerProps) {
       branching,
       branchOrigin,
       newSessionWorkdir,
+      newSessionRepository,
+      hasNewSessionPlace,
       newSessionLaunchOptionIds,
       newSessionWorktreeEnabled,
       newSessionWorktreeStartPoint,
@@ -318,7 +349,8 @@ export function Composer({ mode }: ComposerProps) {
   //   - empty draft
   //   - a send is already in-flight, or a new session's launch-trust
   //     confirmation is still being checked or answered
-  //   - a new session must start in a chosen directory (selection mandatory)
+  //   - a new session must start in a chosen directory or repository
+  //     (selection mandatory)
   //   - if the worktree toggle is on, the start-point must be a concrete
   //     value: `pending_remote_branch` means the Other-remote-branch picker
   //     was opened but no branch was picked yet, and the backend rejects
@@ -335,7 +367,7 @@ export function Composer({ mode }: ComposerProps) {
     sendInFlight ||
     confirmingLaunch ||
     hooksUnreachable ||
-    (isNew && !newSessionWorkdir) ||
+    (isNew && !hasNewSessionPlace) ||
     (isNew &&
       newSessionWorktreeEnabled &&
       newSessionWorktreeStartPoint.kind === 'pending_remote_branch');

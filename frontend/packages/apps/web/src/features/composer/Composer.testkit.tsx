@@ -58,6 +58,7 @@ export function resetComposerState(): void {
     drafts: {},
     branchOrigin: null,
     newSessionWorkdir: null,
+    newSessionRepository: null,
     newSessionLaunchOptionIds: [],
     newSessionWorktreeEnabled: false,
     newSessionWorktreeStartPoint: { kind: 'head' },

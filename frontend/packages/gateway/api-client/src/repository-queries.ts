@@ -8,6 +8,8 @@ import {
 import type {
   CloneRepositoryRequest,
   CreateCloneRootRequest,
+  GithubRepositoriesResponse,
+  GithubRepositoryLookupResponse,
   PullRequestsResponse,
   RepositoriesResponse,
   CloneRoot,
@@ -58,6 +60,59 @@ export function usePullRequestsQuery(
     queryKey: queryKeys.pullRequests(lens),
     queryFn: () => client.getPullRequests(lens),
     enabled,
+    retry: false,
+  });
+}
+
+/**
+ * The account's recent GitHub repositories (`GET /api/github/repositories`)
+ * for the Repository tab, fetched in the background while the tab is mounted.
+ * `retry` is off for the reason {@link usePullRequestsQuery} gives: a `gh` that
+ * is missing or logged out is reported in-band, and a real failure is shown in
+ * place rather than retried behind a spinner.
+ */
+export function useGithubRepositoriesQuery(
+  client: ApiClient,
+  enabled: boolean,
+): UseQueryResult<GithubRepositoriesResponse> {
+  return useQuery({
+    queryKey: queryKeys.githubRepositories,
+    queryFn: () => client.getGithubRepositories(),
+    enabled,
+    retry: false,
+  });
+}
+
+/**
+ * A GitHub repository search (`GET /api/github/repositories/search`) for
+ * `text`, which the caller debounces; disabled while `text` is `null`. Cached
+ * per text, so going back to an earlier search shows its answer at once.
+ */
+export function useGithubRepositorySearchQuery(
+  client: ApiClient,
+  text: string | null,
+): UseQueryResult<GithubRepositoriesResponse> {
+  return useQuery({
+    queryKey: queryKeys.githubRepositorySearch(text ?? ''),
+    queryFn: () => client.searchGithubRepositories(text ?? ''),
+    enabled: text !== null,
+    retry: false,
+  });
+}
+
+/**
+ * A GitHub repository looked up by name or URL
+ * (`GET /api/github/repositories/lookup`); disabled while `repository` is
+ * `null`. Not found is an error with code `github_repository_not_found`.
+ */
+export function useGithubRepositoryLookupQuery(
+  client: ApiClient,
+  repository: string | null,
+): UseQueryResult<GithubRepositoryLookupResponse> {
+  return useQuery({
+    queryKey: queryKeys.githubRepositoryLookup(repository ?? ''),
+    queryFn: () => client.lookupGithubRepository(repository ?? ''),
+    enabled: repository !== null,
     retry: false,
   });
 }

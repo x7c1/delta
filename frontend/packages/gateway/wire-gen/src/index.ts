@@ -60,6 +60,9 @@ export type { CloneRepositoryRequest } from './generated/CloneRepositoryRequest'
 export type { RepositoryRef } from './generated/RepositoryRef';
 export type { PullRequest } from './generated/PullRequest';
 export type { PullRequestsResponse } from './generated/PullRequestsResponse';
+export type { GithubRepository } from './generated/GithubRepository';
+export type { GithubRepositoriesResponse } from './generated/GithubRepositoriesResponse';
+export type { GithubRepositoryLookupResponse } from './generated/GithubRepositoryLookupResponse';
 export type { ProviderAvailability } from './generated/ProviderAvailability';
 export type { ProviderCapabilities } from './generated/ProviderCapabilities';
 export type { LaunchOptionStyle } from './generated/LaunchOptionStyle';

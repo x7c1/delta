@@ -308,6 +308,11 @@ export function WorkspaceScreen() {
     focusedItem?.session.status === 'preparing'
       ? { repository: focusedItem.session.repository_display_name }
       : null;
+  // A starting session that waits for the user to confirm the agent settings
+  // its branch changes; its screen shows them with Start and Don't start.
+  const focusedAgentSettings = focusedSpawning
+    ? (focusedItem?.agent_settings_confirmation ?? null)
+    : null;
   // A focused session whose launch ended without ever binding. Its row is kept,
   // so it is an ordinary thing to focus — and it has no conversation, so it
   // renders its own screen (the failure, what was never sent, and what to do
@@ -841,6 +846,7 @@ export function WorkspaceScreen() {
               sessionLabel={sessionLabel}
               spawning={focusedSpawning}
               preparing={focusedPreparing}
+              agentSettingsConfirmation={focusedAgentSettings}
               paneToggleButton={paneToggleButton}
               // The raw capability, NOT `focusedHasTerminal`: that flag folds in a
               // fail-closed rule that exists only to keep the pane (and its `/pty`

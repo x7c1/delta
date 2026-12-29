@@ -21,18 +21,27 @@ import type { NewSessionLaunch } from '../../store/liveStore';
  * dialog for this very attempt (see `confirmLaunchTrust`). It rides on the
  * worktree request only; the {@link NewSessionLaunch} a failed spawn retains
  * never carries it, so a Retry asks again about what is there by then.
+ * `repositoryTrustConfirmed` is the same for a `repository` launch: the user
+ * confirmed trusting the repository for this attempt, sent as
+ * `repository_trust_confirmed` and omitted otherwise.
  */
 export function newSessionSendBody(
   text: string,
   launch: NewSessionLaunch,
   confirmedCommit: string | null = null,
+  repositoryTrustConfirmed = false,
 ): SendRequest {
   const { launchOptionIds, provider, worktree, pullRequestNumber } = launch;
   return {
     new_session: true,
     text,
     ...(launch.repository !== undefined
-      ? { repository: launch.repository }
+      ? {
+          repository: launch.repository,
+          ...(repositoryTrustConfirmed
+            ? { repository_trust_confirmed: true }
+            : {}),
+        }
       : { workdir: launch.workdir }),
     ...(launchOptionIds.length > 0
       ? { launch_option_ids: launchOptionIds }

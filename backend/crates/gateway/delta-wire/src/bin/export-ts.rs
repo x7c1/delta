@@ -34,17 +34,17 @@ use delta_wire::rest::{
     WireCreateCloneRootRequest, WireCreateLaunchOptionRequest, WireCreatePromptTemplateRequest,
     WireCreateSendRequest, WireDeleteSnapshotRequest, WireEraseResponse, WireErrorBody,
     WireFailureReportRequest, WireGitBranchesResponse, WireGitRepoResponse,
-    WireLatestReleaseResponse, WireLaunchOptionsResponse, WireLaunchTrustRequest,
-    WireLaunchTrustResponse, WireMessagesResponse, WireOpenCwdRequest, WireOpenPathRequest,
-    WireOpenablePathResponse, WirePermissionDecisionRequest, WirePromptTemplatesResponse,
-    WireProvidersResponse, WirePrunePreviewResponse, WirePruneSessionsRequest,
-    WirePruneSessionsResponse, WirePullRequestsResponse, WireQuestionAnswerRequest,
-    WireQuestionCancelRequest, WireRemoveSessionResponse, WireRemoveWorktreeRequest,
-    WireRepositoriesResponse, WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse,
-    WireSessionsResponse, WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse,
-    WireUpdateDownload, WireUpdateInstall, WireUpdateLaunchOptionRequest,
-    WireUpdatePromptTemplateRequest, WireVersionResponse, WireWorkdirListResponse,
-    WireWorkdirRecentResponse,
+    WireGithubRepositoriesResponse, WireGithubRepositoryLookupResponse, WireLatestReleaseResponse,
+    WireLaunchOptionsResponse, WireLaunchTrustRequest, WireLaunchTrustResponse,
+    WireMessagesResponse, WireOpenCwdRequest, WireOpenPathRequest, WireOpenablePathResponse,
+    WirePermissionDecisionRequest, WirePromptTemplatesResponse, WireProvidersResponse,
+    WirePrunePreviewResponse, WirePruneSessionsRequest, WirePruneSessionsResponse,
+    WirePullRequestsResponse, WireQuestionAnswerRequest, WireQuestionCancelRequest,
+    WireRemoveSessionResponse, WireRemoveWorktreeRequest, WireRepositoriesResponse,
+    WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse, WireSessionsResponse,
+    WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload,
+    WireUpdateInstall, WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest,
+    WireVersionResponse, WireWorkdirListResponse, WireWorkdirRecentResponse,
 };
 use delta_wire::{event_kinds, export_config, WireCommsFrame, WireSessionEvent};
 use ts_rs::TS;
@@ -95,6 +95,10 @@ fn main() {
     WireCreateCloneRootRequest::export_all(&config).expect("export CreateCloneRootRequest.ts");
     WireCloneRepositoryRequest::export_all(&config).expect("export CloneRepositoryRequest.ts");
     WirePullRequestsResponse::export_all(&config).expect("export PullRequestsResponse.ts");
+    WireGithubRepositoriesResponse::export_all(&config)
+        .expect("export GithubRepositoriesResponse.ts");
+    WireGithubRepositoryLookupResponse::export_all(&config)
+        .expect("export GithubRepositoryLookupResponse.ts");
     WireProvidersResponse::export_all(&config).expect("export ProvidersResponse.ts");
     WireGitRepoResponse::export_all(&config).expect("export GitRepoResponse.ts");
     WireGitBranchesResponse::export_all(&config).expect("export GitBranchesResponse.ts");

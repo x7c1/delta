@@ -1,11 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ClipboardEvent,
+} from 'react';
 import { useHomeDirQuery, useRepositoriesQuery } from '@delta/api-client';
 import { displayBranch } from '@delta/model';
-import type { RepositoryEntry } from '@delta/wire-gen';
+import type { GithubRepository, RepositoryEntry } from '@delta/wire-gen';
 import { Spinner, cn } from '@delta/ui-kit';
 import { useApiClient } from '../../../data/apiContext';
 import { useComposerStore } from '../../../store/composerStore';
 import { displayPath } from '../../../utils/displayPath';
+import { GithubRepositorySection } from './GithubRepositorySection';
+import {
+  githubSlug,
+  looksLikeRepositoryReference,
+  useGithubRepositoryRows,
+} from './githubRepositoryRows';
 
 /**
  * Identity-key prefix the picker uses to flag a "this is a path, not an
@@ -14,6 +26,13 @@ import { displayPath } from '../../../utils/displayPath';
  * subtle pill in the row so it is clear why this entry is not bundled.
  */
 const PATH_KEY_PREFIX = '/';
+
+/**
+ * Prefix of the selection key a repository picked from GitHub is held under,
+ * so it never collides with a known repository's identity key — and so the
+ * seeding effect, which only fills an empty selection, leaves the pick alone.
+ */
+const GITHUB_PICK_PREFIX = 'github:';
 
 /**
  * The Repository tab: registered repositories (origin-deduplicated),
@@ -29,6 +48,13 @@ const PATH_KEY_PREFIX = '/';
  * Per-clone state — branch, launch options, worktree opt-in — will pre-fill
  * once per-session persistence lands. Today the existing override UI under
  * the composer card remains the authoritative knobs.
+ *
+ * Below the known repositories, the repositories the account can see on
+ * GitHub (see {@link GithubRepositorySection}), fetched in the background.
+ * The text field above both filters them as it is typed, searches GitHub once
+ * typing stops, and looks up a pasted `owner/repo` or GitHub URL. Picking one
+ * of them writes `composerStore.newSessionRepository` instead of a workdir, so
+ * the send names the repository and the server clones it first when it has to.
  */
 export function RepositoryTab() {
   const client = useApiClient();
@@ -46,11 +72,40 @@ export function RepositoryTab() {
     [repositoriesQuery.data],
   );
 
+  const pickedGithub = useComposerStore((state) => state.newSessionRepository);
+  const pickGithub = useComposerStore((state) => state.setNewSessionRepository);
+
+  // The text field: what is typed, and what was last pasted when it named one
+  // repository (looked up at once rather than searched for).
+  const [text, setText] = useState('');
+  const [pasted, setPasted] = useState<string | null>(null);
+  const needle = text.trim().toLowerCase();
+  const visibleRepositories = useMemo(
+    () =>
+      needle.length === 0
+        ? repositories
+        : repositories.filter(
+            (repo) =>
+              repo.display_name.toLowerCase().includes(needle) ||
+              repo.identity_key.toLowerCase().includes(needle),
+          ),
+    [repositories, needle],
+  );
+  const knownKeys = useMemo(
+    () => new Set(repositories.map((repo) => repo.identity_key.toLowerCase())),
+    [repositories],
+  );
+  const github = useGithubRepositoryRows(text, pasted, knownKeys);
+
   // Selected repo, by identity_key — drives the expanded clone list.
   // Defaults to the first (most-recent) repo so the panel reads as "pick a
   // clone" out of the gate rather than "first pick a repo, then pick a
-  // clone".
-  const [selectedRepoKey, setSelectedRepoKey] = useState<string | null>(null);
+  // clone" — unless a repository from GitHub is already picked (the person
+  // left the tab and came back), which the selection then keeps.
+  const [selectedRepoKey, setSelectedRepoKey] = useState<string | null>(() => {
+    const picked = useComposerStore.getState().newSessionRepository;
+    return picked ? `${GITHUB_PICK_PREFIX}${githubSlug(picked)}` : null;
+  });
   useEffect(() => {
     if (repositories.length === 0) {
       return;
@@ -135,44 +190,108 @@ export function RepositoryTab() {
     [autoPickClone],
   );
 
+  // Picking a repository from GitHub: the composer starts there, cloning it
+  // first when Delta has no clone. The known repositories' highlight and
+  // clone list go, since no clone of theirs is picked any more.
+  const handleGithubPick = useCallback(
+    (repository: GithubRepository) => {
+      setSelectedRepoKey(`${GITHUB_PICK_PREFIX}${githubSlug(repository)}`);
+      pickGithub({
+        owner: repository.owner,
+        name: repository.name,
+        diskUsageKb: repository.disk_usage_kb,
+        hasLocalClone: repository.has_local_clone,
+      });
+    },
+    [pickGithub],
+  );
+
+  const handlePaste = useCallback((event: ClipboardEvent<HTMLInputElement>) => {
+    const pastedText = event.clipboardData.getData('text').trim();
+    setPasted(looksLikeRepositoryReference(pastedText) ? pastedText : null);
+  }, []);
+
+  const searchField = (
+    <input
+      type="search"
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+      onPaste={handlePaste}
+      placeholder="Filter, search GitHub, or paste owner/repo or a URL"
+      aria-label="Find a repository"
+      className="w-full rounded-sm border border-border-default bg-surface-elevated px-2 py-1.5 text-caption text-fg placeholder:text-fg-subtle focus:outline-hidden focus:ring-1 focus:ring-accent"
+      data-testid="repository-tab-search"
+    />
+  );
+
+  const githubSection = (
+    <GithubRepositorySection
+      github={github}
+      pickedSlug={pickedGithub ? githubSlug(pickedGithub) : null}
+      onPick={handleGithubPick}
+    />
+  );
+
   if (repositoriesQuery.isLoading) {
-    return <Spinner label="Loading repositories…" />;
+    return (
+      <div className="space-y-3" data-testid="repository-tab">
+        {searchField}
+        <Spinner label="Loading repositories…" />
+        {githubSection}
+      </div>
+    );
   }
 
   if (repositoriesQuery.isError) {
     return (
-      <div
-        className="rounded-sm border border-danger/30 bg-danger/10 px-3 py-2 text-caption text-danger"
-        data-testid="repository-tab-error"
-        role="alert"
-      >
-        Could not load repositories. The Directory tab still works.
+      <div className="space-y-3" data-testid="repository-tab">
+        {searchField}
+        <div
+          className="rounded-sm border border-danger/30 bg-danger/10 px-3 py-2 text-caption text-danger"
+          data-testid="repository-tab-error"
+          role="alert"
+        >
+          Could not load the repositories Delta knows. The Directory tab still
+          works.
+        </div>
+        {githubSection}
       </div>
     );
   }
 
   if (repositories.length === 0) {
     return (
-      <div
-        className="rounded-md border border-dashed border-border-default bg-surface-elevated px-4 py-6 text-secondary text-fg-muted"
-        data-testid="repository-tab-empty"
-      >
-        <p className="font-medium text-fg">No repositories yet.</p>
-        <p className="mt-1 text-caption text-fg-subtle">
-          Start a session via the Directory tab to register your first repo.
-        </p>
+      <div className="space-y-3" data-testid="repository-tab">
+        {searchField}
+        <div
+          className="rounded-md border border-dashed border-border-default bg-surface-elevated px-4 py-3 text-secondary text-fg-muted"
+          data-testid="repository-tab-empty"
+        >
+          <p className="font-medium text-fg">No repositories yet.</p>
+          <p className="mt-1 text-caption text-fg-subtle">
+            Pick one on GitHub below, or start in a folder from the Directory
+            tab.
+          </p>
+        </div>
+        {githubSection}
       </div>
     );
   }
 
   return (
     <div className="space-y-3" data-testid="repository-tab">
+      {searchField}
       <section className="space-y-1" data-testid="repository-tab-repos">
         <h3 className="text-caption font-semibold uppercase tracking-wide text-fg-subtle">
           Repositories
         </h3>
+        {visibleRepositories.length === 0 && (
+          <p className="text-caption text-fg-subtle">
+            None of the repositories Delta knows match.
+          </p>
+        )}
         <ul className="space-y-0.5">
-          {repositories.map((repo) => (
+          {visibleRepositories.map((repo) => (
             <li key={repo.identity_key}>
               <RepoRow
                 repo={repo}
@@ -234,6 +353,8 @@ export function RepositoryTab() {
           </ul>
         </section>
       )}
+
+      {githubSection}
     </div>
   );
 }

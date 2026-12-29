@@ -8,7 +8,11 @@ import {
   type ReactNode,
 } from 'react';
 import { threadAncestry, type ThreadId } from '@delta/model';
-import type { Message, Thread } from '@delta/wire-gen';
+import type {
+  AgentSettingsConfirmation as PendingAgentSettings,
+  Message,
+  Thread,
+} from '@delta/wire-gen';
 import { useThreadMessagesQuery } from '@delta/api-client';
 import { Badge, Panel } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
@@ -92,6 +96,12 @@ export interface TranscriptPaneProps {
    * alongside it. Shows how far the clone has got (see `PreparationNotice`).
    */
   preparing?: PreparingSession | null;
+  /**
+   * Set while the focused starting session waits for the user to confirm the
+   * agent settings its branch changes (its row's
+   * `agent_settings_confirmation`; see `AgentSettingsConfirmation`).
+   */
+  agentSettingsConfirmation?: PendingAgentSettings | null;
   /** True for the new-session composer state (no session/thread exists yet). */
   newSession?: boolean;
   /**
@@ -167,6 +177,7 @@ export function TranscriptPane({
   readOnly,
   spawning = false,
   preparing = null,
+  agentSettingsConfirmation = null,
   newSession = false,
   workdirMandatory = false,
   paneToggleButton = null,
@@ -645,6 +656,7 @@ export function TranscriptPane({
         readOnly={readOnly}
         spawning={spawning}
         preparing={preparing}
+        agentSettingsConfirmation={agentSettingsConfirmation}
         hooksUnreachable={hooksUnreachable}
         closedReason={closedReason}
         composerMode={composerMode}

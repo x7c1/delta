@@ -4,5 +4,7 @@
 
 mod list_pull_requests;
 
+pub(in crate::interactor) use list_pull_requests::GITHUB_HOST;
+
 #[cfg(test)]
 mod tests;

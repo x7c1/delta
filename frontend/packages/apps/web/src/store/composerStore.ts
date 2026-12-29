@@ -54,6 +54,17 @@ export interface ComposerState {
    */
   newSessionWorkdirSource: NewSessionWorkdirSource;
   /**
+   * The GitHub repository picked on the Repository tab to start the session
+   * in, when it was picked from GitHub's list rather than from the clones
+   * Delta knows — or `null`. Exactly one of it and
+   * {@link ComposerState.newSessionWorkdir} is set once something is picked:
+   * picking a repository clears the workdir, and every workdir pick clears the
+   * repository. The send then names `repository` instead of `workdir`, and the
+   * server starts the session in a worktree of its own clone of it, cloning it
+   * first when there is none. Session-only, like the workdir.
+   */
+  newSessionRepository: NewSessionRepositoryPick | null;
+  /**
    * Whether the new session should start in a fresh git worktree of the
    * selected `newSessionWorkdir`. Only meaningful when that directory is a git
    * repository (the picker hides the toggle otherwise). Default OFF, in which
@@ -160,6 +171,12 @@ export interface ComposerState {
    * first would momentarily reset the worktree state it then has to set again.
    */
   setNewSessionWorkdirFromPr: (workdir: string, pr: PullRequest) => void;
+  /**
+   * Commit a GitHub repository pick from the Repository tab (see
+   * {@link ComposerState.newSessionRepository}): clears the workdir, its
+   * provenance and the worktree choices, which belong to a directory.
+   */
+  setNewSessionRepository: (repository: NewSessionRepositoryPick) => void;
   setNewSessionWorktreeEnabled: (enabled: boolean) => void;
   setNewSessionWorktreeStartPoint: (startPoint: WorktreeStartPointSelection) => void;
   /**
@@ -202,6 +219,21 @@ export interface ComposerState {
    * default. Used wherever the new-session compose state is left.
    */
   resetNewSessionProvider: () => void;
+}
+
+/**
+ * A GitHub repository picked to start a session in (see
+ * {@link ComposerState.newSessionRepository}), with what the composer needs to
+ * say before sending: whether Delta already has a clone of it, and how large it
+ * is, for the notice that the first setup of a large one takes a while.
+ */
+export interface NewSessionRepositoryPick {
+  owner: string;
+  name: string;
+  /** GitHub's `diskUsage` for it, in KB. */
+  diskUsageKb: number;
+  /** Whether Delta already has a clone of it, so starting needs none. */
+  hasLocalClone: boolean;
 }
 
 /**
@@ -297,6 +329,7 @@ export const useComposerStore = create<ComposerState>()(
       branchOrigin: null,
       newSessionWorkdir: null,
       newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
+      newSessionRepository: null,
       newSessionWorktreeEnabled: false,
       newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
       newSessionLaunchOptionIds: [],
@@ -323,10 +356,12 @@ export const useComposerStore = create<ComposerState>()(
         // (the new directory may not be a git repo, and its branches differ), so
         // reset the worktree state back to its defaults alongside the workdir.
         // The provenance resets with it: this path is only ever a directory
-        // pick (or a clear), so a stale `pr` provenance must not outlive it.
+        // pick (or a clear), so a stale `pr` provenance must not outlive it,
+        // nor a repository picked from GitHub.
         set({
           newSessionWorkdir: workdir,
           newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
+          newSessionRepository: null,
           newSessionWorktreeEnabled: false,
           newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
         }),
@@ -337,6 +372,7 @@ export const useComposerStore = create<ComposerState>()(
         // mode) so resuming a PR's work simply attaches to its branch.
         set({
           newSessionWorkdir: workdir,
+          newSessionRepository: null,
           newSessionWorkdirSource: {
             kind: 'pr',
             url: pr.url,
@@ -350,6 +386,15 @@ export const useComposerStore = create<ComposerState>()(
             kind: 'use_remote_branch',
             name: pr.head_ref,
           },
+        }),
+
+      setNewSessionRepository: (repository) =>
+        set({
+          newSessionWorkdir: null,
+          newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
+          newSessionRepository: repository,
+          newSessionWorktreeEnabled: false,
+          newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
         }),
 
       setNewSessionWorktreeEnabled: (enabled) =>

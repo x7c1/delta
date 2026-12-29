@@ -205,6 +205,14 @@ pub enum Error {
     #[error("invalid repository reference: {0}")]
     InvalidRepositoryRef(String),
 
+    /// A repository looked up on GitHub (`owner/repo`, the payload) that GitHub
+    /// does not show this account: it does not exist, or the account cannot
+    /// see it (GitHub answers `NOT_FOUND` for both). Surfaced as `404` with a
+    /// stable code, so the Repository tab says so and suggests checking `gh`'s
+    /// access rather than reporting a failure.
+    #[error("{0} was not found on GitHub, or this account cannot see it")]
+    GithubRepositoryNotFound(String),
+
     /// The path Delta's clone of a repository takes in Delta's home
     /// (`<home>/repos/<owner>/<repo>`) is occupied by something that is not a
     /// git workspace (no `.git` under it), so it is neither a clone Delta can

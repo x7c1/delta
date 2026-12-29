@@ -41,4 +41,25 @@ describe('newSessionSendBody', () => {
     const body = newSessionSendBody('hi', bare);
     expect(body).not.toHaveProperty('pull_request_number');
   });
+
+  it('names the repository, and its trust only when the user confirmed it', () => {
+    const fromRepository: NewSessionLaunch = {
+      repository: { owner: 'x7c1', name: 'big' },
+      launchOptionIds: [],
+      provider: 'claude',
+      worktree: null,
+      pullRequestNumber: null,
+    };
+    expect(newSessionSendBody('hi', fromRepository)).toEqual({
+      new_session: true,
+      text: 'hi',
+      repository: { owner: 'x7c1', name: 'big' },
+    });
+    expect(newSessionSendBody('hi', fromRepository, null, true)).toEqual({
+      new_session: true,
+      text: 'hi',
+      repository: { owner: 'x7c1', name: 'big' },
+      repository_trust_confirmed: true,
+    });
+  });
 });
