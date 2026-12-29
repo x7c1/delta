@@ -5,7 +5,7 @@ import Elk, {
   type ElkNode,
   type LayoutOptions,
 } from 'elkjs/lib/elk-api.js';
-import { LABEL_CLEARANCE, labelOf } from './edgeLabels';
+import { LABEL_CLEARANCE, labelBoxOf } from './edgeLabels';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, GraphEdge, GraphNode, PlacedGraph } from './graph';
 import { layoutWithGroups, type PlacedGroup } from './groupLayout';
@@ -465,7 +465,7 @@ export async function elkLayout(
         id,
         from,
         to,
-        label: labelOf(sizes, id, 'from'),
+        labelBox: labelBoxOf(sizes, id, 'from'),
       })),
     },
     limit,
@@ -490,7 +490,7 @@ async function placeGraph(
   limit: TimeLimit | null,
   overrides: LayoutOptions = {},
 ): Promise<PlacedGraph> {
-  const labelled = graph.edges.some(({ label }) => label !== undefined);
+  const labelled = graph.edges.some(({ labelBox }) => labelBox !== undefined);
   const options = { ...BASE_OPTIONS, ...overrides, ...(labelled ? LABELLED_OPTIONS : {}) };
   const holding = new Set(graph.nodes.flatMap(({ parent }) => parent ?? []));
   const children: ElkNode[] = [];
@@ -548,19 +548,19 @@ async function placeGraph(
 }
 
 /** The room for the label of `edge`, on the edge and near the end it is to be read from. */
-function elkLabel({ id, label }: GraphEdge): ElkLabel {
-  const { width, height } = label?.size ?? NO_LABEL;
+function elkLabel({ id, labelBox }: GraphEdge): ElkLabel {
+  const { width, height } = labelBox?.size ?? NO_LABEL;
   return {
     id: `label:${id}`,
     // ELK leaves out a label with no text.
     text: id,
-    width: label === undefined ? width : width + 2 * LABEL_CLEARANCE,
+    width: labelBox === undefined ? width : width + 2 * LABEL_CLEARANCE,
     height,
     layoutOptions: {
       'elk.edgeLabels.inline': 'true',
       'elk.edgeLabels.placement': 'CENTER',
       'elk.layered.edgeLabels.centerLabelPlacementStrategy':
-        label?.near === 'to' ? 'HEAD_LAYER' : 'TAIL_LAYER',
+        labelBox?.near === 'to' ? 'HEAD_LAYER' : 'TAIL_LAYER',
     },
   };
 }

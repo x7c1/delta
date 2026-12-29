@@ -1,6 +1,6 @@
 import type { Board, BoardLane } from '@delta/wire-gen';
 import { backEdges } from './backEdges';
-import { labelOf } from './edgeLabels';
+import { labelBoxOf } from './edgeLabels';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, GraphNode, PlacedGraph } from './graph';
 import { GROUP_HEADER, NAME_INSET, placeName } from './groupName';
@@ -94,7 +94,7 @@ export async function layoutWithGroups(
       id,
       from: grids.has(memberOf(from)) ? exitId(id) : nodeId(from),
       to: grids.has(memberOf(to)) ? entryId(id) : nodeId(to),
-      label: labelOf(sizes, id, turned.has(id) ? 'to' : 'from'),
+      labelBox: labelBoxOf(sizes, id, turned.has(id) ? 'to' : 'from'),
     }));
   const inside: GraphNode[] = [
     ...board.nodes.flatMap(({ id }) =>

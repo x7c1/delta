@@ -18,14 +18,14 @@ const LABEL_GAP = 2;
 const LABEL_STEP = 4;
 
 /**
- * The label of the edge `id` as a graph to lay out has it, if it has one.
+ * The box of the label of the edge `id` as a graph to lay out has it, if it has one.
  * `near` is the end of the graph's edge that the board's edge starts at.
  */
-export function labelOf(
+export function labelBoxOf(
   sizes: BoardSizes,
   id: string,
   near: 'from' | 'to',
-): GraphEdge['label'] {
+): GraphEdge['labelBox'] {
   const size = sizes.edgeLabels.get(id);
   return size === undefined ? undefined : { size, near };
 }
@@ -56,7 +56,7 @@ interface Place {
  * sides of it ({@link LABEL_LEAD}): then it is plain which edge it is on. Of the
  * good places it takes the one nearest the start of the route, where a reader who
  * follows the edge comes from. The layout keeps room for such a place where it
- * can (see `GraphEdge.label`).
+ * can (see `GraphEdge.labelBox`).
  *
  * Labels are placed one by one, and none goes where it would overlap a node, a
  * group's name or a label placed before it (within {@link LABEL_GAP}). On a board
