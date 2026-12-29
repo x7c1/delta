@@ -39,3 +39,47 @@ pub(super) async fn closed_session(
     assert!(ix.bound_pane(&session.id).await.is_none(), "starts closed");
     session.id
 }
+
+/// A Delta home on disk, holding clones at `<home>/repos/<owner>/<repo>`.
+pub(super) struct DeltaHome {
+    dir: tempfile::TempDir,
+}
+
+impl DeltaHome {
+    pub(super) fn new() -> Self {
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    /// The home's path, as the interactor is given it.
+    pub(super) fn path(&self) -> String {
+        self.dir.path().to_string_lossy().into_owned()
+    }
+
+    /// Create a clone (a directory with `.git`) at
+    /// `<home>/repos/<owner>/<repo>`, returning its resolved path — the path
+    /// the removal reports.
+    pub(super) fn clone(&self, owner: &str, repo: &str) -> String {
+        let path = self.dir.path().join("repos").join(owner).join(repo);
+        std::fs::create_dir_all(path.join(".git")).unwrap();
+        canonical(&path)
+    }
+}
+
+/// `path`, resolved.
+pub(super) fn canonical(path: &std::path::Path) -> String {
+    std::fs::canonicalize(path)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The parent directory of `path`.
+pub(super) fn parent_of(path: &str) -> String {
+    std::path::Path::new(path)
+        .parent()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
+}

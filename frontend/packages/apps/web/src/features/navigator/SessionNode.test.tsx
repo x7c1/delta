@@ -642,7 +642,7 @@ describe('SessionNode kebab menu', () => {
     server.use(
       http.delete<{ id: string }>('*/api/sessions/:id', ({ params }) => {
         removed(params.id);
-        return new HttpResponse(null, { status: 204 });
+        return HttpResponse.json({ removed: [], kept: [] });
       }),
     );
     renderNode({ item: { ...item, open: false } });
@@ -664,7 +664,7 @@ describe('SessionNode kebab menu', () => {
     server.use(
       http.delete(
         '*/api/sessions/:id',
-        () => new HttpResponse(null, { status: 204 }),
+        () => HttpResponse.json({ removed: [], kept: [] }),
       ),
     );
     renderNode({ item: { ...item, open: false } });
@@ -683,6 +683,71 @@ describe('SessionNode kebab menu', () => {
           detail:
             'Its worktree and branch were removed only if Delta created them and they held no uncommitted or unmerged work; anything that did is kept.',
         },
+      ]),
+    );
+  });
+
+  it('names a removed clone of Delta\'s in the removal notice', async () => {
+    server.use(
+      http.delete('*/api/sessions/:id', () =>
+        HttpResponse.json({
+          removed: [
+            { kind: 'worktree', target: '/home/u/.delta/worktrees/x7c1-delta-sess-1' },
+            { kind: 'clone', target: '/home/u/.delta/repos/x7c1/delta' },
+            { kind: 'trust_entry', target: '/home/u/.delta/repos/x7c1/delta' },
+          ],
+          kept: [],
+        }),
+      ),
+    );
+    renderNode({ item: { ...item, open: false } });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Session actions for/ }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+
+    await waitFor(() =>
+      expect(useNotificationStore.getState().notifications).toEqual([
+        expect.objectContaining({
+          title: 'Session removed',
+          detail: expect.stringMatching(/kept\. Removed the clone of x7c1\/delta\.$/),
+        }),
+      ]),
+    );
+  });
+
+  it('names a kept clone of Delta\'s with why in the removal notice', async () => {
+    server.use(
+      http.delete('*/api/sessions/:id', () =>
+        HttpResponse.json({
+          removed: [],
+          kept: [
+            {
+              session_id: item.session.id,
+              kind: 'clone',
+              target: '/home/u/.delta/repos/x7c1/delta',
+              reason: 'unpushed_commits',
+              detail: null,
+            },
+          ],
+        }),
+      ),
+    );
+    renderNode({ item: { ...item, open: false } });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Session actions for/ }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+
+    await waitFor(() =>
+      expect(useNotificationStore.getState().notifications).toEqual([
+        expect.objectContaining({
+          detail: expect.stringMatching(
+            /kept\. Kept the clone of x7c1\/delta at \/home\/u\/\.delta\/repos\/x7c1\/delta: it has commits not pushed to any remote\.$/,
+          ),
+        }),
       ]),
     );
   });

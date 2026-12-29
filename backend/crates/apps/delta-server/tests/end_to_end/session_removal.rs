@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use serde_json::{json, Value};
+use serde_json::json;
 
 use crate::support::{build_app, delete, get, listed_session_ids, post_json};
 
@@ -58,10 +58,14 @@ async fn removing_a_closed_session_deletes_it_and_its_rows() {
     // is sent after it subscribes.
     let mut events = state.subscribe();
     let (status, body) = delete(&app, &format!("/api/sessions/{session_id}")).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    assert_eq!(body, Value::Null, "a 204 carries no body");
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        json!({ "removed": [], "kept": [] }),
+        "a session in a plain directory left nothing of Delta's on disk to report"
+    );
 
-    // Every other tab is still rendering the card, and the `204` reaches only
+    // Every other tab is still rendering the card, and the answer reaches only
     // the tab that asked: this event is what tells the rest to drop it.
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(1), events.recv())

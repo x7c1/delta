@@ -103,7 +103,25 @@ reason?: string,
  * `reason` is prose to display, not something to match on — so a
  * client that words the two differently branches here.
  */
-cancelled: boolean, } | { "kind": "assistant_streaming", session_id: string, thread_id: number, message_id: string, index: number, 
+cancelled: boolean, } | { "kind": "preparation_progress", session_id: string, 
+/**
+ * The repository being cloned (`x7c1` in `x7c1/delta`).
+ */
+repo_owner: string, 
+/**
+ * (`delta` in `x7c1/delta`).
+ */
+repo_name: string, 
+/**
+ * The phase git reports, in git's own words: `Receiving objects`,
+ * `Resolving deltas`, `Updating files`, …
+ */
+phase: string, 
+/**
+ * How far through `phase`, in percent. Absent from the frame when git
+ * reports none for it.
+ */
+percent?: number, } | { "kind": "assistant_streaming", session_id: string, thread_id: number, message_id: string, index: number, 
 /**
  * `final` is a Rust keyword, so the field is `is_final` here while the
  * wire key stays `final` (the client accumulates until it is `true`).

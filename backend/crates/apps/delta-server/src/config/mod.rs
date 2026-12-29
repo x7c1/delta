@@ -14,6 +14,13 @@
 //! `DELTA_IDENTIFIER` — and the test harnesses point `DELTA_DATA_DIR` at their
 //! run directory.
 //!
+//! Outside the data directory, **Delta's home** (`DELTA_HOME`, default
+//! `$HOME/.delta`) holds Delta's own clones (`<home>/repos/<owner>/<repo>`)
+//! and the per-session worktrees (`<home>/worktrees`). `DELTA_WORKTREE_BASE`
+//! moves the worktrees alone; the clones stay under the home. `make dev` sets
+//! `DELTA_HOME` to `~/.delta-dev`, so its clones and worktrees never mix with
+//! the installed app's.
+//!
 //! The server boots fine when no tmux session exists yet: a session is created
 //! lazily by the first new-session `POST /api/sends`, so none of these need a
 //! live session at startup.
@@ -33,7 +40,7 @@ pub mod hook_state;
 use hook_state::{HookStateError, HookStateFile};
 
 mod home_paths;
-use home_paths::{default_data_dir, default_worktree_base, transcript_root};
+use home_paths::{default_data_dir, default_home, transcript_root, worktree_base_under};
 
 mod launch;
 use launch::launch_from_vars;
@@ -184,10 +191,12 @@ fn config_from_vars_for(
     let identifier = identifier
         .or_else(|| non_empty("DELTA_IDENTIFIER"))
         .unwrap_or_else(|| DEFAULT_IDENTIFIER.to_owned());
+    let delta_home = non_empty("DELTA_HOME").unwrap_or_else(|| default_home(home.clone()));
     Config {
         data_dir: data_dir_from_vars(&var, &identifier),
-        worktree_base: text("DELTA_WORKTREE_BASE")
-            .unwrap_or_else(|| default_worktree_base(home.clone())),
+        worktree_base: non_empty("DELTA_WORKTREE_BASE")
+            .unwrap_or_else(|| worktree_base_under(&delta_home)),
+        home: delta_home,
         tmux_socket: non_empty("DELTA_TMUX_SOCKET").unwrap_or_else(|| identifier.clone()),
         identifier,
         hook_secret_from_env: secrets
@@ -249,21 +258,18 @@ fn release_feed_url(value: Option<String>, origin: BuildOrigin) -> Option<String
     }
 }
 
-/// `~/.delta` when `worktree_base` is the default `~/.delta/worktrees`: the
-/// directory erasing everything also removes once it is empty. `None` for a
-/// base the user chose (`DELTA_WORKTREE_BASE`), whose parent is theirs.
-pub(crate) fn default_worktree_base_parent(worktree_base: &str) -> Option<String> {
-    default_base_parent(worktree_base, std::env::var_os("HOME"))
-}
-
-fn default_base_parent(worktree_base: &str, home: Option<OsString>) -> Option<String> {
-    let default = default_worktree_base(home);
-    if worktree_base != default {
-        return None;
-    }
-    std::path::Path::new(&default)
-        .parent()
-        .map(|parent| parent.to_string_lossy().into_owned())
+/// Delta's home ([`Config::home`]) when the worktree base is the default one
+/// under it (`<home>/worktrees`): the directory erasing everything also
+/// removes once it is empty. `None` when `DELTA_WORKTREE_BASE` moved the
+/// worktrees elsewhere, so the home is not the worktrees' parent.
+///
+/// The home may still hold Delta's clones (`<home>/repos`), which erasing does
+/// not remove; it only ever removes an empty home, so a home holding them
+/// stays.
+pub(crate) fn erasable_home(config: &Config) -> Option<String> {
+    let default_base = worktree_base_under(&config.home);
+    (std::path::Path::new(&config.worktree_base) == std::path::Path::new(&default_base))
+        .then(|| config.home.clone())
 }
 
 /// Give `config` the hook secret kept in its data directory, and return the

@@ -5,7 +5,8 @@ use async_trait::async_trait;
 
 use crate::error::Result;
 use crate::ports::{
-    BranchDeletion, RemoteBranches, WorktreeInspection, WorktreeRemoval, WorktreeStartPoint,
+    BranchDeletion, CloneWork, RemoteBranches, WorktreeInspection, WorktreeRemoval,
+    WorktreeStartPoint,
 };
 
 /// Detects git repositories, and creates and removes per-session git worktrees.
@@ -293,6 +294,20 @@ pub trait GitWorktree: Send + Sync {
     /// [`Self::remove_worktree`]. The worktree's branch is left alone. Any
     /// failure is an error.
     async fn force_remove_worktree(&self, repo_root: &str, path: &str) -> Result<()>;
+
+    /// The work in the clone at `path` that keeps Delta from removing it, or
+    /// `None` when it holds none.
+    ///
+    /// Runs `git worktree prune` in the clone first, then checks, in this
+    /// order, and answers the first that finds work: a worktree besides the
+    /// clone itself (`git worktree list --porcelain`,
+    /// [`CloneWork::Worktree`]), uncommitted changes (`git status
+    /// --porcelain`, untracked files included, [`CloneWork::Uncommitted`]),
+    /// commits on no remote (`git rev-list --branches --not --remotes`,
+    /// [`CloneWork::UnpushedCommits`]) and a stash (`git stash list`,
+    /// [`CloneWork::Stash`]). Changes nothing but the pruned worktree entries.
+    /// Any git failure is an error.
+    async fn clone_work(&self, path: &str) -> Result<Option<CloneWork>>;
 }
 
 #[async_trait]
@@ -425,5 +440,9 @@ impl GitWorktree for Box<dyn GitWorktree> {
 
     async fn force_remove_worktree(&self, repo_root: &str, path: &str) -> Result<()> {
         (**self).force_remove_worktree(repo_root, path).await
+    }
+
+    async fn clone_work(&self, path: &str) -> Result<Option<CloneWork>> {
+        (**self).clone_work(path).await
     }
 }

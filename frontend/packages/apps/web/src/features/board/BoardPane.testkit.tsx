@@ -1,5 +1,5 @@
 import { expect, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { SetupServer } from 'msw/node';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SESSION_ID } from '@delta/api-mocks';
@@ -8,13 +8,19 @@ import type { Board, BoardChangeAuthor, BoardOp, BoardOpsRequest } from '@delta/
 import { ApiProvider } from '../../data/apiContext';
 import { applySessionEvent } from '../../data/applySessionEvent';
 import { BoardPane } from './BoardPane';
-import { layout } from './layout';
+import { LAYOUT_TIMEOUT_MS, layout } from './layout';
 
 /**
  * What the board pane's tests share: a board to show, the browser APIs jsdom
  * lacks, rendering the pane against the mock backend, and delivering the
  * `board_changed` event `/ws` would.
  */
+
+// A board is drawn only once its layout is done, which on a machine busy with
+// other suites can take longer than the testing library's default second.
+// Waiting as long as the layout itself is allowed keeps the board's tests from
+// failing on load alone; it changes no assertion.
+configure({ asyncUtilTimeout: LAYOUT_TIMEOUT_MS });
 
 /**
  * A board of one node per label (`n0`, `n1`, …), the first with a note, and

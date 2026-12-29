@@ -18,6 +18,11 @@ worktrees: Array<string>,
  */
 branches: Array<string>, 
 /**
+ * Delta's own clones removed because no session used them any more and
+ * they held no work, by path.
+ */
+clones: Array<string>, 
+/**
  * The data directory. Once it has stopped — after this response is sent —
  * the server deletes Delta's files in it, and the directory itself only
  * when nothing else is left in it.

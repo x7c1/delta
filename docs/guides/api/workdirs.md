@@ -212,8 +212,11 @@ filtered out (lazy GC), and a repository drained of every clone disappears with
 them. Sessions launched outside any git repository do not contribute — those
 surface in [`GET /api/workdir/recent`](#get-apiworkdirrecent) instead. Each call
 also probes the direct children of every registered
-[clone root](#get-apiclone-roots), so a clone the user has never launched a
-session in still appears.
+[clone root](#get-apiclone-roots), and every `<home>/repos/<owner>/<repo>`
+holding a `.git` under Delta's home (`DELTA_HOME`, default `~/.delta`;
+dot-directories ignored), so a clone the user has never launched a session in
+still appears. Delta's home is not a clone root and is not listed by
+[`GET /api/clone-roots`](#get-apiclone-roots).
 
 The session-derived side is capped and not paged: only the 20 most recently
 active repository roots contribute, and within each root at most 5 user-picked

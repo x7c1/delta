@@ -4,7 +4,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { createHandlers, MOCK_DATA_DIR, MOCK_WORKTREE_BASE } from '@delta/api-mocks';
-import type { StorageWorktree, StorageWorktreeBranch } from '@delta/wire-gen';
+import type { EraseResponse, StorageWorktree, StorageWorktreeBranch } from '@delta/wire-gen';
 import { EraseBlock } from './EraseBlock';
 import { renderWithApi } from './testSupport';
 
@@ -172,6 +172,39 @@ describe('EraseBlock', () => {
     );
     expect(within(page).getByRole('status')).toHaveTextContent(
       'Delta has stopped. Close this tab.',
+    );
+  });
+
+  it('names the clones of Delta\'s the erase removed and kept', async () => {
+    const report: EraseResponse = {
+      removed: {
+        sessions: 1,
+        worktrees: [],
+        branches: [],
+        clones: ['/home/u/.delta/repos/x7c1/delta'],
+        data_dir: MOCK_DATA_DIR,
+      },
+      kept: [
+        {
+          session_id: null,
+          kind: 'clone',
+          target: '/home/u/.delta/repos/x7c1/other',
+          reason: 'dirty',
+          detail: null,
+        },
+      ],
+    };
+    server.use(http.post('*/api/storage/erase', () => HttpResponse.json(report)));
+    renderWithApi(<EraseBlock active />);
+
+    confirmErase();
+
+    const page = await screen.findByTestId('erased-page');
+    expect(within(page).getByTestId('erased-removed-clones')).toHaveTextContent(
+      'Removed the clone of x7c1/delta.',
+    );
+    expect(within(page).getByTestId('erased-kept')).toHaveTextContent(
+      'Kept the clone of x7c1/other at /home/u/.delta/repos/x7c1/other: it has uncommitted changes.',
     );
   });
 

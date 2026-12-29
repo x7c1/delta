@@ -1,4 +1,4 @@
-//! A session whose launch failed.
+//! A session whose launch failed, and one still preparing to launch.
 
 use super::*;
 
@@ -82,6 +82,45 @@ fn spawn_failed_marks_a_launch_the_user_cancelled() {
             "pane_token": "delta-1",
             "reason": "closed while starting",
             "cancelled": true,
+        }),
+    );
+}
+
+/// A preparing session's clone progress carries the repository and git's own
+/// phase; a phase git reports no percentage for leaves the key out.
+#[test]
+fn preparation_progress_serializes_with_the_phase_and_an_optional_percent() {
+    assert_eq!(
+        json(&WireSessionEvent::PreparationProgress {
+            session_id: "sess-1".into(),
+            repo_owner: "x7c1".into(),
+            repo_name: "delta".into(),
+            phase: "Receiving objects".into(),
+            percent: Some(45),
+        }),
+        serde_json::json!({
+            "kind": "preparation_progress",
+            "session_id": "sess-1",
+            "repo_owner": "x7c1",
+            "repo_name": "delta",
+            "phase": "Receiving objects",
+            "percent": 45,
+        }),
+    );
+    assert_eq!(
+        json(&WireSessionEvent::PreparationProgress {
+            session_id: "sess-1".into(),
+            repo_owner: "x7c1".into(),
+            repo_name: "delta".into(),
+            phase: "Counting objects".into(),
+            percent: None,
+        }),
+        serde_json::json!({
+            "kind": "preparation_progress",
+            "session_id": "sess-1",
+            "repo_owner": "x7c1",
+            "repo_name": "delta",
+            "phase": "Counting objects",
         }),
     );
 }

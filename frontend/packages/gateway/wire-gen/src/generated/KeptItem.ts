@@ -3,17 +3,19 @@ import type { DiskItemKind } from "./DiskItemKind";
 import type { KeepReason } from "./KeepReason";
 
 /**
- * A worktree, branch or trust entry that removing a session, or erasing
- * everything, kept on disk, and why.
+ * A worktree, branch, trust entry or clone that removing a session, or
+ * erasing everything, kept on disk, and why.
  */
 export type KeptItem = { 
 /**
  * The removed session the item belonged to; `null` for a leftover
- * directory under the worktree base, which belongs to no session.
+ * directory under the worktree base, or a clone erasing everything kept,
+ * which belong to no session.
  */
 session_id: string | null, kind: DiskItemKind, 
 /**
- * The worktree's path, the branch's name, or the trusted directory.
+ * The worktree's or clone's path, the branch's name, or the trusted
+ * directory.
  */
 target: string, reason: KeepReason, 
 /**

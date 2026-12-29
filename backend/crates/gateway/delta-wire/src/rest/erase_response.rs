@@ -27,6 +27,7 @@ impl WireEraseResponse {
             sessions: u32::try_from(report.removed_sessions.len()).unwrap_or(u32::MAX),
             worktrees: report.removed_worktrees().map(str::to_owned).collect(),
             branches: report.removed_branches().map(str::to_owned).collect(),
+            clones: report.removed_clones().map(str::to_owned).collect(),
             data_dir: data_dir.into(),
         };
         let kept = report
@@ -54,6 +55,8 @@ mod tests {
                 DiskItem::TrustEntry("/w/a".into()),
                 DiskItem::Branch("delta-a".into()),
                 DiskItem::Worktree("/w/left".into()),
+                DiskItem::Clone("/h/repos/x7c1/delta".into()),
+                DiskItem::TrustEntry("/h/repos/x7c1/delta".into()),
             ],
             kept: vec![SessionKeptItem {
                 session_id: SessionId::from("b"),
@@ -62,10 +65,16 @@ mod tests {
                     reason: KeepReason::Unmerged,
                 },
             }],
-            kept_leftovers: vec![KeptItem {
-                item: DiskItem::Worktree("/w/dirty".into()),
-                reason: KeepReason::Dirty,
-            }],
+            kept_leftovers: vec![
+                KeptItem {
+                    item: DiskItem::Worktree("/w/dirty".into()),
+                    reason: KeepReason::Dirty,
+                },
+                KeptItem {
+                    item: DiskItem::Clone("/h/repos/x7c1/other".into()),
+                    reason: KeepReason::UnpushedCommits,
+                },
+            ],
         };
 
         let value = serde_json::to_value(WireEraseResponse::new(report, "/data")).unwrap();
@@ -77,6 +86,7 @@ mod tests {
                     "sessions": 2,
                     "worktrees": ["/w/a", "/w/left"],
                     "branches": ["delta-a"],
+                    "clones": ["/h/repos/x7c1/delta"],
                     "data_dir": "/data",
                 },
                 "kept": [
@@ -92,6 +102,13 @@ mod tests {
                         "kind": "worktree",
                         "target": "/w/dirty",
                         "reason": "dirty",
+                        "detail": null,
+                    },
+                    {
+                        "session_id": null,
+                        "kind": "clone",
+                        "target": "/h/repos/x7c1/other",
+                        "reason": "unpushed_commits",
                         "detail": null,
                     },
                 ],

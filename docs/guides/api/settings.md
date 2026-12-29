@@ -982,16 +982,23 @@ In order:
    [`DELETE /api/sessions/{id}`](sessions.md#delete-apisessionsid) removes one: a
    clean worktree Delta created goes, one with uncommitted or untracked changes
    is kept; a `delta-<id>` branch is deleted when merged, and an unmerged one,
-   or a branch Delta did not create, is kept. Sessions that shared a worktree
-   are settled once all of them are removed, as
+   or a branch Delta did not create, is kept; Delta's clone a session worked
+   from goes once no session uses it and it holds no work. Sessions that shared
+   a worktree or a clone are settled once all of them are removed, as
    [the bulk removal](sessions.md#post-apisessionsprune) settles them, so the
    first one's merged branch goes too.
 4. Every directory left under the worktree base is removed as
    [`DELETE /api/storage/worktrees`](#delete-apistorageworktrees) removes one
    without `force`: a clean worktree git knows goes, a dirty one or one git does
-   not know is kept. Their branches are never touched. The worktree base is then
-   removed when it is empty, and so is `~/.delta` when the base is the default
-   `~/.delta/worktrees`.
+   not know is kept. Their branches are never touched.
+   Then every clone left under Delta's home (`<home>/repos/<owner>/<repo>`) is
+   removed when it holds no work, under the same checks a session's removal
+   makes ([`DELETE /api/sessions/{id}`](sessions.md#delete-apisessionsid)), with
+   its trust entry and an owner directory it empties; one holding work is kept.
+   The worktree base is then removed when it is empty, and so is Delta's home
+   (`DELTA_HOME`, default `~/.delta`), with its emptied `repos/`, when it is
+   empty and the base is the default `<home>/worktrees`. A home still holding a
+   kept clone stays.
 5. The `~/.claude.json` trust entry goes with each removed worktree; the file
    itself is Claude Code's and is never deleted.
 6. In the data directory, `settings/`, `tmux.conf`, `updates/`, the migration
@@ -1012,6 +1019,7 @@ In order:
       "sessions": 12,
       "worktrees": ["/home/u/.delta/worktrees/x7c1-delta-0198c0df-…"],
       "branches": ["delta-0198c0df-…"],
+      "clones": ["/home/u/.delta/repos/x7c1/delta"],
       "data_dir": "/home/u/.local/share/io.github.x7c1.delta"
     },
     "kept": [
@@ -1034,12 +1042,13 @@ In order:
   ```
 
   `removed.worktrees` lists the removed sessions' worktrees, then the leftovers;
+  `removed.clones` lists Delta's removed clones;
   `removed.data_dir` is the data directory step 8 empties after this response.
   `kept` is shaped as the bulk session removal's
   ([sessions.md](sessions.md#post-apisessionsprune)): the items a removed session
-  kept carry its `session_id`, a leftover under the worktree base carries
-  `null`, and `reason` may also be `not_registered` (git does not know the
-  directory as a worktree). A failure on one item never fails the erase: it is
+  kept carry its `session_id`, a leftover under the worktree base or a clone
+  kept in step 4 carries `null`, and `reason` may also be `not_registered` (git
+  does not know the directory as a worktree). A failure on one item never fails the erase: it is
   logged, and the item is kept with `reason: "failed"`.
 - **409** — an erase is already running, or has run and the server is stopping
   (`code: "erase_in_progress"`); nothing is done twice.

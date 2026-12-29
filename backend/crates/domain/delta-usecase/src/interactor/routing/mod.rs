@@ -12,6 +12,7 @@ mod commands;
 mod enqueue_send;
 mod erase_everything;
 mod hooks;
+mod new_session_from_repository;
 mod permissions;
 mod prune_sessions;
 mod queries;

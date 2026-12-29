@@ -1,20 +1,23 @@
 //! Erasing everything Delta created on this machine that holds no work: every
-//! session, Delta's tmux server, and the worktrees under the worktree base.
+//! session, Delta's tmux server, the worktrees under the worktree base, and
+//! Delta's clones under its home.
 
 use delta_model::{SessionId, SessionStatus};
 use delta_time::Instant;
 
 use crate::erase_report::EraseReport;
 use crate::error::{Error, Result};
+use crate::interactor::repository::repos_dir;
 use crate::interactor::Interactor;
 use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
 use crate::session_prune::{PruneCriteria, SkipReason};
-use crate::session_removal::{DiskItem, KeepReason, KeptItem};
+use crate::session_removal::{DiskItem, KeepReason, KeptItem, SessionRemoval};
 use crate::with_causes;
 
 /// Every row status, so the session listing below takes every stored session.
-const EVERY_STATUS: [SessionStatus; 4] = [
+const EVERY_STATUS: [SessionStatus; 5] = [
     SessionStatus::Spawning,
+    SessionStatus::Preparing,
     SessionStatus::Active,
     SessionStatus::Ended,
     SessionStatus::Failed,
@@ -52,9 +55,18 @@ where
     ///    `InteractorCore::remove_worktree_dir` without `force`: a clean worktree git
     ///    knows goes (with its trust entry), a dirty or unregistered one is
     ///    kept. Their branches are never touched, and a worktree a removed
-    ///    session already kept is not reported twice. The worktree base itself is
-    ///    then removed when it is empty, and so is `base_parent` (the transport
-    ///    passes `~/.delta` when the base is the default `~/.delta/worktrees`).
+    ///    session already kept is not reported twice.
+    /// 5. Every clone under Delta's home (`<home>/repos/<owner>/<repo>`) goes
+    ///    through the clone step of a removal
+    ///    (`InteractorCore::remove_unused_delta_clone`): one that holds no work
+    ///    is removed, with its trust entry and an owner directory it leaves
+    ///    empty; one that does is kept, in [`EraseReport::kept_leftovers`]
+    ///    with the reason. A clone a removed session already removed or kept
+    ///    is not considered twice.
+    /// 6. The worktree base is removed when it is empty, and so is `home` (the
+    ///    transport passes Delta's home when the base is the default
+    ///    `<home>/worktrees`), its emptied `repos/` first. A home that still
+    ///    holds anything — a kept clone included — stays.
     ///
     /// Nothing here fails the erase for one item: a session that vanished
     /// meanwhile is skipped, and every other failure is logged at `warn` and
@@ -65,11 +77,7 @@ where
     ///
     /// The events closing the sessions produced are not returned: the server
     /// stops right after this, and every browser with it.
-    pub async fn erase_everything(
-        &self,
-        now: Instant,
-        base_parent: Option<&str>,
-    ) -> Result<EraseReport> {
+    pub async fn erase_everything(&self, now: Instant, home: Option<&str>) -> Result<EraseReport> {
         self.close_every_session(now).await?;
         if let Err(err) = self.tmux.kill_server().await {
             tracing::warn!(error = %crate::with_causes(&err), "killing Delta's tmux server failed; erasing the rest");
@@ -77,7 +85,8 @@ where
         let mut report = EraseReport::default();
         self.remove_every_session(now, &mut report).await?;
         self.remove_leftover_worktrees(&mut report).await?;
-        self.remove_empty_worktree_base(base_parent).await;
+        self.remove_unused_delta_clones(&mut report).await;
+        self.remove_empty_worktree_base(home).await;
         tracing::info!(
             sessions = report.removed_sessions.len(),
             removed = report.removed.len(),
@@ -88,12 +97,15 @@ where
     }
 
     /// Step 1: close every session that is live (open, or with a launch in
-    /// flight), and every row a restart left `spawning`.
+    /// flight), and every row a restart left `spawning` or `preparing`.
     async fn close_every_session(&self, now: Instant) -> Result<()> {
         let mut ids = self.live_session_ids().await;
         for id in self
             .store
-            .list_prunable_sessions(&every_session_until(now), &[SessionStatus::Spawning])
+            .list_prunable_sessions(
+                &every_session_until(now),
+                &[SessionStatus::Spawning, SessionStatus::Preparing],
+            )
             .await?
         {
             if !ids.contains(&id) {
@@ -170,10 +182,38 @@ where
         Ok(())
     }
 
-    /// Remove the worktree base when it is empty, then `base_parent` when that
-    /// is empty too. A directory still holding anything stays.
-    async fn remove_empty_worktree_base(&self, base_parent: Option<&str>) {
-        for dir in std::iter::once(self.worktree_base.as_str()).chain(base_parent) {
+    /// Step 5: settle every clone under Delta's home that no removed session
+    /// already settled.
+    async fn remove_unused_delta_clones(&self, report: &mut EraseReport) {
+        for clone in self.delta_home_clones().await {
+            let item = DiskItem::Clone(clone.path.clone());
+            let settled = report.removed.contains(&item)
+                || report.kept.iter().any(|kept| kept.kept.item == item);
+            if settled {
+                continue;
+            }
+            let mut removal = SessionRemoval::default();
+            self.remove_unused_delta_clone(&clone, &mut removal).await;
+            report.removed.extend(removal.removed);
+            report.kept_leftovers.extend(removal.kept);
+        }
+    }
+
+    /// Step 6: remove the worktree base when it is empty, then `home` when
+    /// that is empty too, after its `repos/` when that is empty (Delta's
+    /// clones all gone). A directory still holding anything stays.
+    async fn remove_empty_worktree_base(&self, home: Option<&str>) {
+        let repos = home.map(repos_dir);
+        for dir in std::iter::once(self.worktree_base.as_str()).chain(home) {
+            if Some(dir) == home {
+                if let Some(repos) = &repos {
+                    // Absent or still holding a clone: either way the home
+                    // below says whether it can go.
+                    if let Err(err) = self.workspace.remove_empty_dir(repos).await {
+                        tracing::warn!(dir = repos, error = %crate::with_causes(&err), "removing Delta's emptied clone directory failed");
+                    }
+                }
+            }
             match self.workspace.remove_empty_dir(dir).await {
                 Ok(true) => tracing::info!(dir, "removed the emptied directory"),
                 Ok(false) => {

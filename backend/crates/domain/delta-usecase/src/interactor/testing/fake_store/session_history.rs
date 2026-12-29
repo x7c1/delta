@@ -62,6 +62,15 @@ impl FakeStore {
         Ok(hit_in_messages)
     }
 
+    pub(super) async fn dir_used_by_session(&self, path: &str) -> Result<bool> {
+        // Mirror the SQLite query: any session whose repo_root or cwd is
+        // `path` (byte-for-byte).
+        let g = self.inner.lock().unwrap();
+        Ok(g.sessions
+            .iter()
+            .any(|s| s.cwd == path || s.repo_root.as_deref() == Some(path)))
+    }
+
     pub(super) async fn repository_clone_rows(
         &self,
         worktree_base: &str,

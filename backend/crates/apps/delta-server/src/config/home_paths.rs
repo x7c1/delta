@@ -1,7 +1,7 @@
 //! Defaults that resolve under `$HOME`.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The default data directory: `<platform data dir>/<identifier>`.
 ///
@@ -11,7 +11,7 @@ use std::path::PathBuf;
 /// so the desktop app keeps the directory it used before the server chose it.
 /// When there is no home directory to resolve it from — only in degenerate
 /// environments — fall back to the temp directory so the server still starts,
-/// mirroring [`default_worktree_base`].
+/// mirroring [`default_home`].
 pub(super) fn default_data_dir(identifier: &str) -> String {
     dirs::data_dir()
         .unwrap_or_else(std::env::temp_dir)
@@ -27,7 +27,7 @@ pub(super) fn default_data_dir(identifier: &str) -> String {
 /// `DELTA_TRANSCRIPT_ROOT` overrides it so the fake harness (and tests), which
 /// write transcripts elsewhere, still validate. When `HOME` is unset — only in
 /// degenerate environments — fall back to a temp-dir-based path so the server
-/// still starts, mirroring [`default_worktree_base`].
+/// still starts, mirroring [`default_home`].
 pub(super) fn transcript_root(
     root: Option<String>,
     claude_config_dir: Option<String>,
@@ -43,16 +43,27 @@ pub(super) fn transcript_root(
     config_dir.join("projects").to_string_lossy().into_owned()
 }
 
-/// Default base directory for per-session git worktrees: `$HOME/.delta/worktrees`.
+/// The default Delta home: `$HOME/.delta`.
+///
+/// It holds Delta's own clones (`<home>/repos/<owner>/<repo>`) and, by
+/// default, its worktrees ([`worktree_base_under`]). When `HOME` is unset —
+/// only in degenerate environments — fall back to a temp-dir-based path so the
+/// server still starts; mirrors how the git gateway resolves `~/.claude.json`.
+pub(super) fn default_home(home: Option<OsString>) -> String {
+    home_or_temp(home)
+        .join(".delta")
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The default base directory for per-session git worktrees under Delta's
+/// home `home`: `<home>/worktrees`.
 ///
 /// Deliberately outside any repository tree so a worktree does not inherit a
 /// surrounding `CLAUDE.md`/settings (which would otherwise trigger Claude Code's
-/// blocking external-import prompt at launch). When `HOME` is unset — only in
-/// degenerate environments — fall back to a temp-dir-based path so the server
-/// still starts; mirrors how the git gateway resolves `~/.claude.json`.
-pub(super) fn default_worktree_base(home: Option<OsString>) -> String {
-    home_or_temp(home)
-        .join(".delta")
+/// blocking external-import prompt at launch).
+pub(super) fn worktree_base_under(home: &str) -> String {
+    Path::new(home)
         .join("worktrees")
         .to_string_lossy()
         .into_owned()

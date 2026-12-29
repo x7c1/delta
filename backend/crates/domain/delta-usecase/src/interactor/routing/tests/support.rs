@@ -10,8 +10,8 @@ use crate::ports::NewSession;
 /// [`TEST_WORKTREE_BASE`], as a real worktree spawn's `repo_root` is.
 pub(super) const REPO_ROOT: &str = "/repos/delta";
 
-/// The directory holding the worktree base, as the transport names `~/.delta`
-/// when the base is the default.
+/// Delta's home holding the worktree base, as the transport names it when the
+/// base is the default `<home>/worktrees`.
 pub(super) const BASE_PARENT: &str = "/home/u/.delta";
 
 /// A fixed "now" past every fixture's timestamp.

@@ -144,11 +144,16 @@ server are never candidates. `make check` runs the script's own test
 **Writing a scenario.** Scenarios are JSON files in
 `packages/apps/web/e2e-fake/scenarios/`, executed step by step by the fake:
 `await_prompt`, `reply`, `tool_use`, `permission_request`, `tool_result`,
-`stop`, `await_interrupt`, `write_queued_command`, `delay`, `hang`, plus
-`session_start` timing (`immediate` / `skip` / `{ "delay_ms": N }`), an
+`stop`, `await_interrupt`, `await_answer`, `enqueue_prompt`,
+`dequeue_prompt`, `delay`, `hang`, plus `session_start` timing (`immediate` / `skip` / `{ "delay_ms": N }`), an
 optional `loop`, and an optional `wrap_pastes` that wraps a long pasted prompt
 in Claude Code's `<pasted_content>` block. The full vocabulary is documented in
 the fake's `scenario` module (`backend/crates/apps/fake-claude/src/scenario/mod.rs`).
+When the fake has to wait for keys the spec sends to the pane, use an
+`await_*` step, not a `delay`: a scenario whose question the spec answers
+writes the `tool_result` after `await_answer`, which waits for the keys of the
+answer to reach the pane, so the card cannot clear before the spec's clicks
+land.
 A spec selects its scenario through the **first word of the first prompt it
 sends**: sending `"first-send hold then answer"` makes the spawned fake load
 `scenarios/first-send.json`. Keep specs structural — assert presence, absence,

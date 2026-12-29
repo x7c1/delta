@@ -48,6 +48,7 @@ fn sample_events() -> Vec<WireSessionEvent> {
             | WireSessionEvent::PermissionResolved { .. }
             | WireSessionEvent::SpawnPaneReady { .. }
             | WireSessionEvent::SpawnFailed { .. }
+            | WireSessionEvent::PreparationProgress { .. }
             | WireSessionEvent::AssistantStreaming { .. }
             | WireSessionEvent::SubagentStarted { .. }
             | WireSessionEvent::SubagentFinished { .. }
@@ -133,6 +134,13 @@ fn sample_events() -> Vec<WireSessionEvent> {
             pane_token: Some("delta-sample".to_owned()),
             reason: Some("git error: worktree add failed".to_owned()),
             cancelled: false,
+        },
+        WireSessionEvent::PreparationProgress {
+            session_id: session_id(),
+            repo_owner: "x7c1".to_owned(),
+            repo_name: "delta".to_owned(),
+            phase: "Receiving objects".to_owned(),
+            percent: Some(45),
         },
         WireSessionEvent::AssistantStreaming {
             session_id: session_id(),

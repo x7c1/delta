@@ -6,6 +6,7 @@
 //! a directory as a worktree, and `commits` the commit lookups and tree
 //! comparisons the launch-trust rule reads.
 
+mod clone_work;
 mod commits;
 mod inspection;
 mod removal;
@@ -21,7 +22,7 @@ use tokio::process::Command;
 use tokio::sync::Mutex;
 
 use delta_usecase::{
-    BranchDeletion, GitWorktree, RemoteBranches, WorktreeInspection, WorktreeRemoval,
+    BranchDeletion, CloneWork, GitWorktree, RemoteBranches, WorktreeInspection, WorktreeRemoval,
     WorktreeStartPoint,
 };
 
@@ -634,6 +635,15 @@ impl GitWorktree for Git {
         path: &str,
     ) -> std::result::Result<(), delta_usecase::Error> {
         self.remove_worktree_forcibly(repo_root, path)
+            .await
+            .map_err(delta_usecase::Error::from)
+    }
+
+    async fn clone_work(
+        &self,
+        path: &str,
+    ) -> std::result::Result<Option<CloneWork>, delta_usecase::Error> {
+        self.work_in_clone(path)
             .await
             .map_err(delta_usecase::Error::from)
     }

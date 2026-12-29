@@ -1,9 +1,11 @@
 //! Wiring the launch surfaces together and executing the scenario.
 //!
 //! This module parses the launch and drives the scenario; `engine` executes
-//! each step, and `tool_steps` holds the tool-call steps.
+//! each step, `tool_steps` holds the tool-call steps, and `question_widget`
+//! models the `AskUserQuestion` widget the `await_answer` step waits on.
 
 mod engine;
+mod question_widget;
 mod tool_steps;
 
 use std::collections::VecDeque;

@@ -39,11 +39,11 @@ use delta_wire::rest::{
     WirePermissionDecisionRequest, WirePromptTemplatesResponse, WireProvidersResponse,
     WirePrunePreviewResponse, WirePruneSessionsRequest, WirePruneSessionsResponse,
     WirePullRequestsResponse, WireQuestionAnswerRequest, WireQuestionCancelRequest,
-    WireRemoveWorktreeRequest, WireRepositoriesResponse, WireSaveBoardLayoutRequest,
-    WireSendResponse, WireSendsResponse, WireSessionsResponse, WireStorageResponse,
-    WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload, WireUpdateInstall,
-    WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest, WireVersionResponse,
-    WireWorkdirListResponse, WireWorkdirRecentResponse,
+    WireRemoveSessionResponse, WireRemoveWorktreeRequest, WireRepositoriesResponse,
+    WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse, WireSessionsResponse,
+    WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload,
+    WireUpdateInstall, WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest,
+    WireVersionResponse, WireWorkdirListResponse, WireWorkdirRecentResponse,
 };
 use delta_wire::{event_kinds, export_config, WireCommsFrame, WireSessionEvent};
 use ts_rs::TS;
@@ -120,6 +120,7 @@ fn main() {
     WirePruneSessionsRequest::export_all(&config).expect("export PruneSessionsRequest.ts");
     WirePruneSessionsResponse::export_all(&config).expect("export PruneSessionsResponse.ts");
     WireEraseResponse::export_all(&config).expect("export EraseResponse.ts");
+    WireRemoveSessionResponse::export_all(&config).expect("export RemoveSessionResponse.ts");
     WireFailureReportRequest::export_all(&config).expect("export FailureReportRequest.ts");
     WirePrunePreviewResponse::export_all(&config).expect("export PrunePreviewResponse.ts");
 

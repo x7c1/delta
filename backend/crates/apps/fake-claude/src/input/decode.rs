@@ -20,10 +20,12 @@ pub(super) enum Mode {
     /// Saw `0x1b` outside paste mode; the next byte decides whether this is
     /// an interrupt (anything that is not `[`) or the start of a CSI scan.
     EscSeen,
-    /// Saw `ESC [` outside paste mode; collecting the parameter bytes until
-    /// the final `~`. Only one terminator is recognized: `200~` enters paste
-    /// mode. Anything else is ignored (no other CSI sequence is meaningful
-    /// to this line editor).
+    /// Saw `ESC [` outside paste mode; collecting the parameter and
+    /// intermediate bytes until the final byte (`is_csi_final_byte`), so an
+    /// arrow key (`ESC [ B`) ends where it should instead of swallowing the
+    /// bytes after it. Only `200~` means something here: it enters paste
+    /// mode. Every other sequence is consumed without effect (no other CSI
+    /// sequence is meaningful to this line editor).
     CsiSeen { params: Vec<u8> },
     /// Inside a bracketed-paste region: every byte accumulates verbatim
     /// (including LF, CR, C-u, lone ESC) until the paired end marker.
@@ -107,9 +109,11 @@ pub(super) fn step(
                 buffer.pop();
             }
             0x0d => {
-                if !buffer.is_empty() {
-                    produced.push(InputEvent::Prompt(buffer.take()));
-                }
+                produced.push(if buffer.is_empty() {
+                    InputEvent::EmptyEnter
+                } else {
+                    InputEvent::Prompt(buffer.take())
+                });
             }
             0x1b => {
                 // Defer the interrupt decision: this might be the start of a
@@ -137,8 +141,8 @@ pub(super) fn step(
             }
         }
         Mode::CsiSeen { params } => {
-            if byte == b'~' {
-                let entering_paste = params.as_slice() == b"200";
+            if is_csi_final_byte(byte) {
+                let entering_paste = byte == b'~' && params.as_slice() == b"200";
                 *mode = if entering_paste {
                     buffer.start_paste();
                     Mode::Pasting
@@ -195,6 +199,11 @@ pub(super) fn step(
             }
         }
     }
+}
+
+/// Whether `byte` ends a CSI sequence (ECMA-48's final bytes, `@` to `~`).
+fn is_csi_final_byte(byte: u8) -> bool {
+    (0x40..=0x7e).contains(&byte)
 }
 
 #[cfg(test)]
@@ -357,8 +366,32 @@ mod tests {
     }
 
     #[test]
-    fn enter_on_an_empty_buffer_is_ignored() {
-        assert_eq!(decode(b"\r\r"), Vec::<Decoded>::new());
+    fn enter_on_an_empty_buffer_is_a_bare_enter() {
+        // No prompt is submitted; the bare Enter is reported for a dialog to
+        // count (the composer ignores it).
+        assert_eq!(
+            decode(b"\r\r"),
+            vec![Decoded::EmptyEnter, Decoded::EmptyEnter]
+        );
+    }
+
+    #[test]
+    fn arrow_keys_end_at_their_final_byte_and_are_consumed() {
+        // The keys Delta injects to answer an `AskUserQuestion` (`Down`,
+        // `Right`, `Space`, `Enter`): each arrow is consumed whole, so the
+        // Enters after it still reach the decoder.
+        assert_eq!(
+            decode(b"\r \x1b[B\x1b[B \x1b[C\r"),
+            vec![Decoded::EmptyEnter, Decoded::Prompt("  ".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_paste_after_an_arrow_key_still_opens() {
+        assert_eq!(
+            decode(b"\x1b[A\x1b[200~hi\x1b[201~\r"),
+            vec![Decoded::Prompt("hi".to_owned())]
+        );
     }
 
     #[test]

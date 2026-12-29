@@ -111,10 +111,11 @@ export function EraseBlock({ active }: { active: boolean }) {
       <div className="flex flex-col gap-1">
         <h3 className="text-secondary font-semibold text-danger">Erase everything</h3>
         <p className="text-caption text-fg-muted">
-          Delta closes every session, removes its worktrees and branches that
-          hold no work, deletes its own files, and stops. What stays:
-          worktrees with changes, branches that are not merged or that Delta
-          did not create, the app itself, and Claude Code&apos;s and
+          Delta closes every session, removes its worktrees, branches and its
+          own clones of repositories that hold no work, deletes its own files,
+          and stops. What stays: worktrees with changes, branches that are not
+          merged or that Delta did not create, clones that hold work, the app
+          itself, and Claude Code&apos;s and
           Codex&apos;s own files under{' '}
           <span className="font-mono">~/.claude</span> and{' '}
           <span className="font-mono">~/.codex</span>, which Delta does not own.

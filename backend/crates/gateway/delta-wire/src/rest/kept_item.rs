@@ -1,22 +1,24 @@
 //! A piece of disk state Delta kept, as `POST /api/sessions/prune` and
 //! `POST /api/storage/erase` report it.
 
-use delta_usecase::{DiskItem, KeepReason, KeptItem, SessionKeptItem};
+use delta_usecase::{KeepReason, KeptItem, SessionKeptItem};
 use serde::Serialize;
 use ts_rs::TS;
 
 use super::{WireDiskItemKind, WireKeepReason};
 
-/// A worktree, branch or trust entry that removing a session, or erasing
-/// everything, kept on disk, and why.
+/// A worktree, branch, trust entry or clone that removing a session, or
+/// erasing everything, kept on disk, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(rename = "KeptItem")]
 pub struct WireKeptItem {
     /// The removed session the item belonged to; `null` for a leftover
-    /// directory under the worktree base, which belongs to no session.
+    /// directory under the worktree base, or a clone erasing everything kept,
+    /// which belong to no session.
     pub session_id: Option<String>,
     pub kind: WireDiskItemKind,
-    /// The worktree's path, the branch's name, or the trusted directory.
+    /// The worktree's or clone's path, the branch's name, or the trusted
+    /// directory.
     pub target: String,
     pub reason: WireKeepReason,
     /// The error, for `reason: "failed"`; `null` otherwise.
@@ -24,16 +26,13 @@ pub struct WireKeptItem {
 }
 
 impl WireKeptItem {
-    fn new(session_id: Option<String>, kept: KeptItem) -> Self {
+    pub(super) fn new(session_id: Option<String>, kept: KeptItem) -> Self {
+        let (kind, target) = WireDiskItemKind::split(kept.item);
         Self {
             session_id,
-            kind: WireDiskItemKind::from(&kept.item),
+            kind,
             reason: WireKeepReason::from(&kept.reason),
-            target: match kept.item {
-                DiskItem::Worktree(target)
-                | DiskItem::Branch(target)
-                | DiskItem::TrustEntry(target) => target,
-            },
+            target,
             detail: match kept.reason {
                 KeepReason::Failed(error) => Some(error),
                 _ => None,
@@ -48,7 +47,8 @@ impl From<SessionKeptItem> for WireKeptItem {
     }
 }
 
-/// A kept item of no session: a leftover under the worktree base.
+/// A kept item of no session: a leftover under the worktree base, or a clone
+/// erasing everything kept.
 impl From<KeptItem> for WireKeptItem {
     fn from(kept: KeptItem) -> Self {
         Self::new(None, kept)

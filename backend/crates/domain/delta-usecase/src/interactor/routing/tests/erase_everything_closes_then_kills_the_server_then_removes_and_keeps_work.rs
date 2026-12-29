@@ -147,6 +147,11 @@ async fn erase_everything_closes_then_kills_the_server_then_removes_and_keeps_wo
     );
     assert_eq!(
         *ix.workspace_fake().removed_empty_dirs.lock().unwrap(),
-        vec![TEST_WORKTREE_BASE.to_owned(), BASE_PARENT.to_owned()]
+        vec![
+            TEST_WORKTREE_BASE.to_owned(),
+            format!("{BASE_PARENT}/repos"),
+            BASE_PARENT.to_owned()
+        ],
+        "the emptied clone directory goes before the home"
     );
 }

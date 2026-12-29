@@ -32,9 +32,11 @@ export interface SendToNewSession {
   text: string;
   /**
    * The working directory the fresh session should start in — with a
-   * `worktree`, the repository the worktree branches off. Required: the server
-   * refuses a new-session send without one (`400`). Optional on the generated
-   * wire shape only because a thread send leaves it out.
+   * `worktree`, the repository the worktree branches off. Required in this
+   * form: the server refuses a new-session send with neither it nor a
+   * `repository` (`400`), and the page does not start sessions from a
+   * `repository` yet. Optional on the generated wire shape only because the
+   * other forms leave it out.
    */
   workdir: string;
   /**

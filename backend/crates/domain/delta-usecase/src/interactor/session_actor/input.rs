@@ -75,6 +75,31 @@ pub(in crate::interactor) enum SessionInput {
         pull_request_number: Option<i64>,
         reply: Reply<FreshSpawn>,
     },
+    /// Accept this (freshly-minted) session as one that waits for Delta to
+    /// clone `repository` into its home at `destination` before anything is
+    /// launched: write the preparing row, its `main` thread and the first send
+    /// (`queued`), and start or join the clone job. See
+    /// `SessionContext::spawn_preparing`.
+    SpawnPreparing {
+        first_prompt: String,
+        repository: crate::RepositoryRef,
+        /// `<home>/repos/<owner>/<repo>`, as `locate_delta_clone` resolved it.
+        destination: String,
+        launch_option_ids: Vec<i64>,
+        worktree: WorktreeSpec,
+        provider: AgentProvider,
+        pull_request_number: Option<i64>,
+        reply: Reply<FreshSpawn>,
+    },
+    /// The clone job a preparing session waits for ended: `Ok` when the clone
+    /// is in place at `destination`, `Err` with the message saying why it is
+    /// not. Posted by the job on the mailbox of every session waiting for it;
+    /// a session that stopped waiting meanwhile ignores it. See
+    /// `SessionContext::finish_preparation`.
+    CloneFinished {
+        destination: String,
+        outcome: std::result::Result<(), String>,
+    },
     /// The background launch preparation of a freshly-accepted session reached
     /// its last step: everything but the tmux pane is in place, and the pane is
     /// about to be created. The launch task awaits this reply before calling

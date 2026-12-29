@@ -160,7 +160,7 @@ async fn deleting_the_session_withdraws_its_credential() {
     let (path, credentials) = issue(&state, "sess-a", cwd.path());
 
     let (status, _) = request_json(&state, "DELETE", "/api/sessions/sess-a", None).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
 
     let (status, _) = board(&state, &credentials.token, "GET", "/board/boards", None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "the token is revoked");
