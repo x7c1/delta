@@ -16,7 +16,7 @@ export interface EditActions {
   editByDoubleClick: (edit: BoardEdit) => void;
   /** Open the comment drawer on a node, an edge, a lane or a group (see `BoardCommentDrawer`). */
   openComments: (item: BoardItem) => void;
-  /** Close the comment drawer. */
+  /** Close the comment drawer, and clear the selection. */
   closeComments: () => void;
 }
 

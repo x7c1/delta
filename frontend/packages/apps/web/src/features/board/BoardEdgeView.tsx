@@ -305,7 +305,6 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
             className="absolute"
             style={badge.place.style}
             origin={badge.place.origin}
-            selected={selected}
             onHover={setHovered}
             onOpen={() => openComments({ kind: 'edge', id })}
             onClose={closeComments}

@@ -32,7 +32,8 @@ export const BADGE_SIZE = 24;
  * on it reaches the node or the drawing.
  *
  * Pointing at it marks what it belongs to, as pointing at that does: a node holds
- * its badge, and the others are told by `onHover`.
+ * its badge, and the others are told by `onHover`. It does not bring the toolbar (see
+ * `useIdleToolbar`).
  */
 export function CommentBadgeButton({
   badge,
@@ -42,7 +43,6 @@ export function CommentBadgeButton({
   className,
   style,
   origin = 'center',
-  selected = false,
   onHover,
   onOpen,
   onClose,
@@ -59,8 +59,6 @@ export function CommentBadgeButton({
   style?: CSSProperties;
   /** The point of it that `style` places, which stays put as it is scaled. */
   origin?: keyof typeof ORIGINS;
-  /** Whether what it belongs to is selected: pointing at it then keeps the toolbar (see `useIdleToolbar`). */
-  selected?: boolean;
   /** Told when the pointer comes onto it, and when it leaves or the badge goes from under it. */
   onHover?: (hovered: boolean) => void;
   onOpen: () => void;
@@ -95,7 +93,6 @@ export function CommentBadgeButton({
       data-testid="board-comment-badge"
       data-state={badge.state}
       data-open={open || undefined}
-      data-selected={selected || undefined}
       data-edge={edge}
       data-group={group}
       aria-label={label}

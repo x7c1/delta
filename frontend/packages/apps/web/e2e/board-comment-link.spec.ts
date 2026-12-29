@@ -273,7 +273,7 @@ test('the drawer’s top edge is dragged to give the drawing more room', async (
   await expect(async () => expect((await heights()).drawer).toBe(before.drawer)).toPass({ timeout: 3_000 });
 });
 
-test('a click on a badge opens the comments without the toolbar, which a click on the node brings', async ({
+test('a badge opens and closes the comments without the toolbar, which a click on the node brings', async ({
   page,
 }) => {
   await useManualEventControl(page);
@@ -296,4 +296,12 @@ test('a click on a badge opens the comments without the toolbar, which a click o
 
   await node.click();
   await expect(toolbar).toHaveCSS('opacity', '1');
+
+  // Pointing at the badge, to close the comments, hides it.
+  await node.getByTestId('board-comment-badge').hover();
+  await expect(toolbar).toHaveCSS('opacity', '0');
+  await node.getByTestId('board-comment-badge').click();
+  await expect(page.getByTestId('board-comment-drawer')).toBeHidden();
+  await expect(node).not.toHaveAttribute('data-selected');
+  await expect(toolbar).toHaveCount(0);
 });

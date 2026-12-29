@@ -30,8 +30,8 @@ export interface DrawingClicks {
  * Whichever changes, the other follows. A drawer opened on something else (by
  * a badge, by a link in the conversation, or as the reader left it) selects
  * that; a selection that goes elsewhere (to a new node, say, or to nothing)
- * closes the drawer. Closing the drawer alone leaves the selection, so the
- * drawing can have the room while the toolbar is used.
+ * closes the drawer. The person closing the drawer clears the selection (see
+ * `CommentedBoard`), so the two begin and end together.
  *
  * The drawer opens at once, which may move the drawing under a pointer that is
  * still double-clicking. So a double-click counts where it began: its second click

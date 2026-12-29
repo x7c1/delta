@@ -175,7 +175,6 @@ export function LaneBands({
                   className="absolute"
                   style={{ top: BADGE_INSET - BADGE_SIZE, right: 0, pointerEvents: 'auto' }}
                   origin="bottom-right"
-                  selected={isSelected}
                   onHover={(on) => hover(lane.id, on)}
                   onOpen={() => openComments({ kind: 'lane', id: lane.id })}
                   onClose={closeComments}

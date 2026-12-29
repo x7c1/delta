@@ -144,7 +144,7 @@ export function GroupFrames({
         ))}
       {/* The outer frames' last, over the inner ones'. */}
       {[...drawn].reverse().map(
-        ({ id, frame, badge, threadsOpen, marks }) =>
+        ({ id, frame, badge, threadsOpen }) =>
           badge !== null && (
             <CommentBadgeButton
               key={`badge:${id}`}
@@ -156,7 +156,6 @@ export function GroupFrames({
                 transform: `translate(${frame.x + frame.width - BADGE_SIZE}px, ${frame.y + BADGE_INSET - BADGE_SIZE}px)`,
               }}
               origin="bottom-right"
-              selected={marks['data-selected']}
               onHover={(on) => hover(id, on)}
               onOpen={() => openComments({ kind: 'group', id })}
               onClose={closeComments}

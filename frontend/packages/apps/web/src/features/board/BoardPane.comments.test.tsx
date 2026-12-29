@@ -432,7 +432,7 @@ describe('BoardPane comments', () => {
     expect(screen.getAllByTestId('board-node')).toHaveLength(nodes);
   });
 
-  it('leaves the selection when only the drawer is closed, and opens it again on a click', async () => {
+  it('clears the selection when the drawer is closed, and a double-click then only selects', async () => {
     await showBoard();
     const user = userEvent.setup();
 
@@ -440,10 +440,14 @@ describe('BoardPane comments', () => {
     await screen.findByTestId('board-comment-drawer');
     await user.click(within(drawer()).getByRole('button', { name: 'Close comments' }));
     expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
-    expect(node('Start')).toHaveAttribute('data-selected', 'true');
+    expect(node('Start')).not.toHaveAttribute('data-selected');
+    expect(screen.queryByTestId('board-node-toolbar')).not.toBeInTheDocument();
+    expect(screen.getByTestId('board-view')).toHaveFocus();
 
-    click(flowNode(node('Start')));
-    expect(await screen.findByTestId('board-comment-drawer')).toBeInTheDocument();
+    quickDoubleClick(flowNode(node('Start')));
+    expect(target()).toHaveTextContent('Start');
+    expect(node('Start')).toHaveAttribute('data-selected', 'true');
+    expect(screen.queryByTestId('board-label-input')).not.toBeInTheDocument();
   });
 
   it('keeps a comment being written when another item is clicked', async () => {
@@ -524,20 +528,21 @@ describe('BoardPane comments', () => {
     expect(target()).toHaveTextContent('Backend');
     expect(screen.getByTestId('board-view')).toHaveFocus();
 
-    // The `×` closes the drawer alone.
+    // The `×` closes the drawer and clears the selection.
     await user.click(within(drawer()).getByRole('button', { name: 'Close comments' }));
     expect(drawerShown()).not.toBeInTheDocument();
-    expect(lane()).toHaveAttribute('data-selected', 'true');
+    expect(lane()).not.toHaveAttribute('data-selected');
 
-    // Threads opens it with the focus in the input, and Escape there closes it alone.
+    // Threads puts the focus in the input, and Escape there does as the `×`.
+    click(header());
     await user.click(screen.getByRole('button', { name: 'Threads' }));
     expect(target()).toHaveTextContent('Backend');
     expect(commentInput()).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(drawerShown()).not.toBeInTheDocument();
-    expect(lane()).toHaveAttribute('data-selected', 'true');
+    expect(lane()).not.toHaveAttribute('data-selected');
 
-    // Empty space clears both.
+    // So does empty space.
     click(header());
     expect(drawerShown()).toBeInTheDocument();
     click(emptySpace());
@@ -577,10 +582,10 @@ describe('BoardPane comments', () => {
     );
     await waitFor(() => expect(badge()).toHaveAttribute('data-state', 'awaiting'));
 
-    // Closed by its badge, the drawer leaves the lane selected.
+    // Closed by its badge, the drawer takes the lane's selection with it.
     await user.click(badge() as HTMLElement);
     expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
-    expect(lane()).toHaveAttribute('data-selected', 'true');
+    expect(lane()).not.toHaveAttribute('data-selected');
     expect(screen.getAllByTestId('board-comment-badge')).toHaveLength(1);
     // The pointer is still on the badge, which marks the band as its header does.
     expect(lane()).toHaveAttribute('data-hovered', 'true');
@@ -631,12 +636,6 @@ describe('BoardPane comments', () => {
     expect(toolbar('node')).toHaveAttribute('data-away', 'true');
     click(flowNode(node('Start')));
     expect(toolbar('node')).not.toHaveAttribute('data-away');
-
-    // Closing the drawer by the badge puts it away as well.
-    await user.click(nodeBadge('Start') as HTMLElement);
-    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
-    expect(node('Start')).toHaveAttribute('data-selected', 'true');
-    expect(toolbar('node')).toHaveAttribute('data-away', 'true');
 
     await user.click(edgeBadge('e1') as HTMLElement);
     expect(toolbar('edge')).toHaveAttribute('data-away', 'true');

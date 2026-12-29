@@ -398,8 +398,8 @@ The drawer is always about what is selected. Clicking something else moves it
 there, and clicking empty space closes it with the selection. A click leaves the keys
 with the drawing, so Delete removes what you clicked; to write at once, click the
 badge or the thread icon in the toolbar instead, which puts the focus in the
-input. Clicking the badge only opens or closes the comments: the toolbar stays away
-until you click the item itself. A double-click on what is not selected yet does
+input. The badge is for the comments only: pointing at it hides the toolbar, and after a
+click on it the toolbar stays away until you click the item itself. A double-click on what is not selected yet does
 the same as a click; on what is selected, it opens the name to edit. What you have typed and
 not sent is kept for each item until you reload the page.
 
@@ -412,9 +412,8 @@ Where there is no thread yet, it starts one; otherwise it replies
 in the thread, and when there are several, **Reply here** chooses which.
 After sending, the drawer says whether the agent was notified, or that it
 was not and why. Escape, in the drawer or on the drawing, or its `×` button
-closes the drawer; on the drawing, Escape clears the selection too, while the
-`×`, Escape in the drawer and a second click on the badge leave it. The keys you type in the
-drawer stay there: Ctrl+Z undoes your typing, not an edit of the board, and
+closes the drawer, and so does a second click on the badge; each clears the
+selection too. The keys you type in the drawer stay there: Ctrl+Z undoes your typing, not an edit of the board, and
 Delete never removes what is selected on the drawing.
 
 When you start a thread or reply in one, Delta tells the agent at once, so

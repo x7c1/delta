@@ -165,7 +165,7 @@ export interface DrawnComments extends DrawingClicks {
   restored: boolean;
   /** Open the comment drawer on a node, an edge, a lane or a group. */
   open: (item: BoardItem) => void;
-  /** Close the comment drawer. */
+  /** Close the comment drawer, and clear the selection. */
   close: () => void;
 }
 
@@ -282,9 +282,9 @@ const NO_EXTRA = { width: 0, height: 0 };
  * is brought into view when it is selected or edited, and so are a selected
  * node that goes to another lane or group and the name of a selected lane or group
  * that moves. The toolbars hide while an input is
- * open, while nodes glide, and while the pointer is elsewhere (see `useIdleToolbar`). A click on
- * a comment badge is only about the comments, so it hides the toolbar of what the badge
- * belongs to until that is itself clicked.
+ * open, while nodes glide, and while the pointer is elsewhere (see `useIdleToolbar`). A comment
+ * badge is only about the comments: pointing at it hides the toolbar, and what is selected
+ * by its badge shows none until it is itself clicked.
  *
  * Mounted once per board (the pane keys it by session and path), so the view
  * fits the whole drawing, edge routes and labels included, when it is first
@@ -308,7 +308,7 @@ const NO_EXTRA = { width: 0, height: 0 };
  * selects an item opens the comment drawer on it too (`comments.click`), leaving
  * the focus in the drawing for its keys; the toolbars' thread button, or a badge,
  * opens it with the focus in its input (`comments.open`), and the badge, clicked
- * again, closes it (`comments.close`). What the drawer is open on
+ * again, closes it and clears the selection (`comments.close`). What the drawer is open on
  * (`comments.shown`) is marked by its badge, drawn in the foreground colour
  * and shown even while it has no thread, to start one. It is always the
  * selected item (see `useClickedComments`).
@@ -587,7 +587,6 @@ export function BoardView({
     takesDoubleClick,
     open: openComments,
     close: closeComments,
-    shown: commentsShown,
   } = comments;
   // What was last clicked by its badge, until the drawing is clicked. Pointing at the
   // item does not bring its toolbar back: the drawer may move it under the pointer.
@@ -612,17 +611,14 @@ export function BoardView({
       finishEdit: editor.finishEdit,
       select: click,
       editByDoubleClick,
-      // Only the badges use these two; the toolbars open the drawer themselves.
+      // Only the badges use this; the toolbars open the drawer themselves.
       openComments: (item: BoardItem) => {
         setClickedByBadge(item);
         openComments(item);
       },
-      closeComments: () => {
-        setClickedByBadge(commentsShown);
-        closeComments();
-      },
+      closeComments,
     }),
-    [editor.finishEdit, editByDoubleClick, click, openComments, closeComments, commentsShown],
+    [editor.finishEdit, editByDoubleClick, click, openComments, closeComments],
   );
   const toolbarShown = editing === null && !moving;
   const toolbarAway = selected !== null && sameItem(clickedByBadge, selected);
