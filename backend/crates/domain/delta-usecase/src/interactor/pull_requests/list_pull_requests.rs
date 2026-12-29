@@ -15,7 +15,7 @@ use crate::pull_request_list::PullRequestList;
 /// only ever talks to GitHub, so PR identity keys always sit under this
 /// host — bundling them with on-disk clones whose `origin` is on
 /// `github.com`.
-const GITHUB_HOST: &str = "github.com";
+pub(in crate::interactor) const GITHUB_HOST: &str = "github.com";
 
 impl<T, X, S, W, G> InteractorCore<T, X, S, W, G>
 where
@@ -106,7 +106,9 @@ where
     /// whose `origin` was unset) cannot match a `gh`-sourced row by
     /// construction — `gh` answers only with GitHub repos — so they are
     /// filtered out.
-    async fn registered_github_identity_keys(&self) -> Result<HashSet<String>> {
+    pub(in crate::interactor) async fn registered_github_identity_keys(
+        &self,
+    ) -> Result<HashSet<String>> {
         let repositories = self.list_repositories().await?;
         Ok(repositories
             .into_iter()

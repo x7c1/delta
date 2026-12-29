@@ -223,7 +223,9 @@ The built frontend's files are not part of the API and
     one that does not exist. Returned by the directory browse
     ([workdirs.md — `GET /api/workdir/list`](workdirs.md#get-apiworkdirlist)).
   - `404 Not Found` — an unknown session id, thread, launch option, or prompt
-    template.
+    template, or (code `github_repository_not_found`) a repository GitHub does
+    not show this account, from
+    [`GET /api/github/repositories/lookup`](workdirs.md#get-apigithubrepositorieslookup).
   - `409 Conflict` — the request cannot take effect against current state. The
     body's `code` says which case it is: `resume_unavailable` (the session's
     local transcript file is gone, so `claude --resume <id>` has nothing to

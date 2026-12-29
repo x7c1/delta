@@ -393,7 +393,7 @@ What happens next depends on whether the clone is there:
 Ask whether a new Claude worktree session needs the user's confirmation before
 Claude Code's workspace trust is pre-accepted for its worktree. The
 new-session flow calls it just before `POST /api/sends` whenever the send will
-carry a `worktree`. The rule it applies is in
+carry a `worktree` or a `repository`. The rule it applies is in
 [security.md](../security.md#the-claude-code-trust-seeding-trade-off).
 
 Request:

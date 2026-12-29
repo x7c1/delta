@@ -58,6 +58,10 @@ export {
   gitBranches,
 } from './workdirFixtures';
 export { mockRepositories } from './repositoryFixtures';
+export {
+  mockGithubRepositories,
+  mockLookupOnlyRepository,
+} from './githubRepositoryFixtures';
 export { mockProviders } from './providerFixtures';
 export { mockCommsFrames } from './commsFixtures';
 export { MockBoardOpsRefused, applyMockBoardOps, type MintMockBoardId } from './boardOps';

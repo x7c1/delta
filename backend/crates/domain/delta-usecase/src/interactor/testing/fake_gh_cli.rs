@@ -9,9 +9,12 @@ use async_trait::async_trait;
 use tokio::sync::Semaphore;
 
 use crate::error::{Error, Result};
+use crate::github_repository::GithubRepository;
+use crate::github_repository_page::GithubRepositoryPage;
 use crate::ports::{CloneProgress, GhCli};
 use crate::pull_request::PullRequest;
 use crate::pull_request_lens::PullRequestLens;
+use crate::repository_ref::RepositoryRef;
 
 /// File the fake writes into every clone it produces, so a test can tell the
 /// directory that ended up at the destination apart from a stale one.
@@ -47,6 +50,12 @@ pub(crate) struct FakeGhCli {
     /// Tests use this to assert the use case's memoisation actually
     /// suppresses repeat shell-outs.
     pub(crate) search_calls: AtomicUsize,
+    /// What `recent_repositories` and `search_repositories` answer.
+    github_page: Mutex<GithubRepositoryPage>,
+    /// Every text `search_repositories` was asked for, in call order.
+    searched: Mutex<Vec<String>>,
+    /// The repositories `lookup_repository` knows; any other is not found.
+    findable: Mutex<Vec<GithubRepository>>,
     /// Every `clone_repo` invocation, in call order.
     clone_calls: Mutex<Vec<CloneCall>>,
     /// When set, `clone_repo` parks here before doing anything, so a test can
@@ -149,6 +158,23 @@ impl FakeGhCli {
         self
     }
 
+    /// Script what the recent repositories and every search answer.
+    pub(crate) fn with_github_page(self, page: GithubRepositoryPage) -> Self {
+        *self.github_page.lock().unwrap() = page;
+        self
+    }
+
+    /// Script the repositories a lookup finds (matched whatever their case).
+    pub(crate) fn with_findable(self, repositories: Vec<GithubRepository>) -> Self {
+        *self.findable.lock().unwrap() = repositories;
+        self
+    }
+
+    /// Every text a search was asked for, in call order.
+    pub(crate) fn searched(&self) -> Vec<String> {
+        self.searched.lock().unwrap().clone()
+    }
+
     /// Let every later clone succeed.
     pub(crate) fn succeed_clones(&self) {
         *self.clone_error.lock().unwrap() = None;
@@ -182,6 +208,28 @@ impl GhCli for FakeGhCli {
             PullRequestLens::Author => &self.author_prs,
         };
         Ok(store.lock().unwrap().clone())
+    }
+
+    async fn recent_repositories(&self) -> Result<GithubRepositoryPage> {
+        Ok(self.github_page.lock().unwrap().clone())
+    }
+
+    async fn search_repositories(&self, text: &str) -> Result<GithubRepositoryPage> {
+        self.searched.lock().unwrap().push(text.to_owned());
+        Ok(self.github_page.lock().unwrap().clone())
+    }
+
+    async fn lookup_repository(
+        &self,
+        repository: &RepositoryRef,
+    ) -> Result<Option<GithubRepository>> {
+        Ok(self
+            .findable
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|found| found.slug().eq_ignore_ascii_case(&repository.slug()))
+            .cloned())
     }
 
     async fn default_branch(&self, _owner: &str, _name: &str) -> Result<Option<String>> {

@@ -14,6 +14,7 @@ import { sessionHandlers } from './sessionHandlers';
 import { workdirHandlers } from './workdirHandlers';
 import { sendHandlers } from './sendHandlers';
 import { repositoryHandlers } from './repositoryHandlers';
+import { githubRepositoryHandlers } from './githubRepositoryHandlers';
 import { providerHandlers } from './providerHandlers';
 import { launchOptionHandlers } from './launchOptionHandlers';
 import { promptTemplateHandlers } from './promptTemplateHandlers';
@@ -549,6 +550,7 @@ export function createMockApi(): MockApi {
     ...workdirHandlers(context),
     ...sendHandlers(context),
     ...repositoryHandlers(context),
+    ...githubRepositoryHandlers(),
     ...providerHandlers(),
     ...launchOptionHandlers(context),
     ...promptTemplateHandlers(context),

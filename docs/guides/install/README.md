@@ -209,6 +209,35 @@ are in one.
   them. On both macOS and Linux this is Ctrl, not Cmd. Browsers keep Ctrl-Tab
   for their own tabs, so this works in the desktop app only.
 
+## Starting a session from a GitHub repository
+
+The **Repository** tab of the new-session screen lists the repositories Delta
+already knows a clone of, and below them, under *On GitHub*, the 30
+repositories the account `gh` is logged in as pushed to most recently (its
+own, those it collaborates on and its organizations', archived ones left out).
+The GitHub list needs the GitHub CLI: without `gh`, or before `gh auth login`,
+the tab says so in its place and keeps the repositories Delta knows; the
+**Directory** tab is the other way to start. Delta checks for `gh` only once
+while it runs, so restart Delta after installing `gh` or logging in.
+
+The field at the top narrows both lists as you type, and once you stop typing
+searches GitHub too, among the account's and its organizations' repositories
+(type `owner/` and part of a name to search one owner's). When more match than
+are shown, the tab says so: type more of the name. Paste `owner/repo` or a
+GitHub URL to offer that one repository, even one outside your account's; if
+GitHub does not show it, the tab says so, and `gh auth status` tells which
+account `gh` uses. A repository with no commits yet cannot be picked, nor
+one whose name begins with a dot or a hyphen (an organization's `.github`,
+say): Delta does not start sessions in those.
+
+Picking a repository Delta knows a clone of starts in that clone.
+Picking one it has none of starts the session in a clone Delta makes in its
+home: type the first message and send, and the rest happens on its own (see
+[a session waiting for its repository](#a-session-waiting-for-its-repository)). If Claude Code does not trust the repository yet, Delta asks
+first, as it does before trusting a worktree's repository; cancelling sends
+nothing. When the repository is 500 MB or more and Delta has no clone of it, a
+line above the message box says it is large and the first setup takes a while.
+
 ## Starting a session from a pull request
 
 The new-session screen's **PR** tab lists the open pull requests that ask for

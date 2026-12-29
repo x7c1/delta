@@ -2,8 +2,8 @@
 //!
 //! A fixture stays in its group's own file and moves here once a second group
 //! needs it — as the gh stub pair did: `clone_roots` calls
-//! `test_state_with_gh_stub`, and `pull_requests` calls its
-//! `test_state_with_unavailable_gh` wrapper.
+//! `test_state_with_gh_stub`, and `pull_requests` and `github_repositories`
+//! call its `test_state_with_unavailable_gh` wrapper.
 
 mod auth;
 mod auth_codes;
@@ -11,6 +11,7 @@ mod board_layouts;
 mod boards;
 mod clone_roots;
 mod failure_reports;
+mod github_repositories;
 mod hooks;
 mod http_cache;
 mod latest_release;
@@ -191,6 +192,23 @@ async fn test_state_with_gh_stub() -> (AppState, Arc<AtomicUsize>) {
             _lens: delta_usecase::PullRequestLens,
         ) -> delta_usecase::Result<Vec<delta_usecase::PullRequest>> {
             Ok(Vec::new())
+        }
+        async fn recent_repositories(
+            &self,
+        ) -> delta_usecase::Result<delta_usecase::GithubRepositoryPage> {
+            Ok(delta_usecase::GithubRepositoryPage::default())
+        }
+        async fn search_repositories(
+            &self,
+            _text: &str,
+        ) -> delta_usecase::Result<delta_usecase::GithubRepositoryPage> {
+            Ok(delta_usecase::GithubRepositoryPage::default())
+        }
+        async fn lookup_repository(
+            &self,
+            _repository: &delta_usecase::RepositoryRef,
+        ) -> delta_usecase::Result<Option<delta_usecase::GithubRepository>> {
+            Ok(None)
         }
         async fn default_branch(
             &self,

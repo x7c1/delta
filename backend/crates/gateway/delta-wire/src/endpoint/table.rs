@@ -22,17 +22,18 @@ use crate::rest::{
     WireConfirmAgentSettingsRequest, WireCreateCloneRootRequest, WireCreateLaunchOptionRequest,
     WireCreatePromptTemplateRequest, WireCreateSendRequest, WireDeleteSnapshotRequest,
     WireEraseResponse, WireFailureReportRequest, WireGitBranchesResponse, WireGitRepoResponse,
-    WireLatestReleaseResponse, WireLaunchOption, WireLaunchOptionsResponse, WireLaunchTrustRequest,
-    WireLaunchTrustResponse, WireMessagesResponse, WireOpenCwdRequest, WireOpenPathRequest,
-    WireOpenablePathResponse, WirePermissionDecisionRequest, WirePromptTemplate,
-    WirePromptTemplatesResponse, WireProvidersResponse, WirePrunePreviewResponse,
-    WirePruneSessionsRequest, WirePruneSessionsResponse, WirePullRequestsResponse,
-    WireQuestionAnswerRequest, WireQuestionCancelRequest, WireRemoveSessionResponse,
-    WireRemoveWorktreeRequest, WireRepositoriesResponse, WireSaveBoardLayoutRequest,
-    WireSendResponse, WireSendsResponse, WireSessionsResponse, WireStorageResponse,
-    WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload, WireUpdateInstall,
-    WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest, WireVersionResponse,
-    WireWorkdirListResponse, WireWorkdirRecentResponse,
+    WireGithubRepositoriesResponse, WireGithubRepositoryLookupResponse, WireLatestReleaseResponse,
+    WireLaunchOption, WireLaunchOptionsResponse, WireLaunchTrustRequest, WireLaunchTrustResponse,
+    WireMessagesResponse, WireOpenCwdRequest, WireOpenPathRequest, WireOpenablePathResponse,
+    WirePermissionDecisionRequest, WirePromptTemplate, WirePromptTemplatesResponse,
+    WireProvidersResponse, WirePrunePreviewResponse, WirePruneSessionsRequest,
+    WirePruneSessionsResponse, WirePullRequestsResponse, WireQuestionAnswerRequest,
+    WireQuestionCancelRequest, WireRemoveSessionResponse, WireRemoveWorktreeRequest,
+    WireRepositoriesResponse, WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse,
+    WireSessionsResponse, WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse,
+    WireUpdateDownload, WireUpdateInstall, WireUpdateLaunchOptionRequest,
+    WireUpdatePromptTemplateRequest, WireVersionResponse, WireWorkdirListResponse,
+    WireWorkdirRecentResponse,
 };
 use crate::{WireCommsFrame, WireSessionEvent};
 
@@ -330,6 +331,23 @@ declare_endpoints! {
     /// search through the gh CLI gateway and tags each row with whether
     /// Delta has a local clone of the PR's repo.
     ListPullRequests: GET "/api/prs", response = WirePullRequestsResponse;
+
+    /// The 30 most recently pushed GitHub repositories the account can see,
+    /// for the new-session Repository tab, each tagged with whether Delta
+    /// already has a clone of it.
+    ListGithubRepositories: GET "/api/github/repositories",
+        response = WireGithubRepositoriesResponse;
+
+    /// The top 30 GitHub repositories whose name matches typed text, within the
+    /// account's and its organizations' (or the named owner's), answered from a
+    /// one-minute cache when repeated.
+    SearchGithubRepositories: GET "/api/github/repositories/search",
+        response = WireGithubRepositoriesResponse;
+
+    /// One GitHub repository named by `owner/repo` or a GitHub URL, so a
+    /// repository outside the account's scope can still be offered.
+    LookupGithubRepository: GET "/api/github/repositories/lookup",
+        response = WireGithubRepositoryLookupResponse;
 
     /// Provider availability for the new-session selector: whether each
     /// provider's launch binary is present on this host, so an un-installed

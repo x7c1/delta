@@ -55,6 +55,9 @@ export {
 export {
   useRepositoriesQuery,
   usePullRequestsQuery,
+  useGithubRepositoriesQuery,
+  useGithubRepositorySearchQuery,
+  useGithubRepositoryLookupQuery,
   useCloneRootsQuery,
   useAddCloneRootMutation,
   useRemoveCloneRootMutation,

@@ -44,9 +44,12 @@ export interface ComposerState {
   /**
    * The GitHub repository the new session starts in, in place of
    * {@link ComposerState.newSessionWorkdir}: set by a PR pick whose repository
-   * has no local clone, so the session works in a worktree of Delta's own
-   * clone, which the server makes first. At most one of the two is set; every
-   * write of one clears the other, and both reset together.
+   * has no local clone, or by a repository picked from GitHub's list on the
+   * Repository tab rather than from the clones Delta knows. The send then names
+   * `repository` instead of `workdir`, and the session works in a worktree of
+   * Delta's own clone, which the server makes first when there is none. At
+   * most one of the two is set; every write of one clears the other, and both
+   * reset together.
    */
   newSessionRepository: NewSessionRepository | null;
   /**
@@ -170,6 +173,13 @@ export interface ComposerState {
    */
   setNewSessionWorkdirFromPr: (workdir: string, pr: PullRequest) => void;
   /**
+   * Commit a GitHub repository pick from the Repository tab (see
+   * {@link ComposerState.newSessionRepository}): clears the workdir, stamps
+   * `directory` provenance as a directory pick does, and resets the worktree
+   * choices, which belong to a directory.
+   */
+  setNewSessionRepository: (repository: NewSessionRepository) => void;
+  /**
    * Commit a PR pick whose repository has no local clone: the PR's repository
    * as {@link ComposerState.newSessionRepository}, `pr` provenance, and the
    * worktree forced on at the PR's head branch, exactly as
@@ -240,8 +250,10 @@ export interface NewSessionRepository {
   /** The repository, as the send's `repository` names it. */
   repository: RepositoryRef;
   /**
-   * The repository's size on GitHub in kilobytes, or `null` when it is not
-   * known; a large one gets a notice that the first setup takes a while.
+   * The repository's size on GitHub in kilobytes when starting needs a clone
+   * of it, so that a large one gets a notice that the first setup takes a
+   * while; `null` when the size is not known, or when Delta already has a
+   * clone and none is to be made.
    */
   diskUsageKb: number | null;
 }
@@ -384,7 +396,8 @@ export const useComposerStore = create<ComposerState>()(
         // (the new directory may not be a git repo, and its branches differ), so
         // reset the worktree state back to its defaults alongside the workdir.
         // The provenance resets with it: this path is only ever a directory
-        // pick (or a clear), so a stale `pr` provenance must not outlive it.
+        // pick (or a clear), so a stale `pr` provenance must not outlive it,
+        // nor a repository picked from GitHub.
         set({
           newSessionWorkdir: workdir,
           newSessionRepository: null,
@@ -408,6 +421,15 @@ export const useComposerStore = create<ComposerState>()(
             diskUsageKb: pr.repo_disk_usage_kb,
           },
           ...prPick(pr),
+        }),
+
+      setNewSessionRepository: (repository) =>
+        set({
+          newSessionWorkdir: null,
+          newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
+          newSessionRepository: repository,
+          newSessionWorktreeEnabled: false,
+          newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
         }),
 
       setNewSessionWorktreeEnabled: (enabled) =>

@@ -2,6 +2,8 @@ import type {
   CloneRoot,
   CloneRootsResponse,
   CreateCloneRootRequest,
+  GithubRepositoriesResponse,
+  GithubRepositoryLookupResponse,
   PullRequestsResponse,
   RepositoriesResponse,
 } from '@delta/wire-gen';
@@ -46,6 +48,44 @@ export class RepositoryEndpoints extends WorkdirEndpoints {
   getPullRequests(lens: PullRequestLens): Promise<PullRequestsResponse> {
     return this.request<PullRequestsResponse>(
       `/api/prs?lens=${encodeURIComponent(lens)}`,
+    );
+  }
+
+  /**
+   * `GET /api/github/repositories` — the 30 most recently pushed GitHub
+   * repositories the account can see, archived ones left out, for the
+   * Repository tab. Like {@link getPullRequests}, a host whose `gh` is missing
+   * or logged out answers `200` with `gh_available: false` and no rows. Each
+   * row's `has_local_clone` says whether Delta already has a clone of it.
+   */
+  getGithubRepositories(): Promise<GithubRepositoriesResponse> {
+    return this.request<GithubRepositoriesResponse>('/api/github/repositories');
+  }
+
+  /**
+   * `GET /api/github/repositories/search?q=…` — the top 30 GitHub
+   * repositories whose name matches `text` (within `owner`'s alone when it is
+   * `owner/partial`), in the shape of {@link getGithubRepositories}; `has_more`
+   * says there are more matches than listed. The server reuses an answer for a
+   * minute.
+   */
+  searchGithubRepositories(text: string): Promise<GithubRepositoriesResponse> {
+    return this.request<GithubRepositoriesResponse>(
+      `/api/github/repositories/search?q=${encodeURIComponent(text)}`,
+    );
+  }
+
+  /**
+   * `GET /api/github/repositories/lookup?repository=…` — one repository named
+   * by `owner/repo` or a GitHub URL. A repository GitHub does not show this
+   * account is a `404` with code `github_repository_not_found`, surfaced as
+   * {@link ApiError}.
+   */
+  lookupGithubRepository(
+    repository: string,
+  ): Promise<GithubRepositoryLookupResponse> {
+    return this.request<GithubRepositoryLookupResponse>(
+      `/api/github/repositories/lookup?repository=${encodeURIComponent(repository)}`,
     );
   }
 
