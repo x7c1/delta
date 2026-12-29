@@ -723,7 +723,7 @@ describe('BoardPane editing groups', () => {
 
       await user.click(badge('vpc') as HTMLElement);
       expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
-      expect(nameOf('vpc')).toHaveAttribute('data-selected', 'true');
+      expect(nameOf('vpc')).not.toHaveAttribute('data-selected');
 
       // Left open, it is open again after a reload.
       await user.click(badge('vpc') as HTMLElement);
