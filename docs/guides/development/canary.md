@@ -112,8 +112,10 @@ Drift already pinned by the suite and synced:
   claude holds is neither typed again after a compaction nor given up on by the
   echo deadline. The enqueue line carries the prompt's text when it was typed
   during a turn, and no text when it was typed during a compaction (seen on
-  2.1.358). It reaches the file within half a second, before the compaction's
-  `SessionStart` hook. fake-claude re-enacts the compaction case with
+  2.1.358). It reaches the file within half a second of the keystrokes —
+  usually before the compaction's `SessionStart` hook, but after it when the
+  compaction ends inside that half second, so Delta waits for it before
+  deciding to type the send again (`QUEUED_SEND_RECORD_WAIT`). fake-claude re-enacts the compaction case with
   `queue_typed_prompt`.
 - **The local-command group.** Up to claude 2.1.285 a local slash command
   (`/cost`, `/model`, `/exit`, …) was recorded as a three-line group sharing one

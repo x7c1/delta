@@ -326,6 +326,21 @@ impl TestInteractor {
             .await;
     }
 
+    /// Run the echo-deadline sweep as of `now` plus
+    /// [`QUEUED_SEND_RECORD_WAIT`], `now` being read after whatever compaction
+    /// signal the test fired: the moment a re-type that signal scheduled is
+    /// decided.
+    ///
+    /// [`QUEUED_SEND_RECORD_WAIT`]: crate::interactor::session_actor::runtime::QUEUED_SEND_RECORD_WAIT
+    pub(crate) async fn sweep_after_queued_send_record_wait(&self) {
+        self.sweep_echo_deadlines(
+            std::time::Instant::now()
+                + crate::interactor::session_actor::runtime::QUEUED_SEND_RECORD_WAIT,
+            TICK_BOUND,
+        )
+        .await;
+    }
+
     pub(crate) fn transcript_fake(&self) -> &FakeTranscript {
         self.transcript()
     }

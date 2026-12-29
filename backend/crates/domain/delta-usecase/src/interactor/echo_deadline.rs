@@ -128,6 +128,13 @@ where
         &mut self,
         now: Instant,
     ) -> Result<Option<SessionEvent>> {
+        // A compaction that just finished has its own recovery for the awaited
+        // send, decided on this sweep once its wait is over; until then the
+        // send's keystrokes are queued in Claude Code or about to be typed
+        // again, and the `Escape` below would cancel what Claude Code holds.
+        if self.run_due_compact_redispatch(now).await? {
+            return Ok(None);
+        }
         let Some(send_id) = self.state.expired_echo_deadline(
             now,
             self.launch.echo_deadline,

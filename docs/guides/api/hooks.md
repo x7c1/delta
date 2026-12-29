@@ -49,8 +49,12 @@ signal. Behavior is gated on `source`:
   later, once a background tick observes the session is ready.
 - `"compact"` — fires mid-session once an auto- or manual `/compact` finishes.
   Not a no-op: the compaction may have swallowed a prompt typed at the same
-  moment, so any send still `dispatched` behind that swallowed echo is
-  re-typed into the pane.
+  moment, so the send still `dispatched` behind that swallowed echo is
+  re-typed into the pane — unless Claude Code recorded that it queued the
+  prompt instead. That record can reach the transcript a moment after this
+  hook, so the decision is not taken inside it: a background tick takes it
+  once `QUEUED_SEND_RECORD_WAIT` has passed, and the summary line that also
+  marks the compaction's end waits the same way.
 - `"clear"` — fires mid-session when the user deliberately wipes the context.
   A genuine no-op: a clear is an intentional reset, so outstanding sends are
   left alone rather than resurrected.
