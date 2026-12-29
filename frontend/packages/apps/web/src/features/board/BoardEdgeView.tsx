@@ -1,4 +1,5 @@
 import { useContext, useState, type MouseEvent } from 'react';
+import { LABEL_GAPS } from './LabelGaps';
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -46,8 +47,8 @@ export type RouteEdgeData = {
   /** Where the label's box goes; `undefined` when the edge has no label. */
   labelBox: Rect | undefined;
   /**
-   * What its label, or its middle when it has none, lies on, whose colour then
-   * breaks the line under the label (see board.css); `null` for the drawing.
+   * What its label, or its middle when it has none, lies on, whose colour the
+   * input for the label has (see board.css); `null` for the drawing.
    */
   ground: Ground | null;
   /** Whether the edge is marked as just added or changed. */
@@ -130,7 +131,8 @@ function badgePlace(
 /**
  * An edge drawn along the route the layout gave it, as it is, with an
  * arrowhead at its target and its label where `placeLabels` put it, on a part
- * of the route clear of other edges. The positions React Flow computes from
+ * of the route clear of other edges. No line is drawn under a label (see
+ * `LabelGaps`). The positions React Flow computes from
  * the handles are ignored.
  *
  * While the pointer is over the route (a band {@link EDGE_HIT_WIDTH} wide) or
@@ -204,7 +206,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
       };
   return (
     <>
-      <g {...hover} data-selected={selected || undefined}>
+      <g {...hover} clipPath={LABEL_GAPS} data-selected={selected || undefined}>
         <BaseEdge
           id={id}
           path={path}
@@ -284,7 +286,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
               data-selected={selected || undefined}
               data-threads-open={threadsOpen || undefined}
               aria-hidden={data.removing || undefined}
-              className={`delta-board-edge-label nodrag nopan absolute whitespace-pre rounded-xs text-fg-muted${ground}${look}${highlighted ? ' delta-board-hovered' : ''}${lightlyMarked ? ' delta-board-selected' : ''}${joined === null ? '' : ` delta-board-joined-${joined}`}${threadsOpen ? ' delta-board-threads-open' : ''}`}
+              className={`delta-board-edge-label nodrag nopan absolute whitespace-pre rounded-xs text-fg-muted${look}${highlighted ? ' delta-board-hovered' : ''}${lightlyMarked ? ' delta-board-selected' : ''}${joined === null ? '' : ` delta-board-joined-${joined}`}${threadsOpen ? ' delta-board-threads-open' : ''}`}
               style={{
                 ...lineStyle(NOTE_FONT),
                 padding: `0 ${EDGE_LABEL_PADDING_X}px`,

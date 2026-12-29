@@ -1,11 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { SESSION_ID, createMockApi, mockBoardRevision } from '@delta/api-mocks';
 import type { Board } from '@delta/wire-gen';
 import { useNavStore } from '../../store/navStore';
 import {
   deliverBoardChanged,
+  doubleClick,
   drawingReady,
   LAYOUT_WAIT,
   node,
@@ -108,7 +109,7 @@ describe('BoardPane with groups', () => {
     ]);
   });
 
-  it('breaks an edge under its label in the colour of the lane or the group it lies on', async () => {
+  it('gives the input for a label the colour of the lane or the group it lies on', async () => {
     await show(
       groupedBoard(
         ['VPC'],
@@ -118,13 +119,22 @@ describe('BoardPane with groups', () => {
       ),
     );
 
-    const label = (text: string) =>
-      screen.getAllByTestId('board-edge-label').find((each) => each.textContent === text);
-    expect(label('reads')).toHaveClass('delta-board-on-group');
-    expect(label('go')).toHaveClass('delta-board-on-lane');
-    expect(label('go')).not.toHaveClass('delta-board-on-group');
-    expect(label('opens')).not.toHaveClass('delta-board-on-group');
-    expect(label('opens')).not.toHaveClass('delta-board-on-lane');
+    // Its classes while it is open: once closed, the element may be the label's.
+    const classesOfInput = async (text: string) => {
+      doubleClick(screen.getByText(text));
+      const editor = await screen.findByTestId('board-edge-label-editor');
+      const classes = [...editor.classList];
+      fireEvent.keyDown(within(editor).getByRole('textbox'), { key: 'Escape' });
+      return classes;
+    };
+    const onGroup = await classesOfInput('reads');
+    expect(onGroup).toContain('delta-board-on-group');
+    const onLane = await classesOfInput('go');
+    expect(onLane).toContain('delta-board-on-lane');
+    expect(onLane).not.toContain('delta-board-on-group');
+    const onDrawing = await classesOfInput('opens');
+    expect(onDrawing).not.toContain('delta-board-on-group');
+    expect(onDrawing).not.toContain('delta-board-on-lane');
   });
 
   it('drops a removed group at once, while a node removed with it is still shown', async () => {

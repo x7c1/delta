@@ -225,6 +225,19 @@ describe('BoardPane edge editing', () => {
   });
 
   describe('labelling', () => {
+    it('draws no edge under a label', async () => {
+      await showBoard(['Start', 'End']);
+
+      expect(arrow('e0').closest('[clip-path]')).toHaveAttribute(
+        'clip-path',
+        'url(#delta-board-label-gaps)',
+      );
+      const cut = screen.getByTestId('board-label-gaps').querySelector('path');
+      // The drawing as a whole, and the label's box out of it.
+      expect(cut?.getAttribute('d')?.match(/M/g)).toHaveLength(2);
+      expect(cut).toHaveAttribute('clip-rule', 'evenodd');
+    });
+
     it('opens the input where the label is, at its size, and sets the new label', async () => {
       await showBoard(['Start', 'End']);
       const user = userEvent.setup();
