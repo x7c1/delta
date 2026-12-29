@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { placeLabels } from './edgeLabels';
 import { groupedBoard } from './groupLayout.testkit';
-import { lanedBoard, lanedSizes } from './laneLayout.testkit';
+import { boxesOverlap, lanedBoard, lanedSizes } from './laneLayout.testkit';
 import { layout, type Point, type Rect } from './layout';
 import { segmentsOf, type Piece } from './pieces';
+
+/** Whether `box` hides some of the segment. */
+function hidden(box: Rect, { from, to }: Piece): boolean {
+  return (
+    Math.max(from.x, to.x) > box.x &&
+    Math.min(from.x, to.x) < box.x + box.width &&
+    Math.max(from.y, to.y) > box.y &&
+    Math.min(from.y, to.y) < box.y + box.height
+  );
+}
 
 describe('placeLabels', () => {
   /** Whether two boxes overlap; boxes that only touch do not. */
@@ -175,14 +185,50 @@ describe('placeLabels', () => {
   });
 });
 
+describe('the label of an edge from a node to itself', () => {
+  const LOOPS = ['a>a:try again when it fails', 'a>b:next', 'b>b:wait'];
+
+  it.each([
+    ['on a plain board', lanedBoard([], ['a', 'b'], LOOPS)],
+    ['in a group', groupedBoard(['g'], [], ['g/a', 'g/b'], LOOPS)],
+    ['twice on one node', lanedBoard([], ['a', 'b'], [...LOOPS, 'a>a:once more'])],
+    ['in a lane', lanedBoard(['one', 'two'], ['one/a', 'two/b'], LOOPS)],
+  ])('covers no node, no other label and no other edge: %s', async (_, board) => {
+    const sizes = lanedSizes(board);
+
+    const placed = await layout(board, sizes, null);
+
+    const labels = [...placeLabels(placed.edges, sizes.edgeLabels, placed)];
+    expect(labels).toHaveLength(sizes.edgeLabels.size);
+    for (const [id, box] of labels) {
+      for (const [node, rect] of placed.nodes) {
+        expect(boxesOverlap(box, rect), `${id} on ${node}`).toBe(false);
+      }
+      for (const [other, theirs] of labels) {
+        expect(other !== id && boxesOverlap(box, theirs), `${id} on ${other}`).toBe(false);
+      }
+      for (const [other, points] of placed.edges) {
+        const isCovered = segmentsOf(points).some((piece) => hidden(box, piece));
+        expect(other !== id && isCovered, `${id} on ${other}`).toBe(false);
+      }
+    }
+  });
+
+  it('stands beside the edge, on the side away from the node', async () => {
+    const board = lanedBoard([], ['a'], ['a>a:try again']);
+    const sizes = lanedSizes(board);
+
+    const placed = await layout(board, sizes, null);
+
+    const box = placeLabels(placed.edges, sizes.edgeLabels, placed).get('e-0') as Rect;
+    const route = placed.edges.get('e-0') as Point[];
+    expect(box.x + box.width).toBe(Math.min(...route.map(({ x }) => x)) - 4);
+  });
+});
+
 describe('the room a layout keeps for labels', () => {
   /** The labels that cover another edge, or too much of their own to see it on both sides. */
   function unclear(edges: ReadonlyMap<string, readonly Point[]>, labels: ReadonlyMap<string, Rect>) {
-    const hidden = (box: Rect, { from, to }: Piece) =>
-      Math.max(from.x, to.x) > box.x &&
-      Math.min(from.x, to.x) < box.x + box.width &&
-      Math.max(from.y, to.y) > box.y &&
-      Math.min(from.y, to.y) < box.y + box.height;
     return [...labels].flatMap(([id, box]) => {
       const covered = [...edges].filter(
         ([other, points]) => other !== id && segmentsOf(points).some((piece) => hidden(box, piece)),
