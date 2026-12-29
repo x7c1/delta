@@ -1,6 +1,5 @@
 import type { Point, Rect, Size } from './geometry';
 import type { GraphEdge } from './graph';
-import type { BoardSizes } from './laneGrid';
 import { pieceLength, segmentsOf, unshared, type Piece } from './pieces';
 
 /**
@@ -22,7 +21,7 @@ const LABEL_STEP = 4;
  * `near` is the end of the graph's edge that the board's edge starts at.
  */
 export function labelBoxOf(
-  sizes: BoardSizes,
+  sizes: { edgeLabels: ReadonlyMap<string, Size> },
   id: string,
   near: 'from' | 'to',
 ): GraphEdge['labelBox'] {
