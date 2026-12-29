@@ -134,9 +134,10 @@ function besideLoop(
   if (!nodes.some((rect) => isOn(start, rect) && isOn(end, rect))) {
     return undefined;
   }
-  const left = Math.min(...own.map(({ to }) => to.x));
+  const out = own[0].to.x;
+  const aside = LABEL_CLEARANCE + size.width / 2;
   return boxAt(
-    { x: left - LABEL_CLEARANCE - size.width / 2, y: (start.y + end.y) / 2 },
+    { x: out < start.x ? out - aside : out + aside, y: (start.y + end.y) / 2 },
     size,
   );
 }

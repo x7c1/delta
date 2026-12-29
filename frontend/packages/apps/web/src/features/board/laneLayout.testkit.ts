@@ -170,13 +170,15 @@ export function faults(board: Board, sizes: BoardSizes, placed: BoardLayout): st
           (at(rect.y + rect.height) && (eitherSide || bottom)))
       );
     };
-    // An edge from a node to itself leaves at its left, and comes back in above.
+    // An edge from a node to itself leaves at one side, and comes back in above.
     const isLoop = (id: string) => {
       const rect = rectOf(id);
       const [start, end] = [points[0], points[points.length - 1]];
       return (
         points.length > 2 &&
-        [start, end].every(({ x }) => Math.abs(x - rect.x) < 0.01) &&
+        [rect.x, rect.x + rect.width].some((side) =>
+          [start, end].every(({ x }) => Math.abs(x - side) < 0.01),
+        ) &&
         rect.y < end.y &&
         end.y < start.y &&
         start.y < rect.y + rect.height

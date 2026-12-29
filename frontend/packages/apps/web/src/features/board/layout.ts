@@ -12,6 +12,7 @@ import { layoutWithGroups, type PlacedGroup } from './groupLayout';
 import { wrapped } from './groupWrap';
 import type { BoardSizes } from './laneGrid';
 import { layoutWithLanes } from './laneLayout';
+import { loopRoutes, loopsOf, reachOf } from './loops';
 import { straightenJogs } from './straighten';
 
 /**
@@ -490,14 +491,27 @@ async function placeGraph(
   limit: TimeLimit | null,
   overrides: LayoutOptions = {},
 ): Promise<PlacedGraph> {
-  const labelled = graph.edges.some(({ labelBox }) => labelBox !== undefined);
+  // ELK is not given the edges from a node to itself, only the room they need: it
+  // would put them all on the left.
+  const joining = graph.edges.filter(({ from, to }) => from !== to);
+  const loops = new Map(
+    graph.nodes.map(({ id }) => [
+      id,
+      loopsOf(
+        graph.edges
+          .filter(({ from, to }) => from === id && to === id)
+          .map((edge) => ({ id: edge.id, label: edge.labelBox?.size })),
+      ),
+    ]),
+  );
+  const labelled = joining.some(({ labelBox }) => labelBox !== undefined);
   const options = { ...BASE_OPTIONS, ...overrides, ...(labelled ? LABELLED_OPTIONS : {}) };
   const holding = new Set(graph.nodes.flatMap(({ parent }) => parent ?? []));
   const children: ElkNode[] = [];
   const elkNodes = new Map(
     graph.nodes.map((node) => [
       node.id,
-      holding.has(node.id) ? elkFrame(node, options) : elkNode(node),
+      holding.has(node.id) ? elkFrame(node, options) : elkNode(node, reachOf(loops.get(node.id) ?? [])),
     ]),
   );
   for (const { id, parent } of graph.nodes) {
@@ -509,7 +523,7 @@ async function placeGraph(
       id: 'root',
       layoutOptions: { ...options, ...(holding.size === 0 ? {} : NESTED_OPTIONS) },
       children,
-      edges: graph.edges.map(
+      edges: joining.map(
         (edge): ElkExtendedEdge => ({
           id: edge.id,
           sources: [edge.from],
@@ -533,18 +547,21 @@ async function placeGraph(
     });
     found.push(...(child.children ?? []));
   }
-  const loops = new Set(graph.edges.filter(({ from, to }) => from === to).map(({ id }) => id));
   const edges = new Map<string, Point[]>();
   for (const edge of laidOut.edges ?? []) {
-    const points = (edge.sections ?? []).flatMap((section) => [
-      section.startPoint,
-      ...(section.bendPoints ?? []),
-      section.endPoint,
-    ]);
-    // ELK runs an edge from a node to itself down, the way the board runs. Run
-    // up, it reads as going back.
-    const isDown = points.length > 0 && points[0].y < points[points.length - 1].y;
-    edges.set(edge.id, loops.has(edge.id) && isDown ? points.reverse() : points);
+    edges.set(
+      edge.id,
+      (edge.sections ?? []).flatMap((section) => [
+        section.startPoint,
+        ...(section.bendPoints ?? []),
+        section.endPoint,
+      ]),
+    );
+  }
+  for (const [id, own] of loops) {
+    for (const [loop, route] of loopRoutes(nodes.get(id) as Rect, own, 'right')) {
+      edges.set(loop, route);
+    }
   }
   return { nodes, edges };
 }
@@ -587,9 +604,10 @@ function elkFrame({ id, width, height, padding }: GraphNode, options: LayoutOpti
   };
 }
 
-function elkNode({ id, width, height, ports }: GraphNode): ElkNode {
+/** A node, with `right` px beside it that no other node and no edge goes in. */
+function elkNode({ id, width, height, ports }: GraphNode, right: number): ElkNode {
   if (ports === undefined) {
-    return { id, width, height };
+    return right === 0 ? { id, width, height } : { id, width, height, ...roomBeside(right, height) };
   }
   return {
     id,
@@ -604,6 +622,21 @@ function elkNode({ id, width, height, ports }: GraphNode): ElkNode {
       height: 0,
       layoutOptions: { 'elk.port.side': port.side === 'top' ? 'NORTH' : 'SOUTH' },
     })),
+  };
+}
+
+/** The room as ELK takes it: a label of the node's own, beside it on the right. */
+function roomBeside(width: number, height: number): Pick<ElkNode, 'labels'> {
+  return {
+    labels: [
+      {
+        // ELK leaves out a label with no text.
+        text: 'room',
+        width,
+        height,
+        layoutOptions: { 'elk.nodeLabels.placement': 'OUTSIDE V_CENTER H_RIGHT' },
+      },
+    ],
   };
 }
 

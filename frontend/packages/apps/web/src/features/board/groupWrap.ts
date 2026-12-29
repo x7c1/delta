@@ -1,3 +1,4 @@
+import { LABEL_CLEARANCE } from './edgeLabels';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, GraphEdge, GraphNode, Padding, PlacedGraph } from './graph';
 import { shiftPastName } from './groupName';
@@ -293,7 +294,19 @@ class Wrapping {
         putInto(all, room.block, at);
       }
     }
-    const { x, y, width, height } = boundsOf([...all.nodes.values()], [...all.edges.values()].flat());
+    // The label of an edge from a node to itself is all beyond its route.
+    const labelEnds = run.edges.flatMap(({ id, from, to, labelBox }) =>
+      from !== to || labelBox === undefined
+        ? []
+        : (all.edges.get(id) ?? []).map(({ x, y }) => ({
+            x: x + LABEL_CLEARANCE + labelBox.size.width,
+            y,
+          })),
+    );
+    const { x, y, width, height } = boundsOf(
+      [...all.nodes.values()],
+      [...[...all.edges.values()].flat(), ...labelEnds],
+    );
     const block: Block = { width, height, nodes: new Map(), edges: new Map() };
     putInto(block, all, { x: -x, y: -y });
     return block;

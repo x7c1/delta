@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Board } from '@delta/wire-gen';
+import { placeLabels } from './edgeLabels';
 import {
   crossedNames,
   groupedBoard,
@@ -114,6 +115,23 @@ describe('the layout of a board with groups', () => {
       }
       // It comes back in above where it left, so that it reads as going back.
       expect(points[0].y, from).toBeGreaterThan(points[points.length - 1].y);
+    }
+  });
+
+  it('keeps the label of an edge from a node to itself off what stands beside the node', async () => {
+    const board = groupedBoard(
+      ['one'],
+      [],
+      ['one/a', 'one/b', 'one/c', 'one/d'],
+      ['a>a:try again when it fails', 'b>b:wait', 'c>d', 'd>d:and once more'],
+    );
+    const sizes = lanedSizes(board);
+
+    const placed = await layout(board, sizes, null);
+
+    expect(groupFaults(board, sizes, placed)).toEqual([]);
+    for (const label of placeLabels(placed.edges, sizes.edgeLabels, placed).values()) {
+      expect(isWithin(label, frame(placed, 'one'))).toBe(true);
     }
   });
 

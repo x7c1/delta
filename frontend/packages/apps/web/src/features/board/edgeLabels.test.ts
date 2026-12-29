@@ -226,7 +226,7 @@ describe('the label of an edge from a node to itself', () => {
 
     const box = placeLabels(placed.edges, sizes.edgeLabels, placed).get('e-0') as Rect;
     const route = placed.edges.get('e-0') as Point[];
-    expect(box.x + box.width).toBe(Math.min(...route.map(({ x }) => x)) - 4);
+    expect(box.x).toBe(Math.max(...route.map(({ x }) => x)) + 4);
   });
 });
 

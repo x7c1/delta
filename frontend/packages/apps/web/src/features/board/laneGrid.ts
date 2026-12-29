@@ -1,7 +1,7 @@
 import type { Board } from '@delta/wire-gen';
 import type { Point, Rect, Size } from './geometry';
 import { stepsOf } from './laneSteps';
-import { LABEL_CLEARANCE as LOOP_LABEL_CLEARANCE } from './edgeLabels';
+import { loopRoutes, loopsOf, reachOf, type Loop, type LoopSide } from './loops';
 import { assignTracks, freePlace, type TrackLine } from './laneTracks';
 
 /**
@@ -15,9 +15,8 @@ import { assignTracks, freePlace, type TrackLine } from './laneTracks';
  * are given places apart: those down a lane by `freePlace`, those in a gap or
  * a gutter by `assignTracks`.
  *
- * An edge from a node to itself is apart from all of these: it is a small loop at
- * the node's left, no higher than the node, with its label beyond it (see
- * `loopsOf`). Its lane is widened to hold both.
+ * An edge from a node to itself is apart from all of these: it is a loop beside
+ * the node (see `loopsOf`), whose lane is widened to hold it and its label.
  *
  * An edge with only one end in a lane is routed to the grid's border, at the
  * top when it comes in and at the bottom when it goes out.
@@ -77,8 +76,6 @@ const STUB = 20;
 const END_SPREAD = 14;
 /** How close to the end of a node's side an edge may end, px. */
 const SIDE_MARGIN = 8;
-/** How far an edge from a node to itself runs from the node, or from the label within it, px. */
-const LOOP_OUT = 10;
 /** The space kept between an edge's label and a node, px. */
 const LABEL_CLEARANCE = 8;
 /** The space kept around an edge's label on a line across, above and below, px. */
@@ -93,15 +90,8 @@ interface Cell extends Size {
   offset: number;
   /** The edges from it to itself, the innermost first. */
   loops: Loop[];
-}
-
-/** An edge from a node to itself. */
-interface Loop {
-  id: string;
-  /** How far left of the node it runs, px. */
-  out: number;
-  /** How far left of the node it and its label reach, px. */
-  reach: number;
+  /** The side of it they are on. */
+  loopSide: LoopSide;
 }
 
 /** How a lane's nodes lie about its centre: the room they take on either side of it, px. */
@@ -197,9 +187,10 @@ export function layoutGrid(board: Board, sizes: BoardSizes): LaneGrid {
       crossings.set(id, { side: 'bottom', x: end });
     }
   }
-  for (const { id, loops } of cells.values()) {
-    const rect = nodes.get(id) as Rect;
-    loops.forEach((loop, index) => edges.set(loop.id, loopRoute(rect, loop, index, loops.length)));
+  for (const { id, loops, loopSide } of cells.values()) {
+    for (const [loop, route] of loopRoutes(nodes.get(id) as Rect, loops, loopSide)) {
+      edges.set(loop, route);
+    }
   }
   const lanes = new Map(
     board.lanes.map((lane, index) => [
@@ -229,40 +220,32 @@ function cellsOf(board: Board, sizes: BoardSizes): Map<string, Cell> {
   return new Map(
     [...laneOf].map(([id, lane]) => {
       const { width, height } = sizes.nodes.get(id) ?? { width: 0, height: 0 };
-      const loops = loopsOf(board, id, sizes);
-      return [id, { id, lane, step: steps.get(id) ?? 0, width, height, offset: 0, loops }];
+      const loops = loopsOf(
+        board.edges
+          .filter(({ from, to }) => from === id && to === id)
+          .map((edge) => ({ id: edge.id, label: sizes.edgeLabels.get(edge.id) })),
+      );
+      const loopSide = loopSideOf(board, id, laneOf);
+      const step = steps.get(id) ?? 0;
+      return [id, { id, lane, step, width, height, offset: 0, loops, loopSide }];
     }),
   );
 }
 
-/** The edges from the node `id` to itself, each running round those before it and their labels. */
-function loopsOf(board: Board, id: string, sizes: BoardSizes): Loop[] {
-  let reach = 0;
-  return board.edges
-    .filter(({ from, to }) => from === id && to === id)
-    .map((edge) => {
-      const out = reach + LOOP_OUT;
-      const label = sizes.edgeLabels.get(edge.id);
-      reach = label === undefined ? out : out + LOOP_LABEL_CLEARANCE + label.width;
-      return { id: edge.id, out, reach };
-    });
-}
-
 /**
- * The route of the loop at `index` of the `count` on the node at `rect`. It
- * leaves low on the node's left side and comes back in above, against the way
- * the board runs, so that it reads as going back.
+ * The side of the node `id` its loops go on: the right, where the eye goes on
+ * to after the node, unless more of its other edges lead to lanes on the right
+ * than to lanes on the left.
  */
-function loopRoute(rect: Rect, { out }: Loop, index: number, count: number): Point[] {
-  const apart = rect.height / (2 * count + 1);
-  const above = rect.y + apart * (count - index);
-  const below = rect.y + rect.height - apart * (count - index);
-  return [
-    { x: rect.x, y: below },
-    { x: rect.x - out, y: below },
-    { x: rect.x - out, y: above },
-    { x: rect.x, y: above },
-  ];
+function loopSideOf(board: Board, id: string, laneOf: ReadonlyMap<string, number>): LoopSide {
+  const lane = laneOf.get(id) ?? 0;
+  let rightward = 0;
+  for (const { from, to } of board.edges) {
+    if (from === id || to === id) {
+      rightward += Math.sign((laneOf.get(from === id ? to : from) ?? lane) - lane);
+    }
+  }
+  return rightward > 0 ? 'left' : 'right';
 }
 
 /** Which way each edge with an end on the grid runs, but for those from a node to itself. */
@@ -433,7 +416,8 @@ function placeInRows(
     beside.forEach((cell, index) => {
       if (index > 0) {
         width +=
-          loopReach(cell) +
+          reachBeside(beside[index - 1], 'right') +
+          reachBeside(cell, 'left') +
           Math.max(NODE_GAP, room.get(cell.id) ?? 0, room.get(beside[index - 1].id) ?? 0);
       }
       cell.offset = width + cell.width / 2;
@@ -443,15 +427,16 @@ function placeInRows(
       cell.offset -= width / 2;
     }
     const column = columns[beside[0].lane];
-    column.left = Math.max(column.left, width / 2 + loopReach(beside[0]));
-    column.right = Math.max(column.right, width / 2);
+    column.left = Math.max(column.left, width / 2 + reachBeside(beside[0], 'left'));
+    const last = beside[beside.length - 1];
+    column.right = Math.max(column.right, width / 2 + reachBeside(last, 'right'));
   }
   return columns;
 }
 
-/** How far left of `cell` its loops and their labels reach, px. */
-function loopReach({ loops }: Cell): number {
-  return loops.at(-1)?.reach ?? 0;
+/** How far beyond `side` of `cell` its loops and their labels reach, px. */
+function reachBeside({ loops, loopSide }: Cell, side: LoopSide): number {
+  return side === loopSide ? reachOf(loops) : 0;
 }
 
 /**

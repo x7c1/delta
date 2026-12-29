@@ -238,6 +238,23 @@ describe('the layout of a board with lanes', () => {
     }
   });
 
+  it.each([
+    ['right, with nothing beside it', ['two/b'], [], 'right'],
+    ['right, when its other edges lead left', ['one/a', 'two/b'], ['a>b', 'b>a'], 'right'],
+    ['right, when as many lead either way', ['one/a', 'two/b', 'three/c'], ['a>b', 'b>c'], 'right'],
+    ['left, when more lead right', ['one/a', 'two/b', 'three/c'], ['a>b', 'b>c', 'c>b'], 'left'],
+  ])('puts an edge from a node to itself on the %s', async (_, nodes, edges, side) => {
+    const board = lanedBoard(['one', 'two', 'three'], nodes, [...edges, 'b>b:again']);
+    const sizes = lanedSizes(board);
+
+    const placed = await layout(board, sizes, null);
+
+    expect(faults(board, sizes, placed)).toEqual([]);
+    const node = placed.nodes.get('b') as Rect;
+    const [start] = placed.edges.get(`e-${edges.length}`) ?? [];
+    expect(start.x).toBe(side === 'left' ? node.x : node.x + node.width);
+  });
+
   it('gives the same result every time, lined up with the one before', async () => {
     const first = await layout(MIXED, lanedSizes(MIXED), null);
     expect(await layout(MIXED, lanedSizes(MIXED), null)).toEqual(first);
