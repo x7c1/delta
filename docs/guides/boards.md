@@ -410,7 +410,9 @@ the same as a click; on what is selected, it opens the name to edit. What you ha
 not sent is kept for each item until you reload the page.
 
 The drawer names what it is about beside the thread icon and shows its threads,
-each comment oldest first and marked as yours or the agent's. Opening a
+each comment oldest first and marked as yours or the agent's. The agent's
+comments are formatted from their Markdown, as its messages are in the
+conversation; yours are shown as you typed them. Opening a
 thread marks it read. Write in the input at the bottom: its send
 button or Ctrl+Enter (Cmd+Enter on a Mac) sends and Enter starts a new line,
 as in the composer.
