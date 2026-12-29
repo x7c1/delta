@@ -1,6 +1,7 @@
 import type { Board, BoardGroup, BoardLane, BoardNode } from '@delta/wire-gen';
 import { boxesOverlap, faults, isWithin, lanedBoard } from './laneLayout.testkit';
-import { placeLabels, type BoardLayout, type BoardSizes, type Rect } from './layout';
+import { placeLabels } from './edgeLabels';
+import type { BoardLayout, BoardSizes, Rect } from './layout';
 
 /** Boards with groups to lay out, and what must hold of every layout of one. */
 

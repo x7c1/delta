@@ -5,6 +5,7 @@ import { useApiClient } from '../../data/apiContext';
 import { reportError, reportWarning } from '../../reporting/report';
 import type { BoardChanges } from './changes';
 import { draftItem, withDraft, type BoardDraft } from './draft';
+import { placeLabels } from './edgeLabels';
 import type { BoardItem } from './items';
 import {
   fetchKeptLayout,
@@ -15,7 +16,6 @@ import {
   drawingBounds,
   layout,
   LayoutTimeoutError,
-  placeLabels,
   samePicture,
   withoutNodes,
   type BoardLayout,

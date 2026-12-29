@@ -252,7 +252,7 @@ describe('the layout of a board without lanes', () => {
     setLayoutEngineFactory(null);
   });
 
-  it('gives ELK the board alone, with no room added for labels', async () => {
+  it('gives ELK the board alone, with a box on each edge for its label', async () => {
     const graphs: unknown[] = [];
     setLayoutEngineFactory((): LayoutEngine => ({
       layout: (graph) => {
@@ -276,14 +276,33 @@ describe('the layout of a board without lanes', () => {
           'elk.padding': '[top=16,left=16,bottom=16,right=16]',
           'elk.spacing.nodeNode': '32',
           'elk.spacing.edgeNode': '16',
-          'elk.layered.spacing.nodeNodeBetweenLayers': '56',
-          'elk.layered.spacing.edgeNodeBetweenLayers': '16',
+          'elk.layered.spacing.nodeNodeBetweenLayers': '24',
+          'elk.layered.spacing.edgeNodeBetweenLayers': '12',
         },
         children: [
           { id: 'a', width: 70, height: 40 },
           { id: 'b', width: 100, height: 40 },
         ],
-        edges: [{ id: 'e-0', sources: ['a'], targets: ['b'] }],
+        edges: [
+          {
+            id: 'e-0',
+            sources: ['a'],
+            targets: ['b'],
+            labels: [
+              {
+                id: 'label:e-0',
+                text: 'e-0',
+                width: 64,
+                height: 20,
+                layoutOptions: {
+                  'elk.edgeLabels.inline': 'true',
+                  'elk.edgeLabels.placement': 'CENTER',
+                  'elk.layered.edgeLabels.centerLabelPlacementStrategy': 'TAIL_LAYER',
+                },
+              },
+            ],
+          },
+        ],
       },
     ]);
   });
