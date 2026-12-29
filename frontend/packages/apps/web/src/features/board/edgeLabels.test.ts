@@ -193,6 +193,8 @@ describe('the label of an edge from a node to itself', () => {
     ['in a group', groupedBoard(['g'], [], ['g/a', 'g/b'], LOOPS)],
     ['twice on one node', lanedBoard([], ['a', 'b'], [...LOOPS, 'a>a:once more'])],
     ['in a lane', lanedBoard(['one', 'two'], ['one/a', 'two/b'], LOOPS)],
+    ['twice in a lane', lanedBoard(['one'], ['one/a', 'one/b'], [...LOOPS, 'a>a:once more'])],
+    ['side by side in a lane', lanedBoard(['one'], ['one/c', 'one/a', 'one/b'], ['c>a', 'c>b', 'a>a:again', 'b>b:wait'])],
   ])('covers no node, no other label and no other edge: %s', async (_, board) => {
     const sizes = lanedSizes(board);
 
@@ -214,8 +216,10 @@ describe('the label of an edge from a node to itself', () => {
     }
   });
 
-  it('stands beside the edge, on the side away from the node', async () => {
-    const board = lanedBoard([], ['a'], ['a>a:try again']);
+  it.each([
+    ['on a plain board', lanedBoard([], ['a'], ['a>a:try again'])],
+    ['in a lane', lanedBoard(['one'], ['one/a'], ['a>a:try again'])],
+  ])('stands beside the edge, on the side away from the node: %s', async (_, board) => {
     const sizes = lanedSizes(board);
 
     const placed = await layout(board, sizes, null);

@@ -533,16 +533,18 @@ async function placeGraph(
     });
     found.push(...(child.children ?? []));
   }
+  const loops = new Set(graph.edges.filter(({ from, to }) => from === to).map(({ id }) => id));
   const edges = new Map<string, Point[]>();
   for (const edge of laidOut.edges ?? []) {
-    edges.set(
-      edge.id,
-      (edge.sections ?? []).flatMap((section) => [
-        section.startPoint,
-        ...(section.bendPoints ?? []),
-        section.endPoint,
-      ]),
-    );
+    const points = (edge.sections ?? []).flatMap((section) => [
+      section.startPoint,
+      ...(section.bendPoints ?? []),
+      section.endPoint,
+    ]);
+    // ELK runs an edge from a node to itself down, the way the board runs. Run
+    // up, it reads as going back.
+    const isDown = points.length > 0 && points[0].y < points[points.length - 1].y;
+    edges.set(edge.id, loops.has(edge.id) && isDown ? points.reverse() : points);
   }
   return { nodes, edges };
 }

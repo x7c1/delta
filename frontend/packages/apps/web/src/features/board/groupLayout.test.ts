@@ -112,6 +112,8 @@ describe('the layout of a board with groups', () => {
       for (const { x, y } of [points[0], points[points.length - 1]]) {
         expect(isWithin({ x, y, width: 0, height: 0 }, rect(placed, from)), from).toBe(true);
       }
+      // It comes back in above where it left, so that it reads as going back.
+      expect(points[0].y, from).toBeGreaterThan(points[points.length - 1].y);
     }
   });
 

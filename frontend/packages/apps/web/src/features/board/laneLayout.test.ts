@@ -8,9 +8,10 @@ import {
   type LayoutEngine,
   type Rect,
 } from './layout';
+import { placeLabels } from './edgeLabels';
 import { layoutGrid } from './laneGrid';
 import { crossingsOf } from './laneOrder';
-import { faults, lanedBoard, lanedSizes } from './laneLayout.testkit';
+import { faults, isWithin, lanedBoard, lanedSizes } from './laneLayout.testkit';
 
 /**
  * An order through three lanes: `stock` branches to `sorry` and `ship`, and
@@ -208,11 +209,33 @@ describe('the layout of a board with lanes', () => {
     }
   });
 
-  it('routes an edge from a node in a lane to itself round it', async () => {
+  it('routes an edge from a node in a lane to itself beside it', async () => {
     const board = lanedBoard(['one'], ['one/a', 'one/b'], ['a>b', 'a>a:again']);
     const sizes = lanedSizes(board);
 
     expect(faults(board, sizes, await layout(board, sizes, null))).toEqual([]);
+  });
+
+  it('keeps an edge from a node to itself, and its label, in the lane and level with the node', async () => {
+    const board = lanedBoard(
+      ['one', 'two', 'three'],
+      ['one/a', 'two/b', 'three/c'],
+      ['a>b', 'b>b:ask what is missing', 'b>a:approve', 'b>c'],
+    );
+    const sizes = lanedSizes(board);
+
+    const placed = await layout(board, sizes, null);
+
+    expect(faults(board, sizes, placed)).toEqual([]);
+    const lane = placed.lanes.get('two') as Rect;
+    const node = placed.nodes.get('b') as Rect;
+    const label = placeLabels(placed.edges, sizes.edgeLabels, placed).get('e-1') as Rect;
+    expect(isWithin(label, lane)).toBe(true);
+    for (const point of placed.edges.get('e-1') ?? []) {
+      expect(isWithin({ ...point, width: 0, height: 0 }, lane)).toBe(true);
+      expect(point.y).toBeGreaterThan(node.y);
+      expect(point.y).toBeLessThan(node.y + node.height);
+    }
   });
 
   it('gives the same result every time, lined up with the one before', async () => {
