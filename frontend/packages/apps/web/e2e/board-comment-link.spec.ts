@@ -272,3 +272,28 @@ test('the drawer’s top edge is dragged to give the drawing more room', async (
   await page.getByRole('separator', { name: 'Resize comments' }).dblclick();
   await expect(async () => expect((await heights()).drawer).toBe(before.drawer)).toPass({ timeout: 3_000 });
 });
+
+test('a click on a badge opens the comments without the toolbar, which a click on the node brings', async ({
+  page,
+}) => {
+  await useManualEventControl(page);
+  await addAgentReply(page, 'transcript');
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  await expect(page.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false');
+  const node = page.getByTestId('board-node').filter({ hasText: 'Transcript' });
+  const toolbar = page.getByTestId('board-node-toolbar');
+
+  await node.getByTestId('board-comment-badge').click();
+  await expect(page.getByTestId('board-comment-drawer')).toBeVisible();
+  await expect(node).toHaveAttribute('data-selected', 'true');
+  await expect(toolbar).toHaveCSS('opacity', '0');
+  // The view has come to rest beside the drawer.
+  await page.waitForTimeout(500);
+  await node.hover();
+  await expect(toolbar).toHaveCSS('opacity', '0');
+
+  await node.click();
+  await expect(toolbar).toHaveCSS('opacity', '1');
+});
