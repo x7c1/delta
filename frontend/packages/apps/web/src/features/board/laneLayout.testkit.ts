@@ -170,7 +170,25 @@ export function faults(board: Board, sizes: BoardSizes, placed: BoardLayout): st
           (at(rect.y + rect.height) && (eitherSide || bottom)))
       );
     };
-    if (!meets(points[0], edge.from, true) || !meets(points.at(-1), edge.to, false)) {
+    // An edge from a node to itself leaves at one side, and comes back in above.
+    const isLoop = (id: string) => {
+      const rect = rectOf(id);
+      const [start, end] = [points[0], points[points.length - 1]];
+      return (
+        points.length > 2 &&
+        [rect.x, rect.x + rect.width].some((side) =>
+          [start, end].every(({ x }) => Math.abs(x - side) < 0.01),
+        ) &&
+        rect.y < end.y &&
+        end.y < start.y &&
+        start.y < rect.y + rect.height
+      );
+    };
+    const isJoined =
+      edge.from === edge.to
+        ? isLoop(edge.from)
+        : meets(points[0], edge.from, true) && meets(points.at(-1), edge.to, false);
+    if (!isJoined) {
       found.push(`${edge.id} does not join ${edge.from} to ${edge.to}`);
     }
     if (own.some(({ from, to }) => from.x !== to.x && from.y !== to.y)) {

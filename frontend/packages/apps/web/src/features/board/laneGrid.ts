@@ -1,6 +1,7 @@
 import type { Board } from '@delta/wire-gen';
 import type { Point, Rect, Size } from './geometry';
 import { stepsOf } from './laneSteps';
+import { loopRoutes, loopsOf, reachOf, type Loop, type LoopSide } from './loops';
 import { assignTracks, freePlace, type TrackLine } from './laneTracks';
 
 /**
@@ -13,6 +14,9 @@ import { assignTracks, freePlace, type TrackLine } from './laneTracks';
  * edge meets a node but its own ends. Lines that could run along one another
  * are given places apart: those down a lane by `freePlace`, those in a gap or
  * a gutter by `assignTracks`.
+ *
+ * An edge from a node to itself is apart from all of these: it is a loop beside
+ * the node (see `loopsOf`), whose lane is widened to hold it and its label.
  *
  * An edge with only one end in a lane is routed to the grid's border, at the
  * top when it comes in and at the bottom when it goes out.
@@ -84,6 +88,16 @@ interface Cell extends Size {
   step: number;
   /** Its centre, from the centre of its lane, px. */
   offset: number;
+  /** The edges from it to itself, the innermost first. */
+  loops: Loop[];
+  /** The side of it they are on. */
+  loopSide: LoopSide;
+}
+
+/** How a lane's nodes lie about its centre: the room they take on either side of it, px. */
+interface Column {
+  left: number;
+  right: number;
 }
 
 /** A part of an edge that runs down a lane, over the gaps `from` to `to`. */
@@ -130,10 +144,10 @@ export function layoutGrid(board: Board, sizes: BoardSizes): LaneGrid {
   const cells = cellsOf(board, sizes);
   const rows = Math.max(-1, ...[...cells.values()].map((cell) => cell.step)) + 1;
   const links = linksOf(board, cells, rows, sizes);
-  const columnWidths = placeInRows(board, cells, links, sizes);
+  const columns = placeInRows(board, cells, links, sizes);
   spreadEnds(links);
 
-  const x = placeColumns(columnWidths, links);
+  const x = placeColumns(columns, links);
   const { lines, linesOf } = gapLines(links, x);
   const y = placeRows(cells, rows, lines, links);
 
@@ -173,6 +187,11 @@ export function layoutGrid(board: Board, sizes: BoardSizes): LaneGrid {
       crossings.set(id, { side: 'bottom', x: end });
     }
   }
+  for (const { id, loops, loopSide } of cells.values()) {
+    for (const [loop, route] of loopRoutes(nodes.get(id) as Rect, loops, loopSide)) {
+      edges.set(loop, route);
+    }
+  }
   const lanes = new Map(
     board.lanes.map((lane, index) => [
       lane.id,
@@ -201,12 +220,35 @@ function cellsOf(board: Board, sizes: BoardSizes): Map<string, Cell> {
   return new Map(
     [...laneOf].map(([id, lane]) => {
       const { width, height } = sizes.nodes.get(id) ?? { width: 0, height: 0 };
-      return [id, { id, lane, step: steps.get(id) ?? 0, width, height, offset: 0 }];
+      const loops = loopsOf(
+        board.edges
+          .filter(({ from, to }) => from === id && to === id)
+          .map((edge) => ({ id: edge.id, label: sizes.edgeLabels.get(edge.id) })),
+      );
+      const loopSide = loopSideOf(board, id, laneOf);
+      const step = steps.get(id) ?? 0;
+      return [id, { id, lane, step, width, height, offset: 0, loops, loopSide }];
     }),
   );
 }
 
-/** Which way each edge with an end on the grid runs. */
+/**
+ * The side of the node `id` its loops go on: the right, where the eye goes on
+ * to after the node, unless more of its other edges lead to lanes on the right
+ * than to lanes on the left.
+ */
+function loopSideOf(board: Board, id: string, laneOf: ReadonlyMap<string, number>): LoopSide {
+  const lane = laneOf.get(id) ?? 0;
+  let rightward = 0;
+  for (const { from, to } of board.edges) {
+    if (from === id || to === id) {
+      rightward += Math.sign((laneOf.get(from === id ? to : from) ?? lane) - lane);
+    }
+  }
+  return rightward > 0 ? 'left' : 'right';
+}
+
+/** Which way each edge with an end on the grid runs, but for those from a node to itself. */
 function linksOf(
   board: Board,
   cells: ReadonlyMap<string, Cell>,
@@ -228,6 +270,9 @@ function linksOf(
   return board.edges.flatMap((edge): Link[] => {
     const source = cells.get(edge.from);
     const target = cells.get(edge.to);
+    if (source !== undefined && source === target) {
+      return [];
+    }
     const lines =
       source === undefined
         ? target && linesIn(target, board.lanes.length, inGroup)
@@ -339,14 +384,16 @@ function labelRoom(label: Size | undefined): number {
 /**
  * Stand the nodes of each lane on each step side by side about the lane's
  * centre, in the board's order, with room between them for the labels of their
- * edges. Returns the width each lane needs, for its nodes and its name.
+ * edges and for their loops. Returns the room each lane needs, for its nodes and
+ * its name. Loops do not move the nodes off the centre, so that edges still run
+ * straight down the lane.
  */
 function placeInRows(
   board: Board,
   cells: ReadonlyMap<string, Cell>,
   links: readonly Link[],
   sizes: BoardSizes,
-): number[] {
+): Column[] {
   const room = new Map<string, number>();
   for (const { source, target, label } of links) {
     for (const cell of [source, target]) {
@@ -360,16 +407,18 @@ function placeInRows(
     const key = `${cell.lane}/${cell.step}`;
     places.set(key, [...(places.get(key) ?? []), cell]);
   }
-  const widths = board.lanes.map((lane) => sizes.laneNames.get(lane.id)?.width ?? 0);
+  const columns = board.lanes.map((lane): Column => {
+    const half = (sizes.laneNames.get(lane.id)?.width ?? 0) / 2;
+    return { left: half, right: half };
+  });
   for (const beside of places.values()) {
     let width = 0;
     beside.forEach((cell, index) => {
       if (index > 0) {
-        width += Math.max(
-          NODE_GAP,
-          room.get(cell.id) ?? 0,
-          room.get(beside[index - 1].id) ?? 0,
-        );
+        width +=
+          reachBeside(beside[index - 1], 'right') +
+          reachBeside(cell, 'left') +
+          Math.max(NODE_GAP, room.get(cell.id) ?? 0, room.get(beside[index - 1].id) ?? 0);
       }
       cell.offset = width + cell.width / 2;
       width += cell.width;
@@ -377,10 +426,17 @@ function placeInRows(
     for (const cell of beside) {
       cell.offset -= width / 2;
     }
-    const { lane } = beside[0];
-    widths[lane] = Math.max(widths[lane], width);
+    const column = columns[beside[0].lane];
+    column.left = Math.max(column.left, width / 2 + reachBeside(beside[0], 'left'));
+    const last = beside[beside.length - 1];
+    column.right = Math.max(column.right, width / 2 + reachBeside(last, 'right'));
   }
-  return widths;
+  return columns;
+}
+
+/** How far beyond `side` of `cell` its loops and their labels reach, px. */
+function reachBeside({ loops, loopSide }: Cell, side: LoopSide): number {
+  return side === loopSide ? reachOf(loops) : 0;
 }
 
 /**
@@ -496,8 +552,8 @@ interface Across {
  * for a label on any of them, or on a line down a lane beside it. The bands of
  * two lanes end in the gutter between them, `LANE_GAP` apart.
  */
-function placeColumns(columnWidths: readonly number[], links: readonly Link[]): Across {
-  const lanes = columnWidths.length;
+function placeColumns(columns: readonly Column[], links: readonly Link[]): Across {
+  const lanes = columns.length;
   const gutters = Array.from({ length: lanes + 1 }, (_, index) => ({
     lines: [] as GutterLine[],
     pad: GUTTER_PAD,
@@ -548,11 +604,11 @@ function placeColumns(columnWidths: readonly number[], links: readonly Link[]): 
     x += width;
     if (index < lanes) {
       columnLeft.push(x);
-      x += columnWidths[index];
+      x += columns[index].left + columns[index].right;
     }
   });
 
-  const centre = (lane: number) => columnLeft[lane] + columnWidths[lane] / 2;
+  const centre = (lane: number) => columnLeft[lane] + columns[lane].left;
   const ofLine = (line: LaneLine) => centre(line.lane) + line.offset;
   const ofGutter = (line: GutterLine | undefined) =>
     line === undefined ? 0 : (lineX.get(line) ?? 0);

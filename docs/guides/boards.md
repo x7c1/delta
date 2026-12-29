@@ -111,8 +111,10 @@ it is not in the undo history.
 Drag the background to pan, scroll or pinch to zoom, and use the buttons in
 the bottom-left corner to zoom or fit the whole board in view. An arrow's
 label sits on the arrow, near the node it leaves and clear of other arrows; Delta
-spreads the nodes to make room for it. The label of an arrow from a node to
-itself stands beside the arrow when it would cover the node. Point at an
+spreads the nodes to make room for it. An arrow from a node to
+itself is a small loop that comes back in above where it left, with its label
+beside it. It is at the node's right; in a lane, it is at the left when more of the
+node's other arrows lead right. Point at an
 arrow or its label to highlight that arrow in the accent colour, so you can
 tell which arrow a label belongs to. Point at a node to highlight the arrows
 joined to it: those leaving it solid, those coming into it dashed. They stay

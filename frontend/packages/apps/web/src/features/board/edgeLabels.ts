@@ -1,6 +1,5 @@
 import type { Point, Rect, Size } from './geometry';
 import type { GraphEdge } from './graph';
-import type { BoardSizes } from './laneGrid';
 import { pieceLength, segmentsOf, unshared, type Piece } from './pieces';
 
 /**
@@ -22,7 +21,7 @@ const LABEL_STEP = 4;
  * `near` is the end of the graph's edge that the board's edge starts at.
  */
 export function labelBoxOf(
-  sizes: BoardSizes,
+  sizes: { edgeLabels: ReadonlyMap<string, Size> },
   id: string,
   near: 'from' | 'to',
 ): GraphEdge['labelBox'] {
@@ -64,8 +63,8 @@ interface Place {
  * lane's band, only when no other is as good: the colour behind it changes there,
  * and it can have only one of the two.
  *
- * An edge from a node to itself has its label beside it when no place on it is
- * good ({@link besideLoop}). With no good place left, any other label goes where it at least covers no other edge,
+ * An edge from a node to itself has its label beside it ({@link besideLoop}).
+ * Those are placed first. With no good place left, any other label goes where it at least covers no other edge,
  * and failing that where {@link leastBad} puts it.
  */
 export function placeLabels(
@@ -84,7 +83,15 @@ export function placeLabels(
   const taken: Rect[] = groups.map(({ name }) => name);
   for (const [id, size] of labelSizes) {
     const own = segments.get(id) ?? [];
-    if (own.length === 0) {
+    const box = own.length === 0 ? undefined : besideLoop(own, nodes, size);
+    if (box !== undefined) {
+      boxes.set(id, box);
+      taken.push(box);
+    }
+  }
+  for (const [id, size] of labelSizes) {
+    const own = segments.get(id) ?? [];
+    if (own.length === 0 || boxes.has(id)) {
       continue;
     }
     const others = [...segments]
@@ -101,11 +108,8 @@ export function placeLabels(
         .sort((a, b) => a.distance - b.distance);
       return (places.find(({ box }) => isWithin(box)) ?? places[0])?.box;
     };
-    const loop = besideLoop(own, nodes, size);
     const box =
       nearestStart(LABEL_LEAD) ??
-      loop.find(isClear) ??
-      loop[0] ??
       nearestStart(0) ??
       leastBad(own, others, size, taken, isWithin);
     boxes.set(id, box);
@@ -115,41 +119,26 @@ export function placeLabels(
 }
 
 /**
- * The places for the label of an edge from a node to itself, best first; none
- * for any other edge. Such an edge can run so close to its node that a label on
- * it would cover the node; the label then goes beside it, on the side away from the
- * node, where the layout keeps its room: level with the run farthest out, or
- * moved along that run by up to half the label's own extent.
+ * The place for the label of an edge from a node to itself; `undefined` for any
+ * other edge. Such an edge runs so close to its node that a label on it would
+ * cover the node, so the label goes beside it, on the side away from the node,
+ * where every layout keeps room for it.
  */
-function besideLoop(own: readonly Piece[], nodes: readonly Rect[], size: Size): Rect[] {
+function besideLoop(
+  own: readonly Piece[],
+  nodes: readonly Rect[],
+  size: Size,
+): Rect | undefined {
   const [start, end] = [own[0].from, own[own.length - 1].to];
-  const node = nodes.find((rect) => isOn(start, rect) && isOn(end, rect));
-  if (node === undefined) {
-    return [];
+  if (!nodes.some((rect) => isOn(start, rect) && isOn(end, rect))) {
+    return undefined;
   }
-  const points = own.flatMap(({ from, to }) => [from, to]);
-  const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
-  const [left, right] = [Math.min(...xs), Math.max(...xs)];
-  const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
-  const [aside, above] = [size.width / 2 + LABEL_CLEARANCE, size.height / 2 + LABEL_CLEARANCE];
-  const middle = { x: (left + right) / 2, y: (top + bottom) / 2 };
-  const out = [
-    { by: node.x - left, x: left - aside, y: middle.y },
-    { by: right - (node.x + node.width), x: right + aside, y: middle.y },
-    { by: node.y - top, x: middle.x, y: top - above },
-    { by: bottom - (node.y + node.height), x: middle.x, y: bottom + above },
-  ].reduce((most, side) => (side.by > most.by ? side : most));
-  const isUpright = out.y === middle.y;
-  const places = [boxAt(out, size)];
-  const reach = (isUpright ? size.height : size.width) / 2;
-  for (let offset = LABEL_STEP; offset <= reach; offset += LABEL_STEP) {
-    for (const by of [offset, -offset]) {
-      places.push(
-        boxAt(isUpright ? { x: out.x, y: out.y + by } : { x: out.x + by, y: out.y }, size),
-      );
-    }
-  }
-  return places;
+  const out = own[0].to.x;
+  const aside = LABEL_CLEARANCE + size.width / 2;
+  return boxAt(
+    { x: out < start.x ? out - aside : out + aside, y: (start.y + end.y) / 2 },
+    size,
+  );
 }
 
 /** Whether `point` lies in `rect` or on its border. */
