@@ -1,5 +1,6 @@
 import type { Board, BoardEdge, BoardLane, BoardNode } from '@delta/wire-gen';
-import { placeLabels, type BoardLayout, type BoardSizes, type Point, type Rect } from './layout';
+import { placeLabels } from './edgeLabels';
+import type { BoardLayout, BoardSizes, Point, Rect } from './layout';
 import { LANE_GAP } from './laneGrid';
 import { laneSiblings } from './laneSiblings';
 import { segmentsOf, type Piece } from './pieces';

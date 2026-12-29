@@ -130,7 +130,7 @@ function badgePlace(
 /**
  * An edge drawn along the route the layout gave it, as it is, with an
  * arrowhead at its target and its label where `placeLabels` put it, on a part
- * of the route no other edge shares. The positions React Flow computes from
+ * of the route clear of other edges. The positions React Flow computes from
  * the handles are ignored.
  *
  * While the pointer is over the route (a band {@link EDGE_HIT_WIDTH} wide) or

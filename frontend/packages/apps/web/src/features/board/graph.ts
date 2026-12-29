@@ -41,6 +41,8 @@ export interface GraphEdge {
   id: string;
   from: string;
   to: string;
+  /** Its label, to keep room for on its route, near the end where the reader starts. */
+  label?: { size: Size; near: 'from' | 'to' };
 }
 
 export interface Graph {

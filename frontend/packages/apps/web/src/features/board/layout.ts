@@ -1,16 +1,17 @@
 import type { Board } from '@delta/wire-gen';
 import Elk, {
   type ElkExtendedEdge,
+  type ElkLabel,
   type ElkNode,
   type LayoutOptions,
 } from 'elkjs/lib/elk-api.js';
+import { LABEL_CLEARANCE, labelOf } from './edgeLabels';
 import type { Point, Rect, Size } from './geometry';
-import type { Graph, GraphNode, PlacedGraph } from './graph';
+import type { Graph, GraphEdge, GraphNode, PlacedGraph } from './graph';
 import { layoutWithGroups, type PlacedGroup } from './groupLayout';
 import { wrapped } from './groupWrap';
 import type { BoardSizes } from './laneGrid';
 import { layoutWithLanes } from './laneLayout';
-import { pieceLength, segmentsOf, unshared, type Piece } from './pieces';
 import { straightenJogs } from './straighten';
 
 /**
@@ -172,7 +173,7 @@ function isRect(value: unknown): value is Rect {
   );
 }
 
-/** Every layout: top to bottom, orthogonal routes, room for edge labels. */
+/** Every layout: top to bottom, orthogonal routes. */
 const BASE_OPTIONS: LayoutOptions = {
   'elk.algorithm': 'layered',
   'elk.direction': 'DOWN',
@@ -180,11 +181,27 @@ const BASE_OPTIONS: LayoutOptions = {
   'elk.padding': '[top=16,left=16,bottom=16,right=16]',
   'elk.spacing.nodeNode': '32',
   'elk.spacing.edgeNode': '16',
-  // Wide enough for an edge label drawn at the middle of a route between two
-  // layers: ELK is not given the labels.
   'elk.layered.spacing.nodeNodeBetweenLayers': '56',
   'elk.layered.spacing.edgeNodeBetweenLayers': '16',
 };
+
+/**
+ * What changes in a graph with edge labels. ELK is given each label as a box on
+ * its edge, in a layer between those of the nodes, so there are two spaces where
+ * there was one, and each is smaller. The room keeps every other edge off the
+ * label; where in it the label goes is up to `placeLabels`.
+ */
+const LABELLED_OPTIONS: LayoutOptions = {
+  'elk.layered.spacing.nodeNodeBetweenLayers': '24',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '12',
+};
+
+/**
+ * The box of an edge with no label, in a graph where others have one: with the
+ * spaces of {@link LABELLED_OPTIONS} around it, it keeps nodes as far apart as they
+ * are in a graph without labels.
+ */
+const NO_LABEL: Size = { width: 0, height: 8 };
 
 /**
  * How long a layout may take, when a picture of the board is already shown,
@@ -444,7 +461,12 @@ export async function elkLayout(
   const placed = await placeGraph(
     {
       nodes: board.nodes.map((node) => ({ id: node.id, ...sizeOf(sizes, node.id) })),
-      edges: board.edges,
+      edges: board.edges.map(({ id, from, to }) => ({
+        id,
+        from,
+        to,
+        label: labelOf(sizes, id, 'from'),
+      })),
     },
     limit,
   );
@@ -468,7 +490,8 @@ async function placeGraph(
   limit: TimeLimit | null,
   overrides: LayoutOptions = {},
 ): Promise<PlacedGraph> {
-  const options = { ...BASE_OPTIONS, ...overrides };
+  const labelled = graph.edges.some(({ label }) => label !== undefined);
+  const options = { ...BASE_OPTIONS, ...overrides, ...(labelled ? LABELLED_OPTIONS : {}) };
   const holding = new Set(graph.nodes.flatMap(({ parent }) => parent ?? []));
   const children: ElkNode[] = [];
   const elkNodes = new Map(
@@ -491,6 +514,7 @@ async function placeGraph(
           id: edge.id,
           sources: [edge.from],
           targets: [edge.to],
+          ...(labelled ? { labels: [elkLabel(edge)] } : {}),
         }),
       ),
     },
@@ -521,6 +545,24 @@ async function placeGraph(
     );
   }
   return { nodes, edges };
+}
+
+/** The room for the label of `edge`, on the edge and near the end it is to be read from. */
+function elkLabel({ id, label }: GraphEdge): ElkLabel {
+  const { width, height } = label?.size ?? NO_LABEL;
+  return {
+    id: `label:${id}`,
+    // ELK leaves out a label with no text.
+    text: id,
+    width: label === undefined ? width : width + 2 * LABEL_CLEARANCE,
+    height,
+    layoutOptions: {
+      'elk.edgeLabels.inline': 'true',
+      'elk.edgeLabels.placement': 'CENTER',
+      'elk.layered.edgeLabels.centerLabelPlacementStrategy':
+        label?.near === 'to' ? 'HEAD_LAYER' : 'TAIL_LAYER',
+    },
+  };
 }
 
 /** A node with others in it, whose children are yet to be added; ELK sizes it to hold them. */
@@ -564,8 +606,8 @@ function elkNode({ id, width, height, ports }: GraphNode): ElkNode {
 }
 
 /**
- * The spacing that keeps a label as large as `label`, wherever on a route it
- * goes, off the nodes: half its width beside a line down, and its height
+ * The spacing that keeps a label as large as `label` off the nodes also where it
+ * does not go in the room ELK kept for it: half its width beside a line down, and its height
  * between a node and a line across.
  */
 function labelRoom(label: Size): LayoutOptions {
@@ -627,166 +669,10 @@ function median(values: number[]): number {
     : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-/** The least space between two edge labels' boxes, px. */
-const LABEL_GAP = 2;
-/** How far apart the places tried for a label along a piece lie, px. */
-const LABEL_STEP = 4;
-
-/**
- * Where each edge label goes: per labelled edge id (those in `labelSizes`),
- * the label's box, centred on a part of its route that no other edge's route
- * runs along. Edges leaving one node share a trunk before they part, and a
- * label there could belong to any of them.
- *
- * Every segment of the route loses the parts that lie on a segment of another
- * route (see {@link unshared}). Of the straight pieces left, the label goes at
- * the middle of the longest one long enough for the label along it (its width
- * on a horizontal piece, its height on a vertical one), or of the longest one
- * when none is. When the whole route is shared, it goes at the middle of the
- * last segment, the one entering the target. The layout only leaves room for
- * labels: a fixed space between layers without lanes or groups (see
- * `BASE_OPTIONS`), and with them as much as the board's labels need (see
- * {@link layoutWithLanes} and {@link layoutWithGroups}).
- *
- * Labels are placed one by one, and none goes where it would overlap one
- * placed before it (within {@link LABEL_GAP}), or a group's name: when its
- * place above is taken, it slides along that piece, nearest the middle first,
- * then tries the other pieces, those it fits along first and the longer before
- * the shorter. Only when every place is taken does it go where it would have
- * gone, over another. On a board with groups, it takes a place across the
- * border of a frame of `on`, or of a lane's band, only when no other is left:
- * the colour behind it changes there, and it can have only one of the two.
- */
-export function placeLabels(
-  edges: ReadonlyMap<string, readonly Point[]>,
-  labelSizes: ReadonlyMap<string, Size>,
-  on: Pick<BoardLayout, 'lanes' | 'groups'> = { lanes: new Map(), groups: new Map() },
-): Map<string, Rect> {
-  const segments = new Map(
-    [...edges].map(([id, points]) => [id, segmentsOf(points)] as const),
-  );
-  const boxes = new Map<string, Rect>();
-  const groups = [...on.groups.values()];
-  const grounds =
-    groups.length === 0 ? [] : [...groups.map(({ frame }) => frame), ...on.lanes.values()];
-  const taken: Rect[] = groups.map(({ name }) => name);
-  for (const [id, size] of labelSizes) {
-    const own = segments.get(id) ?? [];
-    if (own.length === 0) {
-      continue;
-    }
-    const others = [...segments]
-      .filter(([other]) => other !== id)
-      .flatMap(([, pieces]) => pieces);
-    const free = own.flatMap((segment) => unshared(segment, others));
-    const fits = free.filter((piece) => pieceLength(piece) >= along(piece, size));
-    const chosen =
-      longest(fits) ?? longest(free) ?? own[own.length - 1];
-    const rest = [
-      ...byLength(fits),
-      ...byLength(free.filter((piece) => !fits.includes(piece))),
-    ].filter((piece) => piece !== chosen);
-    const boxAt = (centre: Point): Rect => ({
-      x: centre.x - size.width / 2,
-      y: centre.y - size.height / 2,
-      ...size,
-    });
-    const places = [chosen, ...rest]
-      .flatMap((piece) => centresAlong(piece, size))
-      .map(boxAt)
-      .filter((candidate) => !taken.some((other) => near(candidate, other)));
-    const box =
-      places.find((candidate) => !grounds.some((ground) => straddles(candidate, ground))) ??
-      places[0] ??
-      boxAt(midpointOf(chosen));
-    boxes.set(id, box);
-    taken.push(box);
-  }
-  return boxes;
-}
-
-function midpointOf({ from, to }: Piece): Point {
-  return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-}
-
-/** `pieces`, longest first; pieces of one length keep their order. */
-function byLength(pieces: readonly Piece[]): Piece[] {
-  return [...pieces].sort((a, b) => pieceLength(b) - pieceLength(a));
-}
-
-/**
- * The centres a label of `size` can take on `piece`, nearest its middle first,
- * {@link LABEL_STEP} apart either way, as far as the label stays within the
- * piece along it; just the middle when it does not fit along it.
- */
-function centresAlong(piece: Piece, size: Size): Point[] {
-  const length = pieceLength(piece);
-  const middle = midpointOf(piece);
-  const reach = (length - along(piece, size)) / 2;
-  if (reach <= 0) {
-    return [middle];
-  }
-  const unit = {
-    x: (piece.to.x - piece.from.x) / length,
-    y: (piece.to.y - piece.from.y) / length,
-  };
-  const centres = [middle];
-  for (let offset = LABEL_STEP; offset <= reach; offset += LABEL_STEP) {
-    for (const sign of [1, -1]) {
-      centres.push({
-        x: middle.x + unit.x * offset * sign,
-        y: middle.y + unit.y * offset * sign,
-      });
-    }
-  }
-  return centres;
-}
-
-/** Whether `box` lies across the border of `ground`, partly in it and partly not. */
-function straddles(box: Rect, ground: Rect): boolean {
-  const meets =
-    box.x < ground.x + ground.width &&
-    ground.x < box.x + box.width &&
-    box.y < ground.y + ground.height &&
-    ground.y < box.y + box.height;
-  const within =
-    box.x >= ground.x &&
-    box.x + box.width <= ground.x + ground.width &&
-    box.y >= ground.y &&
-    box.y + box.height <= ground.y + ground.height;
-  return meets && !within;
-}
-
-/** Whether two boxes overlap, or lie within {@link LABEL_GAP} of each other. */
-function near(a: Rect, b: Rect): boolean {
-  return (
-    a.x < b.x + b.width + LABEL_GAP &&
-    b.x < a.x + a.width + LABEL_GAP &&
-    a.y < b.y + b.height + LABEL_GAP &&
-    b.y < a.y + a.height + LABEL_GAP
-  );
-}
-
-/** How much of `piece` a label of `size` takes up along it. */
-function along({ from, to }: Piece, size: Size): number {
-  return Math.abs(to.x - from.x) >= Math.abs(to.y - from.y)
-    ? size.width
-    : size.height;
-}
-
-/** The first longest piece, by route order; `undefined` for none. */
-function longest(pieces: readonly Piece[]): Piece | undefined {
-  return pieces.reduce<Piece | undefined>(
-    (best, piece) =>
-      best === undefined || pieceLength(piece) > pieceLength(best) ? piece : best,
-    undefined,
-  );
-}
-
 /**
  * The rectangle the whole drawing of `placed` covers: every node, every point
  * of every edge route, every lane's band, every group's frame, and every edge
- * label's box (`labels`, by edge id, as {@link placeLabels} gives them). ELK's
+ * label's box (`labels`, by edge id, as `placeLabels` gives them). ELK's
  * orthogonal routes can leave the nodes' bounding box, so fitting only the
  * nodes can cut an edge off. `null` for an empty board.
  */

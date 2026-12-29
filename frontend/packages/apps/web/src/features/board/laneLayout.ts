@@ -1,4 +1,5 @@
 import type { Board } from '@delta/wire-gen';
+import { labelOf } from './edgeLabels';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, PlacedGraph, Port } from './graph';
 import { tidy, type BoardSizes } from './laneGrid';
@@ -60,6 +61,7 @@ export async function layoutWithLanes(
         id: edge.id,
         from: grid.nodes.has(edge.from) ? portId(edge.id) : edge.from,
         to: grid.nodes.has(edge.to) ? portId(edge.id) : edge.to,
+        label: labelOf(sizes, edge.id, 'from'),
       })),
     },
     largest(outer.flatMap((edge) => sizes.edgeLabels.get(edge.id) ?? [])),

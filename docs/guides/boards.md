@@ -110,7 +110,8 @@ it is not in the undo history.
 
 Drag the background to pan, scroll or pinch to zoom, and use the buttons in
 the bottom-left corner to zoom or fit the whole board in view. An arrow's
-label sits on a stretch of the arrow that no other arrow shares. Point at an
+label sits on the arrow, near the node it leaves and clear of other arrows; Delta
+spreads the nodes to make room for it. Point at an
 arrow or its label to highlight that arrow in the accent colour, so you can
 tell which arrow a label belongs to. Point at a node to highlight the arrows
 joined to it: those leaving it solid, those coming into it dashed. They stay
