@@ -399,6 +399,20 @@ pub enum SessionEvent {
         /// How far through `phase`, in percent, when git reports one.
         percent: Option<u8>,
     },
+    /// A **preparing** session left `preparing`: the clone it waited for is
+    /// in place and its launch was accepted, so the session reads `spawning`
+    /// from here on (its worktree is cut off the clone, then its agent starts)
+    /// and the clone's [`Self::PreparationProgress`] has nothing more to say.
+    ///
+    /// Emitted once, on the async seam, when the launch writes the session's
+    /// row. A preparation that ends any other way (the clone failed, the
+    /// launch was refused, the session was closed) is a
+    /// [`Self::SpawnFailed`] instead. Fire-and-forget: the session's status is
+    /// what a client that missed it reads.
+    PreparationFinished {
+        /// The session that stopped waiting for its clone.
+        session_id: SessionId,
+    },
     /// A chunk of the in-flight turn's assistant message, delivered live while
     /// the turn is still generating.
     ///

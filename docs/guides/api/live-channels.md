@@ -97,6 +97,8 @@ which frames arrive, and a client must handle each event whenever it lands.
 
 { "kind": "preparation_progress", "session_id": "sess-4", "repo_owner": "x7c1",
   "repo_name": "delta", "phase": "Receiving objects", "percent": 45 }
+
+{ "kind": "preparation_finished", "session_id": "sess-4" }
 ```
 
 - `session_registered` — emitted when a freshly-spawned session's launch binds
@@ -247,8 +249,18 @@ which frames arrive, and a client must handle each event whenever it lands.
   clone each hears its own frame. Fire-and-forget like every frame here: the
   session's `status` (`preparing` until its launch starts, see
   [shapes.md](shapes.md#session)) is what a client that missed every frame
-  reads, and the last frame is not a promise that the clone finished — the
-  session's own `session_registered` or `spawn_failed` ends the wait.
+  reads, and the last frame is not a promise that the clone finished —
+  `preparation_finished` (below) or `spawn_failed` ends the wait.
+- `preparation_finished` — a `preparing` session left `preparing`: the clone
+  it waited for is in place and its launch was accepted, so it reads
+  `spawning` from now on while its worktree is cut off the clone and its agent
+  starts (its `session_registered` or `spawn_failed` follows as for any
+  launch). Sent once, when the launch is written to the session's row; the
+  clone's `preparation_progress` frames are over, and a client drops the last
+  one it showed. A preparation that ends any other way — the clone failed, the
+  launch was refused once the clone was ready, the session was closed — sends
+  `spawn_failed` instead. Fire-and-forget: a client that missed it reads the
+  session's `status`.
 
 ### Sends and turns
 
@@ -686,7 +698,8 @@ are the only way a client learns what happened.
 - The clone Delta makes into its own home for a session started from a
   repository is not announced here: the sessions waiting for it hear its
   progress as [`preparation_progress`](#session-lifecycle) and its end as their
-  own `session_registered` or `spawn_failed`.
+  own `preparation_finished` (the clone is in place) or `spawn_failed` (it is
+  not).
 
 ## `GET /pty?session_id=<id>` (WebSocket)
 

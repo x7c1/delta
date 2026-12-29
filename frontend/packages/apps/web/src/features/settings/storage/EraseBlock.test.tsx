@@ -115,7 +115,7 @@ describe('EraseBlock', () => {
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Erase everything…' }));
     expect(screen.getByTestId('storage-erase-confirm')).toHaveTextContent(
-      'The worktrees and branches listed above stay on disk.',
+      'The worktrees, branches and clones listed above as staying remain on disk.',
     );
     expect(screen.getByTestId('storage-erase-kept-branches')).toBeInTheDocument();
   });
@@ -312,5 +312,99 @@ describe('EraseBlock', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('An erase is already running.');
     expect(screen.queryByTestId('erased-page')).toBeNull();
+  });
+
+  it('lists the clones erasing removes, and the ones that stay with why', async () => {
+    const repos = '/home/u/.delta/repos';
+    server.use(
+      http.get('*/api/storage/delta-clones', () =>
+        HttpResponse.json({
+          clones: [
+            { path: `${repos}/solo/tool`, kept_reason: null, detail: null },
+            { path: `${repos}/x7c1/delta`, kept_reason: 'unpushed_commits', detail: null },
+            { path: `${repos}/x7c1/other`, kept_reason: null, detail: null },
+            { path: `${repos}/x7c1/coffret`, kept_reason: 'worktree_left', detail: null },
+            {
+              path: `${repos}/x7c1/broken`,
+              kept_reason: 'failed',
+              detail: 'git error: not a repository',
+            },
+          ],
+        }),
+      ),
+    );
+    renderWithApi(<EraseBlock active />);
+
+    const removed = await screen.findByTestId('storage-erase-clones-removed');
+    expect(
+      within(removed)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['solo/tool', 'x7c1/other']);
+    expect(within(removed).getByText('solo/tool')).toHaveAttribute(
+      'title',
+      `${repos}/solo/tool`,
+    );
+    const kept = screen.getByTestId('storage-erase-clones-kept');
+    expect(
+      within(kept)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'x7c1/delta, because it has commits not pushed to any remote.',
+      'x7c1/broken, because checking it for work failed: git error: not a repository.',
+    ]);
+    // A clone a worktree is still made from goes with that worktree when the
+    // erase removes it first, so it is promised neither way.
+    const withWorktrees = screen.getByTestId('storage-erase-clones-with-worktrees');
+    expect(withWorktrees).toHaveTextContent(
+      'Each stays while one of those worktrees does',
+    );
+    expect(
+      within(withWorktrees)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['x7c1/coffret']);
+  });
+
+  it('says so when Delta holds no clone', async () => {
+    server.use(
+      http.get('*/api/storage/delta-clones', () => HttpResponse.json({ clones: [] })),
+    );
+    renderWithApi(<EraseBlock active />);
+
+    expect(await screen.findByTestId('storage-erase-clones')).toHaveTextContent(
+      'Delta holds no clone of a repository.',
+    );
+  });
+
+  it('offers a retry when the clones cannot be listed', async () => {
+    let fail = true;
+    server.use(
+      http.get('*/api/storage/delta-clones', () =>
+        fail
+          ? HttpResponse.json({ error: 'boom' }, { status: 500 })
+          : HttpResponse.json({
+              clones: [
+                { path: '/home/u/.delta/repos/x7c1/delta', kept_reason: null, detail: null },
+              ],
+            }),
+      ),
+    );
+    renderWithApi(<EraseBlock active />);
+
+    expect(await screen.findByTestId('storage-erase-clones-error')).toHaveTextContent(
+      "Could not list Delta's clones of repositories",
+    );
+    fail = false;
+    fireEvent.click(
+      within(screen.getByTestId('storage-erase-clones-error').parentElement as HTMLElement).getByRole(
+        'button',
+        { name: 'Retry' },
+      ),
+    );
+    expect(await screen.findByTestId('storage-erase-clones-removed')).toHaveTextContent(
+      'x7c1/delta',
+    );
   });
 });

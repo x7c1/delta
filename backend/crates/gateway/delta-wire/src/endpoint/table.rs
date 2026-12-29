@@ -30,10 +30,10 @@ use crate::rest::{
     WirePruneSessionsResponse, WirePullRequestsResponse, WireQuestionAnswerRequest,
     WireQuestionCancelRequest, WireRemoveSessionResponse, WireRemoveWorktreeRequest,
     WireRepositoriesResponse, WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse,
-    WireSessionsResponse, WireStorageResponse, WireStorageWorktreesResponse, WireThreadsResponse,
-    WireUpdateDownload, WireUpdateInstall, WireUpdateLaunchOptionRequest,
-    WireUpdatePromptTemplateRequest, WireVersionResponse, WireWorkdirListResponse,
-    WireWorkdirRecentResponse,
+    WireSessionsResponse, WireStorageDeltaClonesResponse, WireStorageResponse,
+    WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload, WireUpdateInstall,
+    WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest, WireVersionResponse,
+    WireWorkdirListResponse, WireWorkdirRecentResponse,
 };
 use crate::{WireCommsFrame, WireSessionEvent};
 
@@ -444,6 +444,11 @@ declare_endpoints! {
     /// still works in it, the repository git reports for it, and whether it
     /// has uncommitted or untracked changes.
     ListOrphanWorktrees: GET "/api/storage/worktrees", response = WireStorageWorktreesResponse;
+
+    /// Every clone under Delta's home, with what erasing everything would do
+    /// to it: remove it, or keep it because git finds work in it (or cannot
+    /// check). Asks git, changes nothing; the preview before the erase.
+    ListDeltaClones: GET "/api/storage/delta-clones", response = WireStorageDeltaClonesResponse;
 
     /// Removes one directory under the worktree base that no listed session
     /// works in. Refuses a dirty worktree, or one git no longer knows, unless

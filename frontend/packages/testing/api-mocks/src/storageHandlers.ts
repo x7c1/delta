@@ -7,9 +7,10 @@ import type {
   RemoveWorktreeRequest,
   DeleteSnapshotRequest,
   EraseResponse,
+  StorageDeltaClonesResponse,
   StorageWorktreesResponse,
 } from '@delta/wire-gen';
-import { mockStorage } from './storageFixtures';
+import { MOCK_DELTA_HOME, mockStorage } from './storageFixtures';
 import type { HandlerContext } from './handlerContext';
 
 /** Both prune statuses: what a prune request that names none means. */
@@ -39,6 +40,18 @@ export function storageHandlers({
     // confirmation paths are drivable in mock mode.
     http.get('*/api/storage/worktrees', () => {
       const body: StorageWorktreesResponse = { worktrees: store.storageWorktrees };
+      return HttpResponse.json(body);
+    }),
+    // Delta's clones under its home, as the erase would settle them. The
+    // mock's clones hold no work, so erasing would remove every one.
+    http.get('*/api/storage/delta-clones', () => {
+      const body: StorageDeltaClonesResponse = {
+        clones: [...store.deltaClones].sort().map((key) => ({
+          path: `${MOCK_DELTA_HOME}/repos/${key}`,
+          kept_reason: null,
+          detail: null,
+        })),
+      };
       return HttpResponse.json(body);
     }),
     http.delete('*/api/storage/worktrees', async ({ request }) => {
@@ -87,8 +100,9 @@ export function storageHandlers({
 
     // Erase everything: every session goes, and of the worktrees only the
     // clean ones git knows; the rest are kept with the reason the server
-    // gives. A second erase is refused, as the real server refuses one while
-    // it stops.
+    // gives. Delta's clones hold no work in the mock, so every one goes, as
+    // the preview above says. A second erase is refused, as the real server
+    // refuses one while it stops.
     http.post('*/api/storage/erase', () => {
       if (store.erased) {
         return HttpResponse.json(
@@ -102,7 +116,9 @@ export function storageHandlers({
           sessions: store.sessions.length,
           worktrees: [],
           branches: [],
-          clones: [],
+          clones: [...store.deltaClones]
+            .sort()
+            .map((key) => `${MOCK_DELTA_HOME}/repos/${key}`),
           data_dir: mockStorage.data_dir,
         },
         kept: [],
@@ -143,6 +159,7 @@ export function storageHandlers({
       store.storageWorktrees = store.storageWorktrees.filter(
         (worktree) => !response.removed.worktrees.includes(worktree.path),
       );
+      store.deltaClones = [];
       store.sessions = [];
       store.sends = [];
       store.messagesByThread = {};

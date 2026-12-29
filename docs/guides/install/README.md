@@ -269,15 +269,25 @@ with the step git is on (*Receiving objects*, *Resolving deltas*, …) and,
 when git gives one, how far through it is. You can write to the session
 already: messages wait in the queue and are sent once the agent is up. When
 the clone is done the session starts as any other does: Delta cuts its
-worktree off the clone and launches the agent. The notice stays, at the
-clone's last step, until the agent is running, and then goes.
+worktree off the clone and launches the agent. The notice stops showing the
+clone's step as soon as the clone is done, and goes once the session reads as
+starting its agent.
+
+If the branch it starts on changes agent configuration of its own, the session
+waits for you to confirm it (see
+[starting a session from a pull request](#starting-a-session-from-a-pull-request)):
+its card in the session list shows **confirm**, and its tile in the collapsed
+list a **!**, as for a session waiting for a permission or an answer, so you
+can find it from anywhere.
 
 If the clone fails — no network, no access to the repository — the session
 shows why it never started, with **Remove** and, in the window that started
 it, **Retry**, which starts it from the repository again with its first
-message. Closing the session while it waits cancels it the same way. If Delta
-quits while it clones, the session is marked as never started the next time
-Delta starts; starting a session from the repository again clones it again.
+message and then sends every message you wrote to it while it waited, in
+order, so nothing you typed is lost. Closing the session while it waits
+cancels it the same way. If Delta quits while it clones, the session is
+marked as never started the next time Delta starts; starting a session from
+the repository again clones it again.
 
 ## Removing sessions
 
@@ -291,7 +301,8 @@ Delta made for the session and holds none of your work:
   branch once that is merged;
 - Delta's own clone of the repository, under `~/.delta/repos/<owner>/<repo>`,
   once no listed session — closed ones included, since a closed session can be
-  resumed — uses it any more and it holds no work: no worktree made from it,
+  resumed, and one still waiting for that repository's clone — uses it any
+  more and it holds no work: no worktree made from it,
   no uncommitted changes, no unpushed commits, and no stash. A branch of a
   pull request that was squash-merged, whose remote branch was deleted, still
   counts as unpushed commits, so such a clone stays. Picking the same
@@ -322,10 +333,13 @@ It never deletes work: a worktree with uncommitted or untracked changes, an
 unmerged branch, a branch Delta did not create, and a clone of Delta's that
 holds work are kept. Before you confirm,
 the Erase block lists the worktrees that will stay and the branches of those
-worktrees that will stay, each with the reason; afterwards a browser is left
-showing what was kept, with the reason. The desktop app closes its window, lists
-what was kept in a message dialog, and quits when you dismiss it. As it quits
-it removes its own files too — the
+worktrees that will stay, each with the reason, and Delta's own clones under
+`~/.delta/repos/`: the ones it will remove, the ones that will stay because
+they hold work, with the reason, and the ones worktrees are still made from,
+each of which is removed with those worktrees, or stays while one of them
+does; afterwards a browser is left showing what was kept, with the reason.
+The desktop app closes its window, lists what was kept in a message dialog,
+and quits when you dismiss it. As it quits it removes its own files too — the
 [webview storage](#where-the-app-keeps-its-data) and every other directory it
 keeps under its identifier, such as `~/.config/io.github.x7c1.delta` and
 `~/.cache/io.github.x7c1.delta` on Ubuntu — so nothing is left under

@@ -19,7 +19,7 @@ import {
 } from 'vitest';
 import type { QueryClient } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { http } from 'msw';
+import { delay, http } from 'msw';
 import {
   createMockApi,
   mockSpawnSessionId,
@@ -188,9 +188,10 @@ describe('WorkspaceScreen: a session preparing its repository', () => {
     const { api, queryClient } = await startPreparingSession();
     api.reportPreparationProgress(PREPARING_ID, 'Updating files', 100);
 
+    // The server announces the launch starting (`preparation_finished`, which
+    // the mock delivers), then the pane coming up; the refetch reads
+    // `spawning`.
     api.launchPreparedSession(PREPARING_ID);
-    // The server announces nothing as the launch starts; the pane coming up is
-    // the next thing a page hears, and its refetch reads `spawning`.
     const paneReady = {
       kind: 'spawn_pane_ready',
       session_id: PREPARING_ID,
@@ -209,6 +210,28 @@ describe('WorkspaceScreen: a session preparing its repository', () => {
     expect(
       screen.getByPlaceholderText('Message sends when the session is ready…'),
     ).toBeInTheDocument();
+  });
+
+  it('drops the clone’s progress as soon as the session leaves preparing, before any refetch', async () => {
+    const { api, queryClient } = await startPreparingSession();
+    api.reportPreparationProgress(PREPARING_ID, 'Updating files', 100);
+    expect(screen.getByTestId('preparation-progress')).toHaveTextContent(
+      'Updating files 100%',
+    );
+    // From here the session list never answers, so nothing the page shows can
+    // come from a refetch: the row it holds still says `preparing`.
+    server.use(http.get('*/api/sessions', () => delay('infinite')));
+
+    deliverEvent(queryClient, {
+      kind: 'preparation_finished',
+      session_id: PREPARING_ID,
+    });
+
+    expect(screen.queryByTestId('preparation-progress')).toBeNull();
+    expect(screen.getByTestId('preparation-notice')).toHaveTextContent(
+      'Preparing x7c1/delta',
+    );
+    expect(useLiveStore.getState().preparation).toEqual({});
   });
 
   /** Land the clone and have the launch stop to ask about the branch's agent settings. */
@@ -291,6 +314,49 @@ describe('WorkspaceScreen: a session preparing its repository', () => {
       repository: { owner: 'x7c1', name: 'delta' },
     });
     expect(sent[1]).not.toHaveProperty('workdir');
+  });
+
+  it('Retry after a failed clone starts the new session with every send the failed one held, in order', async () => {
+    const { api, sent } = await startPreparingSession();
+    const textarea = screen.getByPlaceholderText(
+      'Message sends when the session is ready…',
+    );
+    for (const text of ['and check the tests', 'then the docs']) {
+      fireEvent.change(textarea, { target: { value: text } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(sent.at(-1)?.text).toBe(text));
+    }
+
+    api.failPreparation(PREPARING_ID, 'Could not resolve host: github.com');
+    await screen.findByTestId('failed-session-pane');
+    await waitFor(() =>
+      expect(screen.getAllByTestId('failed-session-prompt')).toHaveLength(3),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    const retried = mockSpawnSessionId(2);
+    await waitFor(() => expect(sent).toHaveLength(6));
+    expect(sent[3]).toEqual({
+      new_session: true,
+      text: 'read the README',
+      repository: { owner: 'x7c1', name: 'delta' },
+    });
+    // The two sends queued behind the first go to the new session, in order.
+    expect(sent.slice(4).map((body) => body.text)).toEqual([
+      'and check the tests',
+      'then the docs',
+    ]);
+    const threadOf = (body: SendRequest) =>
+      'thread_id' in body ? body.thread_id : undefined;
+    expect(threadOf(sent[4])).toBeDefined();
+    expect(threadOf(sent[5])).toBe(threadOf(sent[4]));
+    await waitFor(() =>
+      expect(useNavStore.getState().focusedSessionId).toBe(retried),
+    );
+    // The failed session goes once everything is carried.
+    await waitFor(() =>
+      expect(screen.queryByTestId('failed-session-pane')).toBeNull(),
+    );
   });
 
   it('is cancelled by Close, as a starting session is', async () => {

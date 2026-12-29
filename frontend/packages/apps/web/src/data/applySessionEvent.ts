@@ -360,9 +360,15 @@ export function applySessionEvent(
     case 'preparation_progress':
       // How far a preparing session's clone has got. The store holds the latest
       // frame (above), which the session screen reads; nothing REST moved. The
-      // row stays `preparing` until the launch starts, and the server announces
-      // no event at that moment: the next lifecycle refetch (`spawn_pane_ready`,
-      // `session_registered`, `spawn_failed`) is what shows the session moved on.
+      // row stays `preparing` until the launch starts, which
+      // `preparation_finished` announces.
+      break;
+    case 'preparation_finished':
+      // The clone landed and the session's launch started: its row reads
+      // `spawning` now. The store dropped the clone's progress (above), so the
+      // notice stops at once; the refetch brings the new status, which turns
+      // the screen into a starting session's like any other.
+      invalidateSessions(queryClient);
       break;
     case 'spawn_pane_ready':
       // The starting session's pane came up, which its row reports

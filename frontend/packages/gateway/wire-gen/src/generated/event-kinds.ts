@@ -22,6 +22,7 @@ export const EVENT_KINDS = [
   'spawn_failed',
   'agent_settings_confirmation_required',
   'preparation_progress',
+  'preparation_finished',
   'assistant_streaming',
   'subagent_started',
   'subagent_finished',

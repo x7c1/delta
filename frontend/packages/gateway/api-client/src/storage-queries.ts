@@ -12,6 +12,7 @@ import type {
   PruneSessionsRequest,
   PruneSessionsResponse,
   RemoveWorktreeRequest,
+  StorageDeltaClonesResponse,
   StorageResponse,
   StorageWorktreesResponse,
 } from '@delta/wire-gen';
@@ -55,6 +56,25 @@ export function useStorageWorktreesQuery(
   return useQuery({
     queryKey: queryKeys.storageWorktrees,
     queryFn: () => client.getStorageWorktrees(),
+    enabled,
+    staleTime: STORAGE_STALE_TIME_MS,
+  });
+}
+
+/**
+ * Delta's clones under its home with what erasing everything would do to each
+ * (`GET /api/storage/delta-clones`), for the Erase everything category's
+ * preview. `enabled` gates the fetch to while it is shown. Each answer asks
+ * `git` about every clone, so it is kept fresh as long as the worktree list
+ * is.
+ */
+export function useStorageDeltaClonesQuery(
+  client: ApiClient,
+  enabled: boolean,
+): UseQueryResult<StorageDeltaClonesResponse> {
+  return useQuery({
+    queryKey: queryKeys.storageDeltaClones,
+    queryFn: () => client.getStorageDeltaClones(),
     enabled,
     staleTime: STORAGE_STALE_TIME_MS,
   });
@@ -134,6 +154,7 @@ export function usePruneSessionsMutation(
         queryKeys.sessions,
         queryKeys.storage,
         queryKeys.storageWorktrees,
+        queryKeys.storageDeltaClones,
         queryKeys.prunePreviewAll,
       ]) {
         void queryClient.invalidateQueries({ queryKey });
@@ -166,6 +187,7 @@ export function useEraseEverythingMutation(
         queryKeys.sessions,
         queryKeys.storage,
         queryKeys.storageWorktrees,
+        queryKeys.storageDeltaClones,
         queryKeys.prunePreviewAll,
       ]) {
         void queryClient.invalidateQueries({ queryKey });

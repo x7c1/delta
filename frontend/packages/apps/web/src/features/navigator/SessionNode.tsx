@@ -170,6 +170,10 @@ export const SessionNode = memo(function SessionNode({
   const needsPermission = useLiveStore(
     (state) => noticeOf(state.notices, item.session.id, 'permission') !== null,
   );
+  // The launch stopped to ask the user to confirm its branch's own agent
+  // settings. Only the focused session's screen shows the question, so the row
+  // marks it, as the permission badge marks a blocked tool.
+  const needsAgentSettings = item.agent_settings_confirmation !== null;
   // Running and unread are THREAD-keyed in the store, but the collapsed row
   // surfaces them differently:
   //
@@ -464,6 +468,15 @@ export const SessionNode = memo(function SessionNode({
               {needsPermission && (
                 <span className="shrink-0" data-testid="session-permission-badge">
                   <Badge tone="warning">permission</Badge>
+                </span>
+              )}
+              {needsAgentSettings && (
+                <span
+                  className="shrink-0"
+                  data-testid="session-agent-settings-badge"
+                  title="Waits for you to confirm its branch’s agent settings"
+                >
+                  <Badge tone="warning">confirm</Badge>
                 </span>
               )}
             </span>

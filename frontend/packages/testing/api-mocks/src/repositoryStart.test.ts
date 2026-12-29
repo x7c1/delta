@@ -149,8 +149,10 @@ describe('a mock session started from a repository', () => {
 
     api.launchPreparedSession(send.session_id);
 
-    // Nothing is announced at this moment, as on the server.
-    expect(announced).toEqual([]);
+    // The move out of `preparing` is announced, as on the server.
+    expect(announced).toEqual([
+      { kind: 'preparation_finished', session_id: send.session_id },
+    ]);
     expect((await listedSession(handlers, send.session_id))?.session.status).toBe(
       'spawning',
     );

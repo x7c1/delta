@@ -48,6 +48,14 @@ pub trait SessionHistoryStore: Send + Sync {
     /// The path is compared verbatim; resolving it is the caller's job.
     async fn dir_used_by_session(&self, path: &str) -> Result<bool>;
 
+    /// Whether some session still waits for Delta to clone the repository
+    /// `owner/repo`: it is `preparing`, its clone still running, or finished
+    /// with the launch not yet written into its row. What makes one of
+    /// Delta's clones in use before any row names it as a `repo_root`.
+    ///
+    /// Compared ignoring ASCII case, as GitHub names are.
+    async fn repository_awaited_by_session(&self, owner: &str, repo: &str) -> Result<bool>;
+
     /// One row per `(repo_root, clone_path)` pair in the session history, for
     /// the Repository tab.
     ///
@@ -98,6 +106,10 @@ impl SessionHistoryStore for Box<dyn SessionStore> {
 
     async fn dir_used_by_session(&self, path: &str) -> Result<bool> {
         (**self).dir_used_by_session(path).await
+    }
+
+    async fn repository_awaited_by_session(&self, owner: &str, repo: &str) -> Result<bool> {
+        (**self).repository_awaited_by_session(owner, repo).await
     }
 
     async fn repository_clone_rows(

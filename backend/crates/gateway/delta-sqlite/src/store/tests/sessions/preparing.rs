@@ -190,3 +190,49 @@ async fn the_prunable_status_filter_tells_preparing_from_spawning() {
         vec![spawning]
     );
 }
+
+#[tokio::test]
+async fn a_repository_is_awaited_only_while_a_session_prepares_its_clone() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let awaited = |owner: &'static str, repo: &'static str| {
+        let store = &store;
+        async move {
+            store
+                .repository_awaited_by_session(owner, repo)
+                .await
+                .unwrap()
+        }
+    };
+    assert!(!awaited("x7c1", "delta").await, "no session yet");
+
+    let preparing = SessionId::from("prep-1");
+    insert_preparing(&store, &preparing).await;
+    assert!(awaited("x7c1", "delta").await);
+    assert!(awaited("X7C1", "Delta").await, "GitHub names ignore case");
+    assert!(!awaited("x7c1", "coffret").await);
+
+    // Launched: the row names the clone as its `repo_root` from here on.
+    store
+        .launch_prepared_session(SpawningSession {
+            id: &preparing,
+            cwd: "/worktrees/x7c1-delta-prep-1",
+            branch_at_launch: Some("delta-prep-1"),
+            repo_root: Some("/home/delta/repos/x7c1/delta"),
+            requested_workdir: Some("/home/delta/repos/x7c1/delta"),
+            repository_display_name: Some("x7c1/delta"),
+            provider: AgentProvider::Claude,
+            pull_request_number: None,
+        })
+        .await
+        .unwrap();
+    assert!(!awaited("x7c1", "delta").await);
+
+    // Failed: the awaited repository stays on the row as a record only.
+    let failed = SessionId::from("prep-2");
+    insert_preparing(&store, &failed).await;
+    store
+        .mark_session_failed(&failed, Some("could not clone x7c1/delta"))
+        .await
+        .unwrap();
+    assert!(!awaited("x7c1", "delta").await);
+}

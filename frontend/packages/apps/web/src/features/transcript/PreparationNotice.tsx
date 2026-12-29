@@ -27,10 +27,10 @@ interface PreparationNoticeProps {
  *
  * It goes with the `preparing` status: once the launch starts, the session
  * reads `spawning` and its screen is a starting session's like any other. The
- * server announces no event at that moment, so the page reads the new status
- * off the next session-list refetch — the launch's `spawn_pane_ready`, or its
- * `session_registered` for a provider without a pane — and the notice stays,
- * at the clone's last frame, while the worktree is cut off the clone.
+ * server announces that moment (`preparation_finished`): the clone's progress
+ * is dropped from the store at once, so the notice no longer shows the clone's
+ * last frame, and the refetch the event triggers brings the new status, which
+ * takes the notice away.
  */
 export function PreparationNotice({
   sessionId,

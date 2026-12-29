@@ -98,10 +98,9 @@ export interface MockApi {
    * The clone a `preparing` session waits for landed: the row reads `spawning`
    * from here, its launch in flight, and the clone is recorded in Delta's home
    * so the next session started from the same repository launches at once.
-   * Announces nothing, as the server announces nothing at this moment: a client
-   * reads the new status off its next session-list fetch, and the launch ends
-   * the usual way, with a `session_registered` or a `spawn_failed` fed to
-   * {@link applyEvent}.
+   * Announces `preparation_finished` to the {@link onServerEvent} subscribers,
+   * as the server does at this moment; the launch then ends the usual way,
+   * with a `session_registered` or a `spawn_failed` fed to {@link applyEvent}.
    */
   launchPreparedSession: (sessionId: string) => void;
   /**
@@ -601,6 +600,8 @@ export function createMockApi(): MockApi {
     }
     entry.awaitedRepository = undefined;
     entry.session.status = 'spawning';
+    // The server announces the move out of `preparing` as it writes it.
+    emitServerEvent({ kind: 'preparation_finished', session_id: sessionId });
   };
 
   const requireAgentSettings = (

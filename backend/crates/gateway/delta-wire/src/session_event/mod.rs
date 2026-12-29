@@ -226,6 +226,10 @@ pub enum WireSessionEvent {
         #[ts(optional)]
         percent: Option<u8>,
     },
+    /// A `preparing` session's clone is in place and its launch started: the
+    /// session reads `spawning` from now on, and the clone's progress frames
+    /// are over. Not sent when the preparation fails (`spawn_failed` is).
+    PreparationFinished { session_id: String },
     /// A chunk of the in-flight turn's assistant message, streamed live.
     AssistantStreaming {
         session_id: String,
