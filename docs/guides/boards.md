@@ -398,8 +398,9 @@ The drawer is always about what is selected. Clicking something else moves it
 there, and clicking empty space closes it with the selection. A click leaves the keys
 with the drawing, so Delete removes what you clicked; to write at once, click the
 badge or the thread icon in the toolbar instead, which puts the focus in the
-input. A double-click on what is not selected yet does the same as a click; on what is
-selected, it opens the name to edit. What you have typed and
+input. Clicking the badge only opens or closes the comments: the toolbar stays away
+until you click the item itself. A double-click on what is not selected yet does
+the same as a click; on what is selected, it opens the name to edit. What you have typed and
 not sent is kept for each item until you reload the page.
 
 The drawer names what it is about beside the thread icon and shows its threads,

@@ -619,6 +619,32 @@ describe('BoardPane comments', () => {
     expect(lane()).not.toHaveAttribute('data-hovered');
   });
 
+  it('keeps the toolbar away when a badge is clicked, until its item is', async () => {
+    await showBoard();
+    const user = userEvent.setup();
+    const toolbar = (kind: string) => screen.getByTestId(`board-${kind}-toolbar`);
+
+    await user.click(nodeBadge('Start') as HTMLElement);
+    expect(node('Start')).toHaveAttribute('data-selected', 'true');
+    expect(toolbar('node')).toHaveAttribute('data-away', 'true');
+    await user.hover(node('Start'));
+    expect(toolbar('node')).toHaveAttribute('data-away', 'true');
+    click(flowNode(node('Start')));
+    expect(toolbar('node')).not.toHaveAttribute('data-away');
+
+    // Closing the drawer by the badge puts it away as well.
+    await user.click(nodeBadge('Start') as HTMLElement);
+    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+    expect(node('Start')).toHaveAttribute('data-selected', 'true');
+    expect(toolbar('node')).toHaveAttribute('data-away', 'true');
+
+    await user.click(edgeBadge('e1') as HTMLElement);
+    expect(toolbar('edge')).toHaveAttribute('data-away', 'true');
+    // Another item, clicked itself, shows its own at once.
+    click(flowNode(node('End')));
+    expect(toolbar('node')).not.toHaveAttribute('data-away');
+  });
+
   it('opens the drawer on the selected node with Threads, and on a badge; Esc closes it', async () => {
     await showBoard();
     const user = userEvent.setup();

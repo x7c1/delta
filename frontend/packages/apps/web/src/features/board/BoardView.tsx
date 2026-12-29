@@ -282,7 +282,9 @@ const NO_EXTRA = { width: 0, height: 0 };
  * is brought into view when it is selected or edited, and so are a selected
  * node that goes to another lane or group and the name of a selected lane or group
  * that moves. The toolbars hide while an input is
- * open, while nodes glide, and while the pointer is elsewhere (see `useIdleToolbar`).
+ * open, while nodes glide, and while the pointer is elsewhere (see `useIdleToolbar`). A click on
+ * a comment badge is only about the comments, so it hides the toolbar of what the badge
+ * belongs to until that is itself clicked.
  *
  * Mounted once per board (the pane keys it by session and path), so the view
  * fits the whole drawing, edge routes and labels included, when it is first
@@ -580,7 +582,23 @@ export function BoardView({
   };
 
   const { startEdit } = editor;
-  const { takesDoubleClick } = comments;
+  const {
+    click: clickItem,
+    takesDoubleClick,
+    open: openComments,
+    close: closeComments,
+    shown: commentsShown,
+  } = comments;
+  // What was last clicked by its badge, until the drawing is clicked. Pointing at the
+  // item does not bring its toolbar back: the drawer may move it under the pointer.
+  const [clickedByBadge, setClickedByBadge] = useState<BoardItem | null>(null);
+  const click = useCallback<DrawnComments['click']>(
+    (item, event) => {
+      setClickedByBadge(null);
+      clickItem(item, event);
+    },
+    [clickItem],
+  );
   const editByDoubleClick = useCallback(
     (edit: BoardEdit) => {
       if (takesDoubleClick(editedItem(edit))) {
@@ -592,14 +610,22 @@ export function BoardView({
   const actions = useMemo(
     () => ({
       finishEdit: editor.finishEdit,
-      select: comments.click,
+      select: click,
       editByDoubleClick,
-      openComments: comments.open,
-      closeComments: comments.close,
+      // Only the badges use these two; the toolbars open the drawer themselves.
+      openComments: (item: BoardItem) => {
+        setClickedByBadge(item);
+        openComments(item);
+      },
+      closeComments: () => {
+        setClickedByBadge(commentsShown);
+        closeComments();
+      },
     }),
-    [editor.finishEdit, editByDoubleClick, comments.click, comments.open, comments.close],
+    [editor.finishEdit, editByDoubleClick, click, openComments, closeComments, commentsShown],
   );
   const toolbarShown = editing === null && !moving;
+  const toolbarAway = selected !== null && sameItem(clickedByBadge, selected);
   const tools: DrawingTool[] = [
     {
       id: 'add-node',
@@ -683,7 +709,7 @@ export function BoardView({
           multiSelectionKeyCode={null}
           onNodeClick={(event, node) => {
             if (node.type === 'board' && !placed.removing.nodes.has(node.id)) {
-              comments.click({ kind: 'node', id: node.id }, event);
+              click({ kind: 'node', id: node.id }, event);
             }
           }}
           onNodeMouseEnter={(_, node) => {
@@ -704,7 +730,7 @@ export function BoardView({
           }}
           onEdgeClick={(event, edge) => {
             if (!placed.removing.edges.has(edge.id)) {
-              comments.click({ kind: 'edge', id: edge.id }, event);
+              click({ kind: 'edge', id: edge.id }, event);
             }
           }}
           onEdgeDoubleClick={(_, edge) => {
@@ -722,7 +748,7 @@ export function BoardView({
               editor.connect(from, to);
             }
           }}
-          onPaneClick={(event) => comments.click(null, event)}
+          onPaneClick={(event) => click(null, event)}
           onInit={(instance) => {
             flow.current = instance;
             setReady(true);
@@ -765,6 +791,7 @@ export function BoardView({
               onMove={(container) => editor.moveNode(selectedNode, container)}
               onThreads={() => comments.open({ kind: 'node', id: selectedNode })}
               onRemove={() => editor.remove({ kind: 'node', id: selectedNode })}
+              away={toolbarAway}
             />
           )}
           {selectedEdge !== null && edgeAnchor !== undefined && toolbarShown && (
@@ -773,6 +800,7 @@ export function BoardView({
               at={edgeAnchor}
               onThreads={() => comments.open({ kind: 'edge', id: selectedEdge })}
               onRemove={() => editor.remove({ kind: 'edge', id: selectedEdge })}
+              away={toolbarAway}
             />
           )}
           {selectedLane !== undefined && laneName !== undefined && toolbarShown && !posting && (
@@ -791,6 +819,7 @@ export function BoardView({
               onGroup={(group) => editor.moveToGroup({ kind: 'lane', id: selectedLane.id }, group)}
               onThreads={() => comments.open({ kind: 'lane', id: selectedLane.id })}
               onRemove={() => editor.remove({ kind: 'lane', id: selectedLane.id })}
+              away={toolbarAway}
             />
           )}
           {selectedGroup !== undefined && groupRects !== undefined && toolbarShown && !posting && (
@@ -805,6 +834,7 @@ export function BoardView({
               }
               onThreads={() => comments.open({ kind: 'group', id: selectedGroup.id })}
               onRemove={() => editor.remove({ kind: 'group', id: selectedGroup.id })}
+              away={toolbarAway}
             />
           )}
           {focus !== null && focusRect !== undefined && revealSelected && (

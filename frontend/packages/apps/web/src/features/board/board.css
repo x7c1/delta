@@ -591,10 +591,11 @@
 }
 
 /* Out of the way while the pointer is on neither it nor the selected item (see
- * useIdleToolbar): what it covered is seen and takes the pointer. It stays while
+ * useIdleToolbar), and after a click on the item's comment badge: what it covered is seen and takes the pointer. It stays while
  * its menu is open, and shows when the keyboard reaches one of its buttons. It
  * comes and goes at once, like the other marks. */
-.delta-board .delta-board-toolbar[data-idle]:not(:has([role='menu'], :focus-visible)) {
+.delta-board
+  .delta-board-toolbar:is([data-idle], [data-away]):not(:has([role='menu'], :focus-visible)) {
   opacity: 0;
   pointer-events: none;
 }
