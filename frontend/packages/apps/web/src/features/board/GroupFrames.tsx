@@ -1,4 +1,4 @@
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { ViewportPortal } from '@xyflow/react';
 import { BADGE_SIZE, CommentBadgeButton } from './CommentBadge';
 import type { CommentBadge } from './comments';
@@ -28,7 +28,10 @@ const BADGE_INSET = 4;
  * drawing's empty space. Only its name does: a click selects the group, which
  * marks the frame, and a double-click opens the name in an input over it (see
  * `nameInputRect`). A drag from it pans the drawing like one from
- * empty space. A group not written yet is drawn as a draft lane is, and its name
+ * empty space. Pointing at the name marks the frame at once, as lightly as a
+ * selected one, so the reader sees what a click would select; the frame of a
+ * group being added, or of the one the comment drawer is open on, keeps its own
+ * mark. A group not written yet is drawn as a draft lane is, and its name
  * cannot be opened again while it is being written.
  *
  * A group with comment threads shows their badge (see `CommentBadgeButton`) on
@@ -60,6 +63,18 @@ export function GroupFrames({
 }) {
   const { select, startEdit, finishEdit, openComments, closeComments } =
     useContext(EditActionsContext);
+  // The group whose name is under the pointer: its frame is marked. While the
+  // name is open in an input, or once the group is removed (by Delete, say),
+  // the name is not drawn and gets no mouseleave: it is forgotten then, or the
+  // frame would come back marked with the name (or with the group, by an
+  // undo), wherever the pointer had gone meanwhile.
+  const [hoveredGroup, setHoveredGroup] = useState<string | null>(null);
+  if (
+    hoveredGroup !== null &&
+    (hoveredGroup === editing || !placed.board.groups.some(({ id }) => id === hoveredGroup))
+  ) {
+    setHoveredGroup(null);
+  }
   const drawn = nestedGroups(placed.board.groups).flatMap(({ group: { id, label } }) => {
     const at = placed.layout.groups.get(id);
     if (at === undefined) {
@@ -68,6 +83,7 @@ export function GroupFrames({
     const draft = isGroup(placed.draft, id);
     const isSelected = isGroup(selected, id);
     const threadsOpen = isGroup(commentsShown, id);
+    const hovered = hoveredGroup === id && !draft && !threadsOpen;
     return [
       {
         id,
@@ -81,7 +97,8 @@ export function GroupFrames({
           'data-selected': isSelected || undefined,
           'data-threads-open': threadsOpen || undefined,
         },
-        look: `${draft ? ' delta-board-draft' : ''}${isSelected ? ' delta-board-selected' : ''}${threadsOpen ? ' delta-board-threads-open' : ''}`,
+        hovered,
+        look: `${draft ? ' delta-board-draft' : ''}${isSelected ? ' delta-board-selected' : ''}${hovered ? ' delta-board-hovered' : ''}${threadsOpen ? ' delta-board-threads-open' : ''}`,
       },
     ];
   });
@@ -89,13 +106,14 @@ export function GroupFrames({
   const input = edited && nameInputRect(edited.frame, edited.name);
   return (
     <ViewportPortal>
-      {drawn.map(({ id, label, frame, marks, look }) => (
+      {drawn.map(({ id, label, frame, marks, hovered, look }) => (
         <div
           key={`frame:${id}`}
           role="group"
           aria-label={label}
           data-testid="board-group"
           {...marks}
+          data-hovered={hovered || undefined}
           className={`delta-board-group${look}`}
           style={{ ...placeOf(frame), height: frame.height, pointerEvents: 'none' }}
         />
@@ -110,6 +128,8 @@ export function GroupFrames({
             {...marks}
             className="delta-board-group-name truncate text-fg-muted"
             style={{ ...placeOf(name), ...lineStyle(LANE_FONT), pointerEvents: 'auto' }}
+            onMouseEnter={() => setHoveredGroup(id)}
+            onMouseLeave={() => setHoveredGroup((hovered) => (hovered === id ? null : hovered))}
             onClick={() => select({ kind: 'group', id })}
             onDoubleClick={() => {
               if (!draft) {

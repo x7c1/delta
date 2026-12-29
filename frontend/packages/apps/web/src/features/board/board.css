@@ -55,28 +55,31 @@
   outline-offset: -1px;
 }
 
-/* The strip at a lane's top with its name, which selects the lane. Selected or
- * under the pointer, it is marked as a node is. */
+/* The selected lane's band, marked as a selected group's frame is, and the band
+ * of the lane whose name is under the pointer, as lightly. The band the comment
+ * drawer is open on keeps its darker mark (below). */
+.delta-board .delta-board-lane.delta-board-selected:not(.delta-board-draft, .delta-board-threads-open),
+.delta-board .delta-board-lane.delta-board-hovered {
+  outline: 1px solid rgb(var(--delta-color-accent) / 0.6);
+  outline-offset: -1px;
+}
+
+/* The band of the lane the comment drawer is open on, marked as a node is. */
+.delta-board .delta-board-lane.delta-board-threads-open {
+  outline: 2px solid rgb(var(--delta-color-accent));
+  outline-offset: -2px;
+}
+
+/* The strip at a lane's top with its name, which selects the lane. It has no
+ * outline, selected or not: the band's is what shows that. Under the pointer the
+ * name brightens, as a group's does. */
 .delta-board .delta-board-lane-header {
   position: relative;
   cursor: pointer;
 }
 
-.delta-board .delta-board-lane-header.delta-board-selected,
-.delta-board .delta-board-lane-header:hover {
-  outline: 1px solid rgb(var(--delta-color-accent) / 0.6);
-  outline-offset: -1px;
-}
-
-/* The lane the comment drawer is open on, marked as a node is. */
-.delta-board .delta-board-lane-header.delta-board-threads-open {
-  outline: 2px solid rgb(var(--delta-color-accent));
-  outline-offset: -2px;
-}
-
-/* While the name is edited, its input's border is the only frame. */
-.delta-board .delta-board-lane-header.delta-board-editing {
-  outline: none;
+.delta-board .delta-board-lane-header:hover .delta-board-lane-name {
+  color: rgb(var(--delta-color-fg));
 }
 
 /* A lane's name open in an input, on the plane of the bands and over them. */
@@ -125,8 +128,10 @@
   border-color: rgb(var(--delta-color-accent));
 }
 
-/* The selected group's frame: a solid line, as light as a selected node's outline. */
-.delta-board .delta-board-group.delta-board-selected:not(.delta-board-draft) {
+/* The selected group's frame, and that of the group whose name is under the
+ * pointer: a solid line, as light as a selected node's outline. */
+.delta-board .delta-board-group.delta-board-selected:not(.delta-board-draft),
+.delta-board .delta-board-group.delta-board-hovered {
   border: 1px solid rgb(var(--delta-color-accent) / 0.6);
 }
 
@@ -345,7 +350,7 @@
   outline-offset: -1px;
 }
 
-/* The edges joined to the node under the pointer, in the accent colour at a
+/* The edges joined to the node under the pointer or the selected one, in the accent colour at a
  * little more than their own width, with their label's text in it too: those
  * leaving it solid, those coming into it dashed. Told apart by the line
  * rather than by colour, since no pair of colours reads as plain direction,
@@ -583,6 +588,15 @@
 /* The selected node's, edge's, lane's or group's toolbar, over the drawing and its controls. */
 .delta-board .delta-board-toolbar {
   z-index: 10;
+}
+
+/* Out of the way while the pointer is on neither it nor the selected item (see
+ * useIdleToolbar): what it covered is seen and takes the pointer. It stays while
+ * its menu is open, and shows when the keyboard reaches one of its buttons. It
+ * comes and goes at once, like the other marks. */
+.delta-board .delta-board-toolbar[data-idle]:not(:has([role='menu'], :focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* While its menu is open, over the drawing's tools too, which the menu may

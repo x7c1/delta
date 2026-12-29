@@ -16,6 +16,10 @@ import { LAYOUT_TIMEOUT_MS, layout } from './layout';
  * `board_changed` event `/ws` would.
  */
 
+// A click opens the comment drawer a moment later, and its heading repeats the name
+// of what was clicked: queries by text leave it out, to find the drawing's.
+configure({ defaultIgnore: 'script, style, [data-testid="board-comment-target"]' });
+
 // A board is drawn only once its layout is done, which on a machine busy with
 // other suites can take longer than the testing library's default second.
 // Waiting as long as the layout itself is allowed keeps the board's tests from
@@ -110,10 +114,18 @@ export function renderPane(): QueryClient {
  * edge labels are not and its handles start no connection.
  */
 export async function drawingReady(): Promise<void> {
-  await waitFor(() =>
-    expect(screen.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false'),
+  await waitFor(
+    () => expect(screen.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false'),
+    LAYOUT_WAIT,
   );
 }
+
+/**
+ * How long to wait for a layout: as long as the layout is given before it is
+ * stopped, since on a machine busy with other suites it can take longer than
+ * `waitFor`'s default second.
+ */
+export const LAYOUT_WAIT = { timeout: LAYOUT_TIMEOUT_MS };
 
 /**
  * Deliver a `board_changed` for the focused session, as `/ws` would: by

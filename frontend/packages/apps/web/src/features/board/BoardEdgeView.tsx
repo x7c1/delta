@@ -204,7 +204,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
       };
   return (
     <>
-      <g {...hover}>
+      <g {...hover} data-selected={selected || undefined}>
         <BaseEdge
           id={id}
           path={path}

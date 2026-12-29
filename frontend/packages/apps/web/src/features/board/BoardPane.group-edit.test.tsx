@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -314,6 +314,22 @@ describe('BoardPane editing groups', () => {
       await user.keyboard('Private{Enter}');
 
       await writes(user, NETWORK, [{ op: 'set-group', id: 'subnet', label: 'Private' }]);
+    });
+
+    it('does not keep the frame marked for a name pointed at when it opened', async () => {
+      const { user } = await show(NETWORK);
+      fireEvent.mouseEnter(nameOf('subnet'));
+      expect(frame('subnet')).toHaveAttribute('data-hovered', 'true');
+
+      // The name gives way to the input under the pointer, so no mouseleave
+      // comes for it; the pointer goes elsewhere before the input is closed.
+      doubleClick(nameOf('subnet'));
+      await screen.findByTestId('board-group-input');
+      await user.keyboard('{Escape}');
+
+      expect(screen.queryByTestId('board-group-input')).not.toBeInTheDocument();
+      expect(frame('subnet')).not.toHaveAttribute('data-hovered');
+      expect(frame('subnet')).not.toHaveClass('delta-board-hovered');
     });
 
     it('opens the name by Enter; the keys typed in it are its own', async () => {
@@ -689,8 +705,14 @@ describe('BoardPane editing groups', () => {
       await press(user, 'Threads');
       expect(within(drawer()).getByRole('heading')).toHaveAccessibleName('Group vpc');
       expect(nameOf('vpc')).toHaveAttribute('data-threads-open', 'true');
-      expect(nameOf('vpc')).not.toHaveAttribute('data-selected');
+      expect(nameOf('vpc')).toHaveAttribute('data-selected', 'true');
       expect(badge('vpc')).toHaveAccessibleName('No comments yet');
+      // Pointed at, its frame keeps the darker mark rather than the light one.
+      fireEvent.mouseEnter(nameOf('vpc'));
+      expect(frame('vpc')).toHaveClass('delta-board-threads-open');
+      expect(frame('vpc')).not.toHaveClass('delta-board-hovered');
+      expect(frame('vpc')).not.toHaveAttribute('data-hovered');
+      fireEvent.mouseLeave(nameOf('vpc'));
 
       await user.type(
         screen.getByTestId('board-comment-input'),
@@ -701,7 +723,7 @@ describe('BoardPane editing groups', () => {
 
       await user.click(badge('vpc') as HTMLElement);
       expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
-      expect(nameOf('vpc')).not.toHaveAttribute('data-selected');
+      expect(nameOf('vpc')).toHaveAttribute('data-selected', 'true');
 
       // Left open, it is open again after a reload.
       await user.click(badge('vpc') as HTMLElement);

@@ -6,6 +6,7 @@ import { AddLaneIcon, ArrowLeftIcon, ArrowRightIcon, PencilIcon, ThreadIcon } fr
 import { GroupMenu, NodeContainerMenu } from './ContainerMenu';
 import type { Container } from './containers';
 import type { Rect, Size } from './layout';
+import { useIdleToolbar } from './useIdleToolbar';
 
 /** The toolbar's distance from what it acts on, and the least from the pane's edge, px. */
 const TOOLBAR_GAP = 8;
@@ -19,7 +20,8 @@ const DANGER_BUTTON = `${BUTTON} text-danger enabled:hover:bg-danger/10`;
  * A small toolbar just above `rect` — below it when there is no room above —
  * centred on it, in screen pixels (it does not scale with the zoom) and never
  * outside the pane nor under the drawing's tools at the top left (see
- * `DrawingTools`). When it is taken away while it has the focus, the drawing
+ * `DrawingTools`). It is out of sight while the pointer is elsewhere (see
+ * `useIdleToolbar`), yet still reached by the keyboard. When it is taken away while it has the focus, the drawing
  * takes the focus, so that its keys still work. Rendered inside React Flow,
  * whose viewport it follows.
  */
@@ -40,6 +42,7 @@ function FloatingToolbar({
   const paneWidth = useViewportStore((state) => state.width);
   const paneHeight = useViewportStore((state) => state.height);
   const ref = useRef<HTMLDivElement>(null);
+  const idle = useIdleToolbar(ref);
   const [size, setSize] = useState({ width: 0, height: 0 });
   // The corner of the pane the drawing's tools take, from its top left.
   const [tools, setTools] = useState({ width: 0, height: 0 });
@@ -85,6 +88,7 @@ function FloatingToolbar({
       aria-label={label}
       data-testid={testId}
       data-placement={above ? 'above' : 'below'}
+      data-idle={idle || undefined}
       className="delta-board-toolbar absolute flex gap-0.5 whitespace-nowrap rounded-md border border-border-strong bg-surface p-0.5 text-body text-fg shadow-md"
       style={{ left, top: placedTop }}
     >
