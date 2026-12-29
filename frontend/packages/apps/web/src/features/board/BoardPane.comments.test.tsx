@@ -582,6 +582,10 @@ describe('BoardPane comments', () => {
     expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
     expect(lane()).toHaveAttribute('data-selected', 'true');
     expect(screen.getAllByTestId('board-comment-badge')).toHaveLength(1);
+    // The pointer is still on the badge, which marks the band as its header does.
+    expect(lane()).toHaveAttribute('data-hovered', 'true');
+    await user.unhover(badge() as HTMLElement);
+    expect(lane()).not.toHaveAttribute('data-hovered');
 
     // Left open, it is open again after a reload.
     await user.click(badge() as HTMLElement);
@@ -591,6 +595,28 @@ describe('BoardPane comments', () => {
     await screen.findByText('Start');
     await drawingReady();
     expect(within(drawer()).getByRole('heading')).toHaveAccessibleName('Lane Backend');
+  });
+
+  it('marks the arrow or the lane whose badge is pointed at, as pointing at it does', async () => {
+    await showBoard();
+    const arrow = (id: string) =>
+      document.querySelector(`[data-testid="board-edge-arrow"][data-edge="${id}"]`);
+    fireEvent.mouseEnter(edgeBadge('e1') as HTMLElement);
+    expect(arrow('e1')).toHaveAttribute('data-hovered', 'true');
+    expect(arrow('e0')).not.toHaveAttribute('data-hovered');
+    fireEvent.mouseLeave(edgeBadge('e1') as HTMLElement);
+    expect(arrow('e1')).not.toHaveAttribute('data-hovered');
+    cleanup();
+
+    await showLanes();
+    const user = userEvent.setup();
+    const lane = () => screen.getByRole('group', { name: 'Backend' });
+    const badge = () => within(lane()).queryByTestId('board-comment-badge');
+    click(within(lane()).getByTestId('board-lane-header'));
+    // Its badge has no thread: it goes with the drawer, from under the pointer.
+    await user.click(badge() as HTMLElement);
+    expect(badge()).not.toBeInTheDocument();
+    expect(lane()).not.toHaveAttribute('data-hovered');
   });
 
   it('opens the drawer on the selected node with Threads, and on a badge; Esc closes it', async () => {

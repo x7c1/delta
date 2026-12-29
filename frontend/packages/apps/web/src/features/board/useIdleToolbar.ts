@@ -5,14 +5,14 @@ import { useEffect, useState, type RefObject } from 'react';
  * long enough to reach it, also when an action (Move right, say) has just moved it
  * away from under the pointer.
  */
-export const TOOLBAR_LINGER_MS = 1000;
+export const TOOLBAR_LINGER_MS = 750;
 
 /** What keeps the toolbar shown while the pointer is on it. */
 const KEEPS_SHOWN = ':is([data-selected], .delta-board-toolbar):hover';
 
 /**
  * Whether the toolbar `ref` is on is to get out of the way: the pointer has been off
- * both it and the selected item for {@link TOOLBAR_LINGER_MS}. Pointing at the
+ * both it and the selected item, its comment badge included, for {@link TOOLBAR_LINGER_MS}. Pointing at the
  * item again brings it back. After a tap, an item stays hovered until another is
  * tapped, so on a touch screen the toolbar stays.
  *

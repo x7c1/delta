@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { useViewportStore } from '@xyflow/react';
 import { ThreadIcon } from './BoardIcons';
 import { badgeLabel, type CommentBadge } from './comments';
@@ -30,6 +30,9 @@ export const BADGE_SIZE = 24;
  * While the comment drawer is open on what it belongs to (`open`), it is drawn
  * in the foreground colour (see board.css). Neither a click nor a double-click
  * on it reaches the node or the drawing.
+ *
+ * Pointing at it marks what it belongs to, as pointing at that does: a node holds
+ * its badge, and the others are told by `onHover`.
  */
 export function CommentBadgeButton({
   badge,
@@ -39,6 +42,8 @@ export function CommentBadgeButton({
   className,
   style,
   origin = 'center',
+  selected = false,
+  onHover,
   onOpen,
   onClose,
 }: {
@@ -54,11 +59,35 @@ export function CommentBadgeButton({
   style?: CSSProperties;
   /** The point of it that `style` places, which stays put as it is scaled. */
   origin?: keyof typeof ORIGINS;
+  /** Whether what it belongs to is selected: pointing at it then keeps the toolbar (see `useIdleToolbar`). */
+  selected?: boolean;
+  /** Told when the pointer comes onto it, and when it leaves or the badge goes from under it. */
+  onHover?: (hovered: boolean) => void;
   onOpen: () => void;
   onClose: () => void;
 }) {
   const zoom = useViewportStore((state) => state.transform[2]);
   const label = badgeLabel(badge);
+  // One with no thread goes when a click on it closes the drawer, and then gets no
+  // mouseleave.
+  const pointedAt = useRef(false);
+  const latestOnHover = useRef(onHover);
+  useEffect(() => {
+    latestOnHover.current = onHover;
+  });
+  useEffect(
+    () => () => {
+      if (pointedAt.current) {
+        pointedAt.current = false;
+        latestOnHover.current?.(false);
+      }
+    },
+    [],
+  );
+  const hover = (hovered: boolean) => {
+    pointedAt.current = hovered;
+    onHover?.(hovered);
+  };
   const scale = `scale(${1 / zoom})`;
   return (
     <button
@@ -66,6 +95,7 @@ export function CommentBadgeButton({
       data-testid="board-comment-badge"
       data-state={badge.state}
       data-open={open || undefined}
+      data-selected={selected || undefined}
       data-edge={edge}
       data-group={group}
       aria-label={label}
@@ -78,6 +108,8 @@ export function CommentBadgeButton({
         transform: style?.transform === undefined ? scale : `${style.transform} ${scale}`,
         transformOrigin: ORIGINS[origin],
       }}
+      onMouseEnter={() => hover(true)}
+      onMouseLeave={() => hover(false)}
       onClick={(event) => {
         event.stopPropagation();
         if (open) {

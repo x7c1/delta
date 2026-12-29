@@ -206,7 +206,7 @@ You can change a board's nodes right on the drawing.
   (Add after), **Note**, on a board with lanes or groups the button for
   what the node is in (Lane, Group, or Lane or group, see
   [Moving a node](#moving-a-node-to-a-lane-or-a-group)), the thread icon (Threads) and **×** (Remove), each
-  icon named by its tooltip. The toolbar goes a second after the pointer has left
+  icon named by its tooltip. The toolbar goes a moment after the pointer has left
   both it and the node, so it does not cover the drawing; point at the node again to
   bring it back. The toolbars of arrows, lanes and groups do the same. Selecting
   the node also opens its comments under the drawing
@@ -374,7 +374,8 @@ the conversation, so the question stays attached to what it is about.
 
 A node with comment threads shows a small badge with a thread icon at its top
 right, and so do a lane and the frame of a group; an arrow shows it beside its label, or at its middle
-when it has none. The badge's tooltip says how many comments there are. The
+when it has none. The badge's tooltip says how many comments there are, and
+pointing at it marks what it belongs to, as pointing at that does. The
 badge is filled in the accent colour when a thread holds a reply from the agent
 you have not read, and outlined in the accent colour when a thread awaits the
 agent's reply. New comments, the agent's or those written in another window,
