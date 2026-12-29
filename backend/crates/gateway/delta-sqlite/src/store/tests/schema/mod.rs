@@ -24,6 +24,7 @@ use super::{new_session, spawning_session};
 use crate::migrations::{migrate, Step, UNDO_HELD_AT_RENAME};
 use crate::SCHEMA_VERSION;
 
+mod session_awaited_repository;
 mod session_pane_columns;
 mod subagent_launch_columns;
 
@@ -270,6 +271,10 @@ async fn a_session_written_before_a_later_step_stays_a_claude_row() {
 /// duplicate column, a table that already exists).
 fn downgrade_sql(version: u32) -> String {
     let mut sql = String::new();
+    // v20 added the repository a preparing session waits for.
+    if version < 20 {
+        sql.push_str("ALTER TABLE session DROP COLUMN awaited_repository;\n");
+    }
     // v18 and v19 rebuilt the comment tables to admit more kinds of target. They
     // have nothing to undo: rebuilding the rebuilt tables gives them again.
     // v17 added the boards Delta created.

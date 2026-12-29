@@ -361,6 +361,26 @@ pub enum SessionEvent {
         /// failure.
         cancelled: bool,
     },
+    /// How far the clone a **preparing** session waits for has got: the
+    /// session was started from a repository Delta had no clone of, and Delta
+    /// is cloning it into its home before launching the agent.
+    ///
+    /// One event per waiting session (two sessions waiting for the same clone
+    /// each hear it), throttled to a few a second. Fire-and-forget and never
+    /// persisted: the session's own state (`preparing` until the clone is ready
+    /// and the launch starts) is what a client reads after a reload.
+    PreparationProgress {
+        /// The preparing session the clone is for.
+        session_id: SessionId,
+        /// The repository being cloned: its owner…
+        repo_owner: String,
+        /// …and its name.
+        repo_name: String,
+        /// The phase git is in, as git names it (`Receiving objects`, …).
+        phase: String,
+        /// How far through `phase`, in percent, when git reports one.
+        percent: Option<u8>,
+    },
     /// A chunk of the in-flight turn's assistant message, delivered live while
     /// the turn is still generating.
     ///

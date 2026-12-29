@@ -88,6 +88,9 @@ which frames arrive, and a client must handle each event whenever it lands.
 
 { "kind": "spawn_failed", "session_id": "sess-3", "pane_token": "delta-3",
   "reason": "closed while starting", "cancelled": true }
+
+{ "kind": "preparation_progress", "session_id": "sess-4", "repo_owner": "x7c1",
+  "repo_name": "delta", "phase": "Receiving objects", "percent": 45 }
 ```
 
 - `session_registered` — emitted when a freshly-spawned session's launch binds
@@ -205,6 +208,27 @@ which frames arrive, and a client must handle each event whenever it lands.
   open against it — so a client reads them back from
   `GET /api/sessions/{id}/sends` and shows them on the failed session's own
   screen. **Nothing is re-sent.**
+
+  A session started from a repository (see [sends.md](sends.md#post-apisends))
+  hears it from its `preparing` state too, with no `pane_token`: when the clone
+  fails (`reason` names the repository and carries `gh`'s own message), when the
+  launch is refused once the clone is ready (a start point that is not on the
+  clone, say), and, `cancelled`, when it is closed while it waits. A session
+  that was preparing when the server stopped hears nothing: it is marked
+  `failed` at the next start, before any client connects, with a `reason` saying
+  its preparation was interrupted.
+- `preparation_progress` — how far the clone a `preparing` session waits for
+  has got. `repo_owner` and `repo_name` name the repository; `phase` is the
+  phase git reports, in git's own words (`Counting objects`, `Receiving
+  objects`, `Resolving deltas`, `Updating files`, …), and `percent` how far
+  through it, **absent** for a phase git gives a count rather than a
+  percentage for (`Enumerating objects`). Throttled to a few a second, a new
+  phase always going out at once; when several sessions wait for the same
+  clone each hears its own frame. Fire-and-forget like every frame here: the
+  session's `status` (`preparing` until its launch starts, see
+  [shapes.md](shapes.md#session)) is what a client that missed every frame
+  reads, and the last frame is not a promise that the clone finished — the
+  session's own `session_registered` or `spawn_failed` ends the wait.
 
 ### Sends and turns
 
@@ -639,6 +663,10 @@ are the only way a client learns what happened.
 - Both are fire-and-forget like everything else here, and the job registry behind
   them is in-memory only: a client that misses one learns nothing until it
   refetches, and a server restart forgets in-flight jobs outright.
+- The clone Delta makes into its own home for a session started from a
+  repository is not announced here: the sessions waiting for it hear its
+  progress as [`preparation_progress`](#session-lifecycle) and its end as their
+  own `session_registered` or `spawn_failed`.
 
 ## `GET /pty?session_id=<id>` (WebSocket)
 

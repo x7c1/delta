@@ -19,10 +19,10 @@ use delta_model::{
 use delta_usecase::{
     BoardChangeAuthor, BoardChangeStore, BoardChangesRead, BoardLayoutStore, CloneRoot,
     CloneRootStore, CommentThreadRead, CommentThreadStore, CommentThreadSummary, CreatedBoardStore,
-    LaunchOptionStore, MessageStore, NewComment, NewSession, PermissionStore, PromptTemplateStore,
-    RecentWorkdir, RememberedPane, RememberedPaneStore, RepositoryCloneRow, RunningSubagentLaunch,
-    SendStore, SessionHistoryStore, SessionPageCursor, SessionPageRow, SessionRecordStore,
-    SpawningSession, SubagentLaunchStore, ThreadStore,
+    LaunchOptionStore, MessageStore, NewComment, NewSession, PermissionStore, PreparingSession,
+    PromptTemplateStore, RecentWorkdir, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
+    RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageCursor, SessionPageRow,
+    SessionRecordStore, SpawningSession, SubagentLaunchStore, ThreadStore,
 };
 
 use super::SqliteStore;
@@ -41,6 +41,27 @@ impl SessionRecordStore for SqliteStore {
         spawning: SpawningSession<'_>,
     ) -> std::result::Result<(Session, ThreadId), delta_usecase::Error> {
         self.insert_spawning_session(spawning).await
+    }
+
+    async fn insert_preparing_session(
+        &self,
+        preparing: PreparingSession<'_>,
+    ) -> std::result::Result<(Session, ThreadId), delta_usecase::Error> {
+        self.insert_preparing_session(preparing).await
+    }
+
+    async fn launch_prepared_session(
+        &self,
+        spawning: SpawningSession<'_>,
+    ) -> std::result::Result<(), delta_usecase::Error> {
+        self.launch_prepared_session(spawning).await
+    }
+
+    async fn fail_interrupted_preparations(
+        &self,
+        reason: &str,
+    ) -> std::result::Result<Vec<SessionId>, delta_usecase::Error> {
+        self.fail_interrupted_preparations(reason).await
     }
 
     async fn set_provider_ids(

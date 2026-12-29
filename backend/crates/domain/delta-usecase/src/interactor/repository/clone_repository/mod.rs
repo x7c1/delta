@@ -32,21 +32,36 @@
 //! restart forgets in-flight jobs, and the stale temporary directory such a
 //! death leaves behind is removed when the next job for that destination starts.
 //!
-//! Nothing here touches a session: no lock, no registry, no actor. A clone
-//! running does not delay starting a session, and starting a session does not
-//! delay a clone.
+//! The same job machinery clones a repository into Delta's home for a session
+//! started from `owner/repo` ([`InteractorCore::clone_for_session`]): the
+//! destination is `<home>/repos/<owner>/<repo>` and the temporary sibling sits
+//! beside it. There the job also has *waiters* — the sessions that launch once
+//! the clone is ready, each told of the outcome on its own mailbox and of the
+//! progress on the event seam — and it is stopped, its temporary directory
+//! removed, when the last of them stops waiting. A job a request asked for is
+//! never stopped that way: the request asked for the clone itself.
+//!
+//! The job never touches a session itself: it holds no lock a session takes,
+//! and only posts to the mailboxes of the sessions that wait for it.
 
-use std::collections::HashSet;
+mod job;
+mod jobs;
+
+use std::path::Path;
 use std::sync::Arc;
 
-use tokio::sync::Mutex;
+use delta_model::SessionId;
+use tokio::sync::mpsc;
 
 use crate::error::{Error, Result};
+use crate::interactor::session_actor::input::SessionInput;
 use crate::interactor::InteractorCore;
-use crate::ports::{
-    AsyncEventSink, GhCli, GitWorktree, SessionEvent, SessionStore, TmuxDriver, Transcript,
-    Workspace,
-};
+use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
+use crate::RepositoryRef;
+
+use job::CloneJob;
+use jobs::{Claim, Requester};
+pub(in crate::interactor) use jobs::{CloneJobs, CloneWaiter};
 
 /// Prefix of the temporary directory a clone is assembled in before being
 /// renamed onto its destination.
@@ -59,49 +74,14 @@ use crate::ports::{
 /// clone-root scan, which ignores dot-directories.
 const TEMP_PREFIX: &str = ".delta-clone-tmp-";
 
-/// The in-flight clone jobs of this process, keyed by destination path.
-///
-/// Cheap to clone (the set is behind an [`Arc`]) so a spawned job can hold the
-/// same registry the interactor does and retire its own entry when it finishes.
-/// Purely in-memory: see the module docs for what that deliberately costs.
-#[derive(Clone, Default)]
-pub(in crate::interactor) struct CloneJobs {
-    in_flight: Arc<Mutex<HashSet<String>>>,
-}
-
-impl CloneJobs {
-    /// Claim `destination` for a new job, reporting whether the claim was won.
-    ///
-    /// `false` means a job for that exact destination is already running, which
-    /// is the join case: the caller must NOT start a second `gh` process, and
-    /// the running job's completion event serves both requests.
-    async fn claim(&self, destination: &str) -> bool {
-        self.in_flight.lock().await.insert(destination.to_owned())
-    }
-
-    /// Retire a finished job's claim, so a retry after a failure can start a
-    /// fresh one. Called before the outcome is announced: an event that arrived
-    /// while the claim still stood would invite a retry that silently joined the
-    /// job it was retrying.
-    async fn release(&self, destination: &str) {
-        self.in_flight.lock().await.remove(destination);
-    }
-}
-
-/// Everything one clone job needs, owned outright so the job can outlive the
-/// call that started it.
-struct CloneJob {
-    gh_cli: Arc<dyn GhCli>,
-    jobs: CloneJobs,
-    /// The seam the outcome is announced on. `None` in a configuration that
-    /// wired no sink (the domain tests that do not observe events), where the
-    /// clone still runs and the outcome is only logged.
-    event_sink: Option<AsyncEventSink>,
-    repo_owner: String,
-    repo_name: String,
-    clone_root: String,
-    destination: String,
-    temp: String,
+/// What a clone job clones, and where its destination's directory is.
+struct CloneTarget<'a> {
+    repo_owner: &'a str,
+    repo_name: &'a str,
+    /// The directory the destination sits in.
+    clone_root: &'a str,
+    /// See [`CloneJob::accept_existing`].
+    accept_existing: bool,
 }
 
 impl<T, X, S, W, G> InteractorCore<T, X, S, W, G>
@@ -117,8 +97,8 @@ where
     ///
     /// Returns as soon as the request is accepted — the clone itself runs on a
     /// spawned task and reports through
-    /// [`SessionEvent::RepositoryCloneCompleted`] /
-    /// [`SessionEvent::RepositoryCloneFailed`]. Rejections happen here, before
+    /// [`SessionEvent::RepositoryCloneCompleted`](crate::ports::SessionEvent::RepositoryCloneCompleted) /
+    /// [`SessionEvent::RepositoryCloneFailed`](crate::ports::SessionEvent::RepositoryCloneFailed). Rejections happen here, before
     /// any job exists: an unregistered `clone_root`
     /// ([`Error::CloneRootNotRegistered`]), an owner/name that cannot be part of
     /// a path ([`Error::InvalidRepositoryRef`]), or an existing destination
@@ -147,18 +127,97 @@ where
             return Err(Error::CloneDestinationExists(destination));
         }
 
-        if !self.clone_jobs.claim(&destination).await {
+        let stopped = match self.clone_jobs.claim(&destination, Requester::Request) {
+            Claim::Start(stopped) => stopped,
             // Joining, not starting: the running job's event answers this
             // request too. This is the double-click and the two-tabs case, and
             // the reason the registry exists at all.
-            tracing::info!(
-                destination,
-                "a clone job for this destination is already running; joining it"
-            );
-            return Ok(());
-        }
+            Claim::Joined => {
+                tracing::info!(
+                    destination,
+                    "a clone job for this destination is already running; joining it"
+                );
+                return Ok(());
+            }
+        };
 
-        tokio::spawn(run(CloneJob {
+        self.spawn_clone_job(
+            CloneTarget {
+                repo_owner,
+                repo_name,
+                clone_root,
+                accept_existing: false,
+            },
+            destination,
+            stopped,
+        );
+        Ok(())
+    }
+
+    /// Start cloning `repository` into Delta's home, at `destination` (the
+    /// path [`Self::locate_delta_clone`] resolved), for the session
+    /// `session_id` to launch in once it is there — or join the job already
+    /// cloning it, when another session waits for the same repository.
+    ///
+    /// The outcome reaches the session as a
+    /// [`SessionInput::CloneFinished`] on `mailbox`, and the clone's progress
+    /// as [`crate::ports::SessionEvent::PreparationProgress`] on the event
+    /// seam. A session that stops waiting calls [`CloneJobs::leave`], which
+    /// stops the job when no other session waits for it.
+    pub(in crate::interactor) fn clone_for_session(
+        &self,
+        repository: &RepositoryRef,
+        destination: &str,
+        session_id: &SessionId,
+        mailbox: mpsc::WeakUnboundedSender<SessionInput>,
+    ) {
+        let waiter = CloneWaiter {
+            session_id: session_id.clone(),
+            mailbox,
+        };
+        match self
+            .clone_jobs
+            .claim(destination, Requester::Session(waiter))
+        {
+            Claim::Start(stopped) => {
+                let owner_dir = Path::new(destination)
+                    .parent()
+                    .map(|dir| dir.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                self.spawn_clone_job(
+                    CloneTarget {
+                        repo_owner: &repository.owner,
+                        repo_name: &repository.name,
+                        clone_root: &owner_dir,
+                        accept_existing: true,
+                    },
+                    destination.to_owned(),
+                    stopped,
+                );
+            }
+            Claim::Joined => tracing::info!(
+                destination,
+                session_id = %session_id,
+                "another session is already waiting for this clone; joining it"
+            ),
+        }
+    }
+
+    /// Spawn the job cloning `target` into `destination`, a child of its
+    /// clone root, assembled in a temporary sibling.
+    fn spawn_clone_job(
+        &self,
+        target: CloneTarget<'_>,
+        destination: String,
+        stopped: tokio::sync::oneshot::Receiver<()>,
+    ) {
+        let CloneTarget {
+            repo_owner,
+            repo_name,
+            clone_root,
+            accept_existing,
+        } = target;
+        let job = CloneJob {
             gh_cli: Arc::clone(&self.gh_cli),
             jobs: self.clone_jobs.clone(),
             event_sink: self.event_sink.clone(),
@@ -167,100 +226,10 @@ where
             clone_root: clone_root.to_owned(),
             temp: join(clone_root, &format!("{TEMP_PREFIX}{repo_name}")),
             destination,
-        }));
-        Ok(())
+            accept_existing,
+        };
+        tokio::spawn(job::run(job, stopped));
     }
-}
-
-/// Run one clone job to completion and announce the outcome.
-async fn run(job: CloneJob) {
-    let outcome = clone_into_place(&job).await;
-
-    if let Err(reason) = &outcome {
-        // The temporary directory is the only trace a failed clone leaves, and
-        // leaving it would make the next attempt's cleanup the thing that
-        // rescues it. Remove it here, where the failure is known.
-        if let Err(err) = remove_dir_all_if_present(&job.temp).await {
-            tracing::warn!(
-                temp = job.temp,
-                error = %err,
-                reason,
-                "could not remove the temporary directory of a failed clone",
-            );
-        }
-    }
-
-    // Retire the claim *before* announcing: a client that reacts to the failure
-    // by retrying immediately must start a new job, not silently join the dead
-    // one and then wait forever for an event that will never come.
-    job.jobs.release(&job.destination).await;
-
-    let event = match outcome {
-        Ok(()) => {
-            tracing::info!(
-                destination = job.destination,
-                "cloned {}/{}",
-                job.repo_owner,
-                job.repo_name,
-            );
-            SessionEvent::RepositoryCloneCompleted {
-                repo_owner: job.repo_owner,
-                repo_name: job.repo_name,
-                clone_root: job.clone_root,
-                destination_path: job.destination,
-            }
-        }
-        Err(message) => {
-            tracing::warn!(
-                destination = job.destination,
-                message,
-                "cloning {}/{} failed",
-                job.repo_owner,
-                job.repo_name,
-            );
-            SessionEvent::RepositoryCloneFailed {
-                repo_owner: job.repo_owner,
-                repo_name: job.repo_name,
-                clone_root: job.clone_root,
-                destination_path: job.destination,
-                message,
-            }
-        }
-    };
-
-    match &job.event_sink {
-        Some(sink) => sink.emit(event),
-        None => tracing::debug!(
-            ?event,
-            "no event sink is wired; the clone outcome is not announced",
-        ),
-    }
-}
-
-/// Clone into the temporary directory and move it onto the destination.
-///
-/// The failure type is the message the browser will be shown, so each step
-/// reports in terms the user can act on.
-async fn clone_into_place(job: &CloneJob) -> std::result::Result<(), String> {
-    // A temporary directory that already exists belongs to a job this process
-    // does not know about — one whose server died mid-clone, since a live job
-    // holds the destination's claim and would have sent us down the join path.
-    // Its contents are a partial clone of exactly this repository, so removing
-    // it is the only correct move: `gh` refuses a non-empty target anyway.
-    remove_dir_all_if_present(&job.temp)
-        .await
-        .map_err(|err| format!("could not clear the temporary clone directory: {err}"))?;
-
-    job.gh_cli
-        .clone_repo(&job.repo_owner, &job.repo_name, &job.temp)
-        .await
-        .map_err(|err| err.to_string())?;
-
-    // The atomic step: within one directory a rename either happens or does
-    // not, so the destination is never observed half-cloned.
-    tokio::fs::rename(&job.temp, &job.destination)
-        .await
-        .map_err(|err| format!("could not move the finished clone into place: {err}"))
 }
 
 /// Whether `path` exists, following the same "anything at this path counts"

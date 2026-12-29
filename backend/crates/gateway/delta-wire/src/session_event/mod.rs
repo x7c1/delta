@@ -193,6 +193,26 @@ pub enum WireSessionEvent {
         /// client that words the two differently branches here.
         cancelled: bool,
     },
+    /// How far the clone a `preparing` session waits for has got. The session
+    /// was started from a repository Delta had no clone of; Delta is cloning
+    /// it into its home, and launches the session once it is there. Throttled
+    /// to a few a second; one per waiting session when several wait for the
+    /// same clone.
+    PreparationProgress {
+        session_id: String,
+        /// The repository being cloned (`x7c1` in `x7c1/delta`).
+        repo_owner: String,
+        /// (`delta` in `x7c1/delta`).
+        repo_name: String,
+        /// The phase git reports, in git's own words: `Receiving objects`,
+        /// `Resolving deltas`, `Updating files`, …
+        phase: String,
+        /// How far through `phase`, in percent. Absent from the frame when git
+        /// reports none for it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        percent: Option<u8>,
+    },
     /// A chunk of the in-flight turn's assistant message, streamed live.
     AssistantStreaming {
         session_id: String,

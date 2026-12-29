@@ -192,11 +192,19 @@ async fn test_state_with_gh_stub() -> (AppState, Arc<AtomicUsize>) {
         ) -> delta_usecase::Result<Vec<delta_usecase::PullRequest>> {
             Ok(Vec::new())
         }
+        async fn default_branch(
+            &self,
+            _owner: &str,
+            _name: &str,
+        ) -> delta_usecase::Result<Option<String>> {
+            Ok(Some("main".into()))
+        }
         async fn clone_repo(
             &self,
             _owner: &str,
             _name: &str,
             _destination: &str,
+            _progress: &(dyn Fn(delta_usecase::CloneProgress) + Send + Sync),
         ) -> delta_usecase::Result<()> {
             self.clone_calls.fetch_add(1, Ordering::SeqCst);
             // The route tests only care that a job did (or did not) start;

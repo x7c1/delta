@@ -5,10 +5,12 @@ use delta_time::Date;
 use tokio::process::Command;
 use tokio::sync::OnceCell;
 
-use delta_usecase::{GhCli, PullRequest, PullRequestLens};
+use delta_usecase::{CloneProgress, GhCli, PullRequest, PullRequestLens};
 
 use crate::error::Error;
 use crate::parse::parse_search_response;
+
+mod clone_repo;
 
 /// Max rows we ask gh to return per lens. 50 lines is plenty to scroll
 /// through in the picker without inflating each call's payload.
@@ -157,35 +159,48 @@ impl GhCli for Gh {
         parse_search_response(&output.stdout).map_err(Into::into)
     }
 
-    async fn clone_repo(
+    async fn default_branch(
         &self,
         owner: &str,
         name: &str,
-        destination: &str,
-    ) -> delta_usecase::Result<()> {
-        // `gh repo clone <owner>/<name> <dir>` rather than `git clone <url>`:
-        // gh resolves the host and supplies the authenticated credentials, so a
-        // private repository the account can see clones without Delta ever
-        // handling a token. The `--` separator ends gh's option parsing, so
-        // neither the slug nor `destination` can be taken for a flag even if a
-        // future caller passes one that begins with `-` (the domain layer also
-        // rejects such an owner/name via `check_path_segment`); `destination` is
-        // in any case an absolute path derived from a registered clone root.
+    ) -> delta_usecase::Result<Option<String>> {
+        // `defaultBranchRef` is null for a repository with no commit; the
+        // `// ""` turns that into an empty line rather than gojq's `null`.
         let slug = format!("{owner}/{name}");
         let output = self
-            .gh(&["repo", "clone", "--", &slug, destination])
+            .gh(&[
+                "repo",
+                "view",
+                &slug,
+                "--json",
+                "defaultBranchRef",
+                "--jq",
+                ".defaultBranchRef.name // \"\"",
+            ])
             .output()
             .await
             .map_err(Error::from)?;
         if !output.status.success() {
             return Err(Error::Command {
-                command: format!("gh repo clone {slug}"),
+                command: format!("gh repo view {slug}"),
                 status: output.status.to_string(),
                 stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
             }
             .into());
         }
-        Ok(())
+        let branch = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        Ok((!branch.is_empty()).then_some(branch))
+    }
+
+    async fn clone_repo(
+        &self,
+        owner: &str,
+        name: &str,
+        destination: &str,
+        progress: &(dyn Fn(CloneProgress) + Send + Sync),
+    ) -> delta_usecase::Result<()> {
+        self.clone_with_progress(owner, name, destination, progress)
+            .await
     }
 }
 

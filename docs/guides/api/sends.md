@@ -84,6 +84,16 @@ Request (new session):
 }
 ```
 
+Request (new session in a repository):
+
+```json
+{
+  "new_session": true,
+  "text": "start a fresh conversation",
+  "repository": { "owner": "x7c1", "name": "delta" }
+}
+```
+
 - `thread_id` (optional) — the target thread, or the parent thread for a branch.
   Required unless `new_session` is set; mutually exclusive with it.
 - `new_session` (optional, default `false`) — start a fresh session and land the
@@ -102,10 +112,20 @@ Request (new session):
 The remaining fields describe how to *launch* a session, so they are meaningful
 only with `new_session: true` and are ignored on a thread send:
 
-- `workdir` (**required** with `new_session: true`) — the directory the fresh
-  session starts in, or, with `worktree`, the repository the worktree branches
-  off. Must be an existing directory. There is no default: a session always
-  starts in a directory the user chose.
+- `workdir` — the directory the fresh session starts in, or, with `worktree`,
+  the repository the worktree branches off. Must be an existing directory.
+  With `new_session: true` exactly one of `workdir` and `repository` is
+  **required**: there is no default, a session always starts in a directory
+  the user chose.
+- `repository` — `{ "owner": …, "name": … }`, a GitHub repository to start the
+  session in, in place of `workdir`. The session works in a worktree of
+  Delta's own clone of it, `<home>/repos/<owner>/<repo>` in Delta's home, which
+  Delta makes first when it is not there (see
+  [Starting in a repository](#starting-in-a-repository) below). With it,
+  `worktree` may be omitted and defaults to
+  `{ "start_point": { "kind": "head" } }`: a branch off the clone's `HEAD`,
+  its default branch. A `remote_branch` or `use_remote_branch` start point is
+  accepted too.
 - `provider` (optional) — `"claude"` or `"codex"`. Defaults to `"claude"`.
 - `launch_option_ids` (optional) — ids of registered
   [launch options](settings.md#get-apilaunch-options) to apply, in selection
@@ -207,9 +227,10 @@ Response:
 
 - **400** — the target is ambiguous or contradictory (a JSON body): neither
   `thread_id` nor `new_session` given, both given, or `new_session` combined with
-  a branch (`semantic_parent_uuid`). Also a `new_session` send without a
-  `workdir` (refused before any row is written or anything launches; the
-  message says a working directory is required), a `workdir` that does not
+  a branch (`semantic_parent_uuid`). Also a `new_session` send with neither a
+  `workdir` nor a `repository`, or with both (refused before any row is written
+  or anything launches; the message says which), a `repository` whose owner or
+  name is not a GitHub name, a `workdir` that does not
   exist or is not a directory, a `worktree` requested for a directory that is
   not a git repository, a non-positive `pull_request_number` (pull
   requests are numbered from 1), and a launch-option selection that is refused
@@ -229,6 +250,14 @@ Response:
   phase asks the adapter about them without connecting. No session is created
   and torn down again.
 - **404** — no thread (or branch parent thread) with the given `thread_id`.
+- **409** (body `code: "repository_has_no_default_branch"`) — a `repository`
+  send for a repository with no commit, so no default branch to cut a worktree
+  from. Nothing is created and nothing is cloned. Of a clone already in Delta's
+  home, git answers; of one that is not, GitHub does, through `gh`. A `gh` that
+  cannot answer (no network, no such repository) does not refuse the send: the
+  clone then fails for the same reason and the session reports it.
+- **409** — a `repository` send whose clone path in Delta's home is taken by
+  something that is not a git repository. Nothing is created.
 - **409** — the target's session is closed and cannot be resumed because its
   transcript is gone (body `code: "resume_unavailable"`). No send is enqueued and
   the session stays closed.
@@ -252,8 +281,9 @@ Response:
   (`semantic_parent_uuid`) whose target session is still starting: it is listed
   from the moment its first send was accepted, but its launch has not bound yet,
   so it has ingested no message to branch from. This covers the whole starting
-  window, for either provider — the background launch and, for `claude`, the
-  wait for the launched agent's first hook on top of it. No send is enqueued;
+  window, for either provider — a `preparing` session's wait for its clone,
+  the background launch and, for `claude`, the wait for the launched agent's
+  first hook on top of it. No send is enqueued;
   the same request succeeds once the launch has bound the session (it is then
   `active`, announced as `session_registered`).
 
@@ -262,6 +292,58 @@ Response:
   turn the first prompt opens, for either provider, or immediately at the bind
   when no such turn starts (the spawn carried no first prompt, or that prompt
   was cancelled before the launch bound).
+
+#### Starting in a repository
+
+A `new_session` send with `repository` starts the session in a worktree of
+Delta's own clone of that repository, in Delta's home
+(`<home>/repos/<owner>/<repo>`; owner and repository directories already
+there are matched whatever their case, as GitHub names are).
+
+- **The clone is there** — the send is exactly a `workdir` send whose
+  `workdir` is the clone, with the `worktree` given (or the default `head`
+  one): the session is listed `spawning`, its worktree is built off the clone
+  in the background, and everything above applies unchanged.
+- **The clone is not there** — the session row and its `main` thread are
+  created at once and the `201` carries the `Send` as for any new-session send,
+  but the session is listed **`preparing`** (see
+  [shapes.md — `Session`](shapes.md#session)): it waits for Delta to clone the
+  repository and has no agent yet. The clone runs in the background (`gh repo
+  clone`, assembled in a hidden sibling directory and renamed into place, so
+  the clone path never holds half a clone); a second session started from the
+  same repository meanwhile waits for the same clone rather than starting
+  another. Its progress reaches each waiting session on the live channel as
+  [`preparation_progress`](live-channels.md#session-lifecycle). The first send
+  is recorded `queued`, not carried on the launch's command line, and every
+  plain send made while the session prepares is accepted the same way, in
+  order.
+
+  Once the clone is in place the session's launch starts as it would for a
+  `workdir` send in a worktree of the clone: the session reads `spawning`, the
+  worktree is cut off the clone, the launch-trust rule applies (a worktree that
+  needs the user's confirmation and carries no `confirmed_commit` for its
+  commit ends the launch with a `spawn_failed` saying so, as above), and the
+  queued sends are delivered from the first once the agent binds.
+
+  The session ends `failed`, with a
+  [`spawn_failed`](live-channels.md#session-lifecycle) and the reason stored on
+  the row, and keeps every send it holds, when the clone fails (no network,
+  no permission, no such repository, no disk space: the reason names the
+  repository and carries `gh`'s message) or the launch is refused once the
+  clone is ready. Closing it while it waits
+  ([`POST /api/sessions/{id}/close`](sessions.md#post-apisessionsidclose))
+  ends it the same way, as a cancelled launch; removing it
+  ([`DELETE /api/sessions/{id}`](sessions.md#delete-apisessionsid)) takes it
+  off the list. Either way, when no other session waits for the same clone,
+  the clone is stopped and its hidden directory removed; otherwise it goes on
+  for the others.
+
+  A session found `preparing` when the server starts — the clone it waited for
+  died with the previous process — is marked `failed` before the server
+  accepts a request, with a reason saying its preparation was interrupted, and
+  keeps its sends. Nothing resumes a clone on its own: starting the session
+  again (the failed session's Retry sends the same request) clones again and
+  launches as above.
 
 ### `POST /api/launch-trust`
 

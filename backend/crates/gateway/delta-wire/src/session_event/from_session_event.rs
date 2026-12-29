@@ -130,6 +130,19 @@ impl From<SessionEvent> for WireSessionEvent {
                 reason,
                 cancelled,
             },
+            SessionEvent::PreparationProgress {
+                session_id,
+                repo_owner,
+                repo_name,
+                phase,
+                percent,
+            } => Self::PreparationProgress {
+                session_id: session_id.0,
+                repo_owner,
+                repo_name,
+                phase,
+                percent,
+            },
             SessionEvent::AssistantStreaming {
                 session_id,
                 thread_id,

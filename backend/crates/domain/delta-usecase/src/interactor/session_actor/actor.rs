@@ -202,6 +202,35 @@ where
             };
             let _ = reply.send(result);
         }
+        SessionInput::SpawnPreparing {
+            first_prompt,
+            repository,
+            destination,
+            launch_option_ids,
+            worktree,
+            provider,
+            pull_request_number,
+            reply,
+        } => {
+            let result = ctx
+                .spawn_preparing(crate::interactor::lifecycle::PreparationRequest {
+                    first_prompt,
+                    repository,
+                    destination,
+                    launch_option_ids,
+                    worktree,
+                    provider,
+                    pull_request_number,
+                })
+                .await;
+            let _ = reply.send(result);
+        }
+        SessionInput::CloneFinished {
+            destination,
+            outcome,
+        } => {
+            ctx.finish_preparation(&destination, outcome).await;
+        }
         SessionInput::LaunchPrepared { token, reply } => {
             let _ = reply.send(Ok(ctx.record_launched_pane(&token)));
         }

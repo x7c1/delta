@@ -190,22 +190,25 @@ impl SessionRuntime {
         true
     }
 
-    /// Whether a fresh spawn has yet to bind — either its launch preparation is
-    /// still running ([`LaunchingSpawn`]) or its pane is up and awaiting the
-    /// first hook ([`PendingSpawn`]). The session row exists (and is listed as
-    /// `spawning`) throughout, but no pane is mapped to it yet.
+    /// Whether a fresh spawn has yet to bind — it waits for the clone it will
+    /// launch in ([`PreparingLaunch`]), its launch preparation is still running
+    /// ([`LaunchingSpawn`]), or its pane is up and awaiting the first hook
+    /// ([`PendingSpawn`]). The session row exists (and is listed as
+    /// `preparing`, then `spawning`) throughout, but no pane is mapped to it
+    /// yet.
     ///
     /// Read by the enqueue path: a send arriving in this window must not take
     /// the `ensure_open()` → `open_session()` (`claude --resume <id>`) route,
     /// which would launch a second agent against a transcript the first launch
-    /// has not written yet. Both sub-states answer the same way — the window
+    /// has not written yet. Every sub-state answers the same way — the window
     /// starts the moment the first send is accepted, which is *before* the
     /// launch has been prepared at all. Non-destructive, unlike
     /// [`Self::take_unbound_pending`], so the spawn still binds normally.
     ///
     /// [`LaunchingSpawn`]: super::LaunchingSpawn
+    /// [`PreparingLaunch`]: super::PreparingLaunch
     pub fn is_launching_or_pending(&self) -> bool {
-        self.launching_spawn.is_some() || self.pending_spawn.is_some()
+        self.preparing.is_some() || self.launching_spawn.is_some() || self.pending_spawn.is_some()
     }
 
     /// Take the still-pending (unbound) spawn, removing it.

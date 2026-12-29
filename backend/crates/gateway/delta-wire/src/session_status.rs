@@ -14,6 +14,7 @@ use ts_rs::TS;
 #[ts(rename = "SessionStatus")]
 pub enum WireSessionStatus {
     Spawning,
+    Preparing,
     Active,
     Ended,
     Failed,
@@ -23,6 +24,7 @@ impl From<SessionStatus> for WireSessionStatus {
     fn from(status: SessionStatus) -> Self {
         match status {
             SessionStatus::Spawning => WireSessionStatus::Spawning,
+            SessionStatus::Preparing => WireSessionStatus::Preparing,
             SessionStatus::Active => WireSessionStatus::Active,
             SessionStatus::Ended => WireSessionStatus::Ended,
             SessionStatus::Failed => WireSessionStatus::Failed,
@@ -38,6 +40,7 @@ mod tests {
     fn every_status_serializes_lowercase() {
         for (status, expected) in [
             (SessionStatus::Spawning, "spawning"),
+            (SessionStatus::Preparing, "preparing"),
             (SessionStatus::Active, "active"),
             (SessionStatus::Ended, "ended"),
             (SessionStatus::Failed, "failed"),

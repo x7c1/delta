@@ -461,11 +461,23 @@ impl GhCli for UnavailableGhCli {
         Ok(Vec::new())
     }
 
+    async fn default_branch(
+        &self,
+        owner: &str,
+        name: &str,
+    ) -> crate::error::Result<Option<String>> {
+        Err(crate::error::Error::Gh(format!(
+            "no gh driver has been injected into the interactor, so the default branch of \
+             {owner}/{name} cannot be read"
+        )))
+    }
+
     async fn clone_repo(
         &self,
         owner: &str,
         name: &str,
         _destination: &str,
+        _progress: &(dyn Fn(crate::ports::CloneProgress) + Send + Sync),
     ) -> crate::error::Result<()> {
         // Unlike the queries, a clone cannot degrade into "nothing to show":
         // the caller asked for a directory to appear on disk. Fail loudly and

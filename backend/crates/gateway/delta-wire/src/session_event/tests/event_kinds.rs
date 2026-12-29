@@ -23,6 +23,7 @@ fn event_kinds_lists_every_variant_in_declaration_order() {
             "permission_resolved",
             "spawn_pane_ready",
             "spawn_failed",
+            "preparation_progress",
             "assistant_streaming",
             "subagent_started",
             "subagent_finished",

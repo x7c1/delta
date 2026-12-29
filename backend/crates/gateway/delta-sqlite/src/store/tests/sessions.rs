@@ -2,6 +2,7 @@
 //! session-list reads live in `listing`.
 
 mod listing;
+mod preparing;
 
 use delta_model::{
     AgentProvider, ContentBlock, Message, MessageUuid, Role, SessionId, SessionStatus, ThreadId,

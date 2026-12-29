@@ -5,6 +5,7 @@
 use delta_model::{Session, SessionId, SessionStatus};
 
 use crate::error::{Error, Result};
+use crate::interactor::lifecycle::UnboundLaunchEnd;
 use crate::interactor::session_actor::actor::SessionContext;
 use crate::interactor::InteractorCore;
 use crate::ports::{
@@ -40,8 +41,10 @@ where
     /// never touched.
     ///
     /// Removal is offered only for a session that is **neither open nor still
-    /// starting**, and the two forbidden states are refused separately because
-    /// they ask the user for different things:
+    /// starting** — a session still waiting for its repository's clone counts
+    /// as neither, since nothing is launched yet: it stops waiting and is
+    /// removed. The two forbidden states are refused separately because they
+    /// ask the user for different things:
     ///
     /// - **Still starting** — a runtime launch that has not bound (its
     ///   preparation still running, or its pane up and awaiting its first hook),
@@ -70,15 +73,27 @@ where
         let Some(session) = self.store.session(self.id).await? else {
             return Err(Error::SessionNotFound(self.id.as_str().to_owned()));
         };
-        // Checked first, and without consuming anything: a refused removal must
-        // leave the launch to bind (or to be cancelled by a close) normally.
+        // A session still waiting for its repository's clone has launched
+        // nothing, so it is removed like a closed one: it stops waiting first
+        // (which stops the clone when no other session waits for it).
+        let was_preparing = self.stop_preparing();
+        // Checked without consuming anything: a refused removal must leave the
+        // launch to bind (or to be cancelled by a close) normally.
         if self.state.is_launching_or_pending() || session.status == SessionStatus::Spawning {
             return Err(Error::SessionSpawning(self.id.as_str().to_owned()));
         }
         if self.state.is_open() {
             return Err(Error::SessionOpen(self.id.as_str().to_owned()));
         }
-        self.store.delete_session(self.id).await?;
+        if let Err(err) = self.store.delete_session(self.id).await {
+            if was_preparing {
+                // It no longer waits for anything; do not leave it reading
+                // `preparing` with nothing behind it.
+                self.cancel_unbound_launch(None, UnboundLaunchEnd::Failed(None))
+                    .await;
+            }
+            return Err(err);
+        }
         // The row (and every send row, by cascade) is gone, so the actor's turn
         // state has nothing left to refer to: drop it without orphan handling,
         // exactly as a launch that ended drops the turn nothing will ever

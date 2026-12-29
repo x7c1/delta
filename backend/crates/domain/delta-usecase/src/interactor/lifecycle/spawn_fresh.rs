@@ -287,7 +287,9 @@ where
             }
         };
 
-        // Eagerly create the session row and its `main` thread, then the first
+        // Eagerly create the session row and its `main` thread (or, for a session
+        // that waited for its repository's clone, give the row it already has
+        // this launch's snapshot — see `write_spawning_row`), then the first
         // prompt's send row bound to those real ids. Hooks cannot arrive before
         // the launch (and would queue behind this message anyway), so nothing
         // races this write; if the launch fails the row is marked `failed` in the
@@ -301,9 +303,8 @@ where
         // worktree path under `$DELTA_WORKTREE_BASE`; `requested_workdir` holds
         // the canonical user-selected dir (which is also the worktree's
         // `repo_root`). For a plain spawn the two are equal.
-        let (_session, main_thread_id) = self
-            .store
-            .insert_spawning_session(SpawningSession {
+        let main_thread_id = self
+            .write_spawning_row(SpawningSession {
                 id: &session_id,
                 cwd: &workdir,
                 branch_at_launch: branch_at_launch.as_deref(),

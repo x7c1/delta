@@ -205,9 +205,8 @@ where
         // The git snapshot columns carry the worktree spawn's repo/branch
         // identity (planned above); for a plain workdir with no worktree they
         // stay NULL, as before.
-        let (_session, main_thread_id) = self
-            .store
-            .insert_spawning_session(SpawningSession {
+        let main_thread_id = self
+            .write_spawning_row(SpawningSession {
                 id: &session_id,
                 cwd: &cwd,
                 branch_at_launch: branch_at_launch.as_deref(),

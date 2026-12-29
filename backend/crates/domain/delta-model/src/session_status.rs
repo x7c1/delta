@@ -10,6 +10,13 @@ pub enum SessionStatus {
     /// arrived (the transcript path is still unknown); for Codex, `thread/start`
     /// has not returned the provider ids.
     Spawning,
+    /// The session was started from a repository Delta has no clone of yet
+    /// (`owner/repo`), and is waiting for Delta to clone it into its home. No
+    /// agent exists yet, and none is launched until the clone is ready: the
+    /// session then moves to [`Self::Spawning`] like any other launch. A clone
+    /// that fails, a close while it waits, and a server restart while it waits
+    /// all end it as [`Self::Failed`].
+    Preparing,
     Active,
     Ended,
     /// The launch ended without ever binding: it broke, the watchdog reaped it
@@ -31,6 +38,7 @@ impl SessionStatus {
     pub fn as_str(self) -> &'static str {
         match self {
             SessionStatus::Spawning => "spawning",
+            SessionStatus::Preparing => "preparing",
             SessionStatus::Active => "active",
             SessionStatus::Ended => "ended",
             SessionStatus::Failed => "failed",
@@ -40,6 +48,7 @@ impl SessionStatus {
     pub fn parse(value: &str) -> Result<Self> {
         match value {
             "spawning" => Ok(SessionStatus::Spawning),
+            "preparing" => Ok(SessionStatus::Preparing),
             "active" => Ok(SessionStatus::Active),
             "ended" => Ok(SessionStatus::Ended),
             "failed" => Ok(SessionStatus::Failed),
@@ -59,6 +68,7 @@ mod tests {
     fn status_enum_round_trips() {
         for s in [
             SessionStatus::Spawning,
+            SessionStatus::Preparing,
             SessionStatus::Active,
             SessionStatus::Ended,
             SessionStatus::Failed,

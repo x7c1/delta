@@ -20,10 +20,10 @@ use crate::error::Result;
 use crate::ports::{
     BoardChangeAuthor, BoardChangeStore, BoardChangesRead, BoardLayoutStore, CloneRoot,
     CloneRootStore, CommentThreadRead, CommentThreadStore, CommentThreadSummary, CreatedBoardStore,
-    LaunchOptionStore, MessageStore, NewComment, NewSession, PermissionStore, PromptTemplateStore,
-    RememberedPane, RememberedPaneStore, RepositoryCloneRow, RunningSubagentLaunch, SendStore,
-    SessionHistoryStore, SessionPageRow, SessionRecordStore, SpawningSession, SubagentLaunchStore,
-    ThreadStore,
+    LaunchOptionStore, MessageStore, NewComment, NewSession, PermissionStore, PreparingSession,
+    PromptTemplateStore, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
+    RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageRow, SessionRecordStore,
+    SpawningSession, SubagentLaunchStore, ThreadStore,
 };
 use crate::SessionPageCursor;
 
@@ -40,6 +40,21 @@ impl SessionRecordStore for FakeStore {
         spawning: SpawningSession<'_>,
     ) -> Result<(Session, ThreadId)> {
         self.insert_spawning_session(spawning).await
+    }
+
+    async fn insert_preparing_session(
+        &self,
+        preparing: PreparingSession<'_>,
+    ) -> Result<(Session, ThreadId)> {
+        self.insert_preparing_session(preparing).await
+    }
+
+    async fn launch_prepared_session(&self, spawning: SpawningSession<'_>) -> Result<()> {
+        self.launch_prepared_session(spawning).await
+    }
+
+    async fn fail_interrupted_preparations(&self, reason: &str) -> Result<Vec<SessionId>> {
+        self.fail_interrupted_preparations(reason).await
     }
 
     async fn set_provider_ids(
