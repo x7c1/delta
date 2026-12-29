@@ -109,7 +109,9 @@ it is not in the undo history.
 ## Reading the board
 
 Drag the background to pan, scroll or pinch to zoom, and use the buttons in
-the bottom-left corner to zoom or fit the whole board in view. An arrow's
+the bottom-left corner to zoom or fit the whole board in view. The zoom goes in
+steps of 10%, and of 5% below 50%. The number among the buttons is the zoom in
+per cent; click it to go to 100%. An arrow's
 label sits on the arrow, near the node it leaves and clear of other arrows; Delta
 spreads the nodes to make room for it. An arrow from a node to
 itself is a small loop that comes back in above where it left, with its label

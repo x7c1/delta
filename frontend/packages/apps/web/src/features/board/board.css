@@ -666,6 +666,14 @@
   z-index: 1;
 }
 
+/* The zoom in per cent, among the icons of its column. Its digits are all as
+ * wide, so it stays still while the zoom changes. */
+.delta-board .delta-board-zoom-percent {
+  font-size: var(--delta-text-body);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 /* React Flow fills the icons of its controls and caps them at 12px. Ours are
  * stroked, at the size and in the line the app's icons have (see `Icon`). */
 .delta-board .react-flow__controls-button svg {

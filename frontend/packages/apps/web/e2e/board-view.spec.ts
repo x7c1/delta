@@ -96,6 +96,39 @@ test('a board smaller than the pane is fitted at its own size, not enlarged', as
   expect(await zoom()).toBe('1');
 });
 
+test('the zoom goes in round steps, and back to the board’s own size at a click', async ({ page }) => {
+  await useManualEventControl(page);
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  const node = page.getByTestId('board-node').first();
+  await expect(node).toBeVisible();
+  await settled(page);
+  const percent = page.getByRole('button', { name: /, zoom to 100%$/ });
+  await percent.click();
+  await expect(percent).toHaveText('100');
+
+  await page.getByRole('button', { name: 'Zoom In' }).click();
+  await expect(percent).toHaveText('110');
+  await page.getByRole('button', { name: 'Zoom Out' }).click();
+  await expect(percent).toHaveText('100');
+
+  // A notch of the wheel is a step too, about the pointer: the node's corner stays there.
+  const before = (await node.boundingBox())!;
+  await page.mouse.move(before.x + 1, before.y + 1);
+  for (const zoom of ['90', '80', '70', '60', '50', '45']) {
+    await page.mouse.wheel(0, 120);
+    await expect(percent).toHaveText(zoom);
+  }
+  const after = (await node.boundingBox())!;
+  expect(Math.abs(after.x - before.x)).toBeLessThan(2);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(2);
+  expect(after.width / before.width).toBeCloseTo(0.45, 2);
+
+  await percent.click();
+  await expect(percent).toHaveText('100');
+});
+
 test('a tab’s × goes with the pointer after a click, and shows on keyboard focus', async ({ page }) => {
   await useManualEventControl(page);
   await addSecondBoard(page);

@@ -57,6 +57,7 @@ import type { BoardEditor } from './useBoardEditor';
 import type { PlacedBoard } from './useBoardLayout';
 import { useChangeMarks, type PendingMark } from './useChangeMarks';
 import type { DrawingClicks } from './useClickedComments';
+import { WheelZoom } from './WheelZoom';
 import { ZoomControls } from './ZoomControls';
 
 /** How long nodes take to move to a new layout, ms (matches board.css). */
@@ -758,6 +759,7 @@ export function BoardView({
               onChange={onViewport}
             />
           )}
+          <WheelZoom minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
           <ZoomControls minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
           <DrawingTools tools={tools} />
           <GroupFrames
