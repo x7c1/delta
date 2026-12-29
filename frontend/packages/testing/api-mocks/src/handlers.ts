@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'msw';
 import type {
+  AgentSettingsConfirmation,
   PendingPermission,
   PendingQuestion,
   PruneStatus,
@@ -13,6 +14,7 @@ import { sessionHandlers } from './sessionHandlers';
 import { workdirHandlers } from './workdirHandlers';
 import { sendHandlers } from './sendHandlers';
 import { repositoryHandlers } from './repositoryHandlers';
+import { githubRepositoryHandlers } from './githubRepositoryHandlers';
 import { providerHandlers } from './providerHandlers';
 import { launchOptionHandlers } from './launchOptionHandlers';
 import { promptTemplateHandlers } from './promptTemplateHandlers';
@@ -21,6 +23,7 @@ import { storageHandlers } from './storageHandlers';
 import { boardHandlers } from './boardHandlers';
 import { boardCommentHandlers } from './boardCommentHandlers';
 import type { MockBoardFile, MockCommentThread } from './boardFixtures';
+import { cloneFailureReason, repositoryKey } from './repositoryStart';
 
 /**
  * One mock backend instance: the MSW handlers plus the event mirror that keeps
@@ -79,6 +82,47 @@ export interface MockApi {
    * the `board_comments_changed` event itself.
    */
   setBoardComments: (boardId: string, threads: MockCommentThread[]) => void;
+  /**
+   * Report how far the clone a `preparing` session waits for has got: a
+   * `preparation_progress` frame naming the session's repository, announced to
+   * the {@link onServerEvent} subscribers. `percent` is left out of the frame
+   * when absent, as the server does for a phase git gives no percentage for.
+   * Nothing on the row changes: the session stays `preparing`.
+   */
+  reportPreparationProgress: (
+    sessionId: string,
+    phase: string,
+    percent?: number,
+  ) => void;
+  /**
+   * The clone a `preparing` session waits for landed: the row reads `spawning`
+   * from here, its launch in flight, and the clone is recorded in Delta's home
+   * so the next session started from the same repository launches at once.
+   * Announces nothing, as the server announces nothing at this moment: a client
+   * reads the new status off its next session-list fetch, and the launch ends
+   * the usual way, with a `session_registered` or a `spawn_failed` fed to
+   * {@link applyEvent}.
+   */
+  launchPreparedSession: (sessionId: string) => void;
+  /**
+   * A `spawning` session started in a repository stopped to ask about its
+   * branch's own agent settings: the row lists `confirmation` from here, and
+   * the `agent_settings_confirmation_required` event is announced to the
+   * {@link onServerEvent} subscribers. Answered through the confirm and
+   * refuse routes.
+   */
+  requireAgentSettings: (
+    sessionId: string,
+    confirmation: AgentSettingsConfirmation,
+  ) => void;
+  /**
+   * The clone a `preparing` session waits for failed: the row is marked
+   * `failed`, keeping its sends, with a reason naming the repository and
+   * carrying `message` as `gh`'s own, and the `spawn_failed` (no
+   * `pane_token`, not cancelled) is announced to the {@link onServerEvent}
+   * subscribers.
+   */
+  failPreparation: (sessionId: string, message: string) => void;
 }
 
 /**
@@ -138,7 +182,10 @@ export function createMockApi(): MockApi {
 
   /** Whether a session is open or still starting: never removed. */
   const isLive = (entry: MockStore['sessions'][number]) =>
-    entry.open || entry.spawning === true || entry.session.status === 'spawning';
+    entry.open ||
+    entry.spawning === true ||
+    entry.session.status === 'spawning' ||
+    entry.session.status === 'preparing';
 
   /**
    * The stored sessions the bulk removal's criteria match, oldest first —
@@ -156,7 +203,8 @@ export function createMockApi(): MockApi {
         const status: PruneStatus | null =
           entry.session.status === 'failed'
             ? 'failed'
-            : entry.session.status === 'spawning'
+            : entry.session.status === 'spawning' ||
+                entry.session.status === 'preparing'
               ? null
               : 'ended';
         return status !== null && statuses.includes(status) && recency(entry) <= cutoff;
@@ -363,6 +411,18 @@ export function createMockApi(): MockApi {
         }
         break;
       }
+      case 'agent_settings_confirmation_required': {
+        // A starting session in a repository waits for its branch's agent
+        // settings to be confirmed: the server lists the question on its row,
+        // which is what the session screen reads back.
+        const entry = store.sessions.find(
+          (s) => s.session.id === event.session_id,
+        );
+        if (entry?.spawning) {
+          entry.agentSettingsConfirmation = event.confirmation;
+        }
+        break;
+      }
       case 'session_registered': {
         // The spawn bound: the already-listed row activates and gains a live
         // pane — exactly what the real registration implies. Binding is one end
@@ -374,6 +434,8 @@ export function createMockApi(): MockApi {
         );
         if (entry) {
           entry.spawning = false;
+          entry.awaitedRepository = undefined;
+          entry.agentSettingsConfirmation = undefined;
           entry.open = true;
           entry.paneStarting = false;
           entry.session.status = 'active';
@@ -406,6 +468,8 @@ export function createMockApi(): MockApi {
         );
         if (entry?.spawning) {
           entry.spawning = false;
+          entry.awaitedRepository = undefined;
+          entry.agentSettingsConfirmation = undefined;
           entry.paneStarting = false;
           entry.session.status = 'failed';
           entry.session.failure_reason = event.reason ?? null;
@@ -486,6 +550,7 @@ export function createMockApi(): MockApi {
     ...workdirHandlers(context),
     ...sendHandlers(context),
     ...repositoryHandlers(context),
+    ...githubRepositoryHandlers(),
     ...providerHandlers(),
     ...launchOptionHandlers(context),
     ...promptTemplateHandlers(context),
@@ -503,7 +568,77 @@ export function createMockApi(): MockApi {
     store.boardComments[boardId] = structuredClone(threads);
   };
 
-  return { handlers, applyEvent, onServerEvent, setBoardFiles, setBoardComments };
+  /** The row of a session still waiting for its clone, or a thrown error. */
+  const preparingEntry = (sessionId: string) => {
+    const entry = store.sessions.find((s) => s.session.id === sessionId);
+    if (entry?.awaitedRepository === undefined) {
+      throw new Error(`mock session ${sessionId} is not preparing`);
+    }
+    return { entry, repository: entry.awaitedRepository };
+  };
+
+  const reportPreparationProgress = (
+    sessionId: string,
+    phase: string,
+    percent?: number,
+  ) => {
+    const { repository } = preparingEntry(sessionId);
+    emitServerEvent({
+      kind: 'preparation_progress',
+      session_id: sessionId,
+      repo_owner: repository.owner,
+      repo_name: repository.name,
+      phase,
+      ...(percent !== undefined ? { percent } : {}),
+    });
+  };
+
+  const launchPreparedSession = (sessionId: string) => {
+    const { entry, repository } = preparingEntry(sessionId);
+    const key = repositoryKey(repository);
+    if (!store.deltaClones.includes(key)) {
+      store.deltaClones.push(key);
+    }
+    entry.awaitedRepository = undefined;
+    entry.session.status = 'spawning';
+  };
+
+  const requireAgentSettings = (
+    sessionId: string,
+    confirmation: AgentSettingsConfirmation,
+  ) => {
+    const entry = store.sessions.find((s) => s.session.id === sessionId);
+    if (entry?.session.status !== 'spawning') {
+      throw new Error(`mock session ${sessionId} is not spawning`);
+    }
+    emitServerEvent({
+      kind: 'agent_settings_confirmation_required',
+      session_id: sessionId,
+      confirmation,
+    });
+  };
+
+  const failPreparation = (sessionId: string, message: string) => {
+    const { repository } = preparingEntry(sessionId);
+    emitServerEvent({
+      kind: 'spawn_failed',
+      session_id: sessionId,
+      reason: cloneFailureReason(repository, message),
+      cancelled: false,
+    });
+  };
+
+  return {
+    handlers,
+    applyEvent,
+    onServerEvent,
+    setBoardFiles,
+    setBoardComments,
+    reportPreparationProgress,
+    launchPreparedSession,
+    requireAgentSettings,
+    failPreparation,
+  };
 }
 
 /**

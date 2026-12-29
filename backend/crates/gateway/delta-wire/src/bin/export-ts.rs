@@ -30,10 +30,11 @@ use delta_wire::board_api::{
 };
 use delta_wire::rest::{
     WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse, WireBoardLayout,
-    WireCloneRepositoryRequest, WireCloneRootsResponse, WireCreateCloneRootRequest,
-    WireCreateLaunchOptionRequest, WireCreatePromptTemplateRequest, WireCreateSendRequest,
-    WireDeleteSnapshotRequest, WireEraseResponse, WireErrorBody, WireFailureReportRequest,
-    WireGitBranchesResponse, WireGitRepoResponse, WireLatestReleaseResponse,
+    WireCloneRepositoryRequest, WireCloneRootsResponse, WireConfirmAgentSettingsRequest,
+    WireCreateCloneRootRequest, WireCreateLaunchOptionRequest, WireCreatePromptTemplateRequest,
+    WireCreateSendRequest, WireDeleteSnapshotRequest, WireEraseResponse, WireErrorBody,
+    WireFailureReportRequest, WireGitBranchesResponse, WireGitRepoResponse,
+    WireGithubRepositoriesResponse, WireGithubRepositoryLookupResponse, WireLatestReleaseResponse,
     WireLaunchOptionsResponse, WireLaunchTrustRequest, WireLaunchTrustResponse,
     WireMessagesResponse, WireOpenCwdRequest, WireOpenPathRequest, WireOpenablePathResponse,
     WirePermissionDecisionRequest, WirePromptTemplatesResponse, WireProvidersResponse,
@@ -76,6 +77,8 @@ fn main() {
     WireCreateSendRequest::export_all(&config).expect("export CreateSendRequest.ts");
     WireSendResponse::export_all(&config).expect("export SendResponse.ts");
     WireLaunchTrustRequest::export_all(&config).expect("export LaunchTrustRequest.ts");
+    WireConfirmAgentSettingsRequest::export_all(&config)
+        .expect("export ConfirmAgentSettingsRequest.ts");
     WireLaunchTrustResponse::export_all(&config).expect("export LaunchTrustResponse.ts");
     WireSendsResponse::export_all(&config).expect("export SendsResponse.ts");
     WireOpenCwdRequest::export_all(&config).expect("export OpenCwdRequest.ts");
@@ -92,6 +95,10 @@ fn main() {
     WireCreateCloneRootRequest::export_all(&config).expect("export CreateCloneRootRequest.ts");
     WireCloneRepositoryRequest::export_all(&config).expect("export CloneRepositoryRequest.ts");
     WirePullRequestsResponse::export_all(&config).expect("export PullRequestsResponse.ts");
+    WireGithubRepositoriesResponse::export_all(&config)
+        .expect("export GithubRepositoriesResponse.ts");
+    WireGithubRepositoryLookupResponse::export_all(&config)
+        .expect("export GithubRepositoryLookupResponse.ts");
     WireProvidersResponse::export_all(&config).expect("export ProvidersResponse.ts");
     WireGitRepoResponse::export_all(&config).expect("export GitRepoResponse.ts");
     WireGitBranchesResponse::export_all(&config).expect("export GitBranchesResponse.ts");

@@ -9,10 +9,15 @@
 //! gateway crates; the composition root wires them together.
 
 mod agent;
+mod agent_settings_confirmation;
 mod clone;
 mod delta_clone;
 mod erase_report;
 mod error;
+mod github_repository;
+mod github_repository_list;
+mod github_repository_lookup;
+mod github_repository_page;
 mod interactor;
 mod launch_config;
 mod launch_trust;
@@ -51,10 +56,15 @@ pub use agent::{
     SessionIdentityCapability, SessionScopedAllowCapability, TerminalCapability,
     TranscriptCapability, TurnStatus,
 };
+pub use agent_settings_confirmation::AgentSettingsConfirmation;
 pub use clone::Clone;
 pub use delta_clone::DeltaClone;
 pub use erase_report::EraseReport;
 pub use error::{Error, Result};
+pub use github_repository::GithubRepository;
+pub use github_repository_list::GithubRepositoryList;
+pub use github_repository_lookup::GithubRepositoryLookup;
+pub use github_repository_page::GithubRepositoryPage;
 pub use interactor::{
     AttachablePane, BoxedInteractor, CoreRelease, ExternalHandler, ExternalHandlerId,
     HookEndpointChange, Interactor, PendingPermission, PendingQuestion, PermissionDecision,

@@ -1,8 +1,9 @@
 import type {
-  CloneRepositoryRequest,
   CloneRoot,
   CloneRootsResponse,
   CreateCloneRootRequest,
+  GithubRepositoriesResponse,
+  GithubRepositoryLookupResponse,
   PullRequestsResponse,
   RepositoriesResponse,
 } from '@delta/wire-gen';
@@ -51,24 +52,41 @@ export class RepositoryEndpoints extends WorkdirEndpoints {
   }
 
   /**
-   * `POST /api/repositories/clone` — clone a repository the user has no local
-   * clone of into a registered clone root (`202`, no body).
-   *
-   * The clone runs as a background job on the server: the outcome arrives on
-   * `/ws` as `repository_clone_completed` / `repository_clone_failed`, never in
-   * this response. Requesting a destination that is already being cloned joins
-   * that job rather than starting a second one, so a double-click is harmless.
-   *
-   * An unregistered `clone_root` is a `400` with code
-   * `clone_root_not_registered`; an existing `<clone_root>/<repo_name>` is a
-   * `409` with code `clone_dest_exists`. Both surface as {@link ApiError}.
+   * `GET /api/github/repositories` — the 30 most recently pushed GitHub
+   * repositories the account can see, archived ones left out, for the
+   * Repository tab. Like {@link getPullRequests}, a host whose `gh` is missing
+   * or logged out answers `200` with `gh_available: false` and no rows. Each
+   * row's `has_local_clone` says whether Delta already has a clone of it.
    */
-  cloneRepository(body: CloneRepositoryRequest): Promise<void> {
-    return this.requestNoContent('/api/repositories/clone', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+  getGithubRepositories(): Promise<GithubRepositoriesResponse> {
+    return this.request<GithubRepositoriesResponse>('/api/github/repositories');
+  }
+
+  /**
+   * `GET /api/github/repositories/search?q=…` — the top 30 GitHub
+   * repositories whose name matches `text` (within `owner`'s alone when it is
+   * `owner/partial`), in the shape of {@link getGithubRepositories}; `has_more`
+   * says there are more matches than listed. The server reuses an answer for a
+   * minute.
+   */
+  searchGithubRepositories(text: string): Promise<GithubRepositoriesResponse> {
+    return this.request<GithubRepositoriesResponse>(
+      `/api/github/repositories/search?q=${encodeURIComponent(text)}`,
+    );
+  }
+
+  /**
+   * `GET /api/github/repositories/lookup?repository=…` — one repository named
+   * by `owner/repo` or a GitHub URL. A repository GitHub does not show this
+   * account is a `404` with code `github_repository_not_found`, surfaced as
+   * {@link ApiError}.
+   */
+  lookupGithubRepository(
+    repository: string,
+  ): Promise<GithubRepositoryLookupResponse> {
+    return this.request<GithubRepositoryLookupResponse>(
+      `/api/github/repositories/lookup?repository=${encodeURIComponent(repository)}`,
+    );
   }
 
   /**

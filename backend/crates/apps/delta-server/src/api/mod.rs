@@ -53,6 +53,10 @@ pub(crate) use prompt_templates::{
 };
 mod providers;
 pub(crate) use providers::list_providers;
+mod github_repositories;
+pub(crate) use github_repositories::{
+    list_github_repositories, lookup_github_repository, search_github_repositories,
+};
 mod pull_requests;
 pub(crate) use pull_requests::list_pull_requests;
 mod questions;
@@ -66,8 +70,8 @@ mod session_prune;
 pub(crate) use session_prune::{preview_prune_sessions, prune_sessions};
 mod sessions;
 pub(crate) use sessions::{
-    close_session, delete_session, interrupt, list_sends, list_sessions, list_threads,
-    open_session, stop_turn, thread_messages,
+    close_session, confirm_agent_settings, delete_session, interrupt, list_sends, list_sessions,
+    list_threads, open_session, refuse_agent_settings, stop_turn, thread_messages,
 };
 mod storage;
 pub(crate) use storage::get_storage;

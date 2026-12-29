@@ -205,6 +205,14 @@ pub enum Error {
     #[error("invalid repository reference: {0}")]
     InvalidRepositoryRef(String),
 
+    /// A repository looked up on GitHub (`owner/repo`, the payload) that GitHub
+    /// does not show this account: it does not exist, or the account cannot
+    /// see it (GitHub answers `NOT_FOUND` for both). Surfaced as `404` with a
+    /// stable code, so the Repository tab says so and suggests checking `gh`'s
+    /// access rather than reporting a failure.
+    #[error("{0} was not found on GitHub, or this account cannot see it")]
+    GithubRepositoryNotFound(String),
+
     /// The path Delta's clone of a repository takes in Delta's home
     /// (`<home>/repos/<owner>/<repo>`) is occupied by something that is not a
     /// git workspace (no `.git` under it), so it is neither a clone Delta can
@@ -219,6 +227,22 @@ pub enum Error {
     /// code before anything is created or cloned.
     #[error("{0} has no default branch (it has no commit yet), so no session can start in it")]
     RepositoryHasNoDefaultBranch(String),
+
+    /// A new session was asked to start from a repository (`owner/repo`, the
+    /// payload) that Claude Code does not trust yet, and the send carried no
+    /// confirmation of it. Refused as `409` with a stable code before anything
+    /// is created or cloned: the page asks the user first
+    /// (`POST /api/launch-trust`) and sends again with the confirmation.
+    #[error("{0} is not trusted yet; confirm trusting it before starting a session in it")]
+    RepositoryNeedsTrust(String),
+
+    /// A confirmation or refusal of a branch's own agent settings aimed at a
+    /// session that is not waiting for one — it never was, its launch has
+    /// already gone on or ended — or, for a confirmation, one naming another
+    /// commit than the one the session showed. Surfaced as `409` with a stable
+    /// code; the payload says which.
+    #[error("{0}")]
+    AgentSettingsNotAwaited(String),
 
     /// A worktree request named a remote branch/ref whose short name git could
     /// mistake for a flag or that carries characters an argument must not: blank,

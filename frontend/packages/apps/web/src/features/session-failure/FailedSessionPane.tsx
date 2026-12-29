@@ -7,7 +7,7 @@ import {
 import { Badge, Button } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import { useNewSessionSend } from '../composer/useNewSessionSend';
-import { useLiveStore } from '../../store/liveStore';
+import { newSessionLaunchOf, useLiveStore } from '../../store/liveStore';
 import { NEW_SESSION_FOCUS, useNavStore } from '../../store/navStore';
 import { useNotificationStore } from '../../store/notificationStore';
 
@@ -210,13 +210,17 @@ export function FailedSessionPane({ item }: FailedSessionPaneProps) {
                   // means the removal below is no longer removing the focused
                   // session, so nothing races to reconcile focus a second time.
                   setFocusedSession(NEW_SESSION_FOCUS);
+                  // The same request the launch was started with, `workdir`
+                  // or `repository` alike: a session started from a repository
+                  // retries from the repository (cloning it again when the
+                  // clone never landed), never from the clone's path. Only the
+                  // first prompt rides on it. The sends queued behind it while
+                  // the session started stay with this failed session, so they
+                  // go when the removal below takes the row, which the notice
+                  // above the buttons warns of.
                   void retrySpawn({
                     text: spawn.text,
-                    workdir: spawn.workdir,
-                    launchOptionIds: spawn.launchOptionIds,
-                    provider: spawn.provider,
-                    worktree: spawn.worktree,
-                    pullRequestNumber: spawn.pullRequestNumber,
+                    ...newSessionLaunchOf(spawn),
                   }).then((started) => {
                     // The retry supersedes this row; leaving it would show the
                     // new session beside a dead duplicate of itself. A retry

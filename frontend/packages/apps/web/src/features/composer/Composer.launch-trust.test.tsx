@@ -129,9 +129,9 @@ describe('Composer launch-trust confirmation', () => {
       },
     ]);
     expect(
-      screen.getAllByTestId('launch-trust-path').map((el) => el.textContent),
+      screen.getAllByTestId('agent-config-path').map((el) => el.textContent),
     ).toEqual(['.claude/settings.json', '.mcp.json']);
-    const diffs = screen.getAllByTestId('launch-trust-diff');
+    const diffs = screen.getAllByTestId('agent-config-diff');
     expect(diffs[0].textContent).toBe(SETTINGS_DIFF);
     expect(dialog.textContent).toContain('changes agent configuration');
     // Nothing goes out while the question is open.
@@ -148,7 +148,7 @@ describe('Composer launch-trust confirmation', () => {
 
     const dialog = await screen.findByTestId('launch-trust-dialog');
     expect(dialog.textContent).toContain('has not been trusted');
-    expect(screen.queryByTestId('launch-trust-path')).toBeNull();
+    expect(screen.queryByTestId('agent-config-path')).toBeNull();
   });
 
   it('launches with the confirmed commit on accept', async () => {

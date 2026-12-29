@@ -1,0 +1,312 @@
+/**
+ * A session started from a repository Delta has no clone of: it is
+ * `preparing` while Delta clones the repository, and its screen says how far
+ * the clone has got, until its launch starts or the clone fails.
+ *
+ * Driven against a fresh mock backend per case (`createMockApi`), whose own
+ * events — the clone's progress, a failure, a cancelled start — reach the
+ * workspace the way `useSessionEvents` would deliver them.
+ */
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import type { QueryClient } from '@tanstack/react-query';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { http } from 'msw';
+import {
+  createMockApi,
+  mockSpawnSessionId,
+  type MockApi,
+} from '@delta/api-mocks';
+import type { SendRequest } from '@delta/wire-gen';
+import { NEW_SESSION_FOCUS, useNavStore } from '../../store/navStore';
+import { useLiveStore } from '../../store/liveStore';
+import { useNewSessionSend } from '../composer/useNewSessionSend';
+import {
+  deliverEvent,
+  renderScreen,
+  resetWorkspaceState,
+  server,
+  stubMatchMedia,
+} from './WorkspaceScreen.testkit';
+
+vi.mock('../../data/useSessionEvents', () => ({
+  useSessionEvents: () => {},
+}));
+vi.mock('../terminal/TerminalPane', () => ({
+  TerminalPane: ({ paneState }: { paneState: string }) => (
+    <div data-testid="terminal-pane" data-pane-state={paneState} />
+  ),
+}));
+vi.mock('../comms/CommsLogPane', () => ({
+  CommsLogPane: () => <div data-testid="comms-pane" />,
+}));
+
+beforeAll(stubMatchMedia);
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
+
+/** The id the fresh mock backend gives the first session it starts. */
+const PREPARING_ID = mockSpawnSessionId(1);
+
+const START_LABEL = 'start from x7c1/delta';
+
+/** A button that starts a session from `x7c1/delta` through the real submit path. */
+function RepositorySender() {
+  const send = useNewSessionSend();
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        void send({
+          text: 'read the README',
+          repository: { owner: 'x7c1', name: 'delta' },
+          launchOptionIds: [],
+          provider: 'claude',
+          worktree: null,
+          pullRequestNumber: null,
+        })
+      }
+    >
+      {START_LABEL}
+    </button>
+  );
+}
+
+/**
+ * Serve a fresh mock backend, render the workspace on the new-session screen,
+ * and start a session from the repository, which the mock has no clone of.
+ * Every `POST /api/sends` body is recorded in `sent`.
+ */
+async function startPreparingSession(): Promise<{
+  api: MockApi;
+  queryClient: QueryClient;
+  sent: SendRequest[];
+}> {
+  const api = createMockApi();
+  const sent: SendRequest[] = [];
+  server.use(
+    // Records the body and falls through to the mock's own handler.
+    http.post('*/api/sends', async ({ request }) => {
+      sent.push((await request.clone().json()) as SendRequest);
+    }),
+    ...api.handlers,
+  );
+  useNavStore.setState({ focusedSessionId: NEW_SESSION_FOCUS });
+  const { queryClient } = renderScreen(<RepositorySender />);
+  api.onServerEvent((event) => deliverEvent(queryClient, event));
+
+  fireEvent.click(await screen.findByRole('button', { name: START_LABEL }));
+  await waitFor(() =>
+    expect(useNavStore.getState().focusedSessionId).toBe(PREPARING_ID),
+  );
+  await screen.findByTestId('preparation-notice');
+  return { api, queryClient, sent };
+}
+
+/** The navigator card of the preparing session. */
+function preparingCard(): HTMLElement {
+  const card = screen
+    .getAllByTestId('session-card')
+    .find((candidate) =>
+      within(candidate).queryByRole('status', { name: 'Starting' }),
+    );
+  if (card === undefined) {
+    throw new Error('no session card shows a starting session');
+  }
+  return card;
+}
+
+describe('WorkspaceScreen: a session preparing its repository', () => {
+  beforeEach(() => {
+    resetWorkspaceState();
+    useLiveStore.setState({ preparation: {}, sending: [], localSends: {} });
+  });
+
+  it('is listed as starting and shows "Preparing owner/repo", then the clone’s phase and percentage', async () => {
+    const { api, sent } = await startPreparingSession();
+
+    expect(sent).toEqual([
+      {
+        new_session: true,
+        text: 'read the README',
+        repository: { owner: 'x7c1', name: 'delta' },
+      },
+    ]);
+    expect(
+      within(preparingCard()).getByRole('status', { name: 'Starting' }),
+    ).toBeInTheDocument();
+    const notice = screen.getByTestId('preparation-notice');
+    expect(notice).toHaveTextContent('Preparing x7c1/delta');
+    // No frame yet, so no phase and no percentage.
+    expect(screen.queryByTestId('preparation-progress')).toBeNull();
+    // The terminal is told the session is on its way up, not closed.
+    expect(screen.getByTestId('terminal-pane')).toHaveAttribute(
+      'data-pane-state',
+      'preparing',
+    );
+
+    // A phase git counts rather than measures carries no percentage.
+    api.reportPreparationProgress(PREPARING_ID, 'Enumerating objects');
+    expect(screen.getByTestId('preparation-progress')).toHaveTextContent(
+      /^— Enumerating objects$/,
+    );
+
+    api.reportPreparationProgress(PREPARING_ID, 'Receiving objects', 45);
+    expect(screen.getByTestId('preparation-notice')).toHaveTextContent(
+      'Preparing x7c1/delta — Receiving objects 45%',
+    );
+  });
+
+  it('takes a send while it prepares and shows it queued', async () => {
+    await startPreparingSession();
+
+    const textarea = screen.getByPlaceholderText(
+      'Message sends when the session is ready…',
+    );
+    fireEvent.change(textarea, { target: { value: 'and check the tests' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    // Both the first prompt and this one wait for the session, queued.
+    await waitFor(() =>
+      expect(
+        screen.getAllByText('queued — sends when the session starts'),
+      ).toHaveLength(2),
+    );
+    expect(screen.getByText('and check the tests')).toBeInTheDocument();
+  });
+
+  it('shows a starting session’s screen once the clone lands and the launch starts', async () => {
+    const { api, queryClient } = await startPreparingSession();
+    api.reportPreparationProgress(PREPARING_ID, 'Updating files', 100);
+
+    api.launchPreparedSession(PREPARING_ID);
+    // The server announces nothing as the launch starts; the pane coming up is
+    // the next thing a page hears, and its refetch reads `spawning`.
+    const paneReady = {
+      kind: 'spawn_pane_ready',
+      session_id: PREPARING_ID,
+      pane_token: 'delta-1',
+    } as const;
+    api.applyEvent(paneReady);
+    deliverEvent(queryClient, paneReady);
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('preparation-notice')).toBeNull(),
+    );
+    // Still starting: listed so, and the composer still waits for it.
+    expect(
+      within(preparingCard()).getByRole('status', { name: 'Starting' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText('Message sends when the session is ready…'),
+    ).toBeInTheDocument();
+  });
+
+  /** Land the clone and have the launch stop to ask about the branch's agent settings. */
+  async function awaitAgentSettings(api: MockApi): Promise<HTMLElement> {
+    api.launchPreparedSession(PREPARING_ID);
+    const confirmation = {
+      branch: 'fix/obscure',
+      commit: '4f1c2e9',
+      agent_config_changes: [
+        {
+          path: '.mcp.json',
+          diff: 'diff --git a/.mcp.json b/.mcp.json\n+{"mcpServers": {}}',
+          diff_truncated: false,
+        },
+      ],
+    };
+    // The mock mirrors the event onto the row as the server does; the page
+    // hears it (subscribed in `startPreparingSession`) and refetches the row
+    // that carries the question.
+    api.requireAgentSettings(PREPARING_ID, confirmation);
+    return screen.findByTestId('agent-settings-confirmation');
+  }
+
+  it('shows the branch’s agent-settings diff once cloned, and Start confirms the commit shown', async () => {
+    const { api } = await startPreparingSession();
+    const confirmed: unknown[] = [];
+    server.use(
+      http.post('*/api/sessions/:id/agent-settings/confirm', async ({ request }) => {
+        confirmed.push(await request.clone().json());
+      }),
+    );
+
+    const question = await awaitAgentSettings(api);
+
+    expect(question).toHaveTextContent('The branch fix/obscure changes agent configuration');
+    expect(within(question).getByTestId('agent-config-diff')).toHaveTextContent(
+      '{"mcpServers": {}}',
+    );
+    fireEvent.click(within(question).getByRole('button', { name: 'Start' }));
+
+    await waitFor(() => expect(confirmed).toEqual([{ commit: '4f1c2e9' }]));
+    // The row no longer waits once the list refetches.
+    await waitFor(() =>
+      expect(screen.queryByTestId('agent-settings-confirmation')).toBeNull(),
+    );
+  });
+
+  it('Don’t start refuses the branch’s agent settings, and the session shows why it never started', async () => {
+    const { api } = await startPreparingSession();
+
+    const question = await awaitAgentSettings(api);
+    fireEvent.click(
+      within(question).getByRole('button', { name: "Don't start" }),
+    );
+
+    expect(await screen.findByTestId('failed-session-pane')).toBeInTheDocument();
+    expect(screen.getByTestId('failed-session-reason')).toHaveTextContent(
+      'the changes branch fix/obscure makes to the agent settings were refused',
+    );
+  });
+
+  it('shows the failed pane with the server’s reason when the clone fails, and Retry starts from the repository again', async () => {
+    const { api, sent } = await startPreparingSession();
+
+    api.failPreparation(PREPARING_ID, 'Could not resolve host: github.com');
+
+    expect(await screen.findByTestId('failed-session-pane')).toBeInTheDocument();
+    expect(screen.getByTestId('failed-session-reason')).toHaveTextContent(
+      'could not clone x7c1/delta: Could not resolve host: github.com',
+    );
+    expect(screen.queryByTestId('preparation-notice')).toBeNull();
+    expect(useLiveStore.getState().preparation).toEqual({});
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toEqual({
+      new_session: true,
+      text: 'read the README',
+      repository: { owner: 'x7c1', name: 'delta' },
+    });
+    expect(sent[1]).not.toHaveProperty('workdir');
+  });
+
+  it('is cancelled by Close, as a starting session is', async () => {
+    await startPreparingSession();
+    const card = preparingCard();
+
+    fireEvent.click(
+      within(card).getByRole('button', { name: /Session actions for/ }),
+    );
+    // A starting session offers Close, never Remove.
+    expect(screen.queryByRole('menuitem', { name: 'Remove' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Close' }));
+
+    expect(
+      await screen.findByText('This launch was cancelled.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('preparation-notice')).toBeNull();
+  });
+});

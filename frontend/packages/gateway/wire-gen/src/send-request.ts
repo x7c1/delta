@@ -9,6 +9,7 @@
 
 import type { AgentProvider } from './generated/AgentProvider';
 import type { CreateSendRequest } from './generated/CreateSendRequest';
+import type { RepositoryRef } from './generated/RepositoryRef';
 import type { WorktreeSpec } from './generated/WorktreeSpec';
 
 /**
@@ -23,22 +24,14 @@ export interface SendToThread {
 }
 
 /**
- * Send target that spawns a brand-new session. The first message lands on the
- * new session's main thread; there is no `thread_id` yet. `locator_quote` is
- * ignored by the server for this target, so it is intentionally not modelled.
+ * The fields every new-session send shares, whichever place it starts in (see
+ * {@link SendToNewSession}). The first message lands on the new session's main
+ * thread; there is no `thread_id` yet. `locator_quote` is ignored by the server
+ * for this target, so it is intentionally not modelled.
  */
-export interface SendToNewSession {
+interface SendToNewSessionFields {
   new_session: true;
   text: string;
-  /**
-   * The working directory the fresh session should start in — with a
-   * `worktree`, the repository the worktree branches off. Required in this
-   * form: the server refuses a new-session send with neither it nor a
-   * `repository` (`400`), and the page does not start sessions from a
-   * `repository` yet. Optional on the generated wire shape only because the
-   * other forms leave it out.
-   */
-  workdir: string;
   /**
    * The ids of registered launch options to apply to the fresh session's
    * `claude` launch, in selection order. Honored only for a new-session send;
@@ -46,10 +39,12 @@ export interface SendToNewSession {
    */
   launch_option_ids?: number[];
   /**
-   * An opt-in request to start the fresh session inside a git worktree of the
-   * selected `workdir`. Only valid when `workdir` is a git repository; when
-   * omitted the session starts directly in the selected directory (the
-   * unchanged behavior).
+   * An opt-in request to start the fresh session inside a git worktree — of
+   * the selected `workdir`, or of Delta's clone of the `repository`. With a
+   * `workdir`, only valid when it is a git repository; when omitted the session
+   * starts directly in the selected directory (the unchanged behavior). With a
+   * `repository`, omitting it asks for a worktree off the clone's default
+   * branch.
    */
   worktree?: WorktreeSpec;
   /**
@@ -67,6 +62,43 @@ export interface SendToNewSession {
    */
   pull_request_number?: number;
 }
+
+/** A new session started in a directory the user chose. */
+export interface SendToNewSessionInWorkdir extends SendToNewSessionFields {
+  /**
+   * The working directory the fresh session should start in — with a
+   * `worktree`, the repository the worktree branches off. Optional on the
+   * generated wire shape only because the other forms leave it out.
+   */
+  workdir: string;
+  repository?: never;
+}
+
+/**
+ * A new session started in a GitHub repository: it works in a worktree of
+ * Delta's own clone of it, which Delta makes first when it is not there (the
+ * session is `preparing` meanwhile).
+ */
+export interface SendToNewSessionInRepository extends SendToNewSessionFields {
+  repository: RepositoryRef;
+  workdir?: never;
+  /**
+   * The user confirmed trusting the repository, after `POST /api/launch-trust`
+   * reported it untrusted. Without it a Claude session in an untrusted
+   * repository is refused (`409 repository_needs_trust`) before anything is
+   * cloned.
+   */
+  repository_trust_confirmed?: boolean;
+}
+
+/**
+ * Send target that spawns a brand-new session, in exactly one of a `workdir`
+ * and a `repository`: the server refuses a new-session send with both or
+ * neither (`400`), which the two forms make impossible to build.
+ */
+export type SendToNewSession =
+  | SendToNewSessionInWorkdir
+  | SendToNewSessionInRepository;
 
 /** Request body for `POST /api/sends` — a discriminated send target. */
 export type SendRequest = SendToThread | SendToNewSession;

@@ -75,6 +75,7 @@ Response:
         "open": true,
         "pane_starting": false,
         "hooks_unreachable": false,
+        "agent_settings_confirmation": null,
         "main_thread_id": 1,
         "threads": [ /* Thread, ... */ ],
         "last_activity_at": "2026-01-01T00:01:01Z",
@@ -100,6 +101,13 @@ Response:
   Closing the session and sending again resumes it with current settings,
   which clears the flag. It is `false`
   for every session that is not open.
+  `agent_settings_confirmation` is what a still-`spawning` session started
+  from a repository waits for the user to confirm before its agent starts —
+  the `{ branch, commit, agent_config_changes }` the
+  [`agent_settings_confirmation_required`](live-channels.md#session-lifecycle)
+  frame carried (see
+  [sends.md](sends.md#starting-in-a-repository)) — and `null` for every
+  session not waiting for one.
   `threads` is every thread of the session — the `main` trunk and its
   branches — in the shape and order
   [`GET /api/sessions/{id}/threads`](#get-apisessionsidthreads) returns them

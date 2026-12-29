@@ -24,9 +24,9 @@ export type NewSessionSend = NewSessionLaunch & { text: string };
  * removed by the caller, so the failed session never lingers beside the fresh
  * attempt.
  *
- * Like the composer's Send, a worktree launch first runs the launch-trust
- * check ({@link confirmLaunchTrust}) — a retry asks again about what the
- * branch holds now, never reusing an earlier confirmation — and a cancelled
+ * Like the composer's Send, a worktree or repository launch first runs the
+ * launch-trust check ({@link confirmLaunchTrust}) — a retry asks again about
+ * what is there now, never reusing an earlier confirmation — and a cancelled
  * confirmation sends nothing. Resolves to whether the send went out, so the
  * caller removes the row it replaces only when there is a fresh attempt to
  * replace it with.
@@ -50,7 +50,7 @@ export function useNewSessionSend(): (
       void submitSend({
         target: { kind: 'new-session', ...launch },
         text: trimmed,
-        body: newSessionSendBody(trimmed, launch, decision.confirmedCommit),
+        body: newSessionSendBody(trimmed, launch, decision),
       }).catch(() => {
         // Already surfaced as a failed chip by the submission path.
       });

@@ -25,7 +25,7 @@ import {
   DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
   useComposerStore,
 } from '../../../store/composerStore';
-import { useLiveStore } from '../../../store/liveStore';
+import { useLaunchTrustStore } from '../../launch-trust/launchTrustStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { Composer } from '../../composer/Composer';
 import { ProviderTabs } from '../../composer/ProviderTabs';
@@ -55,6 +55,7 @@ describe('PRTab', () => {
   beforeEach(() => {
     useComposerStore.setState({
       newSessionWorkdir: null,
+      newSessionRepository: null,
       newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
       newSessionWorktreeEnabled: false,
       newSessionWorktreeStartPoint: { kind: 'head' },
@@ -102,30 +103,114 @@ describe('PRTab', () => {
     });
   });
 
-  it('clicking a row whose repo has no local clone opens the inline clone panel without touching the composer', async () => {
+  it('shows a row whose repo has no local clone like any other, and picking it starts in the repository', async () => {
     renderTab();
-    // The "x7c1/other" fixture has `has_local_clone: false`. The row is still
-    // de-emphasised (it cannot start a session yet) but is now the way out:
-    // clicking it expands the clone panel rather than doing nothing.
+    // The "x7c1/other" fixture has `has_local_clone: false`. Nothing marks it:
+    // no "No local clone" hint, no clone-root panel, no de-emphasis.
     await screen.findByTestId('pr-tab-reviewer');
     const rows = await screen.findAllByTestId('pr-tab-row');
     const noClone = rows.find(
       (row) => row.getAttribute('data-has-local-clone') === 'false',
-    );
-    expect(noClone).toBeDefined();
-    expect(noClone).toHaveAttribute('aria-expanded', 'false');
-    expect(noClone?.querySelector('[data-testid="pr-tab-row-no-clone-hint"]'))
-      .not.toBeNull();
+    )!;
+    const withClone = rows.find(
+      (row) => row.getAttribute('data-has-local-clone') === 'true',
+    )!;
+    expect(noClone).toHaveAttribute('title', 'https://github.com/x7c1/other/pull/9');
+    expect(screen.queryByText(/No local clone/)).toBeNull();
+    expect(noClone).not.toHaveAttribute('aria-expanded');
+    expect(noClone.className).toBe(withClone.className);
+
+    fireEvent.click(noClone);
+
+    // Picking it is a pick like any other: the composer starts in the
+    // repository itself (Delta clones it first), on the PR's head branch.
     expect(screen.queryByTestId('pr-tab-clone-panel')).toBeNull();
+    await waitFor(() => {
+      const state = useComposerStore.getState();
+      expect(state.newSessionWorkdir).toBeNull();
+      expect(state.newSessionRepository).toEqual({
+        repository: { owner: 'x7c1', name: 'other' },
+        diskUsageKb: 1_887_436,
+      });
+      expect(state.newSessionWorktreeEnabled).toBe(true);
+      expect(state.newSessionWorktreeStartPoint).toEqual({
+        kind: 'use_remote_branch',
+        name: 'fix/obscure',
+      });
+      expect(state.newSessionWorkdirSource).toMatchObject({
+        kind: 'pr',
+        number: 9,
+        url: 'https://github.com/x7c1/other/pull/9',
+      });
+    });
+    expect(noClone).toHaveAttribute('data-selected', 'true');
+  });
 
-    fireEvent.click(noClone!);
+  it('starts in the repository when the PR list claims a clone the repository list cannot find', async () => {
+    // `has_local_clone` and the repository list are two reads; between them
+    // the clone can go away. The pick then starts in the repository rather
+    // than in a directory nobody can resolve.
+    server.use(
+      http.get('*/api/prs', () =>
+        HttpResponse.json({
+          gh_available: true,
+          pull_requests: [
+            {
+              ...prFixture({
+                number: 7,
+                repo_owner: 'acme',
+                repo_name: 'widgets',
+                updated_at: '2026-06-24T10:00:00Z',
+              }),
+              has_local_clone: true,
+              repo_disk_usage_kb: 2048,
+            },
+          ],
+        }),
+      ),
+      http.get('*/api/repositories', () =>
+        HttpResponse.json({ repositories: [] }),
+      ),
+    );
+    renderTab();
 
-    expect(await screen.findByTestId('pr-tab-clone-panel')).toBeInTheDocument();
-    expect(noClone).toHaveAttribute('aria-expanded', 'true');
-    // Opening the panel is not a pick: the composer is untouched until a clone
-    // actually lands.
-    expect(useComposerStore.getState().newSessionWorkdir).toBeNull();
-    expect(useComposerStore.getState().newSessionWorktreeEnabled).toBe(false);
+    const [row] = await screen.findAllByTestId('pr-tab-row');
+    fireEvent.click(row!);
+
+    await waitFor(() => {
+      const state = useComposerStore.getState();
+      expect(state.newSessionWorkdir).toBeNull();
+      expect(state.newSessionRepository).toEqual({
+        repository: { owner: 'acme', name: 'widgets' },
+        diskUsageKb: 2048,
+      });
+      expect(state.newSessionWorktreeStartPoint).toEqual({
+        kind: 'use_remote_branch',
+        name: 'feat/7',
+      });
+    });
+  });
+
+  it('offers no row before the repository list arrives, so a row with a clone cannot start in the repository', async () => {
+    let release!: () => void;
+    const arrived = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get('*/api/repositories', async () => {
+        await arrived;
+        return HttpResponse.json({ repositories: [] });
+      }),
+    );
+    renderTab();
+
+    expect(await screen.findByText('Loading pull requests…')).toBeInTheDocument();
+    // The PR lists answer at once; the rows still wait for the repositories.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByTestId('pr-tab-row')).toBeNull();
+
+    release();
+    expect((await screen.findAllByTestId('pr-tab-row')).length).toBeGreaterThan(0);
   });
 
   it('shows the "run gh auth login" hint when gh is unavailable', async () => {
@@ -216,13 +301,12 @@ describe('PRTab', () => {
     );
   });
 
-  it('highlights only the clicked row, and a disabled click leaves the prior selection alone', async () => {
+  it('highlights only the clicked row, and moves the highlight to the next row clicked', async () => {
     // Initial state: no row carries the selected styling — covers the
     // "fresh tab open, no pick yet" baseline. Then click a clickable PR
     // and assert that the indigo highlight lands on exactly that row.
-    // Finally click a disabled (no-local-clone) row and assert the
-    // previous selection is untouched, because the disabled click is a
-    // silent no-op.
+    // Finally click the row without a local clone and assert the highlight
+    // moves to it: every row is a pick.
     renderTab();
     await screen.findByTestId('pr-tab-reviewer');
     let rows = await screen.findAllByTestId('pr-tab-row');
@@ -235,11 +319,11 @@ describe('PRTab', () => {
     const clickable = rows.find(
       (row) => row.getAttribute('data-has-local-clone') === 'true',
     );
-    const disabledRow = rows.find(
+    const otherRow = rows.find(
       (row) => row.getAttribute('data-has-local-clone') === 'false',
     );
     expect(clickable).toBeDefined();
-    expect(disabledRow).toBeDefined();
+    expect(otherRow).toBeDefined();
 
     fireEvent.click(clickable!);
     await waitFor(() => {
@@ -261,12 +345,11 @@ describe('PRTab', () => {
       expect(row).toHaveAttribute('data-selected', 'false');
     }
 
-    // A disabled click is a no-op: the store retains the prior pick.
-    fireEvent.click(disabledRow!);
-    expect(useComposerStore.getState().newSessionWorkdirSource).toMatchObject({
-      kind: 'pr',
-      url: 'https://github.com/x7c1/delta/pull/174',
+    fireEvent.click(otherRow!);
+    await waitFor(() => {
+      expect(otherRow).toHaveAttribute('data-selected', 'true');
     });
+    expect(picked).toHaveAttribute('data-selected', 'false');
   });
 
   it('drops the highlight when a directory pick replaces the PR provenance', async () => {
@@ -329,6 +412,7 @@ describe('PRTab → new-session send (provider threading)', () => {
     // selector seeds from the persisted default set below.
     useComposerStore.setState({
       newSessionWorkdir: null,
+      newSessionRepository: null,
       newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
       newSessionWorktreeEnabled: false,
       newSessionWorktreeStartPoint: { kind: 'head' },
@@ -450,287 +534,90 @@ describe('PRTab → new-session send (provider threading)', () => {
       });
     });
   });
-});
 
-describe('PRTab → inline clone panel', () => {
-  /** The no-clone reviewer fixture the mock backend seeds. */
-  const NO_CLONE_PR_URL = 'https://github.com/x7c1/other/pull/9';
-
-  beforeEach(() => {
-    useComposerStore.setState({
-      newSessionWorkdir: null,
-      newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
-      newSessionWorktreeEnabled: false,
-      newSessionWorktreeStartPoint: { kind: 'head' },
-    });
-    // The clone state is live-channel state, so it survives across renders the
-    // way the store does; reset it so each test starts with no intent.
-    useLiveStore.setState({
-      cloneIntent: null,
-      cloneCompletion: null,
-      cloneFailure: null,
-    });
-  });
-
-  /** Open the no-clone row's clone panel and return it. */
-  async function openClonePanel(): Promise<HTMLElement> {
-    fireEvent.click(await screen.findByTitle(/No local clone/));
-    return screen.findByTestId('pr-tab-clone-panel');
+  /** The untrusted answer the launch-trust check gives for `x7c1/other`. */
+  function answerUntrusted(): { checked: () => unknown[] } {
+    const checked: unknown[] = [];
+    server.use(
+      http.post('*/api/launch-trust', async ({ request }) => {
+        checked.push(await request.json());
+        return HttpResponse.json({
+          needs_confirmation: true,
+          repository_untrusted: true,
+          commit: null,
+          agent_config_changes: [],
+        });
+      }),
+    );
+    return { checked: () => checked };
   }
 
-  it('offers a registration input when no clone root is registered, and registers before cloning', async () => {
-    // The mock backend seeds zero clone roots, which is the cold-start case:
-    // the user has never told Delta where clones live. Sending them to Settings
-    // mid-decision is the thing this panel exists to avoid, so registration is
-    // a step of the flow.
-    const requests: unknown[] = [];
-    server.use(
-      http.post('*/api/clone-roots', async ({ request }) => {
-        requests.push({ route: 'clone-roots', body: await request.json() });
-        return HttpResponse.json({ path: '/home/dev/code' }, { status: 201 });
-      }),
-      http.post('*/api/repositories/clone', async ({ request }) => {
-        requests.push({ route: 'clone', body: await request.json() });
-        return new HttpResponse(null, { status: 202 });
-      }),
-    );
-    renderTab();
-    const panel = await openClonePanel();
-
-    const input = within(panel).getByTestId('pr-tab-clone-root-input');
-    // Typed with a trailing slash, the way a shell completion hands it over.
-    // Registration canonicalises that away, and the clone has to follow the
-    // canonical spelling: the server matches a registered root verbatim, so
-    // cloning into the typed form would be refused as unregistered moments
-    // after registering it.
-    fireEvent.change(input, { target: { value: '/home/dev/code/' } });
-    // The destination is shown before committing, so "where will this land?" is
-    // answered without having to guess the naming rule.
-    expect(within(panel).getByTestId('pr-tab-clone-destination')).toHaveTextContent(
-      '/home/dev/code/other',
-    );
-
-    fireEvent.click(within(panel).getByTestId('pr-tab-clone-start'));
-
-    await waitFor(() => expect(requests).toHaveLength(2));
-    expect(requests[0]).toEqual({
-      route: 'clone-roots',
-      body: { path: '/home/dev/code/' },
-    });
-    expect(requests[1]).toEqual({
-      route: 'clone',
-      body: {
-        repo_owner: 'x7c1',
-        repo_name: 'other',
-        clone_root: '/home/dev/code',
-      },
-    });
-    // The intent is recorded only once the server accepted, and it names the
-    // destination the completion event will carry.
-    await waitFor(() =>
-      expect(useLiveStore.getState().cloneIntent).toMatchObject({
-        destination: '/home/dev/code/other',
-      }),
-    );
-  });
-
-  it('offers a selector defaulting to the most recently registered root when several exist', async () => {
-    // The list arrives newest-first, and the newest root is the one the user
-    // most likely means — but it stays a choice, because a machine with several
-    // clone roots has them for a reason.
-    let cloned: unknown;
-    server.use(
-      http.get('*/api/clone-roots', () =>
-        HttpResponse.json({
-          clone_roots: [{ path: '/home/dev/newest' }, { path: '/home/dev/older' }],
-        }),
-      ),
-      http.post('*/api/repositories/clone', async ({ request }) => {
-        cloned = await request.json();
-        return new HttpResponse(null, { status: 202 });
-      }),
-    );
-    renderTab();
-    const panel = await openClonePanel();
-
-    const select = within(panel).getByTestId('pr-tab-clone-root-select');
-    expect(select).toHaveValue('/home/dev/newest');
-    expect(within(panel).getByTestId('pr-tab-clone-destination')).toHaveTextContent(
-      '/home/dev/newest/other',
-    );
-
-    fireEvent.change(select, { target: { value: '/home/dev/older' } });
-    fireEvent.click(within(panel).getByTestId('pr-tab-clone-start'));
-
-    await waitFor(() =>
-      expect(cloned).toEqual({
-        repo_owner: 'x7c1',
-        repo_name: 'other',
-        clone_root: '/home/dev/older',
-      }),
-    );
-  });
-
-  it('auto-continues into the PR pick when the completion event lands while the intent is active', async () => {
-    server.use(
-      http.get('*/api/clone-roots', () =>
-        HttpResponse.json({ clone_roots: [{ path: '/home/dev/code' }] }),
-      ),
-      http.post('*/api/repositories/clone', () =>
-        new HttpResponse(null, { status: 202 }),
-      ),
-    );
-    renderTab();
-    const panel = await openClonePanel();
-    // Exactly one registered root: no choice to make, so the panel just names
-    // the destination.
-    expect(within(panel).getByTestId('pr-tab-clone-root-single')).toHaveTextContent(
-      '/home/dev/code',
-    );
-
-    fireEvent.click(within(panel).getByTestId('pr-tab-clone-start'));
-    await waitFor(() =>
-      expect(useLiveStore.getState().cloneIntent).not.toBeNull(),
-    );
-
-    act(() => {
-      useLiveStore.getState().applyEvent({
-        kind: 'repository_clone_completed',
-        repo_owner: 'x7c1',
-        repo_name: 'other',
-        clone_root: '/home/dev/code',
-        destination_path: '/home/dev/code/other',
-      });
-    });
-
-    // The whole point: the user asked for this PR, so the clone landing walks
-    // them straight into the pick — workdir plus the locked PR provenance —
-    // with the freshly cloned path as the working directory.
-    await waitFor(() => {
-      const state = useComposerStore.getState();
-      expect(state.newSessionWorkdir).toBe('/home/dev/code/other');
-      expect(state.newSessionWorktreeEnabled).toBe(true);
-      expect(state.newSessionWorkdirSource).toMatchObject({
-        kind: 'pr',
-        url: NO_CLONE_PR_URL,
-      });
-    });
-    // The one-shot signal is consumed, so re-mounting later cannot replay it.
-    expect(useLiveStore.getState().cloneCompletion).toBeNull();
-  });
-
-  it('leaves the composer alone when the completion event lands after the intent was superseded', async () => {
-    server.use(
-      http.get('*/api/clone-roots', () =>
-        HttpResponse.json({ clone_roots: [{ path: '/home/dev/code' }] }),
-      ),
-      http.post('*/api/repositories/clone', () =>
-        new HttpResponse(null, { status: 202 }),
-      ),
-    );
-    renderTab();
-    const panel = await openClonePanel();
-    fireEvent.click(within(panel).getByTestId('pr-tab-clone-start'));
-    await waitFor(() =>
-      expect(useLiveStore.getState().cloneIntent).not.toBeNull(),
-    );
-
-    // The user moves on: picks the PR that already has a clone. That pick is
-    // what the composer must keep — a clone finishing afterwards has no claim
-    // on it.
+  /** Pick the reviewer row without a local clone and press Send. */
+  async function sendFromTheRowWithoutAClone(text: string): Promise<void> {
     fireEvent.click(
-      await screen.findByTitle('https://github.com/x7c1/delta/pull/174'),
+      await screen.findByTitle('https://github.com/x7c1/other/pull/9'),
     );
     await waitFor(() =>
-      expect(useComposerStore.getState().newSessionWorkdir).toBe(
-        '/home/dev/projects/delta',
-      ),
+      expect(useComposerStore.getState().newSessionRepository).not.toBeNull(),
     );
-    expect(useLiveStore.getState().cloneIntent).toBeNull();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  }
 
-    act(() => {
-      useLiveStore.getState().applyEvent({
-        kind: 'repository_clone_completed',
-        repo_owner: 'x7c1',
-        repo_name: 'other',
-        clone_root: '/home/dev/code',
-        destination_path: '/home/dev/code/other',
+  it('starting from a row without a local clone asks about the repository, then sends it on the head branch with the PR', async () => {
+    useLaunchTrustStore.setState({ pending: null });
+    const { checked } = answerUntrusted();
+    const { read } = renderPrFlowAndCaptureSend();
+
+    await sendFromTheRowWithoutAClone('review this PR');
+
+    // The question is asked about the repository, before anything is sent.
+    await waitFor(() =>
+      expect(useLaunchTrustStore.getState().pending).not.toBeNull(),
+    );
+    expect(checked()).toEqual([
+      {
+        repository: { owner: 'x7c1', name: 'other' },
+        start_point: { kind: 'use_remote_branch', name: 'fix/obscure' },
+        provider: 'claude',
+      },
+    ]);
+    expect(read()).toBeUndefined();
+
+    act(() => useLaunchTrustStore.getState().answer(true));
+
+    await waitFor(() => {
+      expect(read()).toEqual({
+        new_session: true,
+        text: 'review this PR',
+        repository: { owner: 'x7c1', name: 'other' },
+        repository_trust_confirmed: true,
+        worktree: {
+          start_point: { kind: 'use_remote_branch', name: 'fix/obscure' },
+        },
+        pull_request_number: 9,
       });
-    });
-
-    // Nothing moved: the superseded clone neither re-points the workdir nor
-    // steals the row highlight.
-    expect(useLiveStore.getState().cloneCompletion).toBeNull();
-    expect(useComposerStore.getState().newSessionWorkdir).toBe(
-      '/home/dev/projects/delta',
-    );
-    expect(useComposerStore.getState().newSessionWorkdirSource).toMatchObject({
-      kind: 'pr',
-      url: 'https://github.com/x7c1/delta/pull/174',
     });
   });
 
-  it('shows the refusal inline when the destination already exists', async () => {
-    server.use(
-      http.get('*/api/clone-roots', () =>
-        HttpResponse.json({ clone_roots: [{ path: '/home/dev/projects' }] }),
-      ),
-      http.post('*/api/repositories/clone', () =>
-        HttpResponse.json(
-          {
-            error: 'clone destination already exists: /home/dev/projects/other',
-            code: 'clone_dest_exists',
-          },
-          { status: 409 },
-        ),
-      ),
-    );
-    renderTab();
-    const panel = await openClonePanel();
-    fireEvent.click(within(panel).getByTestId('pr-tab-clone-start'));
+  it('starting from a row without a local clone sends nothing when the question is cancelled', async () => {
+    useLaunchTrustStore.setState({ pending: null });
+    answerUntrusted();
+    const { read } = renderPrFlowAndCaptureSend();
 
-    expect(await screen.findByTestId('pr-tab-clone-error')).toHaveTextContent(
-      'already exists',
-    );
-    // A refused request starts nothing, so no row is left spinning.
-    expect(useLiveStore.getState().cloneIntent).toBeNull();
-  });
-
-  it('surfaces a failed clone job inline, leaving the row retryable', async () => {
-    server.use(
-      http.get('*/api/clone-roots', () =>
-        HttpResponse.json({ clone_roots: [{ path: '/home/dev/code' }] }),
-      ),
-      http.post('*/api/repositories/clone', () =>
-        new HttpResponse(null, { status: 202 }),
-      ),
-    );
-    renderTab();
-    const panel = await openClonePanel();
-    fireEvent.click(within(panel).getByTestId('pr-tab-clone-start'));
+    await sendFromTheRowWithoutAClone('review this PR');
     await waitFor(() =>
-      expect(useLiveStore.getState().cloneIntent).not.toBeNull(),
+      expect(useLaunchTrustStore.getState().pending).not.toBeNull(),
     );
 
-    act(() => {
-      useLiveStore.getState().applyEvent({
-        kind: 'repository_clone_failed',
-        repo_owner: 'x7c1',
-        repo_name: 'other',
-        clone_root: '/home/dev/code',
-        destination_path: '/home/dev/code/other',
-        message: 'could not resolve host github.com',
-      });
-    });
+    act(() => useLaunchTrustStore.getState().answer(false));
 
-    expect(await screen.findByTestId('pr-tab-clone-error')).toHaveTextContent(
-      'could not resolve host github.com',
+    await waitFor(() =>
+      expect(useLaunchTrustStore.getState().pending).toBeNull(),
     );
-    // The intent is retired, so the Clone button is live again — retrying is
-    // simply clicking it.
-    expect(useLiveStore.getState().cloneIntent).toBeNull();
-    expect(screen.getByTestId('pr-tab-clone-start')).not.toBeDisabled();
-    expect(useComposerStore.getState().newSessionWorkdir).toBeNull();
+    // The draft stays for another try, and no send went out.
+    expect(screen.getByRole('textbox')).toHaveValue('review this PR');
+    expect(read()).toBeUndefined();
   });
 });
 
@@ -755,5 +642,6 @@ function prFixture(overrides: {
     updated_at: overrides.updated_at,
     author_login: 'someone',
     has_local_clone: false,
+    repo_disk_usage_kb: null,
   };
 }

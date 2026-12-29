@@ -13,6 +13,13 @@ repo_owner: string,
  */
 repo_name: string, 
 /**
+ * The base repository's size on GitHub in kilobytes, or `null` when
+ * GitHub does not tell it. A session started from a PR whose
+ * repository has no local clone clones it first, and the page warns
+ * when that clone is large.
+ */
+repo_disk_usage_kb: number | null, 
+/**
  * Branch the PR proposes to merge — typically non-default, which is
  * why picking the PR starts the session in a worktree on this branch.
  */
@@ -44,8 +51,8 @@ updated_at: string,
 author_login: string, 
 /**
  * True when Delta knows at least one local clone of the PR's base
- * repository. The UI gates the click → composer pre-fill on this:
- * false rows are visibly de-emphasised with a "no local clone"
- * inline hint and the click is silently blocked.
+ * repository. The page starts a session from such a row in that clone
+ * (`workdir`), and from any other row in the repository itself
+ * (`repository`), which Delta clones into its home first.
  */
 has_local_clone: boolean, };

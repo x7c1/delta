@@ -115,8 +115,8 @@ export function repositoryHandlers({
 
     // Pull requests for the PR tab. Each lens carries its own canned
     // list (the reviewer fixture pairs a clone-having row with a
-    // no-clone row so the inline clone panel is exercisable; the author
-    // fixture seeds one of the user's own drafts). An unknown lens is a
+    // no-clone row, so both a `workdir` start and a `repository` start are
+    // exercisable; the author fixture seeds one of the user's own drafts). An unknown lens is a
     // 400, mirroring the server.
     http.get('*/api/prs', ({ request }) => {
       const url = new URL(request.url);

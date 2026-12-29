@@ -6,8 +6,9 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import type {
-  CloneRepositoryRequest,
   CreateCloneRootRequest,
+  GithubRepositoriesResponse,
+  GithubRepositoryLookupResponse,
   PullRequestsResponse,
   RepositoriesResponse,
   CloneRoot,
@@ -63,6 +64,59 @@ export function usePullRequestsQuery(
 }
 
 /**
+ * The account's recent GitHub repositories (`GET /api/github/repositories`)
+ * for the Repository tab, fetched in the background while the tab is mounted.
+ * `retry` is off for the reason {@link usePullRequestsQuery} gives: a `gh` that
+ * is missing or logged out is reported in-band, and a real failure is shown in
+ * place rather than retried behind a spinner.
+ */
+export function useGithubRepositoriesQuery(
+  client: ApiClient,
+  enabled: boolean,
+): UseQueryResult<GithubRepositoriesResponse> {
+  return useQuery({
+    queryKey: queryKeys.githubRepositories,
+    queryFn: () => client.getGithubRepositories(),
+    enabled,
+    retry: false,
+  });
+}
+
+/**
+ * A GitHub repository search (`GET /api/github/repositories/search`) for
+ * `text`, which the caller debounces; disabled while `text` is `null`. Cached
+ * per text, so going back to an earlier search shows its answer at once.
+ */
+export function useGithubRepositorySearchQuery(
+  client: ApiClient,
+  text: string | null,
+): UseQueryResult<GithubRepositoriesResponse> {
+  return useQuery({
+    queryKey: queryKeys.githubRepositorySearch(text ?? ''),
+    queryFn: () => client.searchGithubRepositories(text ?? ''),
+    enabled: text !== null,
+    retry: false,
+  });
+}
+
+/**
+ * A GitHub repository looked up by name or URL
+ * (`GET /api/github/repositories/lookup`); disabled while `repository` is
+ * `null`. Not found is an error with code `github_repository_not_found`.
+ */
+export function useGithubRepositoryLookupQuery(
+  client: ApiClient,
+  repository: string | null,
+): UseQueryResult<GithubRepositoryLookupResponse> {
+  return useQuery({
+    queryKey: queryKeys.githubRepositoryLookup(repository ?? ''),
+    queryFn: () => client.lookupGithubRepository(repository ?? ''),
+    enabled: repository !== null,
+    retry: false,
+  });
+}
+
+/**
  * The registered clone roots (`GET /api/clone-roots`), newest first. Used by
  * the Settings dialog's "Clone roots" section. Gated by `enabled` so it only
  * fetches while the section is mounted; mutations invalidate this key and the
@@ -103,26 +157,6 @@ export function useAddCloneRootMutation(
         queryKey: queryKeys.repositories,
       });
     },
-  });
-}
-
-/**
- * Request a repository clone (`POST /api/repositories/clone`).
- *
- * Deliberately invalidates nothing on success: the request only *starts* a job,
- * so nothing on the server has changed yet when it answers `202`. The
- * `repository_clone_completed` event is what flips `has_local_clone`, and the
- * event router refetches from there.
- *
- * Error presentation is the call site's job — a refused clone (an unregistered
- * root, an occupied destination) belongs inline on the row that asked for it, so
- * this hook touches no notification surface.
- */
-export function useCloneRepositoryMutation(
-  client: ApiClient,
-): UseMutationResult<void, Error, CloneRepositoryRequest> {
-  return useMutation({
-    mutationFn: (body: CloneRepositoryRequest) => client.cloneRepository(body),
   });
 }
 

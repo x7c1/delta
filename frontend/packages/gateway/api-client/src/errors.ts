@@ -131,6 +131,17 @@
  * board: the board has no such target, or the body breaks a rule
  * ({@link ApiError.kind} says which), and the thread's target is not on the
  * board now.
+ *
+ * `github_repository_not_found` means a repository looked up on GitHub by name
+ * is not one GitHub shows this account: it does not exist, or the account `gh`
+ * is logged in as cannot see it. The Repository tab says so and suggests
+ * checking `gh`'s access.
+ *
+ * `agent_settings_not_awaited` means a confirmation or refusal of a session's
+ * branch agent settings found the session no longer waiting for one (its
+ * launch went on or ended meanwhile), or, for a confirmation, the branch moved
+ * to another commit than the one shown. Callers say so and let the session
+ * list's next refetch show where the session is now.
  */
 export type ApiErrorCode =
   | 'resume_unavailable'
@@ -168,7 +179,9 @@ export type ApiErrorCode =
   | 'update_not_ready'
   | 'update_not_installed'
   | 'comment_refused'
-  | 'thread_not_found';
+  | 'thread_not_found'
+  | 'github_repository_not_found'
+  | 'agent_settings_not_awaited';
 
 /** An error raised when the server responds with a non-2xx status. */
 export class ApiError extends Error {

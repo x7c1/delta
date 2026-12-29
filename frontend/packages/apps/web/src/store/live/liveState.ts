@@ -1,10 +1,10 @@
 import type { SessionEvent } from '@delta/wire-gen';
-import type { ClonesSlice } from './clonesSlice';
 import type { ConnectionSlice } from './connectionSlice';
 import type { SendsSlice } from './sendsSlice';
 import type { SpawnsSlice } from './spawnsSlice';
 import type { RunningThreadsSlice } from './runningThreadsSlice';
 import type { NoticesSlice } from './noticesSlice';
+import type { PreparationSlice } from './preparationSlice';
 import type { ThreadActivitySlice } from './threadActivitySlice';
 import type { UnreadSlice } from './unreadSlice';
 import type { StreamingSlice } from './streamingSlice';
@@ -54,5 +54,5 @@ export type LiveState = ConnectionSlice &
   SubagentsSlice &
   StatusSlice &
   TurnLifecycleSlice &
-  ClonesSlice &
+  PreparationSlice &
   EventsSlice;

@@ -69,6 +69,8 @@ fn api_router(state: AppState) -> Router {
         .bind(endpoint::ListSessions, api::list_sessions)
         .bind(endpoint::OpenSession, api::open_session)
         .bind(endpoint::CloseSession, api::close_session)
+        .bind(endpoint::ConfirmAgentSettings, api::confirm_agent_settings)
+        .bind(endpoint::RefuseAgentSettings, api::refuse_agent_settings)
         .bind(endpoint::DeleteSession, api::delete_session)
         .bind(endpoint::PreviewPruneSessions, api::preview_prune_sessions)
         .bind(endpoint::PruneSessions, api::prune_sessions)
@@ -129,6 +131,18 @@ fn api_router(state: AppState) -> Router {
         .bind(endpoint::CreateCloneRoot, api::create_clone_root)
         .bind(endpoint::DeleteCloneRoot, api::delete_clone_root)
         .bind(endpoint::ListPullRequests, api::list_pull_requests)
+        .bind(
+            endpoint::ListGithubRepositories,
+            api::list_github_repositories,
+        )
+        .bind(
+            endpoint::SearchGithubRepositories,
+            api::search_github_repositories,
+        )
+        .bind(
+            endpoint::LookupGithubRepository,
+            api::lookup_github_repository,
+        )
         .bind(endpoint::ListProviders, api::list_providers)
         .bind(endpoint::ListLaunchOptions, api::list_launch_options)
         .bind(endpoint::CreateLaunchOption, api::create_launch_option)

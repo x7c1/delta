@@ -130,6 +130,13 @@ impl From<SessionEvent> for WireSessionEvent {
                 reason,
                 cancelled,
             },
+            SessionEvent::AgentSettingsConfirmationRequired {
+                session_id,
+                confirmation,
+            } => Self::AgentSettingsConfirmationRequired {
+                session_id: session_id.0,
+                confirmation: confirmation.into(),
+            },
             SessionEvent::PreparationProgress {
                 session_id,
                 repo_owner,

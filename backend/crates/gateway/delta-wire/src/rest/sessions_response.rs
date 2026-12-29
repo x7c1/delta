@@ -58,6 +58,7 @@ mod tests {
                     "open": true,
                     "pane_starting": false,
                     "hooks_unreachable": false,
+                    "agent_settings_confirmation": null,
                     "main_thread_id": 1,
                     "threads": [{
                         "id": 1,

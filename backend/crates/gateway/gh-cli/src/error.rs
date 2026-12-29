@@ -23,7 +23,7 @@ pub enum Error {
     /// instead).
     #[error("spawn gh: {0}")]
     Io(#[from] std::io::Error),
-    /// A `gh` call — the PR search (`gh api graphql`) or a clone
+    /// A `gh` call — a search or lookup (`gh api graphql`) or a clone
     /// (`gh repo clone`) — exited non-zero. Its stderr is surfaced so a
     /// rate-limit / auth-rotated / unreachable-host failure is
     /// debuggable from logs.
@@ -33,7 +33,7 @@ pub enum Error {
         status: String,
         stderr: String,
     },
-    /// The PR-search call returned output that was not the expected
+    /// A `gh api graphql` call returned output that was not the expected
     /// shape (missing field, wrong type, or invalid JSON).
     #[error("parse gh output: {0}")]
     Parse(String),

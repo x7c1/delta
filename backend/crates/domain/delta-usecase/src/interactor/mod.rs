@@ -19,6 +19,7 @@ mod core_release;
 mod echo_deadline;
 mod enqueue;
 mod escape_pane;
+mod github_repositories;
 mod hooks;
 mod interactor_core;
 mod interrupt;
@@ -459,6 +460,24 @@ impl GhCli for UnavailableGhCli {
 
     async fn search_prs(&self, _lens: PullRequestLens) -> crate::error::Result<Vec<PullRequest>> {
         Ok(Vec::new())
+    }
+
+    async fn recent_repositories(&self) -> crate::error::Result<crate::GithubRepositoryPage> {
+        Ok(crate::GithubRepositoryPage::default())
+    }
+
+    async fn search_repositories(
+        &self,
+        _text: &str,
+    ) -> crate::error::Result<crate::GithubRepositoryPage> {
+        Ok(crate::GithubRepositoryPage::default())
+    }
+
+    async fn lookup_repository(
+        &self,
+        _repository: &crate::RepositoryRef,
+    ) -> crate::error::Result<Option<crate::GithubRepository>> {
+        Ok(None)
     }
 
     async fn default_branch(

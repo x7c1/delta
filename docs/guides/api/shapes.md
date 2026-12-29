@@ -60,6 +60,14 @@ name. Conventions (timestamps, id types, error bodies) are in
   repository takes (`<home>/repos/<owner>/<repo>`), `repository_display_name`
   is `<owner>/<repo>`, and `branch_at_launch` and `repo_root` are `null`; the
   launch replaces them with its own snapshot (below) once the clone is ready.
+- A `spawning` session started from a repository may be waiting for the user
+  to confirm the agent settings its branch changes, before its agent starts
+  (see [sends.md](sends.md#starting-in-a-repository)); its status stays
+  `spawning` meanwhile, and what it waits for is on its session-list row
+  (`agent_settings_confirmation`, see
+  [sessions.md](sessions.md#get-apisessions)), not on the `Session`. A refusal
+  ends it `failed`, with a `failure_reason` saying the branch's agent settings
+  were refused.
 - `transcript_path` is empty while the session is still `preparing` or
   `spawning`, before the first hook reports it — and stays empty on a `failed`
   row, whose launch never produced one.

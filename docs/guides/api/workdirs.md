@@ -4,7 +4,8 @@
 
 The read-mostly REST routes behind the new-session dialog: browsing the
 filesystem for a working directory, detecting git state there, listing the
-repositories and pull requests a session can be started against, and opening a
+repositories (known to Delta, or found on GitHub) and pull requests a session
+can be started against, and opening a
 known directory in an external editor. What the dialog does with the result — a
 `new_session` send carrying `workdir`, `worktree` and `provider` — is in
 [sends.md](sends.md#post-apisends); conventions and error semantics are in
@@ -14,7 +15,10 @@ Two lists feed the dialog's tabs and are built from different sources: **Recent
 directories** is derived from existing session rows (Delta keeps no separate
 history), while **Repositories** aggregates the same rows by git identity and
 additionally probes any registered clone roots for clones the user has never
-launched a session in.
+launched a session in. The Repository tab also lists repositories found on
+GitHub ([`GET /api/github/repositories`](#get-apigithubrepositories) and its
+search and lookup), which a session can start from without a clone (a
+`repository` send).
 
 ## Working directories
 
@@ -259,12 +263,131 @@ list. Clone-root probing is not subject to those caps.
     controls. Per-session selections are not persisted yet, so today they are
     always `[]`, `false` and `null`.
 
+### `GET /api/github/repositories`
+
+List the 30 most recently pushed GitHub repositories the account `gh` is logged
+in as can see — its own, those it collaborates on and its organizations' —
+archived ones left out, for the Repository tab to offer below the repositories
+Delta knows. A session can start in any of them with a `repository` send (see
+[sends.md](sends.md#starting-in-a-repository)), which clones it into Delta's
+home when there is no clone yet.
+
+It runs one `gh api graphql` query; the server also keeps, for its life, the
+account's login and organizations it reports, which scope
+[the search](#get-apigithubrepositoriessearch).
+
+- **200**:
+
+  ```json
+  {
+    "gh_available": true,
+    "repositories": [
+      {
+        "owner": "x7c1",
+        "name": "delta",
+        "disk_usage_kb": 1887437,
+        "pushed_at": "2026-12-28T09:00:00Z",
+        "default_branch": "main",
+        "has_local_clone": true
+      }
+    ],
+    "has_more": true
+  }
+  ```
+
+  - `gh_available` is `false` when `gh` is not installed or `gh auth status`
+    fails, exactly as for [`GET /api/prs`](#get-apiprs): `repositories` is
+    then empty, `has_more` is `false`, and the answer is still `200`, so the
+    tab shows how to fix it and keeps the repositories Delta knows.
+  - `disk_usage_kb` is GitHub's `diskUsage`, in KB (`0` when GitHub has not
+    measured it). The page warns before cloning a repository of 500 MB or more.
+  - `pushed_at` is `null` when GitHub does not say.
+  - `default_branch` is `null` for a repository with no commit: no session can
+    start in it, and a `repository` send naming it is refused
+    (`repository_has_no_default_branch`).
+  - `has_local_clone` is `true` when Delta already knows a clone of the
+    repository — in its home or anywhere [`GET /api/repositories`](#get-apirepositories)
+    finds one — matched by `github.com/<owner>/<name>` whatever the case, so the
+    page can tell when starting there needs a clone.
+  - `has_more` says GitHub has more repositories than the 30 listed.
+
+  A `gh` that fails after `gh auth status` succeeded (no network, a rate limit)
+  is a `500` carrying its message.
+
+### `GET /api/github/repositories/search`
+
+Search GitHub for repositories whose name matches typed text: the top 30 matches,
+in the shape of [`GET /api/github/repositories`](#get-apigithubrepositories).
+
+Query:
+
+- `q` (required) — the typed text. Blank is a `400`.
+
+The search runs within the account's own and its organizations' repositories,
+forks included and archived ones left out, most recently updated first: GitHub's
+query string is `<q> in:name user:<login> org:<org>… fork:true archived:false
+sort:updated-desc`. When `q` is `owner/partial`, the person is naming the owner:
+the query becomes `<partial> in:name user:<owner> fork:true archived:false
+sort:updated-desc` (or, with nothing after the `/`, every repository of
+`owner`), without the account's scope, so another account's or organization's
+repositories can be found too.
+
+Each query's answer is reused for a minute, so repeating a search does not ask
+GitHub again. `has_more` is `true` when GitHub counts more matches than the 30
+listed; the page then suggests typing more, and offers no next page.
+
+- **200** — as for [`GET /api/github/repositories`](#get-apigithubrepositories),
+  `gh_available: false` included.
+- **400** — `q` missing or blank.
+
+### `GET /api/github/repositories/lookup`
+
+Look one repository up by name, so a repository outside the account's own and
+its organizations' (one pasted from a browser, say) can still be offered.
+
+Query:
+
+- `repository` (required) — `owner/repo`, or a GitHub URL:
+  `https://github.com/owner/repo`, with or without the scheme or `www.`, a
+  `.git` suffix, or a trailing path such as `/pull/12`.
+
+- **200**:
+
+  ```json
+  {
+    "gh_available": true,
+    "repository": {
+      "owner": "rust-lang",
+      "name": "cargo",
+      "disk_usage_kb": 250000,
+      "pushed_at": null,
+      "default_branch": "master",
+      "has_local_clone": false
+    }
+  }
+  ```
+
+  The repository's fields are those of
+  [`GET /api/github/repositories`](#get-apigithubrepositories); `pushed_at` is
+  always `null` here, since the lookup does not ask. With `gh` not installed or
+  not logged in, `gh_available` is `false` and `repository` is `null`.
+- **400** — `repository` names no repository (not `owner/repo` or a GitHub URL,
+  or a part that is not ASCII letters, digits, `.`, `_` and `-`, or that begins
+  with `.` or `-` — so a repository such as `.github` is refused here, as a
+  `repository` send naming it is).
+- **404** with code `github_repository_not_found` — GitHub does not show the
+  repository to this account: it does not exist, or the account cannot see it
+  (GitHub answers both alike). The page says so and suggests checking `gh`'s
+  access.
+
 ### `POST /api/repositories/clone`
 
 Clone a repository the user has no local clone of into one of their registered
-clone roots. This is what makes a PR row whose repository exists nowhere on this
-machine actionable: `gh` is already authenticated (the PR tab is gated on it) and
-the clone roots already say where clones belong, so nothing else has to be asked.
+clone roots, with the authenticated `gh`. The web app does not call it: its PR
+tab starts a session from a row with no local clone in the repository itself
+(`repository`, see
+[sends.md — Starting in a repository](sends.md#starting-in-a-repository)),
+which Delta clones into its own home instead.
 
 Request:
 
@@ -313,12 +436,10 @@ How a clone runs, and what that guarantees:
 - The job is independent of every session lifecycle: starting a session while a
   clone runs neither waits for it nor delays it.
 
-Because the job registry lives only in the server's memory, and the *intent*
-behind a clone (which PR the user meant to open once it lands) lives only in the
-browser's, a page reload while a clone is running loses that intent by design.
-The row still reads as "no local clone" until the next refetch, and clicking it
-again re-issues the request — which the dedupe turns into a join of the job that
-is still running, not a second clone.
+Because the job registry lives only in the server's memory, a client that
+reloads while a clone runs learns of it again only from the completion event or
+a refetch; re-issuing the same request joins the job that is still running
+rather than starting a second clone.
 
 ### `GET /api/clone-roots`
 
@@ -411,6 +532,7 @@ seconds, so a PR opened moments ago may take one more refresh to appear.
         "title": "feat: x",
         "repo_owner": "x7c1",
         "repo_name": "delta",
+        "repo_disk_usage_kb": 1887436,
         "head_ref": "feat/x",
         "head_repo_owner": "x7c1",
         "head_repo_name": "delta",
@@ -432,8 +554,15 @@ seconds, so a PR opened moments ago may take one more refresh to appear.
     until the server is restarted.
   - `repo_owner`/`repo_name` name the base repository; `head_repo_owner`/
     `head_repo_name` differ from them for a cross-fork PR.
+  - `repo_disk_usage_kb` is the base repository's size on GitHub in kilobytes
+    (GraphQL's `diskUsage`), or `null` when GitHub does not tell it. The tab
+    uses it to warn that a session which has to clone a large repository first
+    takes a while to start.
   - `has_local_clone` is `true` when Delta knows at least one local clone of the
-    base repository. The UI de-emphasises rows where it is `false` and blocks
-    the click, since there is nowhere to launch the session.
+    base repository. The tab starts a session from such a row in that clone
+    (`workdir`); from any other row it starts one in the repository itself
+    (`repository`, see
+    [sends.md — Starting in a repository](sends.md#starting-in-a-repository)),
+    which Delta clones into its home first.
 
 - **400** — an unknown `lens`.

@@ -79,6 +79,7 @@ where
                 open: false,
                 pane_starting: false,
                 hooks_unreachable: false,
+                agent_settings_confirmation: None,
             },
         )
         .await

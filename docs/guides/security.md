@@ -284,6 +284,30 @@ made the decision, and asks in its own UI otherwise:
   asks first and shows the diff. A worktree off your own `HEAD` (`head`) needs
   only rule A.
 
+**Delta's own clones.** A session started from a repository by name
+(`owner/repo`) works in a worktree of Delta's own clone of it, under Delta's
+home (`<home>/repos/<owner>/<repo>`). You never work in that clone, so its
+`HEAD` says nothing about what you trust, and a clone Delta has not made yet
+has nothing to compare. For these clones, and only for them, rules A and B
+become:
+
+- **The repository is asked about before Delta clones it.** A repository not
+  yet trusted is refused unless you confirm trusting it (`POST
+  /api/launch-trust` with the `repository`, then the send with
+  `repository_trust_confirmed`); confirming records trust for the path the
+  clone takes, before the clone runs. Trusting a repository covers whatever
+  later reaches its default branch, so a worktree off its `HEAD` or its
+  default branch is pre-accepted without asking, whatever the clone's `HEAD`
+  holds. Removing the clone forgets that trust; cloning it again asks again.
+- **Another branch is asked about only for its own changes.** For a worktree
+  on any other branch, the paths above are compared between the branch and
+  its merge base with the default branch — what the branch itself changes,
+  not what the default branch gained since. Nothing changed: pre-accepted.
+  Something changed: the session waits, with no agent, showing the diff, until
+  you confirm that commit (the agent then starts in the same worktree) or
+  refuse it (the session fails, keeping what you wrote). See
+  [sends.md](api/sends.md#starting-in-a-repository).
+
 **The confirmation.** Before a worktree session launches, the new-session flow
 asks the server (`POST /api/launch-trust`, see
 [sends.md](api/sends.md#post-apilaunch-trust)) whether the launch needs

@@ -209,6 +209,76 @@ are in one.
   them. On both macOS and Linux this is Ctrl, not Cmd. Browsers keep Ctrl-Tab
   for their own tabs, so this works in the desktop app only.
 
+## Starting a session from a GitHub repository
+
+The **Repository** tab of the new-session screen lists the repositories Delta
+already knows a clone of, and below them, under *On GitHub*, the 30
+repositories the account `gh` is logged in as pushed to most recently (its
+own, those it collaborates on and its organizations', archived ones left out).
+The GitHub list needs the GitHub CLI: without `gh`, or before `gh auth login`,
+the tab says so in its place and keeps the repositories Delta knows; the
+**Directory** tab is the other way to start. Delta checks for `gh` only once
+while it runs, so restart Delta after installing `gh` or logging in.
+
+The field at the top narrows both lists as you type, and once you stop typing
+searches GitHub too, among the account's and its organizations' repositories
+(type `owner/` and part of a name to search one owner's). When more match than
+are shown, the tab says so: type more of the name. Paste `owner/repo` or a
+GitHub URL to offer that one repository, even one outside your account's; if
+GitHub does not show it, the tab says so, and `gh auth status` tells which
+account `gh` uses. A repository with no commits yet cannot be picked, nor
+one whose name begins with a dot or a hyphen (an organization's `.github`,
+say): Delta does not start sessions in those.
+
+Picking a repository Delta knows a clone of starts in that clone.
+Picking one it has none of starts the session in a clone Delta makes in its
+home: type the first message and send, and the rest happens on its own (see
+[a session waiting for its repository](#a-session-waiting-for-its-repository)). If Claude Code does not trust the repository yet, Delta asks
+first, as it does before trusting a worktree's repository; cancelling sends
+nothing. When the repository is 500 MB or more and Delta has no clone of it, a
+line above the message box says it is large and the first setup takes a while.
+
+## Starting a session from a pull request
+
+The new-session screen's **PR** tab lists the open pull requests that ask for
+your review and the ones you opened. Pick one and send your first message: the
+session works on the pull request's branch, in a worktree of its repository.
+When you have a clone of that repository, the worktree comes from it. When you
+do not, the session starts in the repository itself, and Delta clones it into
+its home first (see
+[a session waiting for its repository](#a-session-waiting-for-its-repository)).
+For a repository of 500 MB or more, the screen says above the message box that
+the first setup takes a while.
+
+If Claude Code does not trust the repository yet, Delta asks before sending,
+and before cloning anything; **Cancel** sends nothing and keeps your message.
+Once the repository is cloned, if the pull request's branch changes agent
+configuration of its own (`.claude/`, `.mcp.json`, `CLAUDE.md`) compared with
+the default branch, the session stops before the agent starts and shows the
+changes above the message box: **Start** starts the agent on exactly the
+commit shown, and **Don't start** ends the session without starting it,
+keeping the messages you sent to it.
+
+## A session waiting for its repository
+
+A session started from a GitHub repository that Delta has no clone of yet
+waits while Delta clones it into `~/.delta/repos/<owner>/<repo>`. Meanwhile
+its card reads **Starting**, like any session on its way up, and its screen
+says *Preparing* and the repository's `owner/repo` above the message box,
+with the step git is on (*Receiving objects*, *Resolving deltas*, …) and,
+when git gives one, how far through it is. You can write to the session
+already: messages wait in the queue and are sent once the agent is up. When
+the clone is done the session starts as any other does: Delta cuts its
+worktree off the clone and launches the agent. The notice stays, at the
+clone's last step, until the agent is running, and then goes.
+
+If the clone fails — no network, no access to the repository — the session
+shows why it never started, with **Remove** and, in the window that started
+it, **Retry**, which starts it from the repository again with its first
+message. Closing the session while it waits cancels it the same way. If Delta
+quits while it clones, the session is marked as never started the next time
+Delta starts; starting a session from the repository again clones it again.
+
 ## Removing sessions
 
 A closed session's **Remove** (in its card's menu) takes it off the list for

@@ -79,6 +79,23 @@ export const queryKeys = {
   pullRequests: (lens: 'reviewer' | 'author') =>
     ['pull-requests', lens] as const,
   /**
+   * The account's recent GitHub repositories
+   * (`GET /api/github/repositories`) for the Repository tab.
+   */
+  githubRepositories: ['github-repositories'] as const,
+  /**
+   * A GitHub repository search (`GET /api/github/repositories/search`), keyed
+   * by the text searched for.
+   */
+  githubRepositorySearch: (text: string) =>
+    ['github-repositories', 'search', text] as const,
+  /**
+   * A GitHub repository looked up by name
+   * (`GET /api/github/repositories/lookup`), keyed by the text looked up.
+   */
+  githubRepositoryLookup: (repository: string) =>
+    ['github-repositories', 'lookup', repository] as const,
+  /**
    * Whether a selected directory is a git repository (`GET /api/workdir/git`),
    * keyed by the queried path so each selection caches independently.
    */

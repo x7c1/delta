@@ -227,6 +227,25 @@ const WORKTREE_UNRECOVERABLE_CODE: &str = "worktree_unrecoverable";
 /// commit, so no worktree can be cut from it. Nothing was created or cloned.
 const REPOSITORY_HAS_NO_DEFAULT_BRANCH_CODE: &str = "repository_has_no_default_branch";
 
+/// Stable machine-readable code for a repository looked up on GitHub that
+/// GitHub does not show this account (it does not exist, or the account cannot
+/// see it). The Repository tab says so and suggests checking `gh`'s access.
+const GITHUB_REPOSITORY_NOT_FOUND_CODE: &str = "github_repository_not_found";
+
+/// Stable machine-readable code for a new session started from a repository
+/// Claude Code does not trust yet, sent without the user's confirmation of it.
+/// Nothing is created or cloned; the page asks the user (`POST
+/// /api/launch-trust` reports the repository untrusted) and sends again with
+/// `repository_trust_confirmed`.
+const REPOSITORY_NEEDS_TRUST_CODE: &str = "repository_needs_trust";
+
+/// Stable machine-readable code for a confirmation or refusal of a branch's
+/// agent settings aimed at a session that is not waiting for one (it never
+/// was, or its launch went on or ended meanwhile), or a confirmation naming
+/// another commit than the one shown. The page refetches the session list,
+/// which says what the session waits for now.
+const AGENT_SETTINGS_NOT_AWAITED_CODE: &str = "agent_settings_not_awaited";
+
 /// An error rendered as an HTTP response.
 ///
 /// This is the single place that maps failures onto status codes, keeping the
@@ -401,10 +420,12 @@ impl IntoResponse for ApiError {
                     Error::CloneDestinationExists(_) => {
                         (StatusCode::CONFLICT, Some(CLONE_DEST_EXISTS_CODE))
                     }
-                    // An owner/name that cannot be one path component. The click
-                    // site never produces one (these come from gh's own PR rows),
-                    // so this only fires against a hand-crafted request: `400`
-                    // with no code, since no UI branches on it.
+                    // An owner/name that cannot be one path component, or text
+                    // given to the GitHub repository lookup that names no
+                    // repository. The PR rows never produce one (they come from
+                    // gh's own rows), and the Repository tab shows any failed
+                    // lookup alike: `400` with no code, since no UI branches on
+                    // it.
                     Error::InvalidRepositoryRef(_) => (StatusCode::BAD_REQUEST, None),
                     // Something that is not a git workspace occupies the path
                     // Delta's own clone of a repository takes: a conflict with
@@ -412,6 +433,12 @@ impl IntoResponse for ApiError {
                     // A new session started from that repository meets it; no
                     // UI branches on it yet, so no code.
                     Error::DeltaCloneNotAGitWorkspace(_) => (StatusCode::CONFLICT, None),
+                    // A repository GitHub does not show this account: nothing
+                    // to find, with a code so the page tells it from a failure.
+                    Error::GithubRepositoryNotFound(_) => (
+                        StatusCode::NOT_FOUND,
+                        Some(GITHUB_REPOSITORY_NOT_FOUND_CODE),
+                    ),
                     // A repository with no commit gives no worktree: a conflict
                     // with the state of the repository, refused before anything
                     // is created, with a stable code so the page can say so.
@@ -419,6 +446,19 @@ impl IntoResponse for ApiError {
                         StatusCode::CONFLICT,
                         Some(REPOSITORY_HAS_NO_DEFAULT_BRANCH_CODE),
                     ),
+                    // A repository the user has not trusted yet, sent without
+                    // their confirmation: a conflict with the state of Claude
+                    // Code's trust, refused before anything is created, with a
+                    // stable code so the page asks and sends again.
+                    Error::RepositoryNeedsTrust(_) => {
+                        (StatusCode::CONFLICT, Some(REPOSITORY_NEEDS_TRUST_CODE))
+                    }
+                    // A confirmation or refusal the session's state no longer
+                    // takes: a conflict, with a stable code so the page
+                    // refetches what the session waits for now.
+                    Error::AgentSettingsNotAwaited(_) => {
+                        (StatusCode::CONFLICT, Some(AGENT_SETTINGS_NOT_AWAITED_CODE))
+                    }
                     // A remote branch/ref name git could parse as a flag (leading
                     // `-`) or carrying whitespace/control chars. The picker never
                     // produces one (names come from git's own branch listing), so
@@ -630,6 +670,27 @@ mod tests {
         assert_eq!(resume_code.as_deref(), Some("resume_unavailable"));
     }
 
+    /// An untrusted repository sent without confirmation, and a confirmation
+    /// of a branch's agent settings the session no longer takes, are
+    /// conflicts with their own codes, so the page knows to ask the user, or
+    /// to refetch what the session waits for.
+    #[tokio::test]
+    async fn the_trust_conflicts_render_with_their_codes() {
+        let (status, code) = rendered(delta_usecase::Error::RepositoryNeedsTrust(
+            "x7c1/delta".into(),
+        ))
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(code.as_deref(), Some("repository_needs_trust"));
+
+        let (status, code) = rendered(delta_usecase::Error::AgentSettingsNotAwaited(
+            "nothing awaited".into(),
+        ))
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(code.as_deref(), Some("agent_settings_not_awaited"));
+    }
+
     /// A removal aimed at an open session is a conflict with current state:
     /// `409` with its own stable `session_open` code, kept apart from
     /// `session_spawning` so a client can tell "close it first" from "wait for
@@ -697,6 +758,18 @@ mod tests {
             message.contains("/w/gone") && message.contains("no branch at launch"),
             "the message names the directory and the reason, got {message:?}"
         );
+    }
+
+    /// A repository GitHub does not show this account is a not-found with its
+    /// own stable `github_repository_not_found` code.
+    #[tokio::test]
+    async fn a_repository_github_does_not_show_renders_a_not_found_with_its_own_code() {
+        let (status, code) = rendered(delta_usecase::Error::GithubRepositoryNotFound(
+            "x7c1/missing".into(),
+        ))
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(code.as_deref(), Some("github_repository_not_found"));
     }
 
     /// A new session started from a repository with no commit is a conflict

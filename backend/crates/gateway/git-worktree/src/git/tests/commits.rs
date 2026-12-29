@@ -153,3 +153,37 @@ async fn launch_commit_follows_what_the_build_checks_out() {
         "an existing local branch is checked out as it is"
     );
 }
+
+/// The merge base of a branch cut from `main` is the commit it was cut at,
+/// whatever `main` gained since; two commits with no shared history have
+/// none.
+#[tokio::test]
+async fn the_merge_base_is_where_a_branch_left_main() {
+    let (origin, _clone_parent, _clone_path, main) = origin_and_clone().await;
+    let origin_path = origin.path().to_str().unwrap();
+    git_ok(origin_path, &["checkout", "-q", "-b", "feature"]).await;
+    write_file(origin_path, "src/feature.rs", "\n").await;
+    let feature = commit_all(origin_path, "feature").await;
+    git_ok(origin_path, &["checkout", "-q", "main"]).await;
+    write_file(origin_path, "src/later.rs", "\n").await;
+    let later = commit_all(origin_path, "later on main").await;
+    git_ok(origin_path, &["checkout", "-q", "--orphan", "unrelated"]).await;
+    write_file(origin_path, "other.txt", "\n").await;
+    let unrelated = commit_all(origin_path, "unrelated").await;
+
+    let git = Git::new(Vec::new());
+    assert_eq!(
+        git.merge_base(origin_path, &feature, &later).await.unwrap(),
+        Some(main.clone())
+    );
+    assert_eq!(
+        git.merge_base(origin_path, &later, &later).await.unwrap(),
+        Some(later.clone())
+    );
+    assert_eq!(
+        git.merge_base(origin_path, &feature, &unrelated)
+            .await
+            .unwrap(),
+        None
+    );
+}

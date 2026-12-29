@@ -100,4 +100,12 @@ provider?: AgentProvider,
  * snapshot and rendered on the session card; a non-positive number is a
  * shape error (`400`), because no such pull request can exist.
  */
-pull_request_number?: number, };
+pull_request_number?: number, 
+/**
+ * Whether the user confirmed trusting `repository`, after
+ * `POST /api/launch-trust` reported it untrusted. With it, Delta records
+ * the trust for the path its clone takes before cloning; without it, a
+ * repository Claude Code does not trust is refused (`409`,
+ * `repository_needs_trust`). Only meaningful with `repository`.
+ */
+repository_trust_confirmed?: boolean, };

@@ -185,6 +185,7 @@ where
             open: state.open,
             pane_starting: state.pane_starting,
             hooks_unreachable: state.hooks_unreachable,
+            agent_settings_confirmation: state.agent_settings_confirmation,
             main_thread_id,
             threads,
             last_activity_at,

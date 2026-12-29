@@ -10,7 +10,7 @@ import {
   useStopTurnMutation,
 } from '@delta/api-client';
 import { useApiClient } from '../../data/apiContext';
-import { useLiveStore } from '../../store/liveStore';
+import { newSessionLaunchOf, useLiveStore } from '../../store/liveStore';
 import { useNotificationStore } from '../../store/notificationStore';
 import { boardNotice } from '../transcript/boardNotice';
 import { useNewSessionSend } from './useNewSessionSend';
@@ -561,18 +561,14 @@ export function SendActivityStrip({
                           onClick={() => {
                             // Re-attempt the identical launch: the same text plus
                             // the whole configuration the target retained (chosen
-                            // directory, selected launch options, provider,
-                            // worktree, PR origin). Then drop the failed chip so
-                            // only the fresh attempt shows — unless the user
+                            // directory or repository, selected launch options,
+                            // provider, worktree, PR origin). Then drop the failed
+                            // chip so only the fresh attempt shows — unless the user
                             // cancelled the retry's launch-trust confirmation,
                             // which started nothing.
                             void retrySpawn({
                               text: entry.item.text,
-                              workdir: target.workdir,
-                              launchOptionIds: target.launchOptionIds,
-                              provider: target.provider,
-                              worktree: target.worktree,
-                              pullRequestNumber: target.pullRequestNumber,
+                              ...newSessionLaunchOf(target),
                             }).then((started) => {
                               if (started) {
                                 removeSending(entry.item.id);

@@ -4,6 +4,7 @@ use delta_usecase::SessionListing;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::rest::agent_settings_confirmation::WireAgentSettingsConfirmation;
 use crate::rest::running_subagent::WireRunningSubagent;
 use crate::rest::turn::WireTurn;
 use crate::session::WireSession;
@@ -34,6 +35,12 @@ pub struct WireSessionListItem {
     /// resumes it with fresh settings). Always `false` for a session that is
     /// not open.
     pub hooks_unreachable: bool,
+    /// What the session waits for the user to confirm before its agent
+    /// starts, while it waits (it is `spawning` then): the agent settings its
+    /// branch changes, in a worktree of one of Delta's own clones. The same
+    /// confirmation the `agent_settings_confirmation_required` event carried,
+    /// for a browser that missed it. `null` otherwise.
+    pub agent_settings_confirmation: Option<WireAgentSettingsConfirmation>,
     pub main_thread_id: i64,
     /// Every thread of the session — the trunk and its branches — in the shape
     /// and order `GET /api/sessions/{id}/threads` returns them (ascending id).
@@ -62,6 +69,9 @@ impl From<SessionListing> for WireSessionListItem {
             open: listing.open,
             pane_starting: listing.pane_starting,
             hooks_unreachable: listing.hooks_unreachable,
+            agent_settings_confirmation: listing
+                .agent_settings_confirmation
+                .map(WireAgentSettingsConfirmation::from),
             main_thread_id: listing.main_thread_id.0,
             threads: listing.threads.into_iter().map(WireThread::from).collect(),
             last_activity_at: listing.last_activity_at,

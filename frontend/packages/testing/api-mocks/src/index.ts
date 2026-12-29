@@ -44,6 +44,7 @@ export {
 export { MOCK_VERSION, MOCK_NEWER_RELEASE } from './releaseFixtures';
 export {
   MOCK_DATA_DIR,
+  MOCK_DELTA_HOME,
   MOCK_WORKTREE_BASE,
   mockStorage,
   mockStorageWorktrees,
@@ -57,6 +58,10 @@ export {
   gitBranches,
 } from './workdirFixtures';
 export { mockRepositories } from './repositoryFixtures';
+export {
+  mockGithubRepositories,
+  mockLookupOnlyRepository,
+} from './githubRepositoryFixtures';
 export { mockProviders } from './providerFixtures';
 export { mockCommsFrames } from './commsFixtures';
 export { MockBoardOpsRefused, applyMockBoardOps, type MintMockBoardId } from './boardOps';

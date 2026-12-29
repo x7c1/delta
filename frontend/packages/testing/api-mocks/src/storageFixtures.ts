@@ -1,8 +1,14 @@
 import type { StorageResponse, StorageWorktree } from '@delta/wire-gen';
 import { MOCK_VERSION } from './releaseFixtures';
 
+/**
+ * Delta's home in the mock: where Delta keeps its own clones
+ * (`<home>/repos/<owner>/<repo>`) and, by default, the worktrees.
+ */
+export const MOCK_DELTA_HOME = '/home/u/.delta';
+
 /** The worktree base the mock `GET /api/storage` reports. */
-export const MOCK_WORKTREE_BASE = '/home/u/.delta/worktrees';
+export const MOCK_WORKTREE_BASE = `${MOCK_DELTA_HOME}/worktrees`;
 
 /** The repository every mock worktree under {@link MOCK_WORKTREE_BASE} is cut from. */
 const MOCK_WORKTREE_REPO = '/home/u/src/delta';

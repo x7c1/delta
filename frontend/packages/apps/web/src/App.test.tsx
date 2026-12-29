@@ -171,7 +171,11 @@ describe('App crash', () => {
     crashing.clear();
     const next = launch();
     await userEvent.click(await screen.findByTestId('launch-trust-accept'));
-    await expect(next).resolves.toEqual({ proceed: true, confirmedCommit: 'abc123' });
+    await expect(next).resolves.toEqual({
+      proceed: true,
+      confirmedCommit: 'abc123',
+      repositoryTrustConfirmed: false,
+    });
     expect(screen.queryByTestId('region-notice')).not.toBeInTheDocument();
   });
 });

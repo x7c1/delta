@@ -1,5 +1,6 @@
 import { http, HttpResponse, type RequestHandler } from 'msw';
 import type {
+  ConfirmAgentSettingsRequest,
   MessagesResponse,
   RemoveSessionResponse,
   SendsResponse,
@@ -79,6 +80,25 @@ export function resumeUnavailableResponse() {
 export const MOCK_CLOSED_WHILE_STARTING_REASON = 'closed while starting';
 
 /**
+ * The `reason` the mock reports when the user refuses the agent settings of
+ * `branch`, worded as the server words it.
+ */
+function agentSettingsRefusedReason(branch: string): string {
+  return `the session was not started: the changes branch ${branch} makes to the agent settings were refused`;
+}
+
+/** The server's answer to an agent-settings answer nothing waits for. */
+function agentSettingsNotAwaited() {
+  return HttpResponse.json(
+    {
+      error: 'the session is not waiting for its branch’s agent settings to be confirmed',
+      code: 'agent_settings_not_awaited',
+    },
+    { status: 409 },
+  );
+}
+
+/**
  * The session routes: the cursor-paginated list, the lifecycle (spawn, open,
  * close, remove), a session's threads, sends and messages, and the permission
  * and question answers.
@@ -107,6 +127,7 @@ export function sessionHandlers({
         // The mock never restarts, so no session is ever a re-adopted pane
         // whose hooks stopped arriving.
         hooks_unreachable: false,
+        agent_settings_confirmation: entry.agentSettingsConfirmation ?? null,
         main_thread_id: entry.mainThreadId,
         // The same array the threads route below returns: the list carries
         // each session's threads in that route's shape and order.
@@ -123,7 +144,9 @@ export function sessionHandlers({
       // (the backend reads it off the in-flight spawn), so a just-started
       // session leads the list before anything binds to it.
       const live = (item: (typeof items)[number]) =>
-        item.open || item.session.status === 'spawning';
+        item.open ||
+        item.session.status === 'spawning' ||
+        item.session.status === 'preparing';
       // As the backend orders them: live sessions in creation order, newest
       // first; closed sessions most-recently-active first, keyed on last
       // activity falling back to the session's own created_at, with created_at
@@ -204,10 +227,16 @@ export function sessionHandlers({
       // cancellation is reported as a `spawn_failed` carrying the reason (see
       // `MockApi.onServerEvent` for why the mock emits it rather than only
       // mutating the store).
-      if (entry.session.status === 'spawning') {
+      // A session still waiting for its repository's clone is starting too, and
+      // closing it cancels it the same way (the mock has no clone to stop).
+      if (
+        entry.session.status === 'spawning' ||
+        entry.session.status === 'preparing'
+      ) {
         entry.session.status = 'failed';
         entry.session.failure_reason = MOCK_CLOSED_WHILE_STARTING_REASON;
         entry.spawning = false;
+        entry.awaitedRepository = undefined;
         emitServerEvent({
           kind: 'spawn_failed',
           session_id: entry.session.id,
@@ -219,6 +248,43 @@ export function sessionHandlers({
         return new HttpResponse(null, { status: 204 });
       }
       entry.open = false;
+      return new HttpResponse(null, { status: 204 });
+    }),
+
+    // Answer the agent settings a starting session in a repository waits on.
+    // The real server launches the session on a confirmation of the commit it
+    // showed, and fails it on a refusal; anything else — a session waiting for
+    // nothing, or for another commit — is `409 agent_settings_not_awaited`. The
+    // mock has no launch to go on with: a confirmation only clears the
+    // question, and the launch ends as a scenario scripts it.
+    http.post('*/api/sessions/:id/agent-settings/confirm', async ({ params, request }) => {
+      const entry = store.sessions.find((s) => s.session.id === params.id);
+      if (!entry) {
+        return HttpResponse.json({ error: 'unknown session' }, { status: 404 });
+      }
+      const body = (await request.json()) as ConfirmAgentSettingsRequest;
+      if (entry.agentSettingsConfirmation?.commit !== body?.commit) {
+        return agentSettingsNotAwaited();
+      }
+      entry.agentSettingsConfirmation = undefined;
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post('*/api/sessions/:id/agent-settings/refuse', ({ params }) => {
+      const entry = store.sessions.find((s) => s.session.id === params.id);
+      if (!entry) {
+        return HttpResponse.json({ error: 'unknown session' }, { status: 404 });
+      }
+      if (entry.agentSettingsConfirmation === undefined) {
+        return agentSettingsNotAwaited();
+      }
+      emitServerEvent({
+        kind: 'spawn_failed',
+        session_id: entry.session.id,
+        reason: agentSettingsRefusedReason(
+          entry.agentSettingsConfirmation.branch,
+        ),
+        cancelled: false,
+      });
       return new HttpResponse(null, { status: 204 });
     }),
 
@@ -285,6 +351,9 @@ export function sessionHandlers({
       if (!entry) {
         return HttpResponse.json({ error: 'unknown session' }, { status: 404 });
       }
+      // Only a launch in flight is refused: a session still waiting for its
+      // repository's clone (`preparing`) has launched nothing, so the server
+      // stops its wait and removes it like a closed one.
       if (entry.session.status === 'spawning') {
         return HttpResponse.json(
           { error: 'session is still starting', code: 'session_spawning' },

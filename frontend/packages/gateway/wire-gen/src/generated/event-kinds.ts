@@ -20,6 +20,7 @@ export const EVENT_KINDS = [
   'permission_resolved',
   'spawn_pane_ready',
   'spawn_failed',
+  'agent_settings_confirmation_required',
   'preparation_progress',
   'assistant_streaming',
   'subagent_started',

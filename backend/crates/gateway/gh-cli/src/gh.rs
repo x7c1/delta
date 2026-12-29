@@ -5,10 +5,14 @@ use delta_time::Date;
 use tokio::process::Command;
 use tokio::sync::OnceCell;
 
-use delta_usecase::{CloneProgress, GhCli, PullRequest, PullRequestLens};
+use delta_usecase::{
+    CloneProgress, GhCli, GithubRepository, GithubRepositoryPage, PullRequest, PullRequestLens,
+    RepositoryRef,
+};
 
 use crate::error::Error;
 use crate::parse::parse_search_response;
+use crate::repositories::{GhGraphql, GithubRepositories};
 
 mod clone_repo;
 
@@ -33,6 +37,10 @@ const PR_FRESHNESS_DAYS: i64 = 365;
 /// `query` parameter, which carries the GraphQL document itself; a
 /// reused name makes gh reject the call with "unexpected override
 /// existing field".
+///
+/// `repository { diskUsage }` is the base repository's size in kilobytes,
+/// which the PR tab uses to warn that cloning a large repository takes a
+/// while.
 const SEARCH_GRAPHQL: &str = r#"
 query($q: String!, $first: Int!) {
   search(query: $q, type: ISSUE, first: $first) {
@@ -46,7 +54,7 @@ query($q: String!, $first: Int!) {
         updatedAt
         headRefName
         author { login }
-        repository { nameWithOwner }
+        repository { nameWithOwner diskUsage }
         headRepository { nameWithOwner }
       }
     }
@@ -54,14 +62,17 @@ query($q: String!, $first: Int!) {
 }
 "#;
 
-/// Drives the `gh` CLI for the new-session PR tab.
+/// Drives the `gh` CLI for the new-session PR and Repository tabs and for
+/// Delta's clones.
 ///
 /// `is_authenticated` shells out to `gh auth status` on the first call
 /// and caches the result for the rest of the server's lifetime — once
 /// the host is set up the answer effectively does not change, and the
 /// PR tab opens cheaply on a host with `gh` configured. Per-lens
 /// search calls are not cached here (the use case owns that
-/// memoisation).
+/// memoisation); the Repository tab's searches are, by
+/// `GithubRepositories` (`repositories.rs`), which also remembers the
+/// account they are scoped to.
 #[derive(Debug)]
 pub struct Gh {
     /// Memoises the `gh auth status` answer. Async-locked so a
@@ -71,6 +82,9 @@ pub struct Gh {
     /// inherited environment (the server configuration's `child_env`). `gh`
     /// itself is also looked up on this `PATH` when it carries one.
     env: Vec<(String, String)>,
+    /// The Repository tab's queries, run through `gh api graphql` with the
+    /// same environment.
+    repositories: GithubRepositories<GhGraphql>,
 }
 
 impl Gh {
@@ -80,6 +94,7 @@ impl Gh {
     pub fn new(env: Vec<(String, String)>) -> Self {
         Self {
             auth_status: OnceCell::new(),
+            repositories: GithubRepositories::new(GhGraphql::new(env.clone())),
             env,
         }
     }
@@ -157,6 +172,24 @@ impl GhCli for Gh {
             .into());
         }
         parse_search_response(&output.stdout).map_err(Into::into)
+    }
+
+    async fn recent_repositories(&self) -> delta_usecase::Result<GithubRepositoryPage> {
+        self.repositories.recent().await.map_err(Into::into)
+    }
+
+    async fn search_repositories(&self, text: &str) -> delta_usecase::Result<GithubRepositoryPage> {
+        self.repositories.search(text).await.map_err(Into::into)
+    }
+
+    async fn lookup_repository(
+        &self,
+        repository: &RepositoryRef,
+    ) -> delta_usecase::Result<Option<GithubRepository>> {
+        self.repositories
+            .lookup(repository)
+            .await
+            .map_err(Into::into)
     }
 
     async fn default_branch(
@@ -255,6 +288,16 @@ mod tests {
         );
         let args: Vec<_> = command.as_std().get_args().collect();
         assert_eq!(args, ["auth", "status"]);
+    }
+
+    #[test]
+    fn the_search_asks_for_the_base_repository_size() {
+        // The parser reads `repository.diskUsage`; the query has to ask for
+        // it on the base repository, or every row's size is unknown.
+        assert!(
+            SEARCH_GRAPHQL.contains("repository { nameWithOwner diskUsage }"),
+            "{SEARCH_GRAPHQL}"
+        );
     }
 
     /// A fixed reference date used across the query-builder tests so

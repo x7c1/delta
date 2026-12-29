@@ -220,6 +220,11 @@ pub trait GitWorktree: Send + Sync {
     /// diff driver or textconv filter). Read from git objects only.
     async fn file_diff(&self, repo_root: &str, from: &str, to: &str, path: &str) -> Result<String>;
 
+    /// The best common ancestor of commits `a` and `b` in the repository at
+    /// `repo_root` (`git merge-base`), or `None` when the two share no
+    /// history. Read from git objects only; no fetch.
+    async fn merge_base(&self, repo_root: &str, a: &str, b: &str) -> Result<Option<String>>;
+
     /// Remove the linked worktree at `path` from the repository at
     /// `repo_root`, **only if it holds no work**.
     ///
@@ -408,6 +413,10 @@ impl GitWorktree for Box<dyn GitWorktree> {
 
     async fn file_diff(&self, repo_root: &str, from: &str, to: &str, path: &str) -> Result<String> {
         (**self).file_diff(repo_root, from, to, path).await
+    }
+
+    async fn merge_base(&self, repo_root: &str, a: &str, b: &str) -> Result<Option<String>> {
+        (**self).merge_base(repo_root, a, b).await
     }
 
     async fn remove_worktree(&self, repo_root: &str, path: &str) -> Result<WorktreeRemoval> {

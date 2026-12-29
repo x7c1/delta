@@ -11,7 +11,7 @@ import { createStreamingSlice } from './live/streamingSlice';
 import { createSubagentsSlice } from './live/subagentsSlice';
 import { createStatusSlice } from './live/statusSlice';
 import { createTurnLifecycleSlice } from './live/turnLifecycleSlice';
-import { createClonesSlice } from './live/clonesSlice';
+import { createPreparationSlice } from './live/preparationSlice';
 import { createEventsSlice } from './live/eventReducers';
 
 /**
@@ -56,8 +56,11 @@ export type {
   SendingItem,
   LocalSend,
   NewSessionLaunch,
+  NewSessionStart,
 } from './live/sendsSlice';
 export type { SpawnItem } from './live/spawnsSlice';
+export type { PreparationProgress } from './live/preparationSlice';
+export { newSessionLaunchOf } from './live/sendsSlice';
 export { reportUnwatchedSpawnFailure } from './live/spawnsSlice';
 export type { StreamingMessage } from './live/streamingSlice';
 export type { SubagentActivity } from './live/subagentsSlice';
@@ -85,6 +88,6 @@ export const useLiveStore = create<LiveState>()((...args) => ({
   ...createSubagentsSlice(...args),
   ...createStatusSlice(...args),
   ...createTurnLifecycleSlice(...args),
-  ...createClonesSlice(...args),
+  ...createPreparationSlice(...args),
   ...createEventsSlice(...args),
 }));

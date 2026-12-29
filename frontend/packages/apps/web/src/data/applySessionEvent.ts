@@ -42,7 +42,8 @@ import { useNotificationStore } from '../store/notificationStore';
  *   and open flag stay in sync. `spawn_pane_ready` invalidates the list too:
  *   the row reads `spawning` on both sides of it, but its `pane_starting` flag
  *   — the browser's only durable record that the launch's pane can be attached
- *   to — flips with it. These are rare and refetch at once through
+ *   to — flips with it; so does `agent_settings_confirmation_required`, whose
+ *   confirmation the row carries. These are rare and refetch at once through
  *   `invalidateSessions` (the workspace's focus reconciliation reads
  *   `isFetching` right after them), which also runs any coalesced refetch
  *   still waiting.
@@ -356,6 +357,13 @@ export function applySessionEvent(
       // arrives later via the normal transcript sync (a `transcript_updated` /
       // turn-end refetch), which is what supersedes the preview.
       break;
+    case 'preparation_progress':
+      // How far a preparing session's clone has got. The store holds the latest
+      // frame (above), which the session screen reads; nothing REST moved. The
+      // row stays `preparing` until the launch starts, and the server announces
+      // no event at that moment: the next lifecycle refetch (`spawn_pane_ready`,
+      // `session_registered`, `spawn_failed`) is what shows the session moved on.
+      break;
     case 'spawn_pane_ready':
       // The starting session's pane came up, which its row reports
       // (`pane_starting`) — that is what lets the workspace attach the embedded
@@ -363,6 +371,14 @@ export function applySessionEvent(
       // carrier of the fact, so refetch the list; the event itself is a
       // one-shot nudge, never replayed, and a browser that missed it (a reload
       // mid-launch, a second tab) learns the same thing from its own fetch.
+      invalidateSessions(queryClient);
+      break;
+    case 'agent_settings_confirmation_required':
+      // A session started in a repository waits for the user to confirm its
+      // branch's own agent settings. Its row carries the confirmation
+      // (`agent_settings_confirmation`), which the session screen shows, so
+      // refetch the list rather than keep a second copy of it from the event:
+      // a browser that missed the event learns the same from its own fetch.
       invalidateSessions(queryClient);
       break;
     case 'spawn_failed':
@@ -423,8 +439,6 @@ export function applySessionEvent(
       // unconditionally — even for a failure, and even when this browser never
       // asked for the clone: `has_local_clone` is a fact about the filesystem,
       // and another tab (or another window) may have been the one to change it.
-      // Whether this browser *acts* on the completion is the clone slice's
-      // decision, made from the active intent, not this refetch's.
       invalidateRepositoriesAndPullRequests(queryClient);
       break;
   }
