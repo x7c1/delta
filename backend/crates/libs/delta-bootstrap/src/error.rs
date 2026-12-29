@@ -44,6 +44,14 @@ pub enum Error {
     /// shipped options present.
     #[error("failed to reconcile built-in launch options at boot")]
     BuiltinLaunchOptions(#[source] delta_usecase::Error),
+
+    /// The boot-time sweep of interrupted preparations failed: the sessions the
+    /// previous process left waiting for a repository's clone could not be
+    /// marked `failed`. Fatal at startup for the same reason as the reconciles
+    /// above — it is a plain write against a store just opened — and carrying
+    /// on would list those sessions as preparing with nothing behind them.
+    #[error("failed to fail the interrupted preparations at boot")]
+    InterruptedPreparations(#[source] delta_usecase::Error),
 }
 
 /// Convenience result alias for this crate.

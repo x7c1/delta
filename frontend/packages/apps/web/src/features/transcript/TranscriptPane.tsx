@@ -321,15 +321,16 @@ export function TranscriptPane({
   // scroll effect brings that child's chip — where the branch sprouts — into
   // view instead of jumping to the bottom of a possibly long parent.
   const scrollToChildRef = useRef<ThreadId | null>(null);
-  const { bodyRef, stickRef, lastContentLength } = useStickToBottom({
-    activeThread,
-    newSession,
-    messages,
-    pendingCount,
-    streaming,
-    scrollToChildRef,
-    setHoveredBranchTitle,
-  });
+  const { bodyRef, stickRef, lastContentLength, revealTail, restick } =
+    useStickToBottom({
+      activeThread,
+      newSession,
+      messages,
+      pendingCount,
+      streaming,
+      scrollToChildRef,
+      setHoveredBranchTitle,
+    });
 
   // `timelineExpanded` flips the entire top-row layout — not just the
   // timeline card's own collapsed/expanded chrome:
@@ -652,11 +653,12 @@ export function TranscriptPane({
   // fresh object every render) stops it from re-running — and rewriting the
   // body's `scrollTop` while stick is armed — on every unrelated render.
   const hasBottomOverlay = bottomContent != null;
-  const { bottomOverlayRef, bottomReserve } = useBottomOverlayReserve({
-    hasBottomOverlay,
-    bodyRef,
-    stickRef,
-  });
+  const { bottomOverlayRef, bottomReserve, bottomScrollPadding } =
+    useBottomOverlayReserve({
+      hasBottomOverlay,
+      bodyRef,
+      stickRef,
+    });
   const {
     breadcrumbOverlayRef,
     rightClusterOverlayRef,
@@ -771,6 +773,9 @@ export function TranscriptPane({
             bottomReserve !== null
               ? `${bottomReserve}px`
               : 'var(--delta-composer-body-reserve)',
+          ...(bottomScrollPadding !== null
+            ? { scrollPaddingBottom: `${bottomScrollPadding}px` }
+            : {}),
           ...(topRegionReserve !== null
             ? ({
                 '--delta-top-region-reserve': `${topRegionReserve}px`,
@@ -914,6 +919,8 @@ export function TranscriptPane({
           spawning={spawning}
           providerHasTerminal={providerHasTerminal}
           providerHasAllowForSession={providerHasAllowForSession}
+          onAppear={revealTail}
+          onResize={restick}
         />
       </Panel>
     </ComposerDraftTargetProvider>

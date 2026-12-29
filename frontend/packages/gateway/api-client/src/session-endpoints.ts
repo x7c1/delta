@@ -1,6 +1,7 @@
 import type { SessionId, ThreadId } from '@delta/model';
 import type {
   MessagesResponse,
+  RemoveSessionResponse,
   SendsResponse,
   SessionsResponse,
   ThreadsResponse,
@@ -55,17 +56,19 @@ export class SessionEndpoints extends ApiTransport {
   }
 
   /**
-   * `DELETE /api/sessions/{id}` — remove a closed session from Delta (204).
+   * `DELETE /api/sessions/{id}` — remove a closed session from Delta.
    *
-   * Deletes the session's rows, and the git worktree and `delta-<id>` branch
-   * Delta created for it when they hold no work; the agent's own transcript and
-   * state files stay. Refused with a `409` — an
+   * Deletes the session's rows, the git worktree and `delta-<id>` branch Delta
+   * created for it when they hold no work, and Delta's own clone it worked
+   * from when no session uses it any more and it holds no work; the agent's
+   * own transcript and state files stay. Answers what was removed and what was
+   * kept, with why. Refused with a `409` — an
    * {@link ApiError} carrying `session_open` or `session_spawning` — while the
    * session is open or still starting; the navigator offers the action only on
    * a closed card, so that only answers a stale one.
    */
-  deleteSession(sessionId: SessionId): Promise<void> {
-    return this.requestNoContent(
+  deleteSession(sessionId: SessionId): Promise<RemoveSessionResponse> {
+    return this.request<RemoveSessionResponse>(
       `/api/sessions/${encodeURIComponent(sessionId)}`,
       { method: 'DELETE' },
     );

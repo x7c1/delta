@@ -12,6 +12,7 @@ import {
 import type { SessionId, ThreadId } from '@delta/model';
 import type {
   MessagesResponse,
+  RemoveSessionResponse,
   SendRequest,
   SendResponse,
   SendsResponse,
@@ -262,7 +263,7 @@ export function useCloseSessionMutation(
  */
 export function useDeleteSessionMutation(
   client: ApiClient,
-): UseMutationResult<void, Error, SessionId> {
+): UseMutationResult<RemoveSessionResponse, Error, SessionId> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (sessionId: SessionId) => client.deleteSession(sessionId),

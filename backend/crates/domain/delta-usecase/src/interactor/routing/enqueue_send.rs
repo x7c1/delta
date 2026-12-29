@@ -13,6 +13,8 @@ use crate::interactor::Interactor;
 use crate::ports::{GitWorktree, SessionEvent, SessionStore, TmuxDriver, Transcript, Workspace};
 use crate::send_target::SendTarget;
 
+use super::new_session_from_repository::RepositoryLaunch;
+
 impl<T, X, S, W, G> Interactor<T, X, S, W, G>
 where
     T: TmuxDriver + 'static,
@@ -36,6 +38,10 @@ where
     ///   there: the session row (status `spawning`), its `main` thread, and
     ///   the `send` row are all written *before* `claude` launches, so the
     ///   returned [`Send`] carries real ids.
+    /// - [`SendTarget::NewSessionFromRepository`] — the same, in a worktree of
+    ///   Delta's clone of a repository; when the clone is not there yet, the
+    ///   session is accepted as `preparing` and launched once Delta has cloned
+    ///   it (see `enqueue_new_session_from_repository`).
     ///
     /// Returns the created send plus any [`SessionEvent`]s the enqueue
     /// produced; the transport broadcasts them.
@@ -97,6 +103,25 @@ where
                 let send = spawn
                     .first_send
                     .expect("spawn_fresh enqueues a send when a first prompt is given");
+                Ok((send, Vec::new()))
+            }
+            SendTarget::NewSessionFromRepository {
+                repository,
+                launch_option_ids,
+                worktree,
+                provider,
+                pull_request_number,
+            } => {
+                // `locator_quote` is dropped, as for `NewSession`.
+                let launch = RepositoryLaunch {
+                    launch_option_ids,
+                    worktree,
+                    provider,
+                    pull_request_number,
+                };
+                let send = self
+                    .enqueue_new_session_from_repository(repository, launch, text)
+                    .await?;
                 Ok((send, Vec::new()))
             }
         }

@@ -9,6 +9,7 @@ use super::session_page_row::SessionPageRow;
 use super::SessionStore;
 use crate::error::Result;
 use crate::ports::new_session::NewSession;
+use crate::ports::preparing_session::PreparingSession;
 use crate::ports::spawning_session::SpawningSession;
 use crate::session_page_cursor::SessionPageCursor;
 
@@ -40,6 +41,28 @@ pub trait SessionRecordStore: Send + Sync {
         spawning: SpawningSession<'_>,
     ) -> Result<(Session, ThreadId)>;
 
+    /// Insert a brand-new session row that waits for its repository's clone,
+    /// plus its `main` thread: the row reads
+    /// [`SessionStatus::Preparing`] and records the repository it waits for. Like
+    /// [`Self::insert_spawning_session`], an existing row with the same id is
+    /// an error.
+    async fn insert_preparing_session(
+        &self,
+        preparing: PreparingSession<'_>,
+    ) -> Result<(Session, ThreadId)>;
+
+    /// Turn a preparing session into a launching one, now that its clone is
+    /// ready: write the launch's spawn-time snapshot (the same columns
+    /// [`Self::insert_spawning_session`] writes) over the placeholders the
+    /// preparing row held, and forget the repository it waited for, so the
+    /// row reads `spawning`. A no-op for a row that is not preparing.
+    async fn launch_prepared_session(&self, spawning: SpawningSession<'_>) -> Result<()>;
+
+    /// Mark every preparing session `failed` with `reason`, returning their
+    /// ids: the boot-time sweep of the sessions a previous process left
+    /// waiting for a clone it no longer runs. Their sends are kept.
+    async fn fail_interrupted_preparations(&self, reason: &str) -> Result<Vec<SessionId>>;
+
     /// Record the provider-minted conversation identifiers for a session: the
     /// `provider_session_id` and `provider_thread_id` a structured provider
     /// (e.g. Codex) returns from its launch/`thread/start` call. Overwrites
@@ -69,10 +92,10 @@ pub trait SessionRecordStore: Send + Sync {
     /// marked, not deleted (see [`Self::mark_session_failed`]).
     async fn delete_session(&self, id: &SessionId) -> Result<()>;
 
-    /// Mark a still-`spawning` session `failed` — its launch ended without ever
-    /// binding — and record `reason`, the text that says why, when Delta could
-    /// name one. A no-op for any other status, so a stale reap can never flip an
-    /// already-active session.
+    /// Mark a still-`spawning` (or still-preparing) session `failed` — its
+    /// launch ended without ever binding — and record `reason`, the text that
+    /// says why, when Delta could name one. A no-op for any other status, so a
+    /// stale reap can never flip an already-active session.
     ///
     /// The row and everything hanging off it are KEPT — see
     /// [`SessionStatus::Failed`].
@@ -177,6 +200,21 @@ impl SessionRecordStore for Box<dyn SessionStore> {
         spawning: SpawningSession<'_>,
     ) -> Result<(Session, ThreadId)> {
         (**self).insert_spawning_session(spawning).await
+    }
+
+    async fn insert_preparing_session(
+        &self,
+        preparing: PreparingSession<'_>,
+    ) -> Result<(Session, ThreadId)> {
+        (**self).insert_preparing_session(preparing).await
+    }
+
+    async fn launch_prepared_session(&self, spawning: SpawningSession<'_>) -> Result<()> {
+        (**self).launch_prepared_session(spawning).await
+    }
+
+    async fn fail_interrupted_preparations(&self, reason: &str) -> Result<Vec<SessionId>> {
+        (**self).fail_interrupted_preparations(reason).await
     }
 
     async fn set_provider_ids(

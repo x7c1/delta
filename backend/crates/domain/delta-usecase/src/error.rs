@@ -205,6 +205,21 @@ pub enum Error {
     #[error("invalid repository reference: {0}")]
     InvalidRepositoryRef(String),
 
+    /// The path Delta's clone of a repository takes in Delta's home
+    /// (`<home>/repos/<owner>/<repo>`) is occupied by something that is not a
+    /// git workspace (no `.git` under it), so it is neither a clone Delta can
+    /// use nor a free place to clone into. Surfaced as `409`: a conflict with
+    /// the state of the filesystem, which only the user can clear.
+    #[error("not a git workspace where Delta's clone belongs: {0}")]
+    DeltaCloneNotAGitWorkspace(String),
+
+    /// A new session was asked to start from a repository (`owner/repo`, the
+    /// payload) that has no default branch: it has no commit yet, so no
+    /// worktree can be cut from a clone of it. Refused as `409` with a stable
+    /// code before anything is created or cloned.
+    #[error("{0} has no default branch (it has no commit yet), so no session can start in it")]
+    RepositoryHasNoDefaultBranch(String),
+
     /// A worktree request named a remote branch/ref whose short name git could
     /// mistake for a flag or that carries characters an argument must not: blank,
     /// beginning with `-`, or containing whitespace, an ASCII control character,

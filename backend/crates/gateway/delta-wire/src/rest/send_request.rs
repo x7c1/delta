@@ -6,8 +6,10 @@ use serde::Deserialize;
 use ts_rs::TS;
 
 use crate::agent_provider::WireAgentProvider;
+use crate::rest::repository_ref::WireRepositoryRef;
 use crate::rest::send_target_error::SendTargetError;
 use crate::rest::worktree_spec::WireWorktreeSpec;
+use crate::rest::worktree_start_point::WireWorktreeStartPoint;
 
 /// Request body for `POST /api/sends`.
 ///
@@ -52,14 +54,24 @@ pub struct WireCreateSendRequest {
     #[ts(optional)]
     pub locator_quote: Option<String>,
     /// The working directory a fresh session should start in — with a
-    /// `worktree`, the repository the worktree branches off. Required with
-    /// `new_session: true` (omitting it is a `400`); for a thread send the
-    /// session already has a fixed cwd, so this is ignored. Optional in the
-    /// schema only because a thread send leaves it out. The path is validated
-    /// (it must be an existing directory) before the session launches.
+    /// `worktree`, the repository the worktree branches off. With
+    /// `new_session: true` exactly one of this and `repository` is required
+    /// (both, or neither, is a `400`); for a thread send the session already
+    /// has a fixed cwd, so this is ignored. Optional in the schema only
+    /// because those sends leave it out. The path is validated (it must be an
+    /// existing directory) before the session launches.
     #[serde(default)]
     #[ts(optional)]
     pub workdir: Option<String>,
+    /// The GitHub repository a fresh session should start in, in place of a
+    /// `workdir`: the session starts in a worktree of Delta's own clone of it,
+    /// in Delta's home, which Delta makes first when it is not there (the
+    /// session is `preparing` meanwhile). With it, `worktree` may be omitted:
+    /// it defaults to a worktree off the clone's `HEAD`, its default branch.
+    /// Only meaningful with `new_session: true`.
+    #[serde(default)]
+    #[ts(optional)]
+    pub repository: Option<WireRepositoryRef>,
     /// The ids of registered launch options to apply to a fresh session's
     /// `claude` launch, in the order the user selected them. Only meaningful
     /// with `new_session: true`; for a thread send the session is already
@@ -117,22 +129,42 @@ impl WireCreateSendRequest {
                 if self.pull_request_number.is_some_and(|number| number <= 0) {
                     return Err(SendTargetError::NonPositivePullRequestNumber);
                 }
+                let launch_option_ids = self.launch_option_ids.unwrap_or_default();
+                // Omitted provider defaults to Claude, keeping the existing
+                // new-session behavior byte-identical.
+                let provider = self
+                    .provider
+                    .map(Into::into)
+                    .unwrap_or(AgentProvider::Claude);
+                let workdir = self.workdir.filter(|dir| !dir.trim().is_empty());
                 // Refused here, before the request reaches the session layer,
                 // so no row is written and nothing launches.
-                let Some(workdir) = self.workdir.filter(|dir| !dir.trim().is_empty()) else {
-                    return Err(SendTargetError::WorkdirRequired);
-                };
-                SendTarget::NewSession {
-                    workdir,
-                    launch_option_ids: self.launch_option_ids.unwrap_or_default(),
-                    worktree: self.worktree.map(Into::into),
-                    // Omitted provider defaults to Claude, keeping the existing
-                    // new-session behavior byte-identical.
-                    provider: self
-                        .provider
-                        .map(Into::into)
-                        .unwrap_or(AgentProvider::Claude),
-                    pull_request_number: self.pull_request_number,
+                match (workdir, self.repository) {
+                    (Some(_), Some(_)) => return Err(SendTargetError::WorkdirAndRepository),
+                    (None, None) => return Err(SendTargetError::WorkdirRequired),
+                    (Some(workdir), None) => SendTarget::NewSession {
+                        workdir,
+                        launch_option_ids,
+                        worktree: self.worktree.map(Into::into),
+                        provider,
+                        pull_request_number: self.pull_request_number,
+                    },
+                    (None, Some(repository)) => SendTarget::NewSessionFromRepository {
+                        repository: repository.into(),
+                        launch_option_ids,
+                        // A session in a repository always works in a worktree
+                        // of the clone; off its `HEAD`, the default branch, when
+                        // the request names no start point.
+                        worktree: self
+                            .worktree
+                            .unwrap_or(WireWorktreeSpec {
+                                start_point: WireWorktreeStartPoint::Head,
+                                confirmed_commit: None,
+                            })
+                            .into(),
+                        provider,
+                        pull_request_number: self.pull_request_number,
+                    },
                 }
             }
         };
@@ -155,6 +187,7 @@ mod tests {
             text: "hi".into(),
             locator_quote: Some("q".into()),
             workdir: None,
+            repository: None,
             launch_option_ids: None,
             worktree: None,
             provider: None,
@@ -186,6 +219,7 @@ mod tests {
             text: "branch".into(),
             locator_quote: None,
             workdir: None,
+            repository: None,
             launch_option_ids: None,
             worktree: None,
             provider: None,
@@ -204,9 +238,7 @@ mod tests {
                     "the branch roots at the parent"
                 );
             }
-            SendTarget::NewSession { .. } => {
-                panic!("a thread_id send must not be a NewSession target")
-            }
+            other => panic!("a thread_id send must be a Thread target, got {other:?}"),
         }
     }
 
@@ -220,6 +252,7 @@ mod tests {
             text: "kick off".into(),
             locator_quote: None,
             workdir: Some("/projects/app".into()),
+            repository: None,
             launch_option_ids: None,
             worktree: None,
             provider: None,
@@ -248,6 +281,7 @@ mod tests {
                 text: "kick off".into(),
                 locator_quote: None,
                 workdir: workdir.clone(),
+                repository: None,
                 launch_option_ids: None,
                 worktree: None,
                 provider: None,
@@ -272,6 +306,7 @@ mod tests {
             text: "in a project".into(),
             locator_quote: None,
             workdir: Some("/projects/app".into()),
+            repository: None,
             launch_option_ids: None,
             worktree: None,
             provider: None,
@@ -296,6 +331,7 @@ mod tests {
             text: "hi".into(),
             locator_quote: None,
             workdir: Some("/ignored".into()),
+            repository: None,
             launch_option_ids: None,
             worktree: None,
             provider: None,
@@ -322,6 +358,7 @@ mod tests {
             text: "no target".into(),
             locator_quote: None,
             workdir: None,
+            repository: None,
             launch_option_ids: None,
             worktree: None,
             provider: None,
@@ -342,6 +379,7 @@ mod tests {
             text: "both".into(),
             locator_quote: None,
             workdir: None,
+            repository: None,
             launch_option_ids: None,
             worktree: None,
             provider: None,
@@ -362,6 +400,7 @@ mod tests {
             text: "branch on new".into(),
             locator_quote: None,
             workdir: None,
+            repository: None,
             launch_option_ids: None,
             worktree: None,
             provider: None,
@@ -405,6 +444,7 @@ mod tests {
             text: "with options".into(),
             locator_quote: None,
             workdir: Some("/projects/app".into()),
+            repository: None,
             launch_option_ids: Some(vec![3, 1, 2]),
             worktree: None,
             provider: None,
@@ -445,7 +485,7 @@ mod tests {
                     WorktreeStartPoint::RemoteBranch("main".to_owned()),
                 );
             }
-            SendTarget::Thread { .. } => panic!("a new_session send must not be a Thread target"),
+            other => panic!("a new_session send with a workdir is a NewSession, got {other:?}"),
         }
     }
 
@@ -534,6 +574,7 @@ mod tests {
             text: "hi".into(),
             locator_quote: None,
             workdir: None,
+            repository: None,
             launch_option_ids: None,
             worktree: None,
             provider: None,
@@ -561,6 +602,7 @@ mod tests {
                 text: "go".into(),
                 locator_quote: None,
                 workdir: None,
+                repository: None,
                 launch_option_ids: None,
                 worktree: None,
                 provider: None,
@@ -585,6 +627,7 @@ mod tests {
             text: "hi".into(),
             locator_quote: None,
             workdir: None,
+            repository: None,
             launch_option_ids: None,
             worktree: Some(WireWorktreeSpec {
                 start_point: super::super::worktree_start_point::WireWorktreeStartPoint::Head,
@@ -601,5 +644,92 @@ mod tests {
                 branch_from: None,
             }
         ));
+    }
+
+    /// A new-session request naming `repository` and/or `workdir`.
+    fn new_session_in(
+        workdir: Option<&str>,
+        repository: Option<(&str, &str)>,
+        worktree: Option<WireWorktreeSpec>,
+    ) -> WireCreateSendRequest {
+        WireCreateSendRequest {
+            thread_id: None,
+            new_session: true,
+            semantic_parent_uuid: None,
+            text: "kick off".into(),
+            locator_quote: None,
+            workdir: workdir.map(str::to_owned),
+            repository: repository.map(|(owner, name)| WireRepositoryRef {
+                owner: owner.to_owned(),
+                name: name.to_owned(),
+            }),
+            launch_option_ids: None,
+            worktree,
+            provider: None,
+            pull_request_number: None,
+        }
+    }
+
+    /// `repository` in place of `workdir` starts a session in Delta's clone of
+    /// it, in a worktree off its `HEAD` when the request names no start point.
+    #[test]
+    fn a_repository_resolves_to_a_new_session_from_it_off_its_head() {
+        let (target, _, _) = new_session_in(None, Some(("x7c1", "delta")), None)
+            .into_target()
+            .expect("a repository start is valid");
+        let SendTarget::NewSessionFromRepository {
+            repository,
+            worktree,
+            provider,
+            ..
+        } = target
+        else {
+            panic!("got {target:?}");
+        };
+        assert_eq!(repository.slug(), "x7c1/delta");
+        assert_eq!(
+            worktree,
+            delta_usecase::WorktreeSpec::new(delta_usecase::WorktreeStartPoint::Head)
+        );
+        assert_eq!(provider, AgentProvider::Claude);
+    }
+
+    /// A start point given with `repository` is kept, so a pull request can be
+    /// started on its branch.
+    #[test]
+    fn a_repository_keeps_the_start_point_it_is_given() {
+        let worktree = WireWorktreeSpec {
+            start_point: WireWorktreeStartPoint::UseRemoteBranch {
+                name: "feature".into(),
+            },
+            confirmed_commit: None,
+        };
+        let (target, _, _) = new_session_in(None, Some(("x7c1", "delta")), Some(worktree))
+            .into_target()
+            .expect("a repository start is valid");
+        assert!(
+            matches!(
+                &target,
+                SendTarget::NewSessionFromRepository { worktree, .. }
+                    if worktree.start_point
+                        == delta_usecase::WorktreeStartPoint::UseRemoteBranch("feature".into())
+            ),
+            "got {target:?}"
+        );
+    }
+
+    /// Exactly one of `workdir` and `repository`: both, or neither, is a `400`.
+    #[test]
+    fn a_new_session_needs_exactly_one_of_workdir_and_repository() {
+        assert_eq!(
+            new_session_in(Some("/projects/app"), Some(("x7c1", "delta")), None)
+                .into_target()
+                .unwrap_err(),
+            SendTargetError::WorkdirAndRepository
+        );
+        assert_eq!(
+            new_session_in(None, None, None).into_target().unwrap_err(),
+            SendTargetError::WorkdirRequired
+        );
     }
 }

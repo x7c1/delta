@@ -21,10 +21,11 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MAIN_THREAD_ID, mockThreads } from '@delta/api-mocks';
+import { MAIN_THREAD_ID, SESSION_ID, mockThreads } from '@delta/api-mocks';
 import { ApiClient } from '@delta/api-client';
 import { ApiProvider } from '../../data/apiContext';
 import { useComposerStore } from '../../store/composerStore';
+import { useLiveStore } from '../../store/liveStore';
 import { TranscriptPane } from './TranscriptPane';
 import {
   bodyEl,
@@ -251,6 +252,161 @@ describe('TranscriptPane', () => {
 
       expect(screen.getByTestId('readonly-notice')).toBeInTheDocument();
       expect(bodyEl().style.paddingBottom).toBe('340px');
+    });
+    it('sets scroll-padding-bottom to what the overlay covers, so a control scrolled into view clears the composer', async () => {
+      renderPane();
+      const overlay = await screen.findByTestId('bottom-overlay');
+      await waitFor(() => expect(lookupObserver(overlay)).not.toBeNull());
+
+      overlay.getBoundingClientRect = () => ({ height: 120 }) as DOMRect;
+      act(() => {
+        const fire = lookupObserver(overlay)!;
+        fire([], fire as unknown as ResizeObserver);
+      });
+
+      // The overlay's height plus the inset gap, without the reading gap.
+      await waitFor(() =>
+        expect(bodyEl().style.scrollPaddingBottom).toBe('132px'),
+      );
+    });
+  });
+
+  describe('tail cards (question, permission)', () => {
+    beforeEach(installControllableResizeObserver);
+    afterEach(restoreResizeObserver);
+
+    const permissionNotice = (requestId: number) => ({
+      kind: 'permission' as const,
+      requestId,
+      toolName: 'Bash',
+      toolInput: '{"command":"ls"}',
+      dismissed: false,
+      queued: [],
+      pendingCount: 1,
+    });
+
+    /** Give the body a scroll geometry (jsdom lays nothing out). */
+    function scrollableBody(): HTMLElement {
+      const body = bodyEl();
+      Object.defineProperty(body, 'scrollHeight', {
+        configurable: true,
+        get: () => 1000,
+      });
+      Object.defineProperty(body, 'clientHeight', {
+        configurable: true,
+        get: () => 400,
+      });
+      return body;
+    }
+
+    function fireTailBlock(): void {
+      const block = screen.getByTestId('permission-notice').parentElement;
+      const fire = lookupObserver(block);
+      expect(fire).not.toBeNull();
+      act(() => fire!([], fire as unknown as ResizeObserver));
+    }
+
+    it('brings a newly arrived card into view even when a scroll event disarmed stick', async () => {
+      // A card can arrive in the same frame as the overlay shrinking, whose
+      // padding change clamps scrollTop; the scroll event of that clamp is read
+      // after the card grew the body and so disarms stick, as a user scroll
+      // away would. The card's arrival reveals it regardless.
+      renderPane();
+      await screen.findByTestId('bottom-overlay');
+      const body = scrollableBody();
+      body.scrollTop = 100;
+      fireEvent.scroll(body);
+
+      act(() =>
+        useLiveStore.setState({
+          notices: { [SESSION_ID]: [permissionNotice(7)] },
+        }),
+      );
+      await screen.findByTestId('permission-notice');
+      fireTailBlock();
+
+      expect(body.scrollTop).toBe(1000);
+    });
+
+    it('follows a card that changes size only while sticking', async () => {
+      act(() =>
+        useLiveStore.setState({
+          notices: { [SESSION_ID]: [permissionNotice(7)] },
+        }),
+      );
+      renderPane();
+      await screen.findByTestId('permission-notice');
+      const body = scrollableBody();
+      // The card was pending at mount, so its first observation only follows
+      // the tail, which the freshly mounted pane is sticking to.
+      fireTailBlock();
+      expect(body.scrollTop).toBe(1000);
+
+      // The user scrolls up to read; the card then grows (an inline error).
+      body.scrollTop = 100;
+      fireEvent.scroll(body);
+      fireTailBlock();
+
+      expect(body.scrollTop).toBe(100);
+    });
+
+    it('keeps a question card mounted while a permission card comes and goes beside it, and reveals only the arrival', async () => {
+      // A question can be blocked by a permission request in the same session;
+      // the card's half-made selections and inline error must survive the
+      // permission card arriving and leaving.
+      const question = {
+        kind: 'question' as const,
+        requestId: 3,
+        threadId: MAIN_THREAD_ID,
+        toolInput: JSON.stringify({
+          questions: [
+            {
+              question: 'Which framework should we use?',
+              header: 'Framework',
+              options: [{ label: 'React' }, { label: 'Svelte' }],
+              multiSelect: false,
+            },
+          ],
+        }),
+        dismissed: false,
+      };
+      act(() =>
+        useLiveStore.setState({ notices: { [SESSION_ID]: [question] } }),
+      );
+      renderPane();
+      const card = await screen.findByTestId('question-card');
+      const body = scrollableBody();
+      const block = card.parentElement;
+      act(() => lookupObserver(block)!([], {} as ResizeObserver));
+
+      body.scrollTop = 100;
+      fireEvent.scroll(body);
+      act(() =>
+        useLiveStore.setState({
+          notices: { [SESSION_ID]: [question, permissionNotice(7)] },
+        }),
+      );
+      await screen.findByTestId('permission-notice');
+      // A request not shown before is an arrival, revealed even though the user
+      // had scrolled away.
+      fireTailBlock();
+      expect(body.scrollTop).toBe(1000);
+      expect(screen.getByTestId('question-card')).toBe(card);
+
+      // The user scrolls up to read again; the permission request is then
+      // answered elsewhere (in the terminal, say). A card going is not an
+      // arrival, so the reader is left where they are.
+      body.scrollTop = 100;
+      fireEvent.scroll(body);
+      act(() =>
+        useLiveStore.setState({ notices: { [SESSION_ID]: [question] } }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByTestId('permission-notice')).toBeNull(),
+      );
+      expect(screen.getByTestId('question-card')).toBe(card);
+      act(() => lookupObserver(block)!([], {} as ResizeObserver));
+      expect(body.scrollTop).toBe(100);
     });
   });
 });

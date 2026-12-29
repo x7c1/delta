@@ -3,7 +3,8 @@
 use std::fmt;
 
 /// One thing on disk that removing a session considered: something Delta
-/// created for the session and may therefore clean up.
+/// created for the session, or one of Delta's own clones it worked from, and
+/// may therefore clean up.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiskItem {
     /// The git worktree at this path.
@@ -13,6 +14,9 @@ pub enum DiskItem {
     /// The `projects.<path>` entry Delta seeded for this path in Claude Code's
     /// user config (`~/.claude.json`).
     TrustEntry(String),
+    /// Delta's own clone of a repository at this path, under Delta's home
+    /// (`<home>/repos/<owner>/<repo>`).
+    Clone(String),
 }
 
 impl fmt::Display for DiskItem {
@@ -21,6 +25,7 @@ impl fmt::Display for DiskItem {
             Self::Worktree(path) => write!(f, "worktree {path}"),
             Self::Branch(name) => write!(f, "branch {name}"),
             Self::TrustEntry(path) => write!(f, "trust entry for {path}"),
+            Self::Clone(path) => write!(f, "clone {path}"),
         }
     }
 }

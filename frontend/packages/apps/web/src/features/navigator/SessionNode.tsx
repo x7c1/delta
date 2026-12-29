@@ -17,6 +17,7 @@ import {
 import { noticeOf, threadIsRunning, useLiveStore } from '../../store/liveStore';
 import { useNavStore } from '../../store/navStore';
 import { useNotificationStore } from '../../store/notificationStore';
+import { cloneSentences } from '../settings/storage/cloneRemovalText';
 import { ThreadTree } from './ThreadTree';
 
 export interface SessionNodeProps {
@@ -121,8 +122,9 @@ function removalRefusalDetail(error: unknown): string {
  * still starting, where closing cancels its launch, the only way out of a launch
  * that has wedged — and otherwise `Remove`, which takes a closed session off the
  * list for good (its rows go, and so do the worktree and `delta-<id>` branch
- * Delta created for it when they hold no work; anything holding work and the
- * agent's own files stay). The focused card is lifted with an indigo border,
+ * Delta created for it, and Delta's own clone it worked from once no session
+ * uses it, when they hold no work; anything holding work and the agent's own
+ * files stay). The focused card is lifted with an indigo border,
  * tint, and ring.
  *
  * Every session that has branched into sub-threads shows its {@link ThreadTree}
@@ -581,7 +583,8 @@ export const SessionNode = memo(function SessionNode({
               // offers exactly one of Close and Remove — never both, never
               // neither. Removal takes the session off the list for good: its
               // rows go, and so do the worktree and `delta-<id>` branch Delta
-              // created for it when they hold no work, while a worktree with
+              // created for it (and Delta's own clone it worked from, once no
+              // session uses it) when they hold no work, while a worktree with
               // uncommitted files, an unmerged branch and the agent's own
               // transcript stay (see `DELETE /api/sessions/{id}`). No
               // confirmation dialog: opening the kebab and picking a red item
@@ -596,19 +599,24 @@ export const SessionNode = memo(function SessionNode({
               // left to live. The refusal, because the card stays put and the
               // click would otherwise produce nothing. The success, because the
               // card vanishing under a red `Remove` reads as "my work is gone"
-              // when anything that held work is still where it was. The
-              // response carries no outcome, so the line states the rule
-              // rather than what this removal did.
+              // when anything that held work is still where it was. The line
+              // states the rule for the worktree and branch, then names Delta's
+              // own clone the session worked from when the answer says it was
+              // removed or kept (with why), since that one may be gone from a
+              // place the user does not look.
               ...(!item.open && !spawning
                 ? [
                     {
                       label: 'Remove',
                       onSelect: () =>
                         deleteSession.mutate(item.session.id, {
-                          onSuccess: () => {
+                          onSuccess: (removal) => {
                             showInfo(
                               'Session removed',
-                              'Its worktree and branch were removed only if Delta created them and they held no uncommitted or unmerged work; anything that did is kept.',
+                              [
+                                'Its worktree and branch were removed only if Delta created them and they held no uncommitted or unmerged work; anything that did is kept.',
+                                ...cloneSentences(removal),
+                              ].join(' '),
                             );
                           },
                           onError: (error: unknown) => {

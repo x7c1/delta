@@ -14,16 +14,17 @@ use crate::session_removal::{DiskItem, KeptItem};
 pub struct EraseReport {
     /// The sessions whose rows were removed, oldest first.
     pub removed_sessions: Vec<SessionId>,
-    /// The worktrees, branches and trust entries removed, in the order they
-    /// were removed: first those of the removed sessions, then the leftover
-    /// worktrees under the worktree base. (A leftover's trust entry goes with
-    /// it but is not listed: the Storage removal only logs a failure there.)
+    /// The worktrees, branches, trust entries and clones removed, in the
+    /// order they were removed: first those of the removed sessions, then the
+    /// leftover worktrees under the worktree base, then Delta's clones no
+    /// session took with it. (A leftover worktree's trust entry goes with it
+    /// but is not listed: the Storage removal only logs a failure there.)
     pub removed: Vec<DiskItem>,
     /// What the removed sessions kept on disk, each with its session — the
     /// same items removing each session alone would have kept.
     pub kept: Vec<SessionKeptItem>,
-    /// The leftover directories under the worktree base that were kept, which
-    /// belong to no session.
+    /// The leftover directories under the worktree base and Delta's clones
+    /// that were kept, which belong to no session.
     pub kept_leftovers: Vec<KeptItem>,
 }
 
@@ -40,6 +41,14 @@ impl EraseReport {
     pub fn removed_branches(&self) -> impl Iterator<Item = &str> {
         self.removed.iter().filter_map(|item| match item {
             DiskItem::Branch(name) => Some(name.as_str()),
+            _ => None,
+        })
+    }
+
+    /// The paths of Delta's removed clones, in removal order.
+    pub fn removed_clones(&self) -> impl Iterator<Item = &str> {
+        self.removed.iter().filter_map(|item| match item {
+            DiskItem::Clone(path) => Some(path.as_str()),
             _ => None,
         })
     }

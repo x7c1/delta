@@ -244,7 +244,7 @@ describe('FailedSessionPane', () => {
     server.use(
       http.delete('*/api/sessions/:id', ({ params }) => {
         deleted.push(String(params.id));
-        return new HttpResponse(null, { status: 204 });
+        return HttpResponse.json({ removed: [], kept: [] });
       }),
     );
     useLiveStore.setState({ spawns: [trackedFailure()] });
@@ -270,7 +270,7 @@ describe('FailedSessionPane', () => {
           },
         });
       }),
-      http.delete('*/api/sessions/:id', () => new HttpResponse(null, { status: 204 })),
+      http.delete('*/api/sessions/:id', () => HttpResponse.json({ removed: [], kept: [] })),
     );
     useLiveStore.setState({ spawns: [trackedFailure()] });
     renderPane();
@@ -320,7 +320,7 @@ describe('FailedSessionPane', () => {
       }),
       http.delete('*/api/sessions/:id', ({ params }) => {
         deleted.push(String(params.id));
-        return new HttpResponse(null, { status: 204 });
+        return HttpResponse.json({ removed: [], kept: [] });
       }),
     );
     useLaunchTrustStore.setState({ pending: null });

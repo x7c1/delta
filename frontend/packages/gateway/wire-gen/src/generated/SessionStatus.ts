@@ -7,4 +7,4 @@
  * carries the serialization concerns the domain type must not know about:
  * the lowercase variant names and the TypeScript export.
  */
-export type SessionStatus = "spawning" | "active" | "ended" | "failed";
+export type SessionStatus = "spawning" | "preparing" | "active" | "ended" | "failed";

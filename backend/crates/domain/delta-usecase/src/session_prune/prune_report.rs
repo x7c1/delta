@@ -15,6 +15,10 @@ pub struct PruneReport {
     pub removed: Vec<SessionId>,
     /// The matching sessions left in place, and why.
     pub skipped: Vec<SkippedSession>,
-    /// The worktrees, branches and trust entries the removed sessions kept.
+    /// The worktrees, branches, trust entries and clones the removed
+    /// sessions kept.
     pub kept: Vec<SessionKeptItem>,
+    /// The paths of Delta's clones the removal took with it, in removal
+    /// order.
+    pub removed_clones: Vec<String>,
 }

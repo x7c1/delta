@@ -126,10 +126,12 @@ thread_local! {
 pub(super) fn test_config() -> Config {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path().to_string_lossy().into_owned();
+    let home = dir.path().join("home").to_string_lossy().into_owned();
     DATA_DIRS.with_borrow_mut(|dirs| dirs.push(dir));
     Config {
         identifier: "delta-test".into(),
         data_dir,
+        home,
         worktree_base: "/tmp/delta-test-worktrees".into(),
         tmux_socket: "delta-test".into(),
         auth_token: TEST_AUTH_TOKEN.into(),
@@ -190,11 +192,19 @@ async fn test_state_with_gh_stub() -> (AppState, Arc<AtomicUsize>) {
         ) -> delta_usecase::Result<Vec<delta_usecase::PullRequest>> {
             Ok(Vec::new())
         }
+        async fn default_branch(
+            &self,
+            _owner: &str,
+            _name: &str,
+        ) -> delta_usecase::Result<Option<String>> {
+            Ok(Some("main".into()))
+        }
         async fn clone_repo(
             &self,
             _owner: &str,
             _name: &str,
             _destination: &str,
+            _progress: &(dyn Fn(delta_usecase::CloneProgress) + Send + Sync),
         ) -> delta_usecase::Result<()> {
             self.clone_calls.fetch_add(1, Ordering::SeqCst);
             // The route tests only care that a job did (or did not) start;

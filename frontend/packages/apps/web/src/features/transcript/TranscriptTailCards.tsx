@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Thread } from '@delta/wire-gen';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateSessions } from '@delta/api-client';
@@ -19,6 +19,16 @@ interface TranscriptTailCardsProps {
   providerHasTerminal?: boolean;
   /** Whether the focused session's provider accepts a session-scoped allow. */
   providerHasAllowForSession?: boolean;
+  /**
+   * Called once a new card has been laid out, so the pane brings it into view
+   * (see `useStickToBottom`'s `revealTail`).
+   */
+  onAppear?: () => void;
+  /**
+   * Called when a card shown already changes size, so the pane keeps following
+   * the tail (see `useStickToBottom`'s `restick`).
+   */
+  onResize?: () => void;
 }
 
 /**
@@ -31,6 +41,8 @@ export function TranscriptTailCards({
   spawning,
   providerHasTerminal,
   providerHasAllowForSession,
+  onAppear,
+  onResize,
 }: TranscriptTailCardsProps) {
   const client = useApiClient();
   const queryClient = useQueryClient();
@@ -141,6 +153,64 @@ export function TranscriptTailCards({
     />
   );
 
+  // The cards are not messages, so the pane's stick-to-bottom signals do not
+  // see them arrive or grow. Report the block's size instead: a fresh observer
+  // is made whenever the set of cards shown changes (`cardsKey`), so its first
+  // observation comes after the new set has been laid out, and every later one
+  // is a change in a card's height. The block itself is not keyed by the
+  // cards: remounting it would remount a card that stays, losing a question's
+  // half-made selections or its inline error when a permission request arrives
+  // or is answered beside it.
+  //
+  // Only a request that was not shown before, on the thread that stays
+  // focused, is an arrival the pane brings into view. A card that goes (one
+  // answered or dismissed beside another) and a card shown because the user
+  // moved to its thread are not: the user is where they chose to be — the
+  // chip a breadcrumb "go up" lands on, the message a timeline jump lands on —
+  // so those first observations only follow the tail while sticking, as a size
+  // change does.
+  const shownRequests = [
+    questionCard ? `question:${question.requestId}` : null,
+    permissionCard ? `permission:${permission.requestId}` : null,
+  ].filter((id) => id !== null);
+  const cardsKey = shownRequests.join(' ');
+  const threadId = activeThread?.id ?? null;
+  // `undefined` until the first commit, so cards already pending when the pane
+  // mounts are not an arrival: the pane lands on the tail by itself then.
+  const shownRef = useRef<{
+    threadId: Thread['id'] | null | undefined;
+    requests: string[];
+  }>({ threadId: undefined, requests: [] });
+  const arrivalRef = useRef(false);
+  useEffect(() => {
+    const requests = cardsKey === '' ? [] : cardsKey.split(' ');
+    const prev = shownRef.current;
+    arrivalRef.current =
+      prev.threadId === threadId &&
+      requests.some((id) => !prev.requests.includes(id));
+    shownRef.current = { threadId, requests };
+  }, [cardsKey, threadId]);
+  const [block, setBlock] = useState<HTMLDivElement | null>(null);
+  const callbacksRef = useRef({ onAppear, onResize });
+  useEffect(() => {
+    callbacksRef.current = { onAppear, onResize };
+  }, [onAppear, onResize]);
+  useEffect(() => {
+    if (!block) {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      if (arrivalRef.current) {
+        arrivalRef.current = false;
+        callbacksRef.current.onAppear?.();
+        return;
+      }
+      callbacksRef.current.onResize?.();
+    });
+    observer.observe(block);
+    return () => observer.disconnect();
+  }, [block, cardsKey]);
+
   // The interactive cards, inline at the very tail of the conversation:
   // after the rendered messages and the live-streamed bubble. The question
   // card comes first so its choices appear right after the assistant's
@@ -150,7 +220,10 @@ export function TranscriptTailCards({
   // composer.
   return (
     (questionCard || permissionCard) && (
-      <div className="space-y-2 px-3 pt-1.5 pb-2">
+      <div
+        ref={setBlock}
+        className="space-y-2 px-3 pt-1.5 pb-2"
+      >
         {questionCard}
         {permissionCard}
       </div>

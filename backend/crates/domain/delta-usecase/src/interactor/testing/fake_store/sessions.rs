@@ -9,6 +9,8 @@ use crate::SessionPageCursor;
 
 use super::{FakeStore, FakeStoreInner};
 
+mod preparing;
+
 /// A row's recency key: its last activity, falling back to the session's own
 /// `created_at` when message-less — the `COALESCE(last_activity_at, created_at)`
 /// the SQL queries sort on.
@@ -208,6 +210,15 @@ impl FakeStore {
         session.created_at = created_at.to_owned();
     }
 
+    /// Test seam: the ids of every stored session.
+    pub(crate) fn all_sessions(&self) -> Vec<SessionId> {
+        let g = self.inner.lock().unwrap();
+        g.sessions
+            .iter()
+            .map(|session| session.id.clone())
+            .collect()
+    }
+
     /// Test seam: set a session's row status directly.
     pub(crate) fn set_session_status(&self, id: &SessionId, status: SessionStatus) {
         let mut g = self.inner.lock().unwrap();
@@ -241,11 +252,9 @@ impl FakeStore {
         reason: Option<&str>,
     ) -> Result<()> {
         let mut g = self.inner.lock().unwrap();
-        if let Some(session) = g
-            .sessions
-            .iter_mut()
-            .find(|s| &s.id == id && s.status == SessionStatus::Spawning)
-        {
+        if let Some(session) = g.sessions.iter_mut().find(|s| {
+            &s.id == id && matches!(s.status, SessionStatus::Spawning | SessionStatus::Preparing)
+        }) {
             session.status = SessionStatus::Failed;
             session.failure_reason = reason.map(str::to_owned);
         }

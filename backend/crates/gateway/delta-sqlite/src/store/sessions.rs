@@ -12,6 +12,8 @@ use crate::time::now_iso8601;
 
 use super::{ensure_main_thread, SqliteStore};
 
+mod preparing;
+
 /// The raw `session` columns of one row, in `SESSION_COLS` order, before the
 /// status string is parsed into a domain [`Session`].
 struct SessionParts {
@@ -105,10 +107,28 @@ fn query_session_by_id(conn: &Connection, id: &SessionId) -> Result<Option<Sessi
     }
 }
 
-const SESSION_COLS: &str = "id, cwd, transcript_path, title, status, created_at, \
-     branch_at_launch, repo_root, requested_workdir, repository_display_name, \
-     provider, provider_session_id, provider_thread_id, pull_request_number, \
-     failure_reason, closed_reason";
+/// The domain status of a row: its `status` column, except that a
+/// `'spawning'` row still waiting for a repository's clone reads `'preparing'`
+/// (see the migration's status note for why preparing is not a `status`
+/// value of its own). A macro so [`SESSION_COLS`] can splice it in with
+/// `concat!`.
+macro_rules! status_expr {
+    () => {
+        "CASE WHEN status = 'spawning' AND awaited_repository IS NOT NULL \
+         THEN 'preparing' ELSE status END"
+    };
+}
+
+/// [`status_expr!`], for the queries that filter on the domain status.
+const STATUS_EXPR: &str = status_expr!();
+
+const SESSION_COLS: &str = concat!(
+    "id, cwd, transcript_path, title, ",
+    status_expr!(),
+    ", created_at, branch_at_launch, repo_root, requested_workdir, repository_display_name, ",
+    "provider, provider_session_id, provider_thread_id, pull_request_number, ",
+    "failure_reason, closed_reason"
+);
 
 impl SqliteStore {
     pub(super) async fn register_session(
@@ -277,7 +297,7 @@ impl SqliteStore {
             .prepare(&format!(
                 "SELECT id FROM session \
                  WHERE COALESCE(last_activity_at, created_at) <= ?1 \
-                   AND status IN ({placeholders}) \
+                   AND {STATUS_EXPR} IN ({placeholders}) \
                  ORDER BY COALESCE(last_activity_at, created_at) ASC, created_at ASC, id ASC"
             ))
             .map_err(Error::from)?;

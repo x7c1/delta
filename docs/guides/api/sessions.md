@@ -233,6 +233,13 @@ server restart mid-launch — open/closed is runtime state rebuilt empty on
 restart, so no watchdog is left to reap it — would otherwise leave a session
 the user could not be rid of.
 
+A `preparing` session — one waiting for Delta to clone the repository it was
+started from (see [sends.md](sends.md#starting-in-a-repository)) — is cancelled
+the same way, with nothing yet to reclaim: it stops waiting (which stops the
+clone and removes its hidden directory when no other session waits for the same
+repository) and its row is marked `failed`, with the `spawn_failed` marked
+`cancelled` and no `pane_token`.
+
 Either way `session_closed` is broadcast.
 
 - **204 No Content** — the session is closed or its launch was cancelled (or it
@@ -295,6 +302,33 @@ when they hold no work:
   session started on an existing branch — a pull request's, for example —
   never has that branch deleted.
 
+**Delta's own clones go when nothing uses them and they hold no work.** After
+the worktree and branch, the clone in Delta's home the session worked from —
+its `repo_root` (or its `cwd` itself) resolves to `<home>/repos/<owner>/<repo>`,
+compared after resolving symlinks, so a home reached through a symlink still
+counts — is removed when no listed session (closed ones included, since a
+closed session can be resumed) has it as its `repo_root` or `cwd`, and git
+finds no work in it. It is kept, with the reason, when:
+
+| `reason` | Check, in the clone |
+|---|---|
+| `in_use_by_another_session` | another listed session uses it |
+| `worktree_left` | `git worktree list` names a worktree besides the clone itself (after `git worktree prune`) |
+| `dirty` | `git status --porcelain` (untracked files included) is not empty |
+| `unpushed_commits` | `git rev-list --branches --not --remotes` is not empty |
+| `stash` | `git stash list` is not empty |
+| `failed` | any other git failure (logged at `warn`) |
+
+A pull request that was squash-merged, with its remote branch deleted, leaves a
+local branch that reads as commits on no remote, so such a clone is kept. A
+clone that holds no work is removed recursively, then its `projects` entry in
+`~/.claude.json` is removed (a failure there is reported as a kept
+`trust_entry` and does not undo the removal), and an `<home>/repos/<owner>`
+directory left empty is removed too. A clone the user made — under a
+registered clone root, or anywhere else — is never touched, and git is not
+asked anything about it. Picking the same repository again later clones it
+again.
+
 A git failure other than git's refusal (the repository is gone, `git` is
 missing) keeps the item as well. Whatever is kept never refuses the removal:
 the rows are deleted regardless, and the server logs, at `info`, what was
@@ -323,11 +357,41 @@ different codes because they ask the caller for different things: close it
 first, versus wait for it to come up. Open/closed is process-runtime state (see
 the overview above), not the row's `status`.
 
+A `preparing` session — one waiting for Delta to clone the repository it was
+started from (see [sends.md](sends.md#starting-in-a-repository)) — is neither:
+nothing of it is launched yet, so it is removed like a closed session. It stops
+waiting first, which stops the clone and removes its hidden directory when no
+other session waits for the same repository.
+
 `session_removed` is broadcast on success — its own event, not `session_closed`:
 a client hearing it must drop the session rather than re-render it as closed.
 
-- **204 No Content** — the session and its rows are gone (whatever was kept on
-  disk; the response has no body).
+- **200** — the session and its rows are gone, whatever was kept on disk. The
+  body says what removing it did on disk:
+
+  ```json
+  {
+    "removed": [
+      { "kind": "worktree", "target": "/home/u/.delta/worktrees/x7c1-delta-0198c0de-…" },
+      { "kind": "trust_entry", "target": "/home/u/.delta/worktrees/x7c1-delta-0198c0de-…" },
+      { "kind": "branch", "target": "delta-0198c0de-…" }
+    ],
+    "kept": [
+      {
+        "session_id": "0198c0de-…",
+        "kind": "clone",
+        "target": "/home/u/.delta/repos/x7c1/delta",
+        "reason": "unpushed_commits",
+        "detail": null
+      }
+    ]
+  }
+  ```
+
+  `removed` is in removal order, each item a `kind` and its `target`; `kept`
+  items are shaped as [`POST /api/sessions/prune`](#post-apisessionsprune)'s.
+  Both are empty for a session that ran in the user's own directory and worked
+  from no clone of Delta's.
 - **404** — no session with that id (including a second removal of the same
   session).
 - **409** — the session is open (body `code: "session_open"`), whether idle or
@@ -342,9 +406,10 @@ a client hearing it must drop the session rather than re-render it as closed.
 Remove old closed sessions in bulk, for the Settings dialog's Storage
 category. Each matching session is removed exactly as
 [`DELETE /api/sessions/{id}`](#delete-apisessionsid) removes one, so its rule on
-the worktree and branch Delta created applies unchanged: a worktree with
-uncommitted or untracked files, an unmerged branch, and the rest of what that
-section keeps are kept here too.
+the worktree and branch Delta created, and on Delta's own clones, applies
+unchanged: a worktree with uncommitted or untracked files, an unmerged branch,
+a clone holding work, and the rest of what that section keeps are kept here
+too.
 
 Body:
 
@@ -377,9 +442,12 @@ worktree because the second still works in it, and the second's removes it. So
 once every matching session is removed, each one whose worktree was kept only
 for another session is revisited under the same rule: its merged `delta-<id>`
 branch is deleted when the worktree has gone, and the worktree itself is
-removed when no remaining session works in it. `kept` then lists only what is
-left: an item the batch removed is not listed, and an item two sessions kept is
-listed once, against the session it says the most about.
+removed when no remaining session works in it. Delta's clone is settled the
+same way: two sessions of the batch that worked from one clone leave it to the
+second's removal, and a clone kept only because a later session of the batch
+still used it is considered again once the batch is done. `kept` then lists
+only what is left: an item the batch removed is not listed, and an item two
+sessions kept is listed once, against the session it says the most about.
 
 - **200**:
 
@@ -405,17 +473,22 @@ listed once, against the session it says the most about.
         "reason": "worktree_kept",
         "detail": null
       }
-    ]
+    ],
+    "removed_clones": ["/home/u/.delta/repos/x7c1/delta"]
   }
   ```
 
-  `removed_ids` are oldest first. `skipped[].reason` is `open`, `starting`,
+  `removed_ids` are oldest first. `removed_clones` are the paths of Delta's
+  clones the removal took with it, in removal order. `skipped[].reason` is `open`, `starting`,
   `gone` (removed by something else in the meantime) or `failed`, with the error
   in `detail`. `kept` lists what the removed sessions left on disk: `kind` is
-  `worktree`, `branch` or `trust_entry` (Claude Code's entry for a directory in
-  `~/.claude.json`), `target` the path or branch name, and `reason` one of
-  `dirty`, `unmerged`, `not_created_by_delta`, `worktree_kept`,
-  `in_use_by_another_session` or `failed` (with the error in `detail`).
+  `worktree`, `branch`, `trust_entry` (Claude Code's entry for a directory in
+  `~/.claude.json`) or `clone` (Delta's own clone, under its home), `target`
+  the path or branch name, and `reason` one of `dirty`, `unmerged`,
+  `not_created_by_delta`, `worktree_kept`, `in_use_by_another_session`,
+  `unpushed_commits`, `stash`, `worktree_left` (the last three for a clone, as
+  [`DELETE /api/sessions/{id}`](#delete-apisessionsid) describes) or `failed`
+  (with the error in `detail`).
 - **400** / **422** — the body is malformed, or `older_than_days` is missing or
   negative.
 - **500** — the query for the matching sessions failed; nothing was removed.

@@ -19,6 +19,12 @@ pub enum Error {
         stderr: String,
     },
 
+    /// A directory asked about as a repository of its own is not the top of
+    /// one: it lies inside another repository (`top`), so git would answer
+    /// for that one instead.
+    #[error("{path} is not the top of a repository (git resolved it to {top})")]
+    NotRepositoryTop { path: String, top: String },
+
     /// Creating the parent directory for a worktree path failed. `git worktree
     /// add <path>` requires the parent of `<path>` to already exist; the worktree
     /// base lives outside any repo tree and may not have been created yet.

@@ -162,7 +162,8 @@ variables, all with local-friendly defaults:
 | `DELTA_IDENTIFIER` | `io.github.x7c1.delta` | the name the server runs under: it names the default data directory and the default tmux socket (`make dev` sets `io.github.x7c1.delta.dev`; the desktop app uses its bundle identifier and ignores this variable) |
 | `DELTA_DATA_DIR` | `<platform data dir>/<identifier>` | the directory every file the server writes lives in (layout below); the platform data dir is `~/Library/Application Support` on macOS and `$XDG_DATA_HOME` or `~/.local/share` on Linux |
 | `DELTA_HOOK_SECRET` | recorded in the hook state file | the secret every hook URL carries; overrides the recorded one without replacing it. Must be 64 lowercase hexadecimal characters (the form Delta mints), or the server refuses to start; removed from the environment the server's children inherit once read |
-| `DELTA_WORKTREE_BASE` | `$HOME/.delta/worktrees` (`scripts/dev.sh`: `$HOME/.delta-dev/worktrees`) | base directory for per-session git worktrees (`<base>/<repo>-<session-id>`), deliberately outside any repo tree so the worktree does not inherit a surrounding `CLAUDE.md`/settings |
+| `DELTA_HOME` | `$HOME/.delta` (`scripts/dev.sh`: `$HOME/.delta-dev`) | Delta's home: the directory holding Delta's own clones (`<home>/repos/<owner>/<repo>`, listed in the Repository tab like a clone root's children) and, by default, the per-session worktrees (`<home>/worktrees`); deliberately outside any repo tree. Erasing everything removes it once it is empty, when the worktrees are under it |
+| `DELTA_WORKTREE_BASE` | `<home>/worktrees` | overrides the base directory for per-session git worktrees (`<base>/<repo>-<session-id>`) under the home, for the worktrees alone (Delta's clones stay under the home); deliberately outside any repo tree so the worktree does not inherit a surrounding `CLAUDE.md`/settings |
 | `DELTA_TMUX_SOCKET` | the identifier | dedicated tmux socket (`tmux -L <socket>`) for Delta's sessions, isolated from your default tmux server |
 | `DELTA_RELEASE_FEED_URL` | `https://api.github.com/repos/x7c1/delta/releases/latest` | where the server asks, in the background, for the newest published release, to tell the browser footer about a newer one (schedule and failure handling in [`GET /api/latest-release`](../api/settings.md#get-apilatest-release)); set to the empty string, the check is off and the server never asks (the fake-mode e2e harness does so, so CI never reaches GitHub). Another URL must be `https://`, and only a `local` build ([build origin](#build-origin)) honours it: a `release` build, and any build given a URL that is not `https://`, ignores it with a warning and asks the default |
 
@@ -184,9 +185,11 @@ writes from it, in one place (`delta_bootstrap::DataLayout`):
 ```
 
 Why the hook state file exists is in
-[local run](local-run.md#the-desktop-app). Per-session git worktrees stay under
-`DELTA_WORKTREE_BASE`, outside the data directory on purpose: they are paths you
-see, which git metadata and Claude Code's trust configuration record.
+[local run](local-run.md#the-desktop-app). Per-session git worktrees and
+Delta's own clones stay under Delta's home (`DELTA_HOME`; worktrees under
+`DELTA_WORKTREE_BASE` when that is set), outside the data directory on purpose:
+they are paths you see, which git metadata and Claude Code's trust
+configuration record.
 
 The server owns the `claude` session lifecycle: it boots fine with no tmux
 session present and spawns nothing on startup or page load. A session is spawned

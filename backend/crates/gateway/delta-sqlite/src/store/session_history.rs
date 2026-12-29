@@ -83,6 +83,26 @@ impl SqliteStore {
         Ok(hit != 0)
     }
 
+    pub(super) async fn dir_used_by_session(
+        &self,
+        path: &str,
+    ) -> std::result::Result<bool, delta_usecase::Error> {
+        let conn = self.conn.lock().await;
+        // Every listed session counts, closed ones included: a closed session
+        // can be resumed, in the same repository and directory. Compared
+        // byte-for-byte; the caller resolves the path.
+        let hit: i64 = conn
+            .query_row(
+                "SELECT EXISTS ( \
+                     SELECT 1 FROM session WHERE repo_root = ?1 OR cwd = ?1 \
+                 )",
+                params![path],
+                |row| row.get(0),
+            )
+            .map_err(Error::from)?;
+        Ok(hit != 0)
+    }
+
     pub(super) async fn repository_clone_rows(
         &self,
         worktree_base: &str,

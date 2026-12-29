@@ -3,7 +3,7 @@
 use delta_model::{MessageUuid, ThreadId};
 
 use crate::agent::AgentProvider;
-use crate::WorktreeSpec;
+use crate::{RepositoryRef, WorktreeSpec};
 
 /// The target a send is directed at.
 ///
@@ -60,6 +60,29 @@ pub enum SendTarget {
         /// user started it from the new-session screen's PR tab. Recorded once
         /// on the spawning insert as `Session::pull_request_number` and never
         /// updated afterwards; `None` for every other origin.
+        pull_request_number: Option<i64>,
+    },
+    /// Start a fresh session in a worktree of Delta's own clone of a GitHub
+    /// repository, cloning it into Delta's home first when it is not there.
+    ///
+    /// When the clone is already there this is exactly a
+    /// [`Self::NewSession`] whose `workdir` is the clone. When it is not, the
+    /// session is created at once in the
+    /// [`Preparing`](delta_model::SessionStatus::Preparing) state, the clone
+    /// starts (or is joined), and the session is launched once the clone is
+    /// ready. Like [`Self::NewSession`], any `locator_quote` is ignored.
+    NewSessionFromRepository {
+        /// The repository to start in.
+        repository: RepositoryRef,
+        /// As for [`Self::NewSession`].
+        launch_option_ids: Vec<i64>,
+        /// Where in the clone the session's worktree starts. Always a
+        /// worktree: the wire boundary defaults an omitted one to the clone's
+        /// `HEAD`, its default branch.
+        worktree: WorktreeSpec,
+        /// As for [`Self::NewSession`].
+        provider: AgentProvider,
+        /// As for [`Self::NewSession`].
         pull_request_number: Option<i64>,
     },
 }

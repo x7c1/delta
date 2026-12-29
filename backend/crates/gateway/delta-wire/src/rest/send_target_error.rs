@@ -17,10 +17,15 @@ pub enum SendTargetError {
     /// `pull_request_number` was given as zero or a negative number. Pull
     /// requests are numbered from 1, so nothing could ever resolve it.
     NonPositivePullRequestNumber,
-    /// `new_session: true` was given without a `workdir`. A session always
-    /// starts in a directory the user chose — a plain directory, or the
-    /// repository a worktree branches off — so there is nothing to launch in.
+    /// `new_session: true` was given with neither a `workdir` nor a
+    /// `repository`. A session always starts in a directory the user chose — a
+    /// plain directory, the repository a worktree branches off, or Delta's
+    /// clone of a repository — so there is nothing to launch in.
     WorkdirRequired,
+    /// `new_session: true` was given with both a `workdir` and a
+    /// `repository`. A session starts either in a directory the user chose or
+    /// in Delta's clone of a repository, never both.
+    WorkdirAndRepository,
 }
 
 impl SendTargetError {
@@ -38,7 +43,12 @@ impl SendTargetError {
                 "`pull_request_number` must be a positive pull request number"
             }
             SendTargetError::WorkdirRequired => {
-                "a working directory (`workdir`) is required to start a new session"
+                "a working directory (`workdir`) or a repository (`repository`) is required \
+                 to start a new session"
+            }
+            SendTargetError::WorkdirAndRepository => {
+                "a new session starts in a working directory (`workdir`) or a repository \
+                 (`repository`), not both"
             }
         }
     }
