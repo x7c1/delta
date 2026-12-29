@@ -7,8 +7,9 @@ import type { NewSessionLaunch } from '../../store/liveStore';
  * failed-spawn Retry so the two can never drift apart (they did — see
  * {@link NewSessionLaunch}).
  *
- * `workdir` is always attached — the server refuses a new session without
- * one. Every optional field is attached only when it carries meaning:
+ * Where the session starts is always attached, as `workdir` or as
+ * `repository` — the server refuses a new session with neither, or with both.
+ * Every optional field is attached only when it carries meaning:
  * `launch_option_ids` is omitted when empty so the server applies no extra
  * flags, `worktree` and `pull_request_number` are omitted unless the session
  * actually has one, and `provider` is omitted when it equals
@@ -23,19 +24,16 @@ import type { NewSessionLaunch } from '../../store/liveStore';
  */
 export function newSessionSendBody(
   text: string,
-  {
-    workdir,
-    launchOptionIds,
-    provider,
-    worktree,
-    pullRequestNumber,
-  }: NewSessionLaunch,
+  launch: NewSessionLaunch,
   confirmedCommit: string | null = null,
 ): SendRequest {
+  const { launchOptionIds, provider, worktree, pullRequestNumber } = launch;
   return {
     new_session: true,
     text,
-    workdir,
+    ...(launch.repository !== undefined
+      ? { repository: launch.repository }
+      : { workdir: launch.workdir }),
     ...(launchOptionIds.length > 0
       ? { launch_option_ids: launchOptionIds }
       : {}),

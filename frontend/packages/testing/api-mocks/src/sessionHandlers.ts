@@ -124,7 +124,9 @@ export function sessionHandlers({
       // (the backend reads it off the in-flight spawn), so a just-started
       // session leads the list before anything binds to it.
       const live = (item: (typeof items)[number]) =>
-        item.open || item.session.status === 'spawning';
+        item.open ||
+        item.session.status === 'spawning' ||
+        item.session.status === 'preparing';
       // As the backend orders them: live sessions in creation order, newest
       // first; closed sessions most-recently-active first, keyed on last
       // activity falling back to the session's own created_at, with created_at
@@ -205,10 +207,16 @@ export function sessionHandlers({
       // cancellation is reported as a `spawn_failed` carrying the reason (see
       // `MockApi.onServerEvent` for why the mock emits it rather than only
       // mutating the store).
-      if (entry.session.status === 'spawning') {
+      // A session still waiting for its repository's clone is starting too, and
+      // closing it cancels it the same way (the mock has no clone to stop).
+      if (
+        entry.session.status === 'spawning' ||
+        entry.session.status === 'preparing'
+      ) {
         entry.session.status = 'failed';
         entry.session.failure_reason = MOCK_CLOSED_WHILE_STARTING_REASON;
         entry.spawning = false;
+        entry.awaitedRepository = undefined;
         emitServerEvent({
           kind: 'spawn_failed',
           session_id: entry.session.id,
@@ -286,6 +294,9 @@ export function sessionHandlers({
       if (!entry) {
         return HttpResponse.json({ error: 'unknown session' }, { status: 404 });
       }
+      // Only a launch in flight is refused: a session still waiting for its
+      // repository's clone (`preparing`) has launched nothing, so the server
+      // stops its wait and removes it like a closed one.
       if (entry.session.status === 'spawning') {
         return HttpResponse.json(
           { error: 'session is still starting', code: 'session_spawning' },

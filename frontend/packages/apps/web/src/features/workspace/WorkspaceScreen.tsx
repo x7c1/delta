@@ -10,6 +10,7 @@ import {
 import type { AgentProvider, ProviderCapabilities } from '@delta/wire-gen';
 import { Button, Icon, type IconProps } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
+import { isStartingStatus } from '../../data/sessionStatus';
 import { useSessionEvents } from '../../data/useSessionEvents';
 import { useSeedRunningFromSessionList } from '../../data/useSeedRunningFromSessionList';
 import {
@@ -31,6 +32,7 @@ import { NavigatorRegion } from '../navigator/NavigatorRegion';
 import { repositoryName, sessionName } from '../navigator/sessionNames';
 import { FailedSessionPane } from '../session-failure/FailedSessionPane';
 import { SettingsRegion } from '../settings/SettingsRegion';
+import type { PreparingSession } from '../transcript/PreparationNotice';
 import { TranscriptPane } from '../transcript/TranscriptPane';
 import { pickInitialFocus } from './pickInitialFocus';
 import { TerminalPane, type TerminalPaneState } from '../terminal/TerminalPane';
@@ -297,8 +299,15 @@ export function WorkspaceScreen() {
   // A focused session whose launch has not registered yet. It is listed (and
   // focused) from the moment its first send was accepted, so this is a state
   // the user now sees: the conversation is empty, the first prompt sits in the
-  // send-activity strip, and the composer waits until the launch comes up.
-  const focusedSpawning = focusedItem?.session.status === 'spawning';
+  // send-activity strip, and the composer waits until the launch comes up. A
+  // session still waiting for its repository's clone (`preparing`) is
+  // starting too; its screen also says how far the clone has got.
+  const focusedSpawning =
+    focusedItem !== null && isStartingStatus(focusedItem.session.status);
+  const focusedPreparing: PreparingSession | null =
+    focusedItem?.session.status === 'preparing'
+      ? { repository: focusedItem.session.repository_display_name }
+      : null;
   // A focused session whose launch ended without ever binding. Its row is kept,
   // so it is an ordinary thing to focus — and it has no conversation, so it
   // renders its own screen (the failure, what was never sent, and what to do
@@ -831,6 +840,7 @@ export function WorkspaceScreen() {
               readOnly={!focusedOpen}
               sessionLabel={sessionLabel}
               spawning={focusedSpawning}
+              preparing={focusedPreparing}
               paneToggleButton={paneToggleButton}
               // The raw capability, NOT `focusedHasTerminal`: that flag folds in a
               // fail-closed rule that exists only to keep the pane (and its `/pty`

@@ -209,6 +209,26 @@ are in one.
   them. On both macOS and Linux this is Ctrl, not Cmd. Browsers keep Ctrl-Tab
   for their own tabs, so this works in the desktop app only.
 
+## A session waiting for its repository
+
+A session started from a GitHub repository that Delta has no clone of yet
+waits while Delta clones it into `~/.delta/repos/<owner>/<repo>`. Meanwhile
+its card reads **Starting**, like any session on its way up, and its screen
+says *Preparing* and the repository's `owner/repo` above the message box,
+with the step git is on (*Receiving objects*, *Resolving deltas*, …) and,
+when git gives one, how far through it is. You can write to the session
+already: messages wait in the queue and are sent once the agent is up. When
+the clone is done the session starts as any other does: Delta cuts its
+worktree off the clone and launches the agent. The notice stays, at the
+clone's last step, until the agent is running, and then goes.
+
+If the clone fails — no network, no access to the repository — the session
+shows why it never started, with **Remove** and, in the window that started
+it, **Retry**, which starts it from the repository again with its first
+message. Closing the session while it waits cancels it the same way. If Delta
+quits while it clones, the session is marked as never started the next time
+Delta starts; starting a session from the repository again clones it again.
+
 ## Removing sessions
 
 A closed session's **Remove** (in its card's menu) takes it off the list for

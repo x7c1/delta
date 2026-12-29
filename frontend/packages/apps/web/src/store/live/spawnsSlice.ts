@@ -7,7 +7,11 @@ import {
 import type { EventReducer } from './eventReducer';
 import type { NoticesSlice } from './noticesSlice';
 import { noticeOf, removeNotices, withNotice } from './noticesSlice';
-import type { NewSessionLaunch, SendsSlice } from './sendsSlice';
+import type {
+  NewSessionLaunch,
+  RetainedNewSessionLaunch,
+  SendsSlice,
+} from './sendsSlice';
 import { dropLocalSendsForSession } from './sendsSlice';
 
 /**
@@ -21,8 +25,11 @@ type SpawnsState = Pick<SpawnsSlice, 'spawns'> &
   Pick<NoticesSlice, 'notices'> &
   Pick<SendsSlice, 'localSends' | 'sending'>;
 
-/** A new-session spawn tracked from the POST response (real ids). */
-export interface SpawnItem extends NewSessionLaunch {
+/**
+ * A new-session spawn tracked from the POST response (real ids), with the
+ * launch it was started with (read it back with `newSessionLaunchOf`).
+ */
+export interface SpawnItem extends RetainedNewSessionLaunch {
   sessionId: SessionId;
   /** The spawned session's `main` thread (from the POST response). */
   threadId: ThreadId;
@@ -93,9 +100,13 @@ export interface SpawnsSlice {
    * that knows where the user was when the server answered.
    */
   trackSpawn: (
-    spawn: Omit<SpawnItem, 'status' | 'focusHandedOver'> & {
-      focusHandedOver: boolean;
-    },
+    spawn: NewSessionLaunch &
+      Omit<
+        SpawnItem,
+        'status' | 'focusHandedOver' | keyof RetainedNewSessionLaunch
+      > & {
+        focusHandedOver: boolean;
+      },
   ) => void;
   /**
    * Record that this spawn's focus hand-over is over, so it is never handed

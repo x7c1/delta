@@ -9,6 +9,7 @@ import {
 } from '@delta/api-client';
 import { Badge, Menu, Spinner, StatusDot, cn } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
+import { isStartingStatus } from '../../data/sessionStatus';
 import { PROVIDER_METADATA } from '../../providers';
 import {
   DEFAULT_OPEN_CWD_HANDLER_LABEL,
@@ -196,10 +197,11 @@ export const SessionNode = memo(function SessionNode({
     (state) => state.runningSubagents[item.session.id],
   );
   const unreadByThread = useLiveStore((state) => state.unread);
-  // Whether this session's launch has not registered yet. The row is listed
-  // from the moment its first send was accepted, so this is a real state a card
-  // can be in.
-  const spawning = item.session.status === 'spawning';
+  // Whether this session's launch has not registered yet — still launching, or
+  // still waiting for its repository's clone (see `isStartingStatus`). The row
+  // is listed from the moment its first send was accepted, so this is a real
+  // state a card can be in.
+  const spawning = isStartingStatus(item.session.status);
   // Whether this session's launch ended without ever binding. Its row is kept,
   // so this too is a real state a card can be in — and it must not read as
   // `Closed`, which would invite a resume of a session that never started.

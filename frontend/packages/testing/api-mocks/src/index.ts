@@ -44,6 +44,7 @@ export {
 export { MOCK_VERSION, MOCK_NEWER_RELEASE } from './releaseFixtures';
 export {
   MOCK_DATA_DIR,
+  MOCK_DELTA_HOME,
   MOCK_WORKTREE_BASE,
   mockStorage,
   mockStorageWorktrees,
