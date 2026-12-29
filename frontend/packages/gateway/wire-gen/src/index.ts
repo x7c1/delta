@@ -165,6 +165,8 @@ export type {
 export type {
   SendToThread,
   SendToNewSession,
+  SendToNewSessionInWorkdir,
+  SendToNewSessionInRepository,
   SendRequest,
 } from './send-request';
 export { PROVIDER_WIRE_DEFAULT } from './send-request';

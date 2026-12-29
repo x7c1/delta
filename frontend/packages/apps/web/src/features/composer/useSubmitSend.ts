@@ -7,7 +7,11 @@ import {
   useCreateSendMutation,
 } from '@delta/api-client';
 import { useApiClient } from '../../data/apiContext';
-import { useLiveStore, type SendingItem } from '../../store/liveStore';
+import {
+  newSessionLaunchOf,
+  useLiveStore,
+  type SendingItem,
+} from '../../store/liveStore';
 import { NEW_SESSION_FOCUS, useNavStore } from '../../store/navStore';
 
 /**
@@ -117,11 +121,7 @@ export function useSubmitSend(): (args: {
             threadId: send.thread_id,
             text: send.text,
             firstSendId: send.id,
-            workdir: target.workdir,
-            launchOptionIds: target.launchOptionIds,
-            provider: target.provider,
-            worktree: target.worktree,
-            pullRequestNumber: target.pullRequestNumber,
+            ...newSessionLaunchOf(target),
           });
           // A user still on the new-session screen is about to be taken to
           // this session, so the terminal they had open there comes with them

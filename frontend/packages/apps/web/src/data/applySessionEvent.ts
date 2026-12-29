@@ -356,6 +356,13 @@ export function applySessionEvent(
       // arrives later via the normal transcript sync (a `transcript_updated` /
       // turn-end refetch), which is what supersedes the preview.
       break;
+    case 'preparation_progress':
+      // How far a preparing session's clone has got. The store holds the latest
+      // frame (above), which the session screen reads; nothing REST moved. The
+      // row stays `preparing` until the launch starts, and the server announces
+      // no event at that moment: the next lifecycle refetch (`spawn_pane_ready`,
+      // `session_registered`, `spawn_failed`) is what shows the session moved on.
+      break;
     case 'spawn_pane_ready':
       // The starting session's pane came up, which its row reports
       // (`pane_starting`) — that is what lets the workspace attach the embedded

@@ -5,6 +5,7 @@ import type {
   PendingPermission,
   PendingQuestion,
   PromptTemplate,
+  RepositoryRef,
   RunningSubagent,
   Send,
   Session,
@@ -71,6 +72,13 @@ export interface MockStore {
      * refused with `409 session_spawning`, as on the server.
      */
     spawning?: boolean;
+    /**
+     * The repository a `preparing` row waits for Delta to clone, set while it
+     * waits. Such a row is `spawning` in the flag above too — no agent is bound
+     * to it, so it takes plain sends as `queued` rows and refuses a branch —
+     * but it reads `preparing` until the clone lands and its launch starts.
+     */
+    awaitedRepository?: RepositoryRef;
     /**
      * True while a still-`spawning` row's pane is up but nothing has bound it
      * — the window in which the embedded terminal may attach to a launch that
@@ -155,6 +163,14 @@ export interface MockStore {
    * refetch that event triggers.
    */
   clonedRepos: { key: string; path: string }[];
+  /**
+   * The repositories Delta holds its own clone of in its home, as lowercased
+   * `owner/repo` keys (GitHub names match whatever their case). A
+   * `repository` new-session send for one of them launches at once
+   * (`spawning`); for any other the session is `preparing` until the clone is
+   * driven to land (`MockApi.launchPreparedSession`), which records it here.
+   */
+  deltaClones: string[];
   /**
    * The directories under the worktree base `GET /api/storage/worktrees`
    * lists; a `DELETE /api/storage/worktrees` takes one out.
@@ -394,6 +410,7 @@ export function seedData(): MockStore {
     // mock's own `POST /api/clone-roots` handler.
     cloneRoots: [],
     clonedRepos: [],
+    deltaClones: [],
     storageWorktrees: structuredClone(mockStorageWorktrees),
     snapshots: structuredClone(mockStorage.snapshots),
     erased: false,

@@ -40,6 +40,7 @@ import {
   setBranchHighlight,
 } from './branchHighlight';
 import { useStickToBottom } from './useStickToBottom';
+import type { PreparingSession } from './PreparationNotice';
 import { TranscriptComposerStack } from './TranscriptComposerStack';
 import { useBottomOverlayReserve } from './useBottomOverlayReserve';
 import { useTopRegionReserve } from './useTopRegionReserve';
@@ -85,6 +86,12 @@ export interface TranscriptPaneProps {
    * closed and telling the composer to wait instead (see {@link ComposerMode}).
    */
   spawning?: boolean;
+  /**
+   * Set while the focused session waits for Delta to clone its repository
+   * (`status: 'preparing'`), which is a starting state too — `spawning` is true
+   * alongside it. Shows how far the clone has got (see `PreparationNotice`).
+   */
+  preparing?: PreparingSession | null;
   /** True for the new-session composer state (no session/thread exists yet). */
   newSession?: boolean;
   /**
@@ -159,6 +166,7 @@ export function TranscriptPane({
   activeThread,
   readOnly,
   spawning = false,
+  preparing = null,
   newSession = false,
   workdirMandatory = false,
   paneToggleButton = null,
@@ -636,6 +644,7 @@ export function TranscriptPane({
         activeThread={activeThread}
         readOnly={readOnly}
         spawning={spawning}
+        preparing={preparing}
         hooksUnreachable={hooksUnreachable}
         closedReason={closedReason}
         composerMode={composerMode}
