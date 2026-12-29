@@ -409,7 +409,7 @@ test('a person adds two lanes and moves a node into one of them', async ({ page 
   }).toPass({ timeout: 5_000 });
 
   // The pointer reaches a lane's header behind the nodes and edges: a click
-  // selects the lane, a double-click opens its name.
+  // selects the lane, and a double-click then opens its name.
   await page.getByRole('button', { name: 'Fit View' }).click();
   await settled(page);
   const header = band.getByTestId('board-lane-header');
@@ -474,6 +474,9 @@ test('a person adds a group and puts a node in it', async ({ page }) => {
   // The node's toolbar, just above the node, is over the name until it goes.
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Fit View' }).click();
+  await settled(page);
+  // The first click selects it and opens its comments, beside which the view rests.
+  await page.getByTestId('board-group-name').click();
   await settled(page);
   await page.getByTestId('board-group-name').dblclick();
   const input = page.getByRole('textbox', { name: 'Group name' });

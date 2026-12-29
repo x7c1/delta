@@ -116,17 +116,26 @@ test('a click opens the comments beside what is selected, and empty space closes
   await expect(page.getByTestId('board-node-toolbar')).toHaveCount(0);
 });
 
-test('a double-click edits what it is on, and opens no comments', async ({ page }) => {
+test('a double-click edits only what was already selected', async ({ page }) => {
   await useManualEventControl(page);
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.goto('/');
   await page.getByTestId('board-toggle').click();
   await expect(page.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false');
-  // The lowest: a drawer opened by its first click would cover it.
-  await page.getByTestId('board-node').last().dblclick({ delay: 40 });
-  await expect(page.getByRole('textbox', { name: 'Node name' })).toBeFocused();
+  const nodes = page.getByTestId('board-node');
+  const count = await nodes.count();
+  // The lowest: the drawer its first click opens takes the place it was in.
+  const last = nodes.last();
+  const at = (await last.boundingBox())!;
+  await page.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 });
+  await expect(last).toHaveAttribute('data-threads-open', 'true');
+  // The view has come to rest beside the drawer.
   await page.waitForTimeout(500);
-  await expect(page.getByTestId('board-comment-drawer')).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Node name' })).toHaveCount(0);
+  await expect(nodes).toHaveCount(count);
+
+  await last.dblclick({ delay: 40 });
+  await expect(page.getByRole('textbox', { name: 'Node name' })).toBeFocused();
 });
 
 test('the toolbar goes once the pointer has left it and what it acts on, and the marks stay', async ({

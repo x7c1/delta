@@ -246,14 +246,9 @@ mod tests {
 
     #[tokio::test]
     async fn an_unreachable_feed_is_a_request_failure() {
-        // Bind, read the port back, and close it: nothing listens there now.
-        let port = TcpListener::bind("127.0.0.1:0")
-            .await
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
-        let err = feed(format!("http://127.0.0.1:{port}/latest"))
+        // Nothing listens on port 9. A port bound and closed again could be given to
+        // another test's listener, which would then get this request.
+        let err = feed("http://127.0.0.1:9/latest".to_owned())
             .latest_release()
             .await
             .unwrap_err();

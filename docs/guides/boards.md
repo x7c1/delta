@@ -206,10 +206,10 @@ You can change a board's nodes right on the drawing.
   (Add after), **Note**, on a board with lanes or groups the button for
   what the node is in (Lane, Group, or Lane or group, see
   [Moving a node](#moving-a-node-to-a-lane-or-a-group)), the thread icon (Threads) and **×** (Remove), each
-  icon named by its tooltip. The toolbar goes a second after the pointer has left
+  icon named by its tooltip. The toolbar goes a moment after the pointer has left
   both it and the node, so it does not cover the drawing; point at the node again to
   bring it back. The toolbars of arrows, lanes and groups do the same. Selecting
-  the node also opens its comments under the drawing, a moment later
+  the node also opens its comments under the drawing
   (see [Commenting on the board](#commenting-on-the-board)). Click empty space or
   press Escape to clear the selection, which closes them too. A node the pane cuts off is brought into view when you select
   or edit it.
@@ -224,7 +224,7 @@ You can change a board's nodes right on the drawing.
   shown whenever the board can be edited, even when it has no nodes. The new
   node is drawn dashed until you confirm its name with Enter or by leaving the input;
   Escape, or an empty name, drops it. Nothing is written until you confirm.
-- **Rename** a node by a double-click on it, or Enter on the selected node:
+- **Rename** the selected node by a double-click on it, or Enter:
   either turns its label into an input in place. Enter, or leaving the
   input, saves the new name; Escape cancels; an empty or unchanged name
   changes nothing.
@@ -261,8 +261,8 @@ Arrows are edited on the drawing the same way, with the same keys.
   above its label (above the middle of the arrow when it has none; below
   when there is no room above). Selecting a node, a lane or a group clears it, and
   the other way round; click empty space or press Escape to clear it.
-- **Label** an arrow by a double-click on it or its label, or Enter on the
-  selected arrow: either turns the label into an input exactly where it is,
+- **Label** the selected arrow by a double-click on it or its label, or
+  Enter: either turns the label into an input exactly where it is,
   at its size, that grows as you type; an arrow with no label gets a small
   input at its middle. Enter, or leaving the input, saves the label; Escape cancels;
   an empty label removes it; an unchanged one changes nothing.
@@ -285,8 +285,8 @@ Lanes are edited on the drawing too, with the same keys.
   one, so you see what a click would select; pointing at the rest of the column
   marks nothing. A column being added, or the one whose comments are open,
   keeps its own outline.
-- **Rename** a lane by a double-click on its header, or Enter on the selected
-  lane; the input works as a node's name does.
+- **Rename** the selected lane by a double-click on its header, or
+  Enter; the input works as a node's name does.
 - **Move left** and **Move right** swap the lane with its neighbour among the
   lanes in the same group, or in no group. Move left is disabled on the first of
   them, and Move right on the last.
@@ -313,8 +313,8 @@ Groups are edited on the drawing too, by their names, with the same keys.
   Pointing at the name marks the frame at once, as lightly as a selected one;
   pointing at the rest of the frame marks nothing. A group being added, or the
   one whose comments are open, keeps its own mark.
-- **Rename** a group by a double-click on its name, or Enter on the selected
-  group; the input works as a node's name does.
+- **Rename** the selected group by a double-click on its name, or
+  Enter; the input works as a node's name does.
 - **Add a lane inside** adds one in the group, at the right end of its lanes. The
   add-lane tool adds one in no group.
 - **Move a group into another**, or out of the one it is in, with the group
@@ -374,14 +374,15 @@ the conversation, so the question stays attached to what it is about.
 
 A node with comment threads shows a small badge with a thread icon at its top
 right, and so do a lane and the frame of a group; an arrow shows it beside its label, or at its middle
-when it has none. The badge's tooltip says how many comments there are. The
+when it has none. The badge's tooltip says how many comments there are, and
+pointing at it marks what it belongs to, as pointing at that does. The
 badge is filled in the accent colour when a thread holds a reply from the agent
 you have not read, and outlined in the accent colour when a thread awaits the
 agent's reply. New comments, the agent's or those written in another window,
 appear while you watch, without a reload.
 
 To read or write comments, click the node or the arrow, or the name of the lane or
-the group. That selects it and, a moment later, opens a drawer at the bottom of the
+the group. That selects it and opens a drawer at the bottom of the
 board column, under the drawing — which stays in view — rather than over it,
 since the drawing moves when the agent changes the board. If the drawer would
 leave the node, the arrow, or the lane's or group's name out of view, the drawing moves just enough
@@ -397,7 +398,9 @@ The drawer is always about what is selected. Clicking something else moves it
 there, and clicking empty space closes it with the selection. A click leaves the keys
 with the drawing, so Delete removes what you clicked; to write at once, click the
 badge or the thread icon in the toolbar instead, which puts the focus in the
-input. A double-click only edits, and opens no comments. What you have typed and
+input. The badge is for the comments only: pointing at it hides the toolbar, and after a
+click on it the toolbar stays away until you click the item itself. A double-click on what is not selected yet does
+the same as a click; on what is selected, it opens the name to edit. What you have typed and
 not sent is kept for each item until you reload the page.
 
 The drawer names what it is about beside the thread icon and shows its threads,
@@ -409,9 +412,8 @@ Where there is no thread yet, it starts one; otherwise it replies
 in the thread, and when there are several, **Reply here** chooses which.
 After sending, the drawer says whether the agent was notified, or that it
 was not and why. Escape, in the drawer or on the drawing, or its `×` button
-closes the drawer; on the drawing, Escape clears the selection too, while the
-`×`, Escape in the drawer and a second click on the badge leave it. The keys you type in the
-drawer stay there: Ctrl+Z undoes your typing, not an edit of the board, and
+closes the drawer, and so does a second click on the badge; each clears the
+selection too. The keys you type in the drawer stay there: Ctrl+Z undoes your typing, not an edit of the board, and
 Delete never removes what is selected on the drawing.
 
 When you start a thread or reply in one, Delta tells the agent at once, so

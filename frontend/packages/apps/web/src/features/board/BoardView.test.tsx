@@ -106,6 +106,7 @@ const NO_COMMENTS = {
   reveal: null,
   restored: false,
   click: () => {},
+  takesDoubleClick: () => false,
   open: () => {},
   close: () => {},
 };

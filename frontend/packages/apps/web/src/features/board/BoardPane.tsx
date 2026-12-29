@@ -169,10 +169,26 @@ function CommentedBoard({
       });
     }
   }, [closeDrawer]);
-  const click = useClickedComments(editor, comments, closeComments, response.board);
+  const { click, takesDoubleClick } = useClickedComments(editor, comments, closeComments, response.board);
+  // Closed by the person, it takes the selection with it. Both at once, so the
+  // drawing is never seen with one of the two.
+  const { select } = editor;
+  const dismissComments = useCallback(() => {
+    select(null);
+    closeComments();
+  }, [select, closeComments]);
   const drawn = useMemo(
-    () => ({ badges, shown, reveal, restored, click, open: openComments, close: closeComments }),
-    [badges, shown, reveal, restored, click, openComments, closeComments],
+    () => ({
+      badges,
+      shown,
+      reveal,
+      restored,
+      click,
+      takesDoubleClick,
+      open: openComments,
+      close: dismissComments,
+    }),
+    [badges, shown, reveal, restored, click, takesDoubleClick, openComments, dismissComments],
   );
   return (
     <div
@@ -180,7 +196,7 @@ function CommentedBoard({
       className="flex h-full flex-col"
       onKeyDown={(event) => {
         if (event.key === 'Escape' && shown !== null && !isTextField(event.target)) {
-          closeComments();
+          dismissComments();
         }
       }}
     >
@@ -214,7 +230,7 @@ function CommentedBoard({
           threads={comments.threads}
           reveal={reveal}
           focus={comments.focus}
-          onClose={closeComments}
+          onClose={dismissComments}
           height={comments.height}
           onResize={comments.resize}
         />
@@ -239,9 +255,8 @@ function CommentedBoard({
  *
  * Under the drawing, the comment drawer opens on the node, edge, lane or group
  * selected by a click, or whose badge was clicked (see `BoardCommentDrawer`), and
- * is never on anything but the selection (see `useClickedComments`). Escape in the
- * drawer closes it and gives the drawing back the focus; on the drawing, it
- * clears the selection too.
+ * is never on anything but the selection (see `useClickedComments`). Closing it
+ * clears the selection, and gives the drawing back the focus.
  *
  * A board that cannot be drawn takes down only the drawing and its drawer: the
  * tabs stay, to choose another from.

@@ -140,7 +140,7 @@ function badgePlace(
  * board.css). No mark boxes the label in.
  *
  * Clicking the band selects the edge through React Flow (see `BoardView`);
- * clicking its label selects it here, and double-clicking the label opens it
+ * clicking its label selects it here, and double-clicking the label, once selected, opens it
  * in an input. The selected edge is marked lightly, in the faded accent
  * colour, beside its toolbar (see board.css). The edge the comment
  * drawer is open on is drawn heavier in the accent colour, as the hovered one
@@ -159,7 +159,7 @@ function badgePlace(
  * pointer.
  */
 export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
-  const { finishEdit, select, startEdit, openComments, closeComments } =
+  const { finishEdit, select, editByDoubleClick, openComments, closeComments } =
     useContext(EditActionsContext);
   const [hovered, setHovered] = useState(false);
   const zoom = useViewportStore((state) => state.transform[2]);
@@ -195,11 +195,11 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
     : {
         onClick: (event: MouseEvent) => {
           event.stopPropagation();
-          select({ kind: 'edge', id });
+          select({ kind: 'edge', id }, event);
         },
         onDoubleClick: (event: MouseEvent) => {
           event.stopPropagation();
-          startEdit({ kind: 'edge-label', id });
+          editByDoubleClick({ kind: 'edge-label', id });
         },
       };
   return (
@@ -305,6 +305,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
             className="absolute"
             style={badge.place.style}
             origin={badge.place.origin}
+            onHover={setHovered}
             onOpen={() => openComments({ kind: 'edge', id })}
             onClose={closeComments}
           />

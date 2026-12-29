@@ -21,14 +21,15 @@ const DANGER_BUTTON = `${BUTTON} text-danger enabled:hover:bg-danger/10`;
  * centred on it, in screen pixels (it does not scale with the zoom) and never
  * outside the pane nor under the drawing's tools at the top left (see
  * `DrawingTools`). It is out of sight while the pointer is elsewhere (see
- * `useIdleToolbar`), yet still reached by the keyboard. When it is taken away while it has the focus, the drawing
- * takes the focus, so that its keys still work. Rendered inside React Flow,
- * whose viewport it follows.
+ * `useIdleToolbar`), or while `away`, yet still reached by the keyboard. When it is
+ * taken away while it has the focus, the drawing takes the focus, so that its keys
+ * still work. Rendered inside React Flow, whose viewport it follows.
  */
 function FloatingToolbar({
   rect,
   label,
   testId,
+  away,
   children,
 }: {
   /** What the toolbar acts on, in flow coordinates. */
@@ -36,6 +37,8 @@ function FloatingToolbar({
   /** The toolbar's accessible name. */
   label: string;
   testId: string;
+  /** Whether it stays out of sight, wherever the pointer is. */
+  away: boolean;
   children: ReactNode;
 }) {
   const [x, y, zoom] = useViewportStore((state) => state.transform);
@@ -89,6 +92,7 @@ function FloatingToolbar({
       data-testid={testId}
       data-placement={above ? 'above' : 'below'}
       data-idle={idle || undefined}
+      data-away={away || undefined}
       className="delta-board-toolbar absolute flex gap-0.5 whitespace-nowrap rounded-md border border-border-strong bg-surface p-0.5 text-body text-fg shadow-md"
       style={{ left, top: placedTop }}
     >
@@ -163,6 +167,7 @@ export function NodeToolbar({
   onMove,
   onThreads,
   onRemove,
+  away,
 }: {
   /** The node's rectangle, in flow coordinates. */
   rect: Rect;
@@ -178,9 +183,11 @@ export function NodeToolbar({
   onMove: (container: Container | null) => void;
   onThreads: () => void;
   onRemove: () => void;
+  /** Whether it stays out of sight, wherever the pointer is. */
+  away: boolean;
 }) {
   return (
-    <FloatingToolbar rect={rect} label="Node actions" testId="board-node-toolbar">
+    <FloatingToolbar rect={rect} label="Node actions" testId="board-node-toolbar" away={away}>
       <ToolbarButton label="Add after" onClick={onAddAfter}>
         <PlusIcon size={ICON_SIZE} />
       </ToolbarButton>
@@ -210,13 +217,16 @@ export function EdgeToolbar({
   at,
   onThreads,
   onRemove,
+  away,
 }: {
   at: Rect;
   onThreads: () => void;
   onRemove: () => void;
+  /** Whether it stays out of sight, wherever the pointer is. */
+  away: boolean;
 }) {
   return (
-    <FloatingToolbar rect={at} label="Arrow actions" testId="board-edge-toolbar">
+    <FloatingToolbar rect={at} label="Arrow actions" testId="board-edge-toolbar" away={away}>
       <ThreadsButton onClick={onThreads} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
@@ -239,6 +249,7 @@ export function LaneToolbar({
   onGroup,
   onThreads,
   onRemove,
+  away,
 }: {
   /** The rectangle of the lane's name, in flow coordinates. */
   rect: Rect;
@@ -254,9 +265,11 @@ export function LaneToolbar({
   onGroup: (group: string | null) => void;
   onThreads: () => void;
   onRemove: () => void;
+  /** Whether it stays out of sight, wherever the pointer is. */
+  away: boolean;
 }) {
   return (
-    <FloatingToolbar rect={rect} label="Lane actions" testId="board-lane-toolbar">
+    <FloatingToolbar rect={rect} label="Lane actions" testId="board-lane-toolbar" away={away}>
       <ToolbarButton label="Move left" disabled={first} onClick={() => onMove('left')}>
         <ArrowLeftIcon size={ICON_SIZE} />
       </ToolbarButton>
@@ -290,6 +303,7 @@ export function GroupToolbar({
   onGroup,
   onThreads,
   onRemove,
+  away,
 }: {
   /** The rectangle of the group's name, in flow coordinates. */
   rect: Rect;
@@ -301,9 +315,11 @@ export function GroupToolbar({
   onGroup: (group: string | null) => void;
   onThreads: () => void;
   onRemove: () => void;
+  /** Whether it stays out of sight, wherever the pointer is. */
+  away: boolean;
 }) {
   return (
-    <FloatingToolbar rect={rect} label="Group actions" testId="board-group-toolbar">
+    <FloatingToolbar rect={rect} label="Group actions" testId="board-group-toolbar" away={away}>
       <ToolbarButton label="Add a lane inside" onClick={onAddLane}>
         <AddLaneIcon size={ICON_SIZE} />
       </ToolbarButton>

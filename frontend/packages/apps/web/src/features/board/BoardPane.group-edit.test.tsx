@@ -723,7 +723,7 @@ describe('BoardPane editing groups', () => {
 
       await user.click(badge('vpc') as HTMLElement);
       expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
-      expect(nameOf('vpc')).toHaveAttribute('data-selected', 'true');
+      expect(nameOf('vpc')).not.toHaveAttribute('data-selected');
 
       // Left open, it is open again after a reload.
       await user.click(badge('vpc') as HTMLElement);
@@ -747,6 +747,18 @@ describe('BoardPane editing groups', () => {
       expect(
         (badge('subnet') as HTMLElement).compareDocumentPosition(badge('vpc') as HTMLElement),
       ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('marks the frame whose badge is pointed at', async () => {
+      mockApi.setBoardComments(NETWORK.id, [threadOn('subnet'), threadOn('vpc')]);
+      await show(NETWORK);
+      await waitFor(() => expect(badge('subnet')).not.toBeNull());
+
+      fireEvent.mouseEnter(badge('subnet') as HTMLElement);
+      expect(frame('subnet')).toHaveAttribute('data-hovered', 'true');
+      expect(frame('vpc')).not.toHaveAttribute('data-hovered');
+      fireEvent.mouseLeave(badge('subnet') as HTMLElement);
+      expect(frame('subnet')).not.toHaveAttribute('data-hovered');
     });
 
     it('takes the threads away with a removed group, and brings them back with it', async () => {
