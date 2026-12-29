@@ -116,6 +116,26 @@ test('a click opens the comments beside what is selected, and empty space closes
   await expect(page.getByTestId('board-node-toolbar')).toHaveCount(0);
 });
 
+test('everything a click selects has the pointer cursor', async ({ page }) => {
+  await useManualEventControl(page);
+  await putInLane(page);
+  await page.setViewportSize({ width: 1900, height: 800 });
+  await page.goto('/');
+  await page.getByTestId('board-toggle').click();
+  await expect(page.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false');
+
+  for (const item of [
+    page.getByTestId('board-node').first(),
+    page.locator('[data-board-note]').first(),
+    page.getByTestId('board-edge-label').first(),
+    page.getByTestId('board-lane-header'),
+    page.getByTestId('board-group-name'),
+  ]) {
+    await item.hover();
+    await expect(item).toHaveCSS('cursor', 'pointer');
+  }
+});
+
 test('a double-click edits only what was already selected', async ({ page }) => {
   await useManualEventControl(page);
   await page.setViewportSize({ width: 1400, height: 800 });

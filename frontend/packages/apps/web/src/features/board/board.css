@@ -70,6 +70,12 @@
   outline-offset: -2px;
 }
 
+/* A click on a node selects it. React Flow gives the pointer cursor only to the
+ * nodes it selects itself, which it does not here (see `BoardView`). */
+.delta-board .delta-board-node {
+  cursor: pointer;
+}
+
 /* The strip at a lane's top with its name, which selects the lane. It has no
  * outline, selected or not: the band's is what shows that. Under the pointer the
  * name brightens, as a group's does. */
@@ -606,27 +612,58 @@
   z-index: 12;
 }
 
-/* The drawing's editing tools (see DrawingTools): a column at the top left,
- * over the nodes, edges, badges and the selected item's toolbar, so it stays
- * usable when one of them comes near. Its buttons are React Flow's controls
- * buttons, but larger and apart from each other; only they take the pointer,
- * so the column's margin and the gaps stay the drawing's. */
-.delta-board .delta-board-tools {
+/* The two columns of buttons floating over the drawing: its editing tools at
+ * the top left (see DrawingTools) and its zoom at the bottom left (see
+ * ZoomControls). The buttons of a column are joined into one card, with a line
+ * between them. The columns look as far from the pane's edges as what floats
+ * over the conversation: the lines at the pane's left and under its header have
+ * the drawing's own colour and read as part of the margin, so it is less by
+ * their 1px on those sides. */
+.delta-board .delta-board-tools,
+.delta-board .delta-board-zoom {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  z-index: 11;
-  pointer-events: none;
+  margin: var(--delta-overlay-inset);
+  margin-top: calc(var(--delta-overlay-inset) - 1px);
+  margin-left: calc(var(--delta-overlay-inset) - 1px);
+  border-radius: 6px;
+  box-shadow: var(--xy-controls-box-shadow);
 }
 
+/* Over the nodes, edges, badges and the selected item's toolbar, so the tools
+ * stay usable when one of them comes near. */
+.delta-board .delta-board-tools {
+  z-index: 11;
+}
+
+/* React Flow's controls buttons, but larger. The line is on top of the 36px, so
+ * every icon is in the middle of its button. The column does not clip its
+ * corners, which would cut a focused button's outline. */
 .delta-board .delta-board-tool {
-  pointer-events: auto;
+  box-sizing: content-box;
   width: 36px;
   height: 36px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
-  box-shadow: var(--xy-controls-box-shadow);
+}
+
+.delta-board .delta-board-tool + .delta-board-tool {
+  border-top: 1px solid var(--xy-controls-button-border-color);
+}
+
+.delta-board .delta-board-tool:first-child {
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+}
+
+.delta-board .delta-board-tool:last-child {
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+
+/* A focused button's outline is over its neighbours. */
+.delta-board .delta-board-tool:focus-visible {
+  z-index: 1;
 }
 
 /* React Flow fills the icons of its controls and caps them at 12px. Ours are
