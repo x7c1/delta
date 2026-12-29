@@ -234,7 +234,9 @@ Response:
   a branch (`semantic_parent_uuid`). Also a `new_session` send with neither a
   `workdir` nor a `repository`, or with both (refused before any row is written
   or anything launches; the message says which), a `repository` whose owner or
-  name is not a GitHub name, a `workdir` that does not
+  name is not a GitHub name (ASCII letters, digits, `.`, `_` and `-`, not
+  beginning with `-`, and not `.`, `..` or `.git`; a leading `.`, as in an
+  organization's `.github`, is accepted), a `workdir` that does not
   exist or is not a directory, a `worktree` requested for a directory that is
   not a git repository, a non-positive `pull_request_number` (pull
   requests are numbered from 1), and a launch-option selection that is refused

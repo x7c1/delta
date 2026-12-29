@@ -82,7 +82,7 @@ impl RepositoryStart {
 
     /// The temporary directory the clone is assembled in.
     pub(super) fn temp_path(&self) -> std::path::PathBuf {
-        self.home.path().join("repos/x7c1/.delta-clone-tmp-delta")
+        self.home.path().join("repos/x7c1/.delta-clone+delta")
     }
 
     /// Put a finished clone of the repository in Delta's home.

@@ -24,12 +24,15 @@ impl RepositoryRef {
     /// suffix or a trailing path such as `/pull/12`), surrounding whitespace
     /// ignored.
     ///
-    /// `None` when `text` is neither, or when either part is not a name Delta
-    /// takes for an account or a repository (ASCII letters, digits, `.`, `_`
-    /// and `-`, not beginning with `.` or `-`) — so what it returns can be
-    /// handed to `gh` as it is. GitHub itself allows a leading `.` (an
-    /// organization's `.github`), but a `repository` send refuses such a name
-    /// too, so it is not looked up.
+    /// The scheme and the host (`www.` included) are read in any case, as
+    /// GitHub reads them: `HTTPS://GitHub.com/owner/repo` is the same
+    /// repository.
+    ///
+    /// `None` when `text` is neither, or when either part is not a GitHub name
+    /// as Delta takes one (ASCII letters, digits, `.`, `_` and `-`, not
+    /// beginning with `-`, and not `.`, `..` or `.git`) — so what it returns
+    /// can be handed to `gh` as it is. A leading `.` (an organization's
+    /// `.github`) is a name like any other.
     pub fn parse(text: &str) -> Option<Self> {
         let text = text.trim();
         let path = match strip_github_host(text) {
@@ -54,21 +57,40 @@ impl RepositoryRef {
 }
 
 /// The path after `github.com/` in `text`, written with or without a scheme
-/// and a `www.`; `None` when `text` does not name github.com.
+/// and a `www.`, each in any case; `None` when `text` does not name
+/// github.com.
 fn strip_github_host(text: &str) -> Option<&str> {
     let rest = ["https://", "http://"]
         .iter()
-        .find_map(|scheme| text.strip_prefix(scheme))
+        .find_map(|scheme| strip_prefix_ignoring_case(text, scheme))
         .unwrap_or(text);
-    let rest = rest.strip_prefix("www.").unwrap_or(rest);
+    let rest = strip_prefix_ignoring_case(rest, "www.").unwrap_or(rest);
     let (host, path) = rest.split_once('/')?;
     host.eq_ignore_ascii_case("github.com").then_some(path)
 }
 
-/// Whether `segment` is a name Delta takes for an account or a repository.
-fn is_github_name(segment: &str) -> bool {
+/// `text` without `prefix`, which is matched ignoring ASCII case; `None` when
+/// `text` does not start with it.
+fn strip_prefix_ignoring_case<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    let head = text.get(..prefix.len())?;
+    head.eq_ignore_ascii_case(prefix)
+        .then(|| &text[prefix.len()..])
+}
+
+/// Whether `segment` is a GitHub account or repository name, as Delta takes
+/// one: non-empty, only ASCII letters, digits, `.`, `_` and `-`, not beginning
+/// with `-`, and not `.`, `..` or `.git`.
+///
+/// A leading `.` is allowed: organizations commonly have a `.github`
+/// repository. A leading `-` is not, because the slug reaches `gh` as a
+/// positional argument, where it could be parsed as an option; nor are `.`,
+/// `..` and `.git`, which GitHub refuses too and which would name a directory
+/// other than the repository's own once the name becomes part of a path.
+pub(crate) fn is_github_name(segment: &str) -> bool {
     !segment.is_empty()
-        && !segment.starts_with('.')
+        && segment != "."
+        && segment != ".."
+        && !segment.eq_ignore_ascii_case(".git")
         && !segment.starts_with('-')
         && segment
             .chars()
@@ -108,9 +130,21 @@ mod tests {
             "https://www.github.com/x7c1/delta",
             "github.com/x7c1/delta",
             "https://GitHub.com/x7c1/delta",
+            "HTTPS://GitHub.com/x7c1/delta",
+            "https://WWW.github.com/x7c1/delta",
+            "Http://Www.GITHUB.COM/x7c1/delta",
         ] {
             assert_eq!(parsed(url).as_deref(), Some("x7c1/delta"), "{url}");
         }
+    }
+
+    #[test]
+    fn a_name_beginning_with_a_dot_is_a_repository() {
+        assert_eq!(parsed("x7c1/.github").as_deref(), Some("x7c1/.github"));
+        assert_eq!(
+            parsed("https://github.com/x7c1/.github").as_deref(),
+            Some("x7c1/.github")
+        );
     }
 
     #[test]
@@ -125,7 +159,10 @@ mod tests {
             "https://github.com/x7c1",
             "https://github.com/",
             "-x/delta",
-            "x7c1/.hidden",
+            "x7c1/.",
+            "x7c1/..",
+            ".git/delta",
+            "x7c1/.git",
             "x7c1/de lta",
             "x7c1/../etc",
             "git@github.com:x7c1/delta.git",

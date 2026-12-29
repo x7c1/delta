@@ -15,9 +15,18 @@ export function deltaClonePath(repository: RepositoryRef): string {
   return `${MOCK_DELTA_HOME}/repos/${repository.owner}/${repository.name}`;
 }
 
-/** Whether `name` can be a GitHub owner or repository name. */
+/**
+ * Whether the server takes `name` as a GitHub owner or repository name: ASCII
+ * letters, digits, `.`, `_` and `-`, not beginning with `-`, and not `.`, `..`
+ * or `.git` (a leading `.`, as in `.github`, is taken).
+ */
 export function isGitHubName(name: string): boolean {
-  return /^[A-Za-z0-9._-]+$/.test(name) && name !== '.' && name !== '..';
+  return (
+    /^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(name) &&
+    name !== '.' &&
+    name !== '..' &&
+    name.toLowerCase() !== '.git'
+  );
 }
 
 /**

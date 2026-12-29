@@ -62,6 +62,18 @@ function trustRequestFor(launch: NewSessionLaunch): LaunchTrustRequest | null {
 }
 
 /**
+ * The `owner/repo` the launch-trust confirmation names for `launch`: the
+ * repository a `repository` start names, or the pull request's repository for
+ * one started in a local clone; `null` for a directory picked from disk.
+ */
+function repositoryNamed(launch: NewSessionLaunch): string | null {
+  const repository = launch.repository ?? launch.pullRequestRepository;
+  return repository !== undefined
+    ? `${repository.owner}/${repository.name}`
+    : null;
+}
+
+/**
  * Ask the server whether `launch` needs the user's confirmation before Claude
  * Code's trust is pre-accepted for its worktree (or, for a `repository`
  * launch, recorded for the repository before it is cloned), and when it does,
@@ -91,7 +103,9 @@ export async function confirmLaunchTrust(
   if (!check.needs_confirmation) {
     return PROCEED_UNCONFIRMED;
   }
-  const accepted = await useLaunchTrustStore.getState().ask(check);
+  const accepted = await useLaunchTrustStore
+    .getState()
+    .ask(check, repositoryNamed(launch));
   if (!accepted) {
     return { proceed: false };
   }

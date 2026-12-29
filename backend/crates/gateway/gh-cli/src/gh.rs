@@ -14,6 +14,7 @@ use crate::error::Error;
 use crate::parse::parse_search_response;
 use crate::repositories::{GhGraphql, GithubRepositories};
 
+mod auth_status;
 mod clone_repo;
 
 /// Max rows we ask gh to return per lens. 50 lines is plenty to scroll
@@ -65,19 +66,22 @@ query($q: String!, $first: Int!) {
 /// Drives the `gh` CLI for the new-session PR and Repository tabs and for
 /// Delta's clones.
 ///
-/// `is_authenticated` shells out to `gh auth status` on the first call
-/// and caches the result for the rest of the server's lifetime — once
-/// the host is set up the answer effectively does not change, and the
-/// PR tab opens cheaply on a host with `gh` configured. Per-lens
+/// `is_authenticated` shells out to `gh auth status` and remembers a success
+/// for the rest of the server's lifetime — once the host is set up the answer
+/// effectively does not change, and the PR tab opens cheaply on a host with
+/// `gh` configured. A failure is not remembered: the next call checks again,
+/// so installing `gh` or running `gh auth login` while Delta runs takes
+/// effect on the tabs' next request, without a restart. Per-lens
 /// search calls are not cached here (the use case owns that
 /// memoisation); the Repository tab's searches are, by
 /// `GithubRepositories` (`repositories.rs`), which also remembers the
 /// account they are scoped to.
 #[derive(Debug)]
 pub struct Gh {
-    /// Memoises the `gh auth status` answer. Async-locked so a
-    /// concurrent burst of PR-tab opens only spawns one subprocess.
-    auth_status: OnceCell<bool>,
+    /// Set once `gh auth status` has succeeded; left unset by a failure, so
+    /// the next check runs it again. Async-locked so a concurrent burst of
+    /// tab opens on a configured host spawns one subprocess.
+    authenticated: OnceCell<()>,
     /// Environment variables set on every `gh` command, on top of the
     /// inherited environment (the server configuration's `child_env`). `gh`
     /// itself is also looked up on this `PATH` when it carries one.
@@ -89,11 +93,11 @@ pub struct Gh {
 
 impl Gh {
     /// Build a fresh gateway running every `gh` command with `env` set. The
-    /// first `is_authenticated` call lazily runs `gh auth status` and
-    /// memoises the result.
+    /// first `is_authenticated` call lazily runs `gh auth status`, and every
+    /// call runs it until it succeeds once.
     pub fn new(env: Vec<(String, String)>) -> Self {
         Self {
-            auth_status: OnceCell::new(),
+            authenticated: OnceCell::new(),
             repositories: GithubRepositories::new(GhGraphql::new(env.clone())),
             env,
         }
@@ -107,31 +111,6 @@ impl Gh {
             .args(args)
             .envs(self.env.iter().map(|(name, value)| (name, value)));
         command
-    }
-
-    /// Resolve the auth-status cache, populating it on first miss.
-    async fn check_auth(&self) -> bool {
-        *self
-            .auth_status
-            .get_or_init(|| self.run_auth_status())
-            .await
-    }
-
-    /// Run `gh auth status` and report whether gh considers itself
-    /// authenticated.
-    ///
-    /// A missing binary (`NotFound`) and any other I/O error both collapse
-    /// to `false` so a host without gh installed still answers the
-    /// availability question rather than erroring — the use case represents
-    /// that as "PR tab disabled" rather than as a 5xx.
-    async fn run_auth_status(&self) -> bool {
-        match self.gh(&["auth", "status"]).output().await {
-            Ok(output) => output.status.success(),
-            Err(err) => {
-                tracing::debug!(error = %err, "gh auth status failed; treating gh as unavailable");
-                false
-            }
-        }
     }
 }
 

@@ -215,6 +215,16 @@ export function Composer({ mode }: ComposerProps) {
                 newSessionWorkdirSource.kind === 'pr'
                   ? newSessionWorkdirSource.number
                   : null,
+              // The PR's repository, which the launch-trust confirmation
+              // names (a local clone's path does not say which it is).
+              ...(newSessionWorkdirSource.kind === 'pr'
+                ? {
+                    pullRequestRepository: {
+                      owner: newSessionWorkdirSource.repo_owner,
+                      name: newSessionWorkdirSource.repo_name,
+                    },
+                  }
+                : {}),
             }
           : null;
 

@@ -218,7 +218,8 @@ surface in [`GET /api/workdir/recent`](#get-apiworkdirrecent) instead. Each call
 also probes the direct children of every registered
 [clone root](#get-apiclone-roots), and every `<home>/repos/<owner>/<repo>`
 holding a `.git` under Delta's home (`DELTA_HOME`, default `~/.delta`;
-dot-directories ignored), so a clone the user has never launched a session in
+clones still being assembled ignored, while a name such as `.github` is listed
+like any other), so a clone the user has never launched a session in
 still appears. Delta's home is not a clone root and is not listed by
 [`GET /api/clone-roots`](#get-apiclone-roots).
 
@@ -308,7 +309,11 @@ account's login and organizations it reports, which scope
   - `has_local_clone` is `true` when Delta already knows a clone of the
     repository — in its home or anywhere [`GET /api/repositories`](#get-apirepositories)
     finds one — matched by `github.com/<owner>/<name>` whatever the case, so the
-    page can tell when starting there needs a clone.
+    page can tell when starting there needs a clone. The tab lists such a
+    repository among the repositories Delta knows, with its clones; while that
+    list has not loaded, or failed to, it does not start a session from a row
+    with `has_local_clone` (a `repository` send could clone it again) and says
+    why.
   - `has_more` says GitHub has more repositories than the 30 listed.
 
   A `gh` that fails after `gh auth status` succeeded (no network, a rate limit)
@@ -349,7 +354,8 @@ Query:
 
 - `repository` (required) — `owner/repo`, or a GitHub URL:
   `https://github.com/owner/repo`, with or without the scheme or `www.`, a
-  `.git` suffix, or a trailing path such as `/pull/12`.
+  `.git` suffix, or a trailing path such as `/pull/12`. The scheme and the
+  host are read in any case (`HTTPS://GitHub.com/owner/repo`).
 
 - **200**:
 
@@ -372,9 +378,9 @@ Query:
   always `null` here, since the lookup does not ask. With `gh` not installed or
   not logged in, `gh_available` is `false` and `repository` is `null`.
 - **400** — `repository` names no repository (not `owner/repo` or a GitHub URL,
-  or a part that is not ASCII letters, digits, `.`, `_` and `-`, or that begins
-  with `.` or `-` — so a repository such as `.github` is refused here, as a
-  `repository` send naming it is).
+  or a part that is not ASCII letters, digits, `.`, `_` and `-`, that begins
+  with `-`, or that is `.`, `..` or `.git`). A name beginning with `.`, such as
+  an organization's `.github`, is looked up like any other.
 - **404** with code `github_repository_not_found` — GitHub does not show the
   repository to this account: it does not exist, or the account cannot see it
   (GitHub answers both alike). The page says so and suggests checking `gh`'s
@@ -421,8 +427,11 @@ fallback naming, so either that path is free or the request is refused.
 How a clone runs, and what that guarantees:
 
 - The clone is assembled in a temporary sibling inside the same clone root
-  (`<clone_root>/.delta-clone-tmp-<repo_name>`) and renamed onto the destination
-  when it succeeds. A rename within one directory is atomic, so the destination
+  (`<clone_root>/.delta-clone+<repo_name>`) and renamed onto the destination
+  when it succeeds. The `+` cannot appear in a GitHub name, so the repository
+  scans tell a clone in progress from a finished one whatever the repository's
+  name; `.delta-clone-tmp-<repo_name>`, where earlier versions assembled their
+  clones, is still treated as one in progress. A rename within one directory is atomic, so the destination
   is never observed half-cloned — it either does not exist or is a finished
   clone. On failure the temporary directory is removed, so a retry is simply the
   same request again.
@@ -431,8 +440,8 @@ How a clone runs, and what that guarantees:
   answers `202`, starts no second `gh` process, and is served by that job's one
   completion event. Requests for different repositories run concurrently.
 - The registry is not persisted. A server restart forgets in-flight jobs, and the
-  temporary directory such a death leaves behind is removed when the next job for
-  that destination starts.
+  temporary directory such a death leaves behind (under either name) is removed
+  when the next job for that destination starts.
 - The job is independent of every session lifecycle: starting a session while a
   clone runs neither waits for it nor delays it.
 
@@ -549,20 +558,28 @@ seconds, so a PR opened moments ago may take one more refresh to appear.
   - `gh_available` is `false` when `gh` is missing or `gh auth status` fails. In
     that case `pull_requests` is empty and the status is still **200** — the tab
     renders an inline "run `gh auth login`" hint rather than a generic failure.
-    That answer is resolved once per server process and cached for its lifetime,
-    so authenticating after the server started does not flip `gh_available`
-    until the server is restarted.
+    A successful check is remembered for the server's lifetime; a failed one is
+    not, so the next request checks again, and installing `gh` or running
+    `gh auth login` while the server runs flips `gh_available` on the tab's next
+    request (its *Check again* button, or opening the tab again) without a
+    restart.
   - `repo_owner`/`repo_name` name the base repository; `head_repo_owner`/
-    `head_repo_name` differ from them for a cross-fork PR.
+    `head_repo_name` differ from them for a cross-fork PR. The tab does not
+    start a session from such a row: its head branch lives in the fork, which
+    neither a clone of the base repository can check out nor a session push to,
+    so picking it says so and changes nothing.
   - `repo_disk_usage_kb` is the base repository's size on GitHub in kilobytes
     (GraphQL's `diskUsage`), or `null` when GitHub does not tell it. The tab
     uses it to warn that a session which has to clone a large repository first
     takes a while to start.
   - `has_local_clone` is `true` when Delta knows at least one local clone of the
     base repository. The tab starts a session from such a row in that clone
-    (`workdir`); from any other row it starts one in the repository itself
-    (`repository`, see
-    [sends.md — Starting in a repository](sends.md#starting-in-a-repository)),
-    which Delta clones into its home first.
+    (`workdir`), found through [`GET /api/repositories`](#get-apirepositories);
+    from any other row it starts one in the repository itself (`repository`,
+    see [sends.md — Starting in a repository](sends.md#starting-in-a-repository)),
+    which Delta clones into its home first. While that list has not loaded, or
+    failed to, a row with a local clone does not start in the repository
+    (which could clone it again): the tab waits for the list, or says the row
+    cannot start until the list loads.
 
 - **400** — an unknown `lens`.

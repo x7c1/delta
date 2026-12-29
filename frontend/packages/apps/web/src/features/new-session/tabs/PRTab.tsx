@@ -1,4 +1,4 @@
-import { Fragment, useMemo } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { usePullRequestsQuery, useRepositoriesQuery } from '@delta/api-client';
 import { displayBranch } from '@delta/model';
 import type {
@@ -6,7 +6,7 @@ import type {
   PullRequestsResponse,
   RepositoryEntry,
 } from '@delta/wire-gen';
-import { cn, Spinner } from '@delta/ui-kit';
+import { Button, cn, Spinner } from '@delta/ui-kit';
 import { useApiClient } from '../../../data/apiContext';
 import { useComposerStore } from '../../../store/composerStore';
 
@@ -32,14 +32,25 @@ import { useComposerStore } from '../../../store/composerStore';
  *   composer's worktree controls to that branch — the session is for the
  *   PR, so there is nothing left to choose.
  *
+ * Two rows start nothing, and picking one says why instead, before anything is
+ * cloned:
+ * - a pull request from a fork: its head branch lives in the fork, so neither
+ *   a clone of the base repository can check it out nor the session push to
+ *   it;
+ * - a row with a local clone while the repositories list has failed: the
+ *   clone cannot be found, and starting in the repository instead would have
+ *   Delta clone it again into its home. (While the list first loads the whole
+ *   tab waits for it.)
+ *
  * Trust is asked at Send, as for any start (`confirmLaunchTrust`): about the
  * repository before it is cloned, and, once cloned, about the branch's own
  * agent settings by the session itself.
  *
  * When `gh` is missing or unauthenticated the use case reports
  * `gh_available: false`, the list is empty, and a small slate-tone
- * banner points at `gh auth login`. The tab keeps rendering — it does
- * not display a full-screen error — so the rest of the picker stays
+ * banner points at `gh auth login`, with a button to check again (the server
+ * checks again on every request until `gh` is set up). The tab keeps rendering —
+ * it does not display a full-screen error — so the rest of the picker stays
  * usable.
  */
 export function PRTab() {
@@ -67,6 +78,21 @@ export function PRTab() {
     (state) => state.newSessionWorkdirSource,
   );
   const selectedPrUrl = workdirSource.kind === 'pr' ? workdirSource.url : null;
+  // Why the last row picked could not start, shown until another pick.
+  const [refusal, setRefusal] = useState<PickRefusal | null>(null);
+  // The refusal on screen. A Retry that answers late picks its row only while
+  // its refusal is still this one: a pick made since, or leaving the tab,
+  // replaces it.
+  const currentRefusal = useRef<PickRefusal | null>(null);
+  useEffect(() => {
+    currentRefusal.current = refusal;
+  }, [refusal]);
+  useEffect(
+    () => () => {
+      currentRefusal.current = null;
+    },
+    [],
+  );
 
   // The PR endpoint's `gh_available` is the same value for both
   // lenses (it reflects whether `gh auth status` worked, not the
@@ -78,11 +104,13 @@ export function PRTab() {
   );
   // The repositories list is waited for too: a row picked before it arrives
   // would find no clone in the index and start in the repository, which has
-  // Delta clone it again into its home beside the clone already here.
+  // Delta clone it again into its home beside the clone already here. Only its
+  // first load is: once it has failed, a Retry loads it again behind the
+  // refusal's notice, which says so, rather than behind a spinner over the tab.
   const isAnyLoading =
     reviewerQuery.isLoading ||
     authorQuery.isLoading ||
-    repositoriesQuery.isLoading;
+    (repositoriesQuery.isLoading && repositoriesQuery.errorUpdateCount === 0);
   const isAnyError = reviewerQuery.isError || authorQuery.isError;
 
   // Build the `<owner>/<repo>` → recently-used clone-path index so a
@@ -92,23 +120,32 @@ export function PRTab() {
     [repositoriesQuery.data?.repositories],
   );
 
-  const onPickPr = (pr: PullRequest) => {
+  // `index` is `null` while the repositories list has not loaded.
+  const pickPr = (pr: PullRequest, index: Map<string, string> | null) => {
+    const repo = repoKey(pr.repo_owner, pr.repo_name);
+    if (isFromFork(pr)) {
+      setRefusal({ kind: 'fork', pr });
+      return;
+    }
+    // Without the repositories list the local clone cannot be found, and
+    // starting in the repository would clone it again into Delta's home.
+    if (pr.has_local_clone && index === null) {
+      setRefusal({ kind: 'clones-unknown', pr });
+      return;
+    }
+    setRefusal(null);
     // `has_local_clone` and the repositories list are read separately, so the
     // former can claim a clone the index does not list. Start in the
     // repository then too: the server reuses its own clone, or makes one.
-    const clonePath = pr.has_local_clone
-      ? cloneIndex.get(repoKey(pr.repo_owner, pr.repo_name))
-      : undefined;
-    // A cross-fork PR (head_repo_owner != repo_owner) still resolves its head
-    // branch from the base repository's `origin`, in the local clone and in
-    // Delta's alike — letting the worktree's fetch fail the launch, with its
-    // reason, when the branch is not there, rather than blocking at the click.
+    const clonePath = pr.has_local_clone ? index?.get(repo) : undefined;
     if (clonePath === undefined) {
       setNewSessionRepositoryFromPr(pr);
       return;
     }
     setNewSessionWorkdirFromPr(clonePath, pr);
   };
+  const onPickPr = (pr: PullRequest) =>
+    pickPr(pr, repositoriesQuery.data !== undefined ? cloneIndex : null);
 
   if (isAnyLoading) {
     return <Spinner label="Loading pull requests…" />;
@@ -128,7 +165,40 @@ export function PRTab() {
 
   return (
     <div className="space-y-3" data-testid="new-session-pr-tab">
-      {!ghAvailable && <GhUnavailableHint />}
+      {!ghAvailable && (
+        <GhUnavailableHint
+          checking={reviewerQuery.isFetching || authorQuery.isFetching}
+          onRecheck={() => {
+            void reviewerQuery.refetch();
+            void authorQuery.refetch();
+          }}
+        />
+      )}
+      {refusal !== null && (
+        <PickRefusalNotice
+          refusal={refusal}
+          stillPicked={
+            workdirSource.kind === 'pr' && workdirSource.url !== refusal.pr.url
+              ? `${workdirSource.repo_owner}/${workdirSource.repo_name}#${workdirSource.number}`
+              : null
+          }
+          retrying={repositoriesQuery.isFetching}
+          onRetry={() => {
+            // Picked again once the list loads, unless another row was
+            // picked meanwhile; the notice stays while it still cannot.
+            const retried = refusal;
+            const { pr } = retried;
+            void repositoriesQuery.refetch().then((result) => {
+              if (
+                result.data !== undefined &&
+                currentRefusal.current === retried
+              ) {
+                pickPr(pr, buildCloneIndex(result.data.repositories));
+              }
+            });
+          }}
+        />
+      )}
       <PrSection
         testId="pr-tab-reviewer"
         heading="Requested for your review"
@@ -177,6 +247,84 @@ function buildCloneIndex(repositories: RepositoryEntry[]): Map<string, string> {
 
 function repoKey(owner: string, name: string): string {
   return `${owner}/${name}`;
+}
+
+/**
+ * Whether `pr` proposes a branch of another repository than its base (a fork),
+ * compared as GitHub compares names: ignoring case.
+ */
+function isFromFork(pr: PullRequest): boolean {
+  return (
+    repoKey(pr.head_repo_owner, pr.head_repo_name).toLowerCase() !==
+    repoKey(pr.repo_owner, pr.repo_name).toLowerCase()
+  );
+}
+
+/**
+ * A picked row that started nothing, and why: it is from a fork, or it has a
+ * local clone the failed repositories list cannot locate.
+ */
+interface PickRefusal {
+  kind: 'fork' | 'clones-unknown';
+  pr: PullRequest;
+}
+
+/**
+ * Why the row just picked started nothing. It sits above the lists, so it is
+ * scrolled into view for each new refusal, and it says which pull request the
+ * composer still holds when an earlier pick stays.
+ */
+function PickRefusalNotice({
+  refusal,
+  stillPicked,
+  retrying,
+  onRetry,
+}: {
+  refusal: PickRefusal;
+  /** The `owner/repo#N` an earlier pick left in the composer, if any. */
+  stillPicked: string | null;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
+  const { pr } = refusal;
+  const label = `${pr.repo_owner}/${pr.repo_name}#${pr.number}`;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [refusal]);
+  return (
+    <div
+      ref={ref}
+      className="rounded-sm border border-warning/30 bg-warning/10 px-3 py-2 text-caption text-fg"
+      data-testid="pr-tab-pick-refused"
+      data-reason={refusal.kind}
+      role="alert"
+    >
+      {refusal.kind === 'fork' ? (
+        <p>
+          {label} cannot be started: its branch is in the fork{' '}
+          <span className="font-mono text-code">
+            {pr.head_repo_owner}/{pr.head_repo_name}
+          </span>
+          , which Delta does not clone, and a session could not push to it.
+          {stillPicked !== null && ` ${stillPicked} is still picked.`}
+        </p>
+      ) : (
+        <p>
+          {label} cannot be started yet: Delta has a clone of{' '}
+          <span className="font-mono text-code">
+            {pr.repo_owner}/{pr.repo_name}
+          </span>{' '}
+          but could not load the repositories it knows, so it cannot tell where
+          that clone is.
+          {stillPicked !== null && ` ${stillPicked} is still picked.`}{' '}
+          <Button variant="ghost" size="sm" onClick={onRetry} disabled={retrying}>
+            {retrying ? 'Retrying…' : 'Retry'}
+          </Button>
+        </p>
+      )}
+    </div>
+  );
 }
 
 interface PrSectionProps {
@@ -299,6 +447,14 @@ function PrRow({ pr, onPick, isSelected }: PrRowProps) {
             draft
           </span>
         )}
+        {isFromFork(pr) && (
+          <span
+            className="shrink-0 rounded-sm bg-surface-elevated px-1.5 py-0.5 text-caption uppercase tracking-wide text-fg-subtle"
+            title={`From the fork ${pr.head_repo_owner}/${pr.head_repo_name}`}
+          >
+            fork
+          </span>
+        )}
       </div>
       <div className="flex w-full min-w-0 items-center gap-2 text-caption text-fg-subtle">
         <span className="shrink-0 font-mono text-code" title={pr.head_ref}>
@@ -313,7 +469,13 @@ function PrRow({ pr, onPick, isSelected }: PrRowProps) {
   );
 }
 
-function GhUnavailableHint() {
+function GhUnavailableHint({
+  checking,
+  onRecheck,
+}: {
+  checking: boolean;
+  onRecheck: () => void;
+}) {
   return (
     <p
       className="text-caption text-fg-subtle"
@@ -323,7 +485,10 @@ function GhUnavailableHint() {
       <code className="rounded-sm bg-surface-sunken px-1 py-0.5 font-mono text-code text-fg">
         gh auth login
       </code>{' '}
-      to enable this tab.
+      to enable this tab, then check again.{' '}
+      <Button variant="ghost" size="sm" onClick={onRecheck} disabled={checking}>
+        {checking ? 'Checking…' : 'Check again'}
+      </Button>
     </p>
   );
 }

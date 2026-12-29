@@ -24,10 +24,11 @@ use crate::repository_ref::RepositoryRef;
 /// Its responsibilities: report whether `gh` is even usable on this host
 /// (installed AND authenticated), run the per-lens PR search query, list,
 /// search and look up repositories on GitHub, read a repository's default
-/// branch, and clone a repository the user has no local clone of. The availability check is
-/// process-cached by the gateway — once answered it stays answered until the
-/// server restarts, so opening the PR tab is cheap on a host where `gh` is
-/// missing; the per-lens results are also briefly memoised so toggling between
+/// branch, and clone a repository the user has no local clone of. The gateway remembers a
+/// successful availability check until the server restarts, so opening the PR
+/// tab is cheap on a host where `gh` is set up, and asks again after a failed
+/// one, so a `gh` installed or logged in while the server runs is found on the
+/// next request; the per-lens results are also briefly memoised so toggling between
 /// tabs does not re-shell on every focus change.
 ///
 /// The use case checks [`Self::is_authenticated`] before any *listing* method

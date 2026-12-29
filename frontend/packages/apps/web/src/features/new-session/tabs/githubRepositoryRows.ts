@@ -50,13 +50,18 @@ export function looksLikeRepositoryReference(text: string): boolean {
 
 /**
  * Whether Delta takes `name` as a GitHub owner or repository name: ASCII
- * letters, digits, `.`, `_` and `-`, not beginning with `.` or `-`. The server
- * refuses any other name, in a lookup and in a `repository` send alike, so a
- * repository GitHub lists under such a name (an organization's `.github`, say)
- * cannot be picked.
+ * letters, digits, `.`, `_` and `-`, not beginning with `-`, and not `.`, `..`
+ * or `.git` — the rule the server applies to a lookup and to a `repository`
+ * send alike. A leading `.` is taken (an organization's `.github`); a
+ * repository GitHub lists under a name Delta does not take cannot be picked.
  */
 export function isStartableName(name: string): boolean {
-  return /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name);
+  return (
+    /^[A-Za-z0-9_.][A-Za-z0-9_.-]*$/.test(name) &&
+    name !== '.' &&
+    name !== '..' &&
+    name.toLowerCase() !== '.git'
+  );
 }
 
 /** Whether `text` is a GitHub URL (rather than `owner/repo` or a name). */
@@ -94,6 +99,14 @@ export interface GithubRepositoryRows {
   failed: boolean;
   /** `gh` is missing or not logged in. */
   ghUnavailable: boolean;
+  /**
+   * Ask the server again whether `gh` is there and logged in: it checks again
+   * on every request until it is, so a `gh` installed or logged in since is
+   * found without restarting Delta.
+   */
+  recheckGh: () => void;
+  /** A request that checks `gh` again is on its way. */
+  checkingGh: boolean;
   /**
    * GitHub has more than shown: more matches for the search (suggest typing
    * more), or more recent repositories than listed (suggest typing to search);
@@ -202,6 +215,10 @@ export function useGithubRepositoryRows(
         (lookupText !== null && lookupQuery.isFetching)),
     failed: recentQuery.isError || searchFailed,
     ghUnavailable,
+    recheckGh: () => {
+      void recentQuery.refetch();
+    },
+    checkingGh: recentQuery.isFetching,
     more:
       searchText !== null
         ? searchText === trimmed && searchQuery.data?.has_more

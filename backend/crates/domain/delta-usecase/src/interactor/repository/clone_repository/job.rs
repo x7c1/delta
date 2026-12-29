@@ -31,7 +31,12 @@ pub(super) struct CloneJob {
     /// `<home>/repos/<owner>` for Delta's own clone.
     pub(super) clone_root: String,
     pub(super) destination: String,
+    /// The temporary directory the job assembles the clone in.
     pub(super) temp: String,
+    /// Where an earlier version of Delta assembled the same clone
+    /// ([`super::LEGACY_TEMP_PREFIX`]): one its dead server left there is
+    /// cleared with [`Self::temp`]'s leftovers.
+    pub(super) legacy_temp: String,
     /// Whether a clone already at the destination when the job starts counts
     /// as the job's outcome. For Delta's own clone it does: a job that
     /// finished just before this one was claimed put it there, and it is the
@@ -171,9 +176,12 @@ async fn clone_into_place(job: &CloneJob) -> Result<(), String> {
     // holds the destination's claim and would have sent us down the join path.
     // Its contents are a partial clone of exactly this repository, so removing
     // it is the only correct move: `gh` refuses a non-empty target anyway.
-    remove_dir_all_if_present(&job.temp)
-        .await
-        .map_err(|err| format!("could not clear the temporary clone directory: {err}"))?;
+    // An earlier version's temporary directory is the same kind of leftover.
+    for leftover in [&job.temp, &job.legacy_temp] {
+        remove_dir_all_if_present(leftover)
+            .await
+            .map_err(|err| format!("could not clear the temporary clone directory: {err}"))?;
+    }
     // A registered clone root exists by definition; the owner's directory
     // under Delta's home is made by the first clone of one of its
     // repositories.

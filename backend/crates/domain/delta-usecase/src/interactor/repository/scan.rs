@@ -9,6 +9,8 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use super::clone_repository::is_clone_in_progress;
+
 /// One clone discovered under a clone root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ScannedClone {
@@ -76,6 +78,11 @@ pub(super) async fn scan_one_root(root: &str) -> Vec<ScannedClone> {
         if !visited.insert(child_canonical.clone()) {
             continue;
         }
+        // A clone Delta is still assembling here has its `.git` before it is
+        // finished; it is listed once it is renamed into place.
+        if is_clone_in_progress(&entry.file_name().to_string_lossy()) {
+            continue;
+        }
         if has_git_marker(&child_canonical).await {
             out.push(ScannedClone {
                 path: child_canonical.to_string_lossy().into_owned(),
@@ -90,10 +97,10 @@ pub(super) async fn scan_one_root(root: &str) -> Vec<ScannedClone> {
 ///
 /// Reads two levels — the owners, then each owner's repositories — and returns
 /// each `<owner>/<repo>` whose `.git` exists, canonicalised like
-/// [`scan_one_root`]'s results so the two de-duplicate by path. Entries whose
-/// name starts with a dot are ignored at both levels: a clone in progress is
-/// assembled in a dot-named temporary directory, and must not be listed
-/// before it is finished.
+/// [`scan_one_root`]'s results so the two de-duplicate by path. Clones in
+/// progress ([`is_clone_in_progress`]) are ignored at both levels: they must
+/// not be listed before they are finished. A name that merely starts with a
+/// dot (an organization's `.github`) is a finished clone like any other.
 ///
 /// A missing `repos_dir` is the normal state before Delta has cloned anything
 /// and yields an empty vector silently; any other failure to read it, or to
@@ -111,8 +118,8 @@ pub(super) async fn scan_delta_home_repos(repos_dir: &str) -> Vec<ScannedClone> 
     let mut visited: HashSet<PathBuf> = HashSet::new();
     visited.insert(canonical_dir.clone());
     let mut out = Vec::new();
-    for owner in undotted_children(&canonical_dir, &mut visited).await {
-        for repo in undotted_children(&owner, &mut visited).await {
+    for owner in finished_children(&canonical_dir, &mut visited).await {
+        for repo in finished_children(&owner, &mut visited).await {
             if has_git_marker(&repo).await {
                 out.push(ScannedClone {
                     path: repo.to_string_lossy().into_owned(),
@@ -123,11 +130,11 @@ pub(super) async fn scan_delta_home_repos(repos_dir: &str) -> Vec<ScannedClone> 
     out
 }
 
-/// The canonical paths of `dir`'s children whose name does not start with a
-/// dot, skipping any already in `visited` (a symlink back to a directory this
+/// The canonical paths of `dir`'s child directories that are not clones in
+/// progress, skipping any already in `visited` (a symlink back to a directory this
 /// scan has seen) and recording the rest there. An unreadable `dir` is logged
 /// at `warn` and has no children.
-async fn undotted_children(dir: &Path, visited: &mut HashSet<PathBuf>) -> Vec<PathBuf> {
+async fn finished_children(dir: &Path, visited: &mut HashSet<PathBuf>) -> Vec<PathBuf> {
     let mut read = match tokio::fs::read_dir(dir).await {
         Ok(read) => read,
         Err(err) => {
@@ -145,7 +152,7 @@ async fn undotted_children(dir: &Path, visited: &mut HashSet<PathBuf>) -> Vec<Pa
                 break;
             }
         };
-        if entry.file_name().to_string_lossy().starts_with('.') {
+        if is_clone_in_progress(&entry.file_name().to_string_lossy()) {
             continue;
         }
         // A child that cannot be canonicalised (broken symlink, raced delete)
@@ -227,6 +234,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_clone_in_progress_under_a_clone_root_is_not_listed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let _ = make_clone(tmp.path(), "delta");
+        let _ = make_clone(tmp.path(), ".delta-clone+coffret");
+        let _ = make_clone(tmp.path(), ".delta-clone-tmp-coffret");
+
+        let found = scan_one_root(tmp.path().to_str().unwrap()).await;
+
+        let canonical = tokio::fs::canonicalize(tmp.path()).await.unwrap();
+        assert_eq!(
+            found,
+            vec![ScannedClone {
+                path: canonical.join("delta").to_string_lossy().into_owned()
+            }]
+        );
+    }
+
+    #[tokio::test]
     async fn missing_root_yields_empty_without_failing() {
         let tmp = tempfile::tempdir().unwrap();
         let missing = tmp.path().join("nope");
@@ -235,30 +260,34 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn delta_home_repos_are_found_two_levels_down_skipping_dot_directories() {
+    async fn delta_home_repos_are_found_two_levels_down_skipping_clones_in_progress() {
         let tmp = tempfile::tempdir().unwrap();
         let owner = tmp.path().join("x7c1");
         std::fs::create_dir(&owner).unwrap();
         let _ = make_clone(&owner, "delta");
-        // A clone still being assembled, and a dot-named owner.
+        let _ = make_clone(&owner, ".github");
+        // A clone still being assembled, and one an earlier version left
+        // under its old marker.
+        let _ = make_clone(&owner, ".delta-clone+coffret");
         let _ = make_clone(&owner, ".delta-clone-tmp-coffret");
-        let hidden_owner = tmp.path().join(".hidden");
-        std::fs::create_dir(&hidden_owner).unwrap();
-        let _ = make_clone(&hidden_owner, "repo");
         // A directory with no `.git`, and a clone directly under `repos/`.
         std::fs::create_dir(owner.join("plain")).unwrap();
         let _ = make_clone(tmp.path(), "toplevel");
 
-        let found: Vec<String> = scan_delta_home_repos(tmp.path().to_str().unwrap())
+        let mut found: Vec<String> = scan_delta_home_repos(tmp.path().to_str().unwrap())
             .await
             .into_iter()
             .map(|c| c.path)
             .collect();
+        found.sort();
 
         let canonical = tokio::fs::canonicalize(&owner).await.unwrap();
         assert_eq!(
             found,
-            vec![canonical.join("delta").to_string_lossy().into_owned()]
+            vec![
+                canonical.join(".github").to_string_lossy().into_owned(),
+                canonical.join("delta").to_string_lossy().into_owned(),
+            ]
         );
     }
 

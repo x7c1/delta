@@ -223,9 +223,305 @@ describe('PRTab', () => {
       ),
     );
     renderTab();
-    expect(
-      await screen.findByTestId('pr-tab-gh-unavailable'),
-    ).toHaveTextContent('gh auth login');
+    const hint = await screen.findByTestId('pr-tab-gh-unavailable');
+    expect(hint).toHaveTextContent(
+      'Run gh auth login to enable this tab, then check again.',
+    );
+    expect(hint.textContent).not.toMatch(/restart/i);
+  });
+
+  it('asks again whether gh is there when Check again is pressed', async () => {
+    let available = false;
+    server.use(
+      http.get('*/api/prs', () =>
+        HttpResponse.json({
+          gh_available: available,
+          pull_requests: available
+            ? [
+                prFixture({
+                  number: 3,
+                  repo_owner: 'acme',
+                  repo_name: 'widgets',
+                  updated_at: '2026-06-24T10:00:00Z',
+                }),
+              ]
+            : [],
+        }),
+      ),
+    );
+    renderTab();
+
+    const hint = await screen.findByTestId('pr-tab-gh-unavailable');
+    available = true;
+    fireEvent.click(within(hint).getByRole('button', { name: 'Check again' }));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('pr-tab-gh-unavailable')).toBeNull(),
+    );
+    expect(screen.getAllByTestId('pr-tab-row').length).toBeGreaterThan(0);
+  });
+
+  it('says a pull request from a fork cannot be started when it is picked, and starts nothing', async () => {
+    const sends: unknown[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (new URL(request.url).pathname === '/api/sends') {
+        sends.push(request.url);
+      }
+    });
+    server.use(
+      http.get('*/api/prs', () =>
+        HttpResponse.json({
+          gh_available: true,
+          pull_requests: [
+            {
+              ...prFixture({
+                number: 5,
+                repo_owner: 'acme',
+                repo_name: 'widgets',
+                updated_at: '2026-06-24T10:00:00Z',
+              }),
+              head_repo_owner: 'contributor',
+              head_repo_name: 'widgets',
+            },
+          ],
+        }),
+      ),
+    );
+    renderTab();
+
+    const [row] = await screen.findAllByTestId('pr-tab-row');
+    expect(row).toHaveTextContent('fork');
+    fireEvent.click(row!);
+
+    const notice = await screen.findByTestId('pr-tab-pick-refused');
+    expect(notice).toHaveTextContent(
+      'acme/widgets#5 cannot be started: its branch is in the fork contributor/widgets',
+    );
+    const state = useComposerStore.getState();
+    expect(state.newSessionWorkdir).toBeNull();
+    expect(state.newSessionRepository).toBeNull();
+    expect(state.newSessionWorkdirSource).toEqual(
+      DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
+    );
+    expect(row).toHaveAttribute('data-selected', 'false');
+    expect(sends).toEqual([]);
+    server.events.removeAllListeners();
+  });
+
+  it('does not start a row with a local clone in the repository when the repository list failed', async () => {
+    server.use(
+      http.get('*/api/prs', () =>
+        HttpResponse.json({
+          gh_available: true,
+          pull_requests: [
+            {
+              ...prFixture({
+                number: 7,
+                repo_owner: 'acme',
+                repo_name: 'widgets',
+                updated_at: '2026-06-24T10:00:00Z',
+              }),
+              has_local_clone: true,
+            },
+            prFixture({
+              number: 8,
+              repo_owner: 'acme',
+              repo_name: 'zeta',
+              updated_at: '2026-06-24T09:00:00Z',
+            }),
+          ],
+        }),
+      ),
+      http.get('*/api/repositories', () =>
+        HttpResponse.json({ error: 'boom' }, { status: 500 }),
+      ),
+    );
+    renderTab();
+
+    const rows = await screen.findAllByTestId('pr-tab-row');
+    const withClone = rows.find(
+      (row) => row.getAttribute('data-has-local-clone') === 'true',
+    )!;
+    fireEvent.click(withClone);
+
+    const notice = await screen.findByTestId('pr-tab-pick-refused');
+    expect(notice).toHaveTextContent(
+      'acme/widgets#7 cannot be started yet: Delta has a clone of acme/widgets but could not load the repositories it knows',
+    );
+    expect(useComposerStore.getState().newSessionRepository).toBeNull();
+    expect(useComposerStore.getState().newSessionWorkdir).toBeNull();
+
+    // A row with no local clone still starts in the repository.
+    const withoutClone = rows.find(
+      (row) => row.getAttribute('data-has-local-clone') === 'false',
+    )!;
+    fireEvent.click(withoutClone);
+    expect(screen.queryByTestId('pr-tab-pick-refused')).toBeNull();
+    expect(useComposerStore.getState().newSessionRepository?.repository).toEqual({
+      owner: 'acme',
+      name: 'zeta',
+    });
+  });
+
+  it('says the earlier pick stays when a fork pull request is refused', async () => {
+    server.use(
+      http.get('*/api/prs', () =>
+        HttpResponse.json({
+          gh_available: true,
+          pull_requests: [
+            prFixture({
+              number: 4,
+              repo_owner: 'acme',
+              repo_name: 'gadgets',
+              updated_at: '2026-06-24T11:00:00Z',
+            }),
+            {
+              ...prFixture({
+                number: 5,
+                repo_owner: 'acme',
+                repo_name: 'widgets',
+                updated_at: '2026-06-24T10:00:00Z',
+              }),
+              head_repo_owner: 'contributor',
+              head_repo_name: 'widgets',
+            },
+          ],
+        }),
+      ),
+    );
+    renderTab();
+
+    const rows = await screen.findAllByTestId('pr-tab-row');
+    fireEvent.click(rows[0]!);
+    fireEvent.click(rows[1]!);
+
+    expect(await screen.findByTestId('pr-tab-pick-refused')).toHaveTextContent(
+      'acme/gadgets#4 is still picked.',
+    );
+    expect(rows[0]).toHaveAttribute('data-selected', 'true');
+  });
+
+  it('picks the row once Retry loads the repository list', async () => {
+    let failing = true;
+    server.use(
+      http.get('*/api/prs', () =>
+        HttpResponse.json({
+          gh_available: true,
+          pull_requests: [
+            {
+              ...prFixture({
+                number: 9,
+                repo_owner: 'x7c1',
+                repo_name: 'delta',
+                updated_at: '2026-06-24T10:00:00Z',
+              }),
+              has_local_clone: true,
+            },
+          ],
+        }),
+      ),
+      // Fails until `failing` is cleared, then falls through to the mock list.
+      http.get('*/api/repositories', () =>
+        failing
+          ? HttpResponse.json({ error: 'boom' }, { status: 500 })
+          : undefined,
+      ),
+    );
+    renderTab();
+
+    const [row] = await screen.findAllByTestId('pr-tab-row');
+    fireEvent.click(row!);
+    const notice = await screen.findByTestId('pr-tab-pick-refused');
+
+    failing = false;
+    fireEvent.click(within(notice).getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('pr-tab-pick-refused')).toBeNull(),
+    );
+    expect(useComposerStore.getState().newSessionWorkdirSource).toMatchObject({
+      kind: 'pr',
+      number: 9,
+    });
+    expect(useComposerStore.getState().newSessionWorkdir).not.toBeNull();
+  });
+
+  it('keeps a row picked while Retry was loading the repository list', async () => {
+    let failing = true;
+    let answerRepositories!: () => void;
+    const repositoriesAnswer = new Promise<void>((resolve) => {
+      answerRepositories = resolve;
+    });
+    server.use(
+      http.get('*/api/prs', () =>
+        HttpResponse.json({
+          gh_available: true,
+          pull_requests: [
+            {
+              ...prFixture({
+                number: 9,
+                repo_owner: 'x7c1',
+                repo_name: 'delta',
+                updated_at: '2026-06-24T10:00:00Z',
+              }),
+              has_local_clone: true,
+            },
+            prFixture({
+              number: 8,
+              repo_owner: 'acme',
+              repo_name: 'zeta',
+              updated_at: '2026-06-24T09:00:00Z',
+            }),
+          ],
+        }),
+      ),
+      // Fails at first; the retried request answers only when told to, then
+      // falls through to the mock list.
+      http.get('*/api/repositories', async () => {
+        if (failing) {
+          return HttpResponse.json({ error: 'boom' }, { status: 500 });
+        }
+        await repositoriesAnswer;
+        return undefined;
+      }),
+    );
+    renderTab();
+
+    const rows = await screen.findAllByTestId('pr-tab-row');
+    const withClone = rows.find(
+      (row) => row.getAttribute('data-has-local-clone') === 'true',
+    )!;
+    const withoutClone = rows.find(
+      (row) => row.getAttribute('data-has-local-clone') === 'false',
+    )!;
+    fireEvent.click(withClone);
+    const notice = await screen.findByTestId('pr-tab-pick-refused');
+
+    const retried = new Promise<void>((resolve) => {
+      server.events.on('response:mocked', ({ request }) => {
+        if (new URL(request.url).pathname === '/api/repositories') {
+          resolve();
+        }
+      });
+    });
+    failing = false;
+    fireEvent.click(within(notice).getByRole('button', { name: 'Retry' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Retrying…' })).toBeDisabled(),
+    );
+    fireEvent.click(withoutClone);
+    answerRepositories();
+    await act(async () => {
+      await retried;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    server.events.removeAllListeners();
+
+    expect(useComposerStore.getState().newSessionWorkdirSource).toMatchObject({
+      kind: 'pr',
+      number: 8,
+    });
+    expect(withoutClone).toHaveAttribute('data-selected', 'true');
   });
 
   it('renders a divider above the first row of each repo group, but not above the very first row in a section', async () => {

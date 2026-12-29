@@ -19,7 +19,10 @@ import {
   type ComposerState,
 } from '../../../store/composerStore';
 import { displayPath } from '../../../utils/displayPath';
-import { GithubRepositorySection } from './GithubRepositorySection';
+import {
+  GithubRepositorySection,
+  type KnownRepositoriesState,
+} from './GithubRepositorySection';
 import {
   githubSlug,
   looksLikeRepositoryReference,
@@ -245,9 +248,19 @@ export function RepositoryTab() {
     />
   );
 
+  // Through this list the tab finds Delta's clones of a GitHub repository;
+  // cached data from an earlier load still serves after a failed refetch.
+  const knownRepositories: KnownRepositoriesState =
+    repositoriesQuery.data !== undefined
+      ? 'loaded'
+      : repositoriesQuery.isError
+        ? 'failed'
+        : 'loading';
+
   const githubSection = (
     <GithubRepositorySection
       github={github}
+      knownRepositories={knownRepositories}
       pickedSlug={pickedGithub ? githubSlug(pickedGithub) : null}
       onPick={handleGithubPick}
     />
