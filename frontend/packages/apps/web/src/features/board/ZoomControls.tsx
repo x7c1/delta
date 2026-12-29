@@ -9,7 +9,8 @@ const ICON_SIZE = 20;
 /**
  * The drawing's zoom and fit buttons, at its bottom left. They are React
  * Flow's `Controls` with buttons of our own, whose icons are the app's rather
- * than React Flow's filled ones. Rendered inside React Flow, whose zoom goes
+ * than React Flow's filled ones, and which look like the editing tools'
+ * (see `DrawingTools`). Rendered inside React Flow, whose zoom goes
  * from `minZoom` to `maxZoom`.
  */
 export function ZoomControls({ minZoom, maxZoom }: { minZoom: number; maxZoom: number }) {
@@ -36,10 +37,16 @@ export function ZoomControls({ minZoom, maxZoom }: { minZoom: number; maxZoom: n
     },
   ];
   return (
-    <Controls showZoom={false} showFitView={false} showInteractive={false}>
+    <Controls
+      className="delta-board-zoom"
+      showZoom={false}
+      showFitView={false}
+      showInteractive={false}
+    >
       {buttons.map(({ label, icon, disabled, onClick }) => (
         <ControlButton
           key={label}
+          className="delta-board-tool"
           aria-label={label}
           title={label}
           disabled={disabled}
