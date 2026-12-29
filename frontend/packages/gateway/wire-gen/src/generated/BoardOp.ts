@@ -3,9 +3,11 @@
 /**
  * One change to a board, internally tagged by `op`:
  *
- * - `{"op": "add-group", "id"?, "label", "group"?}` adds a group, directly in
- *   the group `group` when given. With no `id`, one is minted (`g-<token>`);
- *   give one when a later operation of the same batch must name the group.
+ * - `{"op": "add-group", "id"?, "label", "before"?, "group"?}` adds a group,
+ *   directly in the group `group` when given, in front of its sibling group
+ *   `before`, or after its siblings when that is missing. With no `id`, one
+ *   is minted (`g-<token>`); give one when a later operation of the same
+ *   batch must name the group.
  * - `{"op": "set-group", "id", "label"?, "group"?}` changes a group's label
  *   and/or the group it is directly in. A missing field is left as it is;
  *   `"group": null` puts it in no group.
@@ -55,7 +57,7 @@
  *
  * Wire twin of the domain [`BoardOp`].
  */
-export type BoardOp = { "op": "add-group", id?: string, label: string, group?: string, } | { "op": "set-group", id: string, label?: string, 
+export type BoardOp = { "op": "add-group", id?: string, label: string, before?: string, group?: string, } | { "op": "set-group", id: string, label?: string, 
 /**
  * Missing: leave the group it is in. `null`: put it in no group. A
  * string: put it in that group.

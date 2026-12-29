@@ -38,6 +38,9 @@ pub enum BoardError {
     /// An operation puts `lane` in front of `before`, a lane that is not in
     /// the same group (or in none, as `lane` is).
     LaneNotSibling { lane: LaneId, before: LaneId },
+    /// An operation puts `group` in front of `before`, a group that is not
+    /// directly in the same group (or in none, as `group` is).
+    GroupNotSibling { group: GroupId, before: GroupId },
     /// An operation names a group the board does not have.
     UnknownGroup { id: GroupId },
     /// An operation names a lane the board does not have.
@@ -115,6 +118,12 @@ impl fmt::Display for BoardError {
                 f,
                 "lane {:?} cannot go before lane {:?}, which is not in the same group",
                 lane.as_str(),
+                before.as_str()
+            ),
+            BoardError::GroupNotSibling { group, before } => write!(
+                f,
+                "group {:?} cannot go before group {:?}, which is not in the same group",
+                group.as_str(),
                 before.as_str()
             ),
             BoardError::UnknownGroup { id } => write!(f, "no group has id {:?}", id.as_str()),

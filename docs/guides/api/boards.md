@@ -178,7 +178,8 @@ The `kind` of a refused board or batch is one of `invalid_id`,
 group the board does not have; the `error` says which), `dangling_lane`,
 `dangling_edge`, `group_cycle` (a group inside itself), `two_containers` (a node
 with both a lane and a group), `lane_not_sibling` (a lane put before one that is
-not its sibling), `unknown_group`, `unknown_lane`, `unknown_node`,
+not its sibling), `group_not_sibling` (a group put before one that is not its
+sibling), `unknown_group`, `unknown_lane`, `unknown_node`,
 `unknown_edge` and `mint_exhausted`.
 
 The `kind` of a refused comment is `unknown_node`, `unknown_edge`,
@@ -295,7 +296,7 @@ The operations:
 
 | Operation | Does |
 |---|---|
-| `{"op": "add-group", "id"?, "label", "group"?}` | Adds a group, in the group `group` when given; with no `id`, one is minted (`g-<token>`). |
+| `{"op": "add-group", "id"?, "label", "before"?, "group"?}` | Adds a group, in the group `group` when given, in front of its sibling group `before`, or after its siblings when that is missing; with no `id`, one is minted (`g-<token>`). |
 | `{"op": "set-group", "id", "label"?, "group"?}` | Changes a group's label and/or the group it is in. A missing field is left; `"group": null` puts it in no group. |
 | `{"op": "remove-group", "id"}` | Removes a group. What was directly in it moves to the group it was in, or to no group when it was in none; the lanes go to the right end of the lanes there, in the order they had. |
 | `{"op": "add-lane", "id"?, "label", "before"?, "group"?}` | Adds a lane, in the group `group` when given, in front of its sibling `before`, or at the right end when that is missing; with no `id`, one is minted (`l-<token>`). |
@@ -325,6 +326,9 @@ group likewise with `unknown_group` and `duplicate_group`.
   is refused with `two_containers`; one of them beside a `null` is accepted.
 - **A group** put in itself, or in a group inside it, is refused with
   `group_cycle`.
+- **A group's place** is among its siblings, the groups directly in the same
+  group or in none, in the order of the board's `groups`: an `add-group`'s
+  `before` must name one of them (`group_not_sibling` otherwise).
 
 An unknown operation or field is refused (plain-text `422` from the
 framework), so a misspelled field is never silently dropped.

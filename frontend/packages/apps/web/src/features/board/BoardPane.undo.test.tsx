@@ -310,6 +310,42 @@ describe('BoardPane undo and redo', () => {
     expect(screen.queryByTestId('board-edit-error')).not.toBeInTheDocument();
   });
 
+  it('clears the history after an edit it cannot undo, rather than undoing the one before', async () => {
+    await showBoard(['Start', 'End']);
+    const user = userEvent.setup();
+    await rename(user, 'End', 'Finish');
+
+    // The agent adds an edge the pane has not read yet.
+    const byAgent: Board = {
+      id: 'b-1',
+      title: 'Flow',
+      groups: [],
+      lanes: [],
+      nodes: [
+        { id: 'n0', label: 'Start', note: 'about Start', lane: null, group: null },
+        { id: 'n1', label: 'Finish', note: null, lane: null, group: null },
+      ],
+      edges: [
+        { id: 'e0', from: 'n0', to: 'n1', label: 'leads to' },
+        { id: 'e9', from: 'n1', to: 'n0', label: 'returns' },
+      ],
+    };
+    mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: byAgent }]);
+
+    // Removing Start takes that edge too, which the pane cannot bring back.
+    click(flowNode(node('Start')));
+    await press(user, '{Delete}', 2);
+    expect(posted[1]).toEqual([{ op: 'remove-node', id: 'n0' }]);
+    await waitFor(() => expect(screen.queryByText('Start')).not.toBeInTheDocument());
+
+    click(flowNode(node('Finish')));
+    await user.keyboard(UNDO);
+    await user.keyboard(REDO);
+    await settle();
+    expect(posted).toHaveLength(2);
+    expect(screen.getByText('Finish')).toBeInTheDocument();
+  });
+
   it('never undoes the agent’s changes', async () => {
     const queryClient = await showBoard(['Start', 'End']);
     const user = userEvent.setup();

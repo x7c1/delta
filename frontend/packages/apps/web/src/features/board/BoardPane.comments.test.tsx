@@ -4,13 +4,19 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { QueryClient } from '@tanstack/react-query';
-import { SESSION_ID, createMockApi, type MockCommentThread } from '@delta/api-mocks';
+import {
+  SESSION_ID,
+  createMockApi,
+  mockBoardRevision,
+  type MockCommentThread,
+} from '@delta/api-mocks';
 import type { SessionCommentThread } from '@delta/wire-gen';
 import { applySessionEvent } from '../../data/applySessionEvent';
 import { useNavStore } from '../../store/navStore';
 import {
   board,
   click,
+  deliverBoardChanged,
   doubleClick,
   quickDoubleClick,
   drawingReady,
@@ -825,6 +831,46 @@ describe('BoardPane comments', () => {
       'This node is no longer on the board, so your comment was not sent.',
     );
     expect(commentInput()).toHaveValue('Is this the end?');
+  });
+
+  it('keeps a comment being written, unsendable, when its target leaves the board', async () => {
+    const queryClient = await showBoard();
+    const user = userEvent.setup();
+    const remove = (labels: string[]) => {
+      const left = board(BOARD_ID, 'Flow', labels);
+      mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: left }]);
+      deliverBoardChanged(queryClient, PATH, mockBoardRevision(left));
+    };
+    click(flowNode(node('End')));
+    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    await user.type(commentInput(), 'Is this the end?');
+
+    remove(['Start', 'Middle']);
+    await waitFor(() => expect(screen.queryByText('End')).not.toBeInTheDocument());
+    expect(target()).toHaveTextContent('End');
+    expect(within(drawer()).getByTestId('board-comment-gone')).toHaveTextContent(
+      'This node is no longer on the board, so the comment cannot be sent.',
+    );
+    expect(commentInput()).toHaveValue('Is this the end?');
+    expect(within(drawer()).queryByRole('button', { name: /^Post/ })).not.toBeInTheDocument();
+    await user.click(commentInput());
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await settle();
+    expect(threadRequests).toEqual([]);
+
+    // A click on empty space closes it, as it does any drawer.
+    click(emptySpace());
+    await waitFor(() =>
+      expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument(),
+    );
+
+    // A drawer with nothing typed closes with its target.
+    await user.click(nodeBadge('Middle') as HTMLElement);
+    await waitFor(() => expect(target()).toHaveTextContent('Middle'));
+    remove(['Start']);
+    await waitFor(() =>
+      expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument(),
+    );
   });
 
   it('marks a thread read when it is opened', async () => {

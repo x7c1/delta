@@ -68,9 +68,12 @@ impl Board {
         mint: &mut impl IdMint,
     ) -> Result<(Applied, OpDescription), BoardError> {
         match op {
-            BoardOp::AddGroup { id, label, group } => {
-                self.add_group(id.as_ref(), label, group.as_ref(), mint)
-            }
+            BoardOp::AddGroup {
+                id,
+                label,
+                before,
+                group,
+            } => self.add_group(id.as_ref(), label, before.as_ref(), group.as_ref(), mint),
             BoardOp::SetGroup { id, label, group } => self.set_group(
                 id,
                 label.as_deref(),
