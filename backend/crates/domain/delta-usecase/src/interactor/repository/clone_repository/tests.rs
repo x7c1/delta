@@ -173,10 +173,7 @@ async fn the_happy_path_clones_into_a_temp_dir_renames_it_and_announces_completi
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].owner, "x7c1");
     assert_eq!(calls[0].name, "delta");
-    assert_eq!(
-        calls[0].destination,
-        format!("{root}/.delta-clone-tmp-delta")
-    );
+    assert_eq!(calls[0].destination, format!("{root}/.delta-clone+delta"));
 
     // …and the finished tree was renamed onto the destination, leaving no
     // temporary directory behind.
@@ -185,7 +182,7 @@ async fn the_happy_path_clones_into_a_temp_dir_renames_it_and_announces_completi
         "the cloned tree is at the destination",
     );
     assert!(
-        !tmp.path().join(".delta-clone-tmp-delta").exists(),
+        !tmp.path().join(".delta-clone+delta").exists(),
         "the temporary directory is gone once it has been renamed",
     );
 }
@@ -223,7 +220,7 @@ async fn a_failing_clone_removes_the_temp_dir_and_announces_the_message() {
     );
 
     assert!(
-        !tmp.path().join(".delta-clone-tmp-delta").exists(),
+        !tmp.path().join(".delta-clone+delta").exists(),
         "a failed clone leaves no temporary directory behind",
     );
     assert!(
@@ -345,33 +342,60 @@ async fn a_stale_temp_dir_from_a_dead_job_is_removed_before_the_new_one_starts()
     // partial clone in it and no job registry to remember it (the registry died
     // with the process). The next job for that destination must clear it —
     // otherwise `gh` refuses the non-empty target, or worse, the leftovers get
-    // renamed onto the destination as if they were a finished clone.
+    // renamed onto the destination as if they were a finished clone. A server
+    // of an earlier version left it under the old marker; that one is cleared
+    // the same way.
+    for leftover in [".delta-clone+delta", ".delta-clone-tmp-delta"] {
+        let gh = Arc::new(FakeGhCli::cloning());
+        let (ix, mut rx) = interactor_with_gh_and_event_sink(Arc::clone(&gh));
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_str().unwrap().to_owned();
+        ix.store().insert_clone_root(&root).await.unwrap();
+
+        let stale = tmp.path().join(leftover);
+        std::fs::create_dir(&stale).unwrap();
+        std::fs::write(stale.join("half-written"), b"from a dead job\n").unwrap();
+
+        ix.clone_repository("x7c1", "delta", &root).await.unwrap();
+        let event = next_event(&mut rx).await;
+        assert!(
+            matches!(event, SessionEvent::RepositoryCloneCompleted { .. }),
+            "{leftover}: {event:?}"
+        );
+
+        let destination = tmp.path().join("delta");
+        assert!(
+            destination.join(CLONE_MARKER).exists(),
+            "{leftover}: the destination holds the new clone",
+        );
+        assert!(
+            !destination.join("half-written").exists(),
+            "{leftover}: nothing from the dead job survives into the destination",
+        );
+        assert!(!stale.exists(), "{leftover}: the leftover is removed");
+    }
+}
+
+#[tokio::test]
+async fn a_repository_whose_name_begins_with_a_dot_is_cloned() {
     let gh = Arc::new(FakeGhCli::cloning());
     let (ix, mut rx) = interactor_with_gh_and_event_sink(Arc::clone(&gh));
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().to_str().unwrap().to_owned();
     ix.store().insert_clone_root(&root).await.unwrap();
 
-    let stale = tmp.path().join(".delta-clone-tmp-delta");
-    std::fs::create_dir(&stale).unwrap();
-    std::fs::write(stale.join("half-written"), b"from a dead job\n").unwrap();
+    ix.clone_repository("x7c1", ".github", &root).await.unwrap();
 
-    ix.clone_repository("x7c1", "delta", &root).await.unwrap();
     let event = next_event(&mut rx).await;
-    assert!(matches!(
-        event,
-        SessionEvent::RepositoryCloneCompleted { .. }
-    ));
-
-    let destination = tmp.path().join("delta");
     assert!(
-        destination.join(CLONE_MARKER).exists(),
-        "the destination holds the new clone",
+        matches!(event, SessionEvent::RepositoryCloneCompleted { .. }),
+        "{event:?}"
     );
-    assert!(
-        !destination.join("half-written").exists(),
-        "nothing from the dead job survives into the destination",
+    assert_eq!(
+        gh.clone_calls()[0].destination,
+        format!("{root}/.delta-clone+.github")
     );
+    assert!(tmp.path().join(".github").join(CLONE_MARKER).exists());
 }
 
 #[tokio::test]

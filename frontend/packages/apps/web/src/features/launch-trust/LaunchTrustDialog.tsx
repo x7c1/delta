@@ -23,8 +23,10 @@ function reasons(check: LaunchTrustResponse): string[] {
  * The launch-trust confirmation: shown before a new worktree session launches
  * when the server says Claude Code's trust should not be pre-accepted without
  * asking — the repository is not trusted yet, and/or the branch changes agent
- * configuration. It says why, lists every changed path, and shows each one's
- * unified diff (monospace, scrolling within the dialog). *Launch and trust*
+ * configuration. It names the repository when the launch is from GitHub (the
+ * PR tab mixes pull requests of several repositories), says why, lists every
+ * changed path, and shows each one's unified diff (monospace, scrolling within
+ * the dialog). *Launch and trust*
  * sends the session bound to the commit shown; *Cancel* (or Esc) sends
  * nothing.
  *
@@ -35,6 +37,7 @@ export function LaunchTrustDialog() {
   const pending = useLaunchTrustStore((state) => state.pending);
   const answer = useLaunchTrustStore((state) => state.answer);
   const check = pending?.check ?? null;
+  const repository = pending?.repository ?? null;
 
   return (
     <Dialog
@@ -63,6 +66,15 @@ export function LaunchTrustDialog() {
     >
       {check !== null && (
         <div className="flex flex-col gap-3" data-testid="launch-trust-dialog">
+          {repository !== null && (
+            <p
+              className="text-secondary text-fg"
+              data-testid="launch-trust-repository"
+            >
+              Repository{' '}
+              <span className="font-mono font-medium">{repository}</span>
+            </p>
+          )}
           {reasons(check).map((line) => (
             <p key={line} className="text-secondary text-fg">
               {line}

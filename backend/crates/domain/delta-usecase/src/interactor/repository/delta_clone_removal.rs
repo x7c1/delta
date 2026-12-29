@@ -42,7 +42,7 @@ where
     ///
     /// The session's `repo_root`, then its `cwd`, is resolved (symlinks and
     /// all) and compared with Delta's home's resolved `repos/`: a directory
-    /// exactly two levels below it, neither level dot-named, is one of
+    /// exactly two levels below it, neither level a clone in progress, is one of
     /// Delta's clones. A `cwd` below a clone (a subdirectory of it) does not
     /// count; a `cwd` in a worktree is not under `repos/`. Without a home, or
     /// when either path cannot be resolved (gone from disk), there is none.
@@ -241,7 +241,7 @@ where
 }
 
 /// Whether the resolved `dir` is `<repos>/<owner>/<repo>` for the resolved
-/// `repos`, with neither name dot-named (a clone still being assembled).
+/// `repos`, with neither name a clone still being assembled.
 fn is_clone_dir(repos: &Path, dir: &Path) -> bool {
     dir.strip_prefix(repos).is_ok_and(is_owner_and_repo)
 }

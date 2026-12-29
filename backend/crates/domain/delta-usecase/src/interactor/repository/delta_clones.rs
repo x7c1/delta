@@ -13,6 +13,9 @@ use crate::delta_clone::DeltaClone;
 use crate::error::{Error, Result};
 use crate::interactor::InteractorCore;
 use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
+use crate::repository_ref::is_github_name;
+
+use super::clone_repository::{is_clone_in_progress, LEGACY_TEMP_PREFIX};
 
 /// The directory under Delta's home that holds its clones.
 const REPOS_DIR: &str = "repos";
@@ -82,8 +85,8 @@ where
     /// Whether the repository root `repo_root` (canonical, as git reports a
     /// working tree's top) is one of Delta's own clones: exactly
     /// `<repos>/<owner>/<repo>` under Delta's home's `repos/`, resolved the
-    /// way a launch resolves directories, neither name dot-named. `false`
-    /// without a home, or when its `repos/` does not exist.
+    /// way a launch resolves directories, neither name a clone in progress.
+    /// `false` without a home, or when its `repos/` does not exist.
     ///
     /// What decides which launch-trust rule a worktree launch is under (see
     /// the `launch_trust` lifecycle module).
@@ -129,13 +132,13 @@ where
 }
 
 /// Whether `rest`, a path relative to Delta's `repos/`, is `<owner>/<repo>`
-/// with neither name dot-named (a dot-named one is a clone still being
-/// assembled).
+/// with neither name a clone still being assembled
+/// ([`is_clone_in_progress`]).
 pub(super) fn is_owner_and_repo(rest: &Path) -> bool {
     let names: Vec<_> = rest.components().collect();
     names.len() == 2
         && names.iter().all(|name| match name {
-            std::path::Component::Normal(name) => !name.to_string_lossy().starts_with('.'),
+            std::path::Component::Normal(name) => !is_clone_in_progress(&name.to_string_lossy()),
             _ => false,
         })
 }
@@ -177,24 +180,15 @@ async fn is_dir(path: &str) -> bool {
         .is_ok_and(|meta| meta.is_dir())
 }
 
-/// Reject `name` unless it is a GitHub owner or repository name: non-empty,
-/// only ASCII letters, digits, `.`, `_` and `-`, and not starting with `.` or
-/// `-`.
+/// Reject `name` unless it is a GitHub owner or repository name
+/// ([`is_github_name`]).
 ///
-/// The name becomes one component of a path under `repos/`, so a `/`, a `..`,
-/// or anything else outside that set could reach outside it; a leading dot is
-/// also the mark of a clone still being assembled, which the scan ignores.
-/// A leading `-` is refused, as `clone_repository` refuses it, because cloning
-/// the repository passes the slug to `gh repo clone` as a positional argument,
-/// where it could be parsed as an option.
+/// The name becomes one component of a path under `repos/`, where any other
+/// name (one holding a `/`, or `..`) could reach outside it. A name an earlier
+/// version's marker could take ([`LEGACY_TEMP_PREFIX`]) is refused too, since
+/// its clone would be taken for an unfinished one.
 fn check_github_name(name: &str) -> Result<()> {
-    let valid = !name.is_empty()
-        && !name.starts_with('.')
-        && !name.starts_with('-')
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
-    if valid {
+    if is_github_name(name) && !name.starts_with(LEGACY_TEMP_PREFIX) {
         Ok(())
     } else {
         Err(Error::InvalidRepositoryRef(name.to_owned()))

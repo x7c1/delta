@@ -27,12 +27,12 @@ async fn a_clone_in_deltas_home_is_listed() {
 }
 
 #[tokio::test]
-async fn dot_directories_and_non_git_directories_in_deltas_home_are_not_listed() {
+async fn clones_in_progress_and_non_git_directories_in_deltas_home_are_not_listed() {
     let home = tempfile::tempdir().unwrap();
-    // A dot-named owner, a clone still being assembled under a real owner, and
-    // a directory with no `.git`.
-    let _ = make_delta_home_clone(home.path(), ".hidden", "delta").await;
-    let _ = make_delta_home_clone(home.path(), "x7c1", ".delta-clone-tmp-delta").await;
+    // A clone still being assembled, one an earlier version left under its
+    // old marker, and a directory with no `.git`.
+    let _ = make_delta_home_clone(home.path(), "x7c1", ".delta-clone+delta").await;
+    let _ = make_delta_home_clone(home.path(), "x7c1", ".delta-clone-tmp-coffret").await;
     std::fs::create_dir_all(home.path().join("repos/x7c1/plain")).unwrap();
     let ix = interactor_with_git(FakeGitWorktree::default())
         .with_delta_home(home.path().to_str().unwrap());
@@ -40,6 +40,20 @@ async fn dot_directories_and_non_git_directories_in_deltas_home_are_not_listed()
     let repos = ix.list_repositories().await.unwrap();
 
     assert!(repos.is_empty(), "nothing listable, got {repos:?}");
+}
+
+#[tokio::test]
+async fn a_clone_in_deltas_home_whose_name_begins_with_a_dot_is_listed() {
+    let home = tempfile::tempdir().unwrap();
+    let clone_path = make_delta_home_clone(home.path(), "x7c1", ".github").await;
+    let git =
+        FakeGitWorktree::default().with_origin_url(&clone_path, "git@github.com:x7c1/.github");
+    let ix = interactor_with_git(git).with_delta_home(home.path().to_str().unwrap());
+
+    let repos = ix.list_repositories().await.unwrap();
+
+    assert_eq!(repos.len(), 1, "{repos:?}");
+    assert_eq!(repos[0].recently_used_clone_path, clone_path);
 }
 
 #[tokio::test]

@@ -7,8 +7,16 @@ import {
   type GithubRepositoryRows,
 } from './githubRepositoryRows';
 
+/**
+ * Where the list of repositories Delta knows stands: through it the tab finds
+ * Delta's clones of a repository, so a GitHub row with a local clone waits for
+ * it.
+ */
+export type KnownRepositoriesState = 'loaded' | 'loading' | 'failed';
+
 interface GithubRepositorySectionProps {
   github: GithubRepositoryRows;
+  knownRepositories: KnownRepositoriesState;
   /** The `owner/name` of the GitHub repository picked, if one is. */
   pickedSlug: string | null;
   onPick: (repository: GithubRepository) => void;
@@ -22,6 +30,7 @@ interface GithubRepositorySectionProps {
  */
 export function GithubRepositorySection({
   github,
+  knownRepositories,
   pickedSlug,
   onPick,
 }: GithubRepositorySectionProps) {
@@ -45,16 +54,20 @@ export function GithubRepositorySection({
           <code className="rounded-sm bg-surface-sunken px-1 py-0.5 font-mono text-code text-fg">
             gh auth login
           </code>
-          , then restart Delta: it checks for{' '}
-          <code className="rounded-sm bg-surface-sunken px-1 py-0.5 font-mono text-code text-fg">
-            gh
-          </code>{' '}
-          only once while it runs. Or start in a folder from the{' '}
+          , then check again. Or start in a folder from the{' '}
           <Button variant="ghost" size="sm" onClick={() => setTab('directory')}>
             Directory tab
           </Button>
           .
         </p>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={github.recheckGh}
+          disabled={github.checkingGh}
+        >
+          {github.checkingGh ? 'Checking…' : 'Check again'}
+        </Button>
       </section>
     );
   }
@@ -109,6 +122,7 @@ export function GithubRepositorySection({
               <li key={slug}>
                 <GithubRepositoryRow
                   repository={repository}
+                  knownRepositories={knownRepositories}
                   isPicked={pickedSlug === slug}
                   onPick={() => onPick(repository)}
                 />
@@ -140,26 +154,52 @@ export function GithubRepositorySection({
 
 interface GithubRepositoryRowProps {
   repository: GithubRepository;
+  knownRepositories: KnownRepositoriesState;
   isPicked: boolean;
   onPick: () => void;
 }
 
 /**
- * One repository from GitHub. A repository with no commit has no default
- * branch, and one whose name Delta does not take (see {@link isStartableName})
- * is refused by the server, so no session can start in either: its row is
- * disabled and says why. Whether Delta has a clone of it is deliberately not
- * shown.
+ * Why no session can start from `repository` yet, or `null` when one can.
+ *
+ * A repository with no commit has no default branch, and one whose name Delta
+ * does not take (see {@link isStartableName}) is refused by the server. Delta's
+ * clones of a repository are found through the list of repositories Delta
+ * knows; until that list has loaded, picking a row with a local clone would
+ * start in the repository itself and could have Delta clone it again into its
+ * home, so the row waits.
  */
-function GithubRepositoryRow({ repository, isPicked, onPick }: GithubRepositoryRowProps) {
-  const nameRefused =
-    !isStartableName(repository.owner) || !isStartableName(repository.name);
-  const reason =
-    repository.default_branch === null
-      ? 'No commits yet, so a session cannot start in it.'
-      : nameRefused
-        ? 'Delta cannot start a session in a repository whose name begins with a dot or a hyphen.'
-        : null;
+function unavailableReason(
+  repository: GithubRepository,
+  knownRepositories: KnownRepositoriesState,
+): string | null {
+  if (repository.default_branch === null) {
+    return 'No commits yet, so a session cannot start in it.';
+  }
+  if (!isStartableName(repository.owner) || !isStartableName(repository.name)) {
+    return 'Delta cannot start a session in a repository whose name begins with a hyphen.';
+  }
+  if (repository.has_local_clone && knownRepositories === 'loading') {
+    return 'Delta has a clone of it: wait for the repositories Delta knows to load, then pick that clone.';
+  }
+  if (repository.has_local_clone && knownRepositories === 'failed') {
+    return 'Delta has a clone of it, but could not load the repositories it knows, so it cannot tell where that clone is.';
+  }
+  return null;
+}
+
+/**
+ * One repository from GitHub. When no session can start from it (see
+ * {@link unavailableReason}), its row is disabled and says why. Whether Delta
+ * has a clone of it is otherwise deliberately not shown.
+ */
+function GithubRepositoryRow({
+  repository,
+  knownRepositories,
+  isPicked,
+  onPick,
+}: GithubRepositoryRowProps) {
+  const reason = unavailableReason(repository, knownRepositories);
   const unavailable = reason !== null;
   return (
     <button

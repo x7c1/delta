@@ -66,6 +66,14 @@ interface NewSessionLaunchSettings {
    * the configuration.
    */
   pullRequestNumber: number | null;
+  /**
+   * The base repository of that pull request, so the launch-trust
+   * confirmation can name what it asks to trust; absent for every other
+   * origin. A `repository` start names its repository itself, so this matters
+   * for a pull request started in a local clone (`workdir`), whose path does
+   * not say which repository it is.
+   */
+  pullRequestRepository?: RepositoryRef;
 }
 
 /**
@@ -94,6 +102,9 @@ export function newSessionLaunchOf(
     provider: source.provider,
     worktree: source.worktree,
     pullRequestNumber: source.pullRequestNumber,
+    ...(source.pullRequestRepository !== undefined
+      ? { pullRequestRepository: source.pullRequestRepository }
+      : {}),
   };
   if (source.repository !== undefined) {
     return { ...settings, repository: source.repository };

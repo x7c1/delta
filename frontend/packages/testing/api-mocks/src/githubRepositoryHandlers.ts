@@ -7,17 +7,20 @@ import {
   mockGithubRepositories,
   mockLookupOnlyRepository,
 } from './githubRepositoryFixtures';
+import { isGitHubName } from './repositoryStart';
 
 /**
- * `owner/repo` out of `owner/repo` or a GitHub URL, the forms the server's
- * lookup reads; `null` for anything else.
+ * `owner/repo` out of `owner/repo` or a GitHub URL (its scheme and host in any
+ * case), the forms the server's lookup reads; `null` for anything else.
  */
 function repositorySlug(text: string): string | null {
   const match =
-    /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:[/?#].*)?$/.exec(
+    /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:[/?#].*)?$/i.exec(
       text.trim(),
     );
-  return match ? `${match[1]}/${match[2]}` : null;
+  return match && isGitHubName(match[1]) && isGitHubName(match[2])
+    ? `${match[1]}/${match[2]}`
+    : null;
 }
 
 /**

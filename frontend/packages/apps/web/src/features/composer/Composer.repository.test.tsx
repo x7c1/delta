@@ -21,6 +21,7 @@ import { ApiClient } from '@delta/api-client';
 import type {
   LaunchTrustRequest,
   LaunchTrustResponse,
+  PullRequest,
   SendRequest,
 } from '@delta/wire-gen';
 import { ApiProvider } from '../../data/apiContext';
@@ -48,12 +49,40 @@ const TRUSTED: LaunchTrustResponse = {
   agent_config_changes: [],
 };
 
+/** Pick `x7c1/big` from GitHub on the Repository tab. */
+function pickBigFromGithub() {
+  useComposerStore.getState().setNewSessionRepository({
+    repository: { owner: 'x7c1', name: 'big' },
+    diskUsageKb: 1_887_437,
+  });
+}
+
+/** A pull request of `acme/widgets`, from a branch of the same repository. */
+const WIDGETS_PR: PullRequest = {
+  number: 12,
+  title: 'feat: widgets',
+  repo_owner: 'acme',
+  repo_name: 'widgets',
+  repo_disk_usage_kb: 1_000,
+  head_ref: 'feature/widgets',
+  head_repo_owner: 'acme',
+  head_repo_name: 'widgets',
+  draft: false,
+  url: 'https://github.com/acme/widgets/pull/12',
+  updated_at: '2026-12-01T00:00:00Z',
+  author_login: 'someone',
+  has_local_clone: false,
+};
+
 /**
  * Answer the launch-trust check with `check`, record its requests and every
- * send body, pick `x7c1/big` from GitHub, and press Send in the new-session
- * composer.
+ * send body, pick where to start (`x7c1/big` from GitHub unless `pick` says
+ * otherwise), and press Send in the new-session composer.
  */
-function sendFromRepository(check: LaunchTrustResponse) {
+function sendFromRepository(
+  check: LaunchTrustResponse,
+  pick: () => void = pickBigFromGithub,
+) {
   const checks: LaunchTrustRequest[] = [];
   const sends: SendRequest[] = [];
   server.use(
@@ -81,10 +110,7 @@ function sendFromRepository(check: LaunchTrustResponse) {
       );
     }),
   );
-  useComposerStore.getState().setNewSessionRepository({
-    repository: { owner: 'x7c1', name: 'big' },
-    diskUsageKb: 1_887_437,
-  });
+  pick();
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -120,6 +146,9 @@ describe('Composer: a session in a repository from GitHub', () => {
       },
     ]);
     expect(dialog.textContent).toContain('has not been trusted');
+    expect(screen.getByTestId('launch-trust-repository')).toHaveTextContent(
+      'Repository x7c1/big',
+    );
     expect(sends).toHaveLength(0);
 
     fireEvent.click(screen.getByTestId('launch-trust-accept'));
@@ -156,5 +185,33 @@ describe('Composer: a session in a repository from GitHub', () => {
       repository: { owner: 'x7c1', name: 'big' },
     });
     expect(screen.queryByTestId('launch-trust-dialog')).toBeNull();
+  });
+
+  it('names the repository of a pull request with no local clone', async () => {
+    sendFromRepository(UNTRUSTED, () =>
+      useComposerStore.getState().setNewSessionRepositoryFromPr(WIDGETS_PR),
+    );
+
+    await screen.findByTestId('launch-trust-dialog');
+    expect(screen.getByTestId('launch-trust-repository')).toHaveTextContent(
+      'Repository acme/widgets',
+    );
+  });
+
+  it('names the repository of a pull request started in a local clone', async () => {
+    const { checks } = sendFromRepository(UNTRUSTED, () =>
+      useComposerStore
+        .getState()
+        .setNewSessionWorkdirFromPr('/home/dev/projects/widgets', {
+          ...WIDGETS_PR,
+          has_local_clone: true,
+        }),
+    );
+
+    await screen.findByTestId('launch-trust-dialog');
+    expect(checks[0]).toMatchObject({ workdir: '/home/dev/projects/widgets' });
+    expect(screen.getByTestId('launch-trust-repository')).toHaveTextContent(
+      'Repository acme/widgets',
+    );
   });
 });

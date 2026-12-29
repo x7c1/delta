@@ -217,8 +217,9 @@ repositories the account `gh` is logged in as pushed to most recently (its
 own, those it collaborates on and its organizations', archived ones left out).
 The GitHub list needs the GitHub CLI: without `gh`, or before `gh auth login`,
 the tab says so in its place and keeps the repositories Delta knows; the
-**Directory** tab is the other way to start. Delta checks for `gh` only once
-while it runs, so restart Delta after installing `gh` or logging in.
+**Directory** tab is the other way to start. After installing `gh` or logging
+in, press **Check again** (or open the tab again): Delta looks for `gh` again
+until it finds it, with no restart.
 
 The field at the top narrows both lists as you type, and once you stop typing
 searches GitHub too, among the account's and its organizations' repositories
@@ -226,16 +227,20 @@ searches GitHub too, among the account's and its organizations' repositories
 are shown, the tab says so: type more of the name. Paste `owner/repo` or a
 GitHub URL to offer that one repository, even one outside your account's; if
 GitHub does not show it, the tab says so, and `gh auth status` tells which
-account `gh` uses. A repository with no commits yet cannot be picked, nor
-one whose name begins with a dot or a hyphen (an organization's `.github`,
-say): Delta does not start sessions in those.
+account `gh` uses. The scheme and host of a URL may be written in any case. A
+repository with no commits yet cannot be picked, nor one whose name begins with
+a hyphen: Delta does not start sessions in those. A name beginning with a dot,
+such as an organization's `.github`, is picked like any other.
 
-Picking a repository Delta knows a clone of starts in that clone.
+Picking a repository Delta knows a clone of starts in that clone. While the
+list of repositories Delta knows is still loading, or could not load, a row
+under *On GitHub* that Delta has a clone of cannot be picked and says why, so
+that Delta does not clone it a second time.
 Picking one it has none of starts the session in a clone Delta makes in its
 home: type the first message and send, and the rest happens on its own (see
 [a session waiting for its repository](#a-session-waiting-for-its-repository)). If Claude Code does not trust the repository yet, Delta asks
-first, as it does before trusting a worktree's repository; cancelling sends
-nothing. When the repository is 500 MB or more and Delta has no clone of it, a
+first, naming the repository, as it does before trusting a worktree's
+repository; cancelling sends nothing. When the repository is 500 MB or more and Delta has no clone of it, a
 line above the message box says it is large and the first setup takes a while.
 
 ## Starting a session from a pull request
@@ -250,8 +255,18 @@ its home first (see
 For a repository of 500 MB or more, the screen says above the message box that
 the first setup takes a while.
 
+A pull request from a fork, marked *fork* in the list, cannot be started: its
+branch is in the fork, which Delta does not clone and a session could not push
+to. Picking it says so and changes nothing. A pull request whose repository you
+have a clone of waits for the list of repositories Delta knows, through which
+it finds that clone; if that list could not load, picking the pull request says
+so rather than cloning the repository again, and **Retry** picks it once the
+list loads. Without `gh`, or before `gh auth login`, the tab says so; press
+**Check again** once it is set up.
+
 If Claude Code does not trust the repository yet, Delta asks before sending,
-and before cloning anything; **Cancel** sends nothing and keeps your message.
+and before cloning anything, naming the repository it asks about; **Cancel**
+sends nothing and keeps your message.
 Once the repository is cloned, if the pull request's branch changes agent
 configuration of its own (`.claude/`, `.mcp.json`, `CLAUDE.md`) compared with
 the default branch, the session stops before the agent starts and shows the

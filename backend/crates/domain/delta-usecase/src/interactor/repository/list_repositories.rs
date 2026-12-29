@@ -52,7 +52,7 @@ where
     ///    pattern surfaces sub-repo clones the user has not yet started a
     ///    session in.
     /// 3. Delta's own clones: every `<home>/repos/<owner>/<repo>` that looks
-    ///    like a git workspace, two levels down Delta's home (dot-directories
+    ///    like a git workspace, two levels down Delta's home (clones in progress
     ///    ignored, a missing `repos/` yielding nothing). Treated exactly like
     ///    the clone-root scan — no per-clone history until a session runs
     ///    there — but `repos/` is not a registered clone root.

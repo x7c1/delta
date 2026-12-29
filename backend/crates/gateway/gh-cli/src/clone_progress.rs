@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn diagnostics_and_other_lines_are_not_progress() {
         for line in [
-            "Cloning into '/home/dev/.delta/repos/x7c1/.delta-clone-tmp-delta'...",
+            "Cloning into '/home/dev/.delta/repos/x7c1/.delta-clone+delta'...",
             "fatal: repository 'https://github.com/x7c1/nope/' not found",
             "error: 1 lines of output",
             "warning: You appear to have cloned an empty repository.",

@@ -94,10 +94,16 @@ describe('RepositoryTab: repositories on GitHub', () => {
   });
 
   it('shows the known repositories at once and appends the recent ones from GitHub without duplicates', async () => {
-    // GitHub is slow; what Delta knows does not wait for it.
+    // GitHub is slow; what Delta knows does not wait for it. GitHub answers
+    // only once the known repositories are on screen, so the order holds
+    // however long either takes.
+    let answerGithub!: () => void;
+    const githubAnswers = new Promise<void>((resolve) => {
+      answerGithub = resolve;
+    });
     server.use(
       http.get('*/api/github/repositories', async () => {
-        await delay(200);
+        await githubAnswers;
         return HttpResponse.json<GithubRepositoriesResponse>({
           gh_available: true,
           has_more: false,
@@ -129,6 +135,7 @@ describe('RepositoryTab: repositories on GitHub', () => {
     expect(screen.getByText('Loading repositories from GitHub…')).toBeInTheDocument();
     expect(githubNames()).toEqual([]);
 
+    answerGithub();
     await waitFor(() => expect(githubNames()).toEqual(['x7c1/notes']));
     expect(knownNames()).toEqual(['x7c1/delta', 'website']);
   });
@@ -227,7 +234,7 @@ describe('RepositoryTab: repositories on GitHub', () => {
     expect(useComposerStore.getState().newSessionRepository).toBeNull();
   });
 
-  it('does not let a repository whose name the server refuses be picked, and says why', async () => {
+  it('lets a repository whose name begins with a dot be picked', async () => {
     server.use(
       http.get('*/api/github/repositories', () =>
         HttpResponse.json({
@@ -247,14 +254,119 @@ describe('RepositoryTab: repositories on GitHub', () => {
       ),
     );
     renderTab();
+    // The known repositories' default clone is picked first; the GitHub pick
+    // replaces it.
+    await waitFor(() =>
+      expect(useComposerStore.getState().newSessionWorkdir).toBe(
+        '/home/dev/projects/delta',
+      ),
+    );
     await waitFor(() => expect(githubNames()).toEqual(['x7c1/.github']));
 
     const [row] = screen.getAllByTestId('repository-tab-github-row');
+    expect(row).toBeEnabled();
+    fireEvent.click(row);
+    expect(useComposerStore.getState().newSessionRepository).toEqual({
+      repository: { owner: 'x7c1', name: '.github' },
+      diskUsageKb: 12,
+    });
+  });
+
+  it('does not let a repository whose name the server refuses be picked, and says why', async () => {
+    server.use(
+      http.get('*/api/github/repositories', () =>
+        HttpResponse.json({
+          gh_available: true,
+          has_more: false,
+          repositories: [
+            {
+              owner: 'x7c1',
+              name: '-dash',
+              disk_usage_kb: 12,
+              pushed_at: '2026-12-01T00:00:00Z',
+              default_branch: 'main',
+              has_local_clone: false,
+            },
+          ],
+        } satisfies GithubRepositoriesResponse),
+      ),
+    );
+    renderTab();
+    await waitFor(() => expect(githubNames()).toEqual(['x7c1/-dash']));
+
+    const [row] = screen.getAllByTestId('repository-tab-github-row');
     expect(row).toBeDisabled();
-    expect(row).toHaveTextContent('name begins with a dot or a hyphen');
+    expect(row).toHaveTextContent('name begins with a hyphen');
     fireEvent.click(row);
     expect(useComposerStore.getState().newSessionRepository).toBeNull();
   });
+
+  it.each([
+    {
+      state: 'failed',
+      route: () => HttpResponse.json({ error: 'boom' }, { status: 500 }),
+      reason: 'could not load the repositories it knows',
+    },
+    {
+      state: 'not loaded',
+      route: async () => {
+        await delay('infinite');
+        return HttpResponse.json({ repositories: [] });
+      },
+      reason: 'wait for the repositories Delta knows to load',
+    },
+  ])(
+    'does not start a GitHub row Delta has a clone of in the repository while the known list has $state',
+    async ({ route, reason }) => {
+      server.use(
+        http.get('*/api/repositories', route),
+        http.get('*/api/github/repositories', () =>
+          HttpResponse.json({
+            gh_available: true,
+            has_more: false,
+            repositories: [
+              {
+                owner: 'x7c1',
+                name: 'delta',
+                disk_usage_kb: 12,
+                pushed_at: '2026-12-01T00:00:00Z',
+                default_branch: 'main',
+                has_local_clone: true,
+              },
+              {
+                owner: 'x7c1',
+                name: 'notes',
+                disk_usage_kb: 12,
+                pushed_at: '2026-12-01T00:00:00Z',
+                default_branch: 'main',
+                has_local_clone: false,
+              },
+            ],
+          } satisfies GithubRepositoriesResponse),
+        ),
+      );
+      renderTab();
+      await waitFor(() =>
+        expect(githubNames()).toEqual(['x7c1/delta', 'x7c1/notes']),
+      );
+
+      const [withClone, withoutClone] = screen.getAllByTestId(
+        'repository-tab-github-row',
+      );
+      expect(withClone).toBeDisabled();
+      expect(withClone).toHaveTextContent(reason);
+      fireEvent.click(withClone);
+      expect(useComposerStore.getState().newSessionRepository).toBeNull();
+
+      // A repository Delta has no clone of starts in the repository.
+      expect(withoutClone).toBeEnabled();
+      fireEvent.click(withoutClone);
+      expect(useComposerStore.getState().newSessionRepository?.repository).toEqual({
+        owner: 'x7c1',
+        name: 'notes',
+      });
+    },
+  );
 
   it('picks a repository without a clone in place of a directory', async () => {
     renderTab();
@@ -363,10 +475,45 @@ describe('RepositoryTab: repositories on GitHub', () => {
     renderTab();
 
     const hint = await screen.findByTestId('repository-tab-gh-unavailable');
-    expect(hint).toHaveTextContent('gh auth login');
+    expect(hint).toHaveTextContent(
+      'Install gh and run gh auth login, then check again.',
+    );
+    expect(hint.textContent).not.toMatch(/restart/i);
     expect(knownNames()).toEqual(['x7c1/delta', 'website']);
     fireEvent.click(within(hint).getByRole('button', { name: 'Directory tab' }));
     expect(useComposerStore.getState().newSessionTab).toBe('directory');
+  });
+
+  it('asks again whether gh is there when Check again is pressed', async () => {
+    let available = false;
+    server.use(
+      http.get('*/api/github/repositories', () =>
+        HttpResponse.json<GithubRepositoriesResponse>({
+          gh_available: available,
+          has_more: false,
+          repositories: available
+            ? [
+                {
+                  owner: 'x7c1',
+                  name: 'notes',
+                  disk_usage_kb: 12,
+                  pushed_at: '2026-12-01T00:00:00Z',
+                  default_branch: 'main',
+                  has_local_clone: false,
+                },
+              ]
+            : [],
+        }),
+      ),
+    );
+    renderTab();
+
+    const hint = await screen.findByTestId('repository-tab-gh-unavailable');
+    available = true;
+    fireEvent.click(within(hint).getByRole('button', { name: 'Check again' }));
+
+    await waitFor(() => expect(githubNames()).toEqual(['x7c1/notes']));
+    expect(screen.queryByTestId('repository-tab-gh-unavailable')).toBeNull();
   });
 
   it('shows a failure in place and keeps the known repositories', async () => {
@@ -427,6 +574,10 @@ describe('looksLikeRepositoryReference', () => {
       'https://www.github.com/x7c1/delta?tab=readme',
       'x7c1/delta#readme',
       'x7c1/my.repo_1-x',
+      'x7c1/.github',
+      'https://github.com/x7c1/.github',
+      'HTTPS://GitHub.com/x7c1/delta',
+      'https://WWW.github.com/x7c1/delta',
     ]) {
       expect(looksLikeRepositoryReference(text), text).toBe(true);
     }
@@ -436,8 +587,7 @@ describe('looksLikeRepositoryReference', () => {
       'x7c1/delta/',
       'https://gitlab.com/x7c1/delta',
       'https://github.com/x7c1',
-      'x7c1/.github',
-      'https://github.com/x7c1/.github',
+      'x7c1/..',
       '-x/delta',
       'x7c1/.git',
       'x7c1/delta#a/b',

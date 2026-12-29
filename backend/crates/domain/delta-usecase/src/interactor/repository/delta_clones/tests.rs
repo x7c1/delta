@@ -117,7 +117,19 @@ async fn names_that_are_not_github_names_are_refused() {
     let home = tempfile::tempdir().unwrap();
     let ix = interactor_in(home.path());
 
-    for bad in ["a/b", "..", ".x", "", "a b", "-x", "a\\b"] {
+    for bad in [
+        "a/b",
+        "..",
+        ".",
+        ".git",
+        "",
+        "a b",
+        "-x",
+        "a\\b",
+        "a+b",
+        ".delta-clone+x",
+        ".delta-clone-tmp-x",
+    ] {
         let as_owner = ix.locate_delta_clone(bad, "delta").await.unwrap_err();
         assert!(
             matches!(&as_owner, Error::InvalidRepositoryRef(name) if name == bad),
@@ -143,6 +155,25 @@ async fn names_github_allows_are_accepted() {
         "{}",
         found.path
     );
+}
+
+#[tokio::test]
+async fn a_name_beginning_with_a_dot_is_accepted_and_its_clone_found() {
+    let home = tempfile::tempdir().unwrap();
+    let ix = interactor_in(home.path());
+
+    let before = ix.locate_delta_clone("x7c1", ".github").await.unwrap();
+    assert_eq!(
+        before,
+        DeltaClone {
+            path: path_of(&home.path().join("repos/x7c1/.github")),
+            cloned: false,
+        }
+    );
+
+    std::fs::create_dir_all(home.path().join("repos/x7c1/.github/.git")).unwrap();
+    let after = ix.locate_delta_clone("x7c1", ".github").await.unwrap();
+    assert!(after.cloned, "{after:?}");
 }
 
 #[tokio::test]

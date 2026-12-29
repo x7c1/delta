@@ -64,15 +64,37 @@ use jobs::{Claim, Requester};
 pub(in crate::interactor) use jobs::{CloneJobs, CloneWaiter};
 
 /// Prefix of the temporary directory a clone is assembled in before being
-/// renamed onto its destination.
+/// renamed onto its destination: `<TEMP_PREFIX><repo>`, a sibling of the
+/// destination.
 ///
 /// A sibling *inside the clone root* rather than a system temp dir, and
 /// deterministic rather than randomised, for two reasons: the rename onto the
 /// destination has to stay within one filesystem to be atomic, and a fixed name
 /// is what lets the next job identify — and remove — the leftovers of a job
-/// whose server process died mid-clone. The leading dot keeps it out of the
-/// clone-root scan, which ignores dot-directories.
-const TEMP_PREFIX: &str = ".delta-clone-tmp-";
+/// whose server process died mid-clone.
+///
+/// The `+` is what marks a clone in progress ([`is_clone_in_progress`]): no
+/// GitHub owner or repository name holds one, so no finished clone, whatever
+/// its name (an organization's `.github` included), is ever taken for one.
+/// The leading dot only keeps it out of a plain `ls`.
+const TEMP_PREFIX: &str = ".delta-clone+";
+
+/// The prefix an earlier version of Delta assembled its clones under. A
+/// directory it left (its server died mid-clone) is still recognised as a
+/// clone in progress, and removed by the next job for its destination.
+///
+/// Unlike [`TEMP_PREFIX`], a GitHub name can take this one, so a `repository`
+/// send refuses a name that starts with it rather than have the clone ignored
+/// as unfinished.
+pub(in crate::interactor) const LEGACY_TEMP_PREFIX: &str = ".delta-clone-tmp-";
+
+/// Whether the directory entry `name` is a clone still being assembled (under
+/// [`TEMP_PREFIX`], or an earlier version's [`LEGACY_TEMP_PREFIX`]) rather than
+/// a finished clone — which the repository scans leave out, and nothing
+/// treats as one of Delta's clones.
+pub(in crate::interactor) fn is_clone_in_progress(name: &str) -> bool {
+    name.starts_with(TEMP_PREFIX) || name.starts_with(LEGACY_TEMP_PREFIX)
+}
 
 /// What a clone job clones, and where its destination's directory is.
 struct CloneTarget<'a> {
@@ -225,6 +247,7 @@ where
             repo_name: repo_name.to_owned(),
             clone_root: clone_root.to_owned(),
             temp: join(clone_root, &format!("{TEMP_PREFIX}{repo_name}")),
+            legacy_temp: join(clone_root, &format!("{LEGACY_TEMP_PREFIX}{repo_name}")),
             destination,
             accept_existing,
         };
