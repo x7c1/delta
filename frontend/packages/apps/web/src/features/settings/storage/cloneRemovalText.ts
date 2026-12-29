@@ -26,10 +26,18 @@ export function removedCloneText(path: string): string {
   return `Removed the clone of ${cloneRepository(path)}`;
 }
 
+/** Why a clone is kept for `reason`, with the server's `detail` appended. */
+export function cloneKeepReasonText(
+  reason: KeptItem['reason'],
+  detail: string | null,
+): string {
+  const text = CLONE_KEEP_REASON_TEXT[reason] ?? reason;
+  return detail ? `${text}: ${detail}` : text;
+}
+
 /** Why a kept clone stays, with the server's detail appended. */
 export function keptCloneReason(item: KeptItem): string {
-  const reason = CLONE_KEEP_REASON_TEXT[item.reason] ?? item.reason;
-  return item.detail ? `${reason}: ${item.detail}` : reason;
+  return cloneKeepReasonText(item.reason, item.detail);
 }
 
 /**

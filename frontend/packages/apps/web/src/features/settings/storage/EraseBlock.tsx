@@ -8,6 +8,7 @@ import type { StorageWorktree, StorageWorktreeBranch } from '@delta/wire-gen';
 import { Button } from '@delta/ui-kit';
 import { useApiClient } from '../../../data/apiContext';
 import { ConfirmPanel } from './ConfirmPanel';
+import { EraseClones } from './EraseClones';
 import { useShowErased } from './ErasedGate';
 import { baseName, errorMessage } from './StorageParts';
 
@@ -81,7 +82,8 @@ function failureText(error: unknown): string {
  * Before the user confirms it says what will stay — the worktrees
  * {@link keepsWorktree} picks, by directory name, and the branches
  * {@link keptBranches} picks, each with why, both from the Worktrees block's
- * own query — and the confirmation needs the word `erase` typed. On success
+ * own query — and what becomes of Delta's own clones of repositories
+ * ({@link EraseClones}), and the confirmation needs the word `erase` typed. On success
  * the whole app is replaced by the report (see {@link useShowErased}).
  * `active` gates the worktree fetch to while the category is shown.
  */
@@ -175,6 +177,7 @@ export function EraseBlock({ active }: { active: boolean }) {
           )}
         </>
       )}
+      <EraseClones active={active} />
       {confirming ? (
         <ConfirmPanel
           confirmLabel="Erase everything and stop Delta"
@@ -188,7 +191,8 @@ export function EraseBlock({ active }: { active: boolean }) {
         >
           <p>
             Every session&apos;s conversation in Delta goes for good, and Delta
-            stops. The worktrees and branches listed above stay on disk.
+            stops. The worktrees, branches and clones listed above as staying
+            remain on disk.
           </p>
           <label className="flex flex-col gap-1 text-fg-muted">
             <span>

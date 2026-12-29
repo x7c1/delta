@@ -365,7 +365,9 @@ What happens next depends on whether the clone is there:
   order.
 
   Once the clone is in place the session's launch starts as it would for a
-  `workdir` send in a worktree of the clone: the session reads `spawning`, the
+  `workdir` send in a worktree of the clone: the session reads `spawning`
+  (announced as
+  [`preparation_finished`](live-channels.md#session-lifecycle)), the
   worktree is cut off the clone, the trust rule for Delta's clones applies
   (above), and the queued sends are delivered from the first once the agent
   binds.
@@ -387,8 +389,9 @@ What happens next depends on whether the clone is there:
   died with the previous process — is marked `failed` before the server
   accepts a request, with a reason saying its preparation was interrupted, and
   keeps its sends. Nothing resumes a clone on its own: starting the session
-  again (the failed session's Retry sends the same request) clones again and
-  launches as above.
+  again (the failed session's Retry sends the same request, then each send
+  the failed session still holds behind the first, in order, as plain sends to
+  the new session) clones again and launches as above.
 
 ### `POST /api/launch-trust`
 

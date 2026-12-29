@@ -50,6 +50,7 @@ fn sample_events() -> Vec<WireSessionEvent> {
             | WireSessionEvent::SpawnFailed { .. }
             | WireSessionEvent::AgentSettingsConfirmationRequired { .. }
             | WireSessionEvent::PreparationProgress { .. }
+            | WireSessionEvent::PreparationFinished { .. }
             | WireSessionEvent::AssistantStreaming { .. }
             | WireSessionEvent::SubagentStarted { .. }
             | WireSessionEvent::SubagentFinished { .. }
@@ -150,6 +151,9 @@ fn sample_events() -> Vec<WireSessionEvent> {
             repo_name: "delta".to_owned(),
             phase: "Receiving objects".to_owned(),
             percent: Some(45),
+        },
+        WireSessionEvent::PreparationFinished {
+            session_id: session_id(),
         },
         WireSessionEvent::AssistantStreaming {
             session_id: session_id(),

@@ -315,12 +315,14 @@ the worktree and branch, the clone in Delta's home the session worked from —
 its `repo_root` (or its `cwd` itself) resolves to `<home>/repos/<owner>/<repo>`,
 compared after resolving symlinks, so a home reached through a symlink still
 counts — is removed when no listed session (closed ones included, since a
-closed session can be resumed) has it as its `repo_root` or `cwd`, and git
-finds no work in it. It is kept, with the reason, when:
+closed session can be resumed) has it as its `repo_root` or `cwd`, no
+`preparing` session waits for Delta's clone of its repository (whether that
+clone is still running, or has finished and the session's launch has not yet
+recorded it), and git finds no work in it. It is kept, with the reason, when:
 
 | `reason` | Check, in the clone |
 |---|---|
-| `in_use_by_another_session` | another listed session uses it |
+| `in_use_by_another_session` | another listed session uses it, or a `preparing` session waits for that repository's clone (its `owner/repo` compared ignoring case) |
 | `worktree_left` | `git worktree list` names a worktree besides the clone itself (after `git worktree prune`) |
 | `dirty` | `git status --porcelain` (untracked files included) is not empty |
 | `unpushed_commits` | `git rev-list --branches --not --remotes` is not empty |

@@ -150,6 +150,9 @@ impl From<SessionEvent> for WireSessionEvent {
                 phase,
                 percent,
             },
+            SessionEvent::PreparationFinished { session_id } => Self::PreparationFinished {
+                session_id: session_id.0,
+            },
             SessionEvent::AssistantStreaming {
                 session_id,
                 thread_id,

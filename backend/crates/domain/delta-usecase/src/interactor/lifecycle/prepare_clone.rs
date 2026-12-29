@@ -10,7 +10,8 @@
 //!
 //! - **The clone is ready**: the session's launch is accepted exactly as a
 //!   new-session send in a worktree of the clone would be, except that it
-//!   continues the row that already exists rather than inserting one, and
+//!   continues the row that already exists rather than inserting one
+//!   (announcing [`SessionEvent::PreparationFinished`] as it does), and
 //!   carries no first prompt on its command line. Every send the session holds
 //!   is `queued` by then, and the launch's bind flushes them in order, from the
 //!   first.
@@ -28,7 +29,8 @@ use crate::interactor::lifecycle::{FreshSpawn, UnboundLaunchEnd};
 use crate::interactor::session_actor::actor::SessionContext;
 use crate::interactor::session_actor::runtime::PreparingLaunch;
 use crate::ports::{
-    GitWorktree, PreparingSession, SessionStore, SpawningSession, TmuxDriver, Transcript, Workspace,
+    GitWorktree, PreparingSession, SessionEvent, SessionStore, SpawningSession, TmuxDriver,
+    Transcript, Workspace,
 };
 use crate::worktree_spec::WorktreeSpec;
 use crate::RepositoryRef;
@@ -242,6 +244,12 @@ where
         match self.state.take_prepared_row() {
             Some(main_thread_id) => {
                 self.store.launch_prepared_session(row).await?;
+                // The row reads `spawning` from here on: say so, so that a
+                // page showing the clone's progress stops at once rather than
+                // at the launch's next lifecycle event.
+                self.emit_async_event(SessionEvent::PreparationFinished {
+                    session_id: self.id.clone(),
+                });
                 Ok(main_thread_id)
             }
             None => Ok(self.store.insert_spawning_session(row).await?.1),

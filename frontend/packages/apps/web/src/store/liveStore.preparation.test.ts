@@ -62,6 +62,10 @@ describe('liveStore preparation_progress', () => {
       },
     ],
     ['is removed', { kind: 'session_removed', session_id: 'sess-1' }],
+    [
+      'leaves preparing',
+      { kind: 'preparation_finished', session_id: 'sess-1' },
+    ],
   ])('forgets a session’s progress once it %s', (_name, ending) => {
     const store = useLiveStore.getState();
     store.applyEvent(progress('sess-1', 'Receiving objects', 45));

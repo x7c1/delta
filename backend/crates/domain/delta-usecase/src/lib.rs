@@ -12,6 +12,7 @@ mod agent;
 mod agent_settings_confirmation;
 mod clone;
 mod delta_clone;
+mod delta_home_clone;
 mod erase_report;
 mod error;
 mod github_repository;
@@ -59,6 +60,7 @@ pub use agent::{
 pub use agent_settings_confirmation::AgentSettingsConfirmation;
 pub use clone::Clone;
 pub use delta_clone::DeltaClone;
+pub use delta_home_clone::DeltaHomeClone;
 pub use erase_report::EraseReport;
 pub use error::{Error, Result};
 pub use github_repository::GithubRepository;

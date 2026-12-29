@@ -16,6 +16,7 @@ import type { Send, Session, SessionListItem } from '@delta/wire-gen';
 import { ApiProvider } from '../../data/apiContext';
 import { useLiveStore, type SpawnItem } from '../../store/liveStore';
 import { NEW_SESSION_FOCUS, useNavStore } from '../../store/navStore';
+import { useNotificationStore } from '../../store/notificationStore';
 import { useLaunchTrustStore } from '../launch-trust/launchTrustStore';
 import { FailedSessionPane } from './FailedSessionPane';
 
@@ -118,6 +119,7 @@ function renderPane(item = failedSession(), sends: Send[] = []) {
 beforeEach(() => {
   useLiveStore.setState({ spawns: [], sending: [], localSends: {} });
   useNavStore.setState({ focusedSessionId: FAILED_ID });
+  useNotificationStore.setState({ notifications: [] });
   server.use(
     http.get('*/api/sessions/:id/sends', () => HttpResponse.json({ sends: [] })),
   );
@@ -204,11 +206,9 @@ describe('FailedSessionPane', () => {
     expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
   });
 
-  it('says that Retry keeps only the first message, when there are more', () => {
-    // Retry re-sends the launch's own first prompt and removes the row, which
-    // takes everything typed behind it with it. Nothing hands that text back
-    // any more, so this screen is the last place it can be read — pressing
-    // Retry without being told would destroy it silently.
+  it('says that Retry sends every message again, when there are more', () => {
+    // Retry carries everything typed behind the first prompt over to the
+    // session it starts, so the screen says so rather than warning of a loss.
     useLiveStore.setState({ spawns: [trackedFailure()] });
     renderPane(failedSession(), [
       undelivered('start a new session', 1),
@@ -217,7 +217,9 @@ describe('FailedSessionPane', () => {
 
     expect(
       screen.getByTestId('failed-session-undelivered-fate'),
-    ).toHaveTextContent(/Retry re-sends the first message only/);
+    ).toHaveTextContent(
+      'Retry sends them all again, in this order, to the session it starts.',
+    );
   });
 
   it('says what Remove destroys when Retry is not on offer', () => {
@@ -232,7 +234,7 @@ describe('FailedSessionPane', () => {
     ).toHaveTextContent('Remove deletes this session, and this text with it');
   });
 
-  it('says nothing about lost text when Retry re-sends all there is', () => {
+  it('says nothing more when Retry re-sends all there is', () => {
     // One undelivered message is the launch's own prompt: Retry re-sends
     // exactly it, so there is nothing to warn about.
     useLiveStore.setState({ spawns: [trackedFailure()] });
@@ -297,6 +299,170 @@ describe('FailedSessionPane', () => {
           .getState()
           .spawns.some((spawn) => spawn.sessionId === FAILED_ID),
       ).toBe(false),
+    );
+  });
+
+  /**
+   * Serve a retry: the new-session POST starts `sess-retried` (main thread 11),
+   * and every later POST is a plain send to it, recorded in `bodies` in the
+   * order they arrive. `refuse` names a text the server refuses.
+   */
+  function serveRetry(refuse?: string) {
+    const bodies: Record<string, unknown>[] = [];
+    const deleted: string[] = [];
+    let nextId = 20;
+    server.use(
+      http.post('*/api/sends', async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        bodies.push(body);
+        if (body.text === refuse) {
+          return HttpResponse.json({ error: 'the database is locked' }, { status: 500 });
+        }
+        return HttpResponse.json({
+          send: {
+            ...undelivered(String(body.text), nextId++),
+            session_id: 'sess-retried',
+            thread_id: 11,
+            status: 'queued',
+          },
+        });
+      }),
+      http.delete('*/api/sessions/:id', ({ params }) => {
+        deleted.push(String(params.id));
+        return HttpResponse.json({ removed: [], kept: [] });
+      }),
+    );
+    return { bodies, deleted };
+  }
+
+  it('Retry carries every send queued on the failed session over to the new one, in order', async () => {
+    const { bodies, deleted } = serveRetry();
+    useLiveStore.setState({ spawns: [trackedFailure()] });
+    renderPane(failedSession(), [
+      undelivered('start a new session', 1),
+      undelivered('second', 2),
+      undelivered('third', 3),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(deleted).toEqual([FAILED_ID]));
+    // The launch with the first prompt, then each later send, in order, to
+    // the new session's main thread — and the row goes only after them all.
+    expect(bodies).toEqual([
+      expect.objectContaining({ new_session: true, text: 'start a new session' }),
+      { thread_id: 11, text: 'second' },
+      { thread_id: 11, text: 'third' },
+    ]);
+  });
+
+  it('keeps the failed session when a send cannot be carried over', async () => {
+    const { bodies, deleted } = serveRetry('second');
+    useLiveStore.setState({ spawns: [trackedFailure()] });
+    renderPane(failedSession(), [
+      undelivered('start a new session', 1),
+      undelivered('second', 2),
+      undelivered('third', 3),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    await waitFor(() =>
+      expect(
+        useLiveStore.getState().sending.some((item) => item.status === 'failed'),
+      ).toBe(true),
+    );
+    // Nothing after the refused send goes, and the row that still holds every
+    // message stays.
+    expect(bodies.map((body) => body.text)).toEqual(['start a new session', 'second']);
+    expect(deleted).toEqual([]);
+    // Retry is withdrawn: pressed again it would start yet another session and
+    // send what the new one already holds.
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull(),
+    );
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+    // The user is told what the new session holds and what stays here.
+    const notice = useNotificationStore
+      .getState()
+      .notifications.find((n) => n.title === 'Could not carry every message over');
+    expect(notice?.detail).toContain('the new session has only the first message');
+    expect(notice?.detail).toContain('the failed session is kept with all of its messages');
+  });
+
+  it('says why Retry is held back when the undelivered sends cannot be loaded, and loads them again', async () => {
+    let fail = true;
+    server.use(
+      http.get('*/api/sessions/:id/sends', () =>
+        fail
+          ? HttpResponse.json({ error: 'the database is locked' }, { status: 500 })
+          : HttpResponse.json({ sends: [undelivered('start a new session', 1)] }),
+      ),
+    );
+    useLiveStore.setState({ spawns: [trackedFailure()] });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ApiProvider client={new ApiClient({ baseUrl: 'http://localhost' })}>
+          <FailedSessionPane item={failedSession()} />
+        </ApiProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByTestId('failed-session-sends-error')).toHaveTextContent(
+      'Retry waits until they load',
+    );
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
+
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Load again' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled(),
+    );
+    expect(screen.queryByTestId('failed-session-sends-error')).toBeNull();
+  });
+
+  it('holds Retry back until the undelivered sends have loaded', async () => {
+    // Retry carries the sends from that list over and then removes the row; on
+    // an empty list it would remove them uncarried.
+    let answer: (() => void) | undefined;
+    server.use(
+      http.get(
+        '*/api/sessions/:id/sends',
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = () =>
+              resolve(
+                HttpResponse.json({
+                  sends: [
+                    undelivered('start a new session', 1),
+                    undelivered('second', 2),
+                  ],
+                }),
+              );
+          }),
+      ),
+    );
+    useLiveStore.setState({ spawns: [trackedFailure()] });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ApiProvider client={new ApiClient({ baseUrl: 'http://localhost' })}>
+          <FailedSessionPane item={failedSession()} />
+        </ApiProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
+    await waitFor(() => expect(answer).toBeDefined());
+    answer?.();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled(),
     );
   });
 

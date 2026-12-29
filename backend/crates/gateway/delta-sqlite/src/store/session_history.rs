@@ -103,6 +103,30 @@ impl SqliteStore {
         Ok(hit != 0)
     }
 
+    pub(super) async fn repository_awaited_by_session(
+        &self,
+        owner: &str,
+        repo: &str,
+    ) -> std::result::Result<bool, delta_usecase::Error> {
+        let conn = self.conn.lock().await;
+        // A preparing row (`'spawning'` with the awaited repository set): its
+        // clone is running, or finished with the launch not yet written. A
+        // failed row keeps its awaited repository as a record only, and names
+        // the clone by its `cwd` like any other row. `NOCASE` folds ASCII
+        // case, as GitHub names are compared.
+        let hit: i64 = conn
+            .query_row(
+                "SELECT EXISTS ( \
+                     SELECT 1 FROM session \
+                     WHERE status = 'spawning' AND awaited_repository = ?1 COLLATE NOCASE \
+                 )",
+                params![format!("{owner}/{repo}")],
+                |row| row.get(0),
+            )
+            .map_err(Error::from)?;
+        Ok(hit != 0)
+    }
+
     pub(super) async fn repository_clone_rows(
         &self,
         worktree_base: &str,

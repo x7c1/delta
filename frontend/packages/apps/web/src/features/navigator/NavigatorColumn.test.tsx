@@ -298,3 +298,42 @@ describe('the rail tiles', () => {
     expect(tiles()).toHaveLength(3);
   });
 });
+
+describe('a session waiting for the confirmation of its agent settings', () => {
+  /** Alpha, started from a repository, stopped to ask about its branch. */
+  const waiting: SessionListItem = {
+    ...alpha,
+    open: false,
+    session: { ...alpha.session, status: 'spawning' },
+    agent_settings_confirmation: {
+      branch: 'feature',
+      commit: '4f1c2e9',
+      agent_config_changes: [],
+    },
+  };
+  const card = (name: string) => {
+    const found = within(list())
+      .getAllByTestId('session-card')
+      .find((candidate) => candidate.textContent?.includes(name));
+    expect(found).toBeDefined();
+    return found as HTMLElement;
+  };
+
+  it('is marked on its card in the open list', () => {
+    renderColumn([waiting, beta]);
+    expect(
+      within(card('alpha')).getByTestId('session-agent-settings-badge'),
+    ).toHaveTextContent('confirm');
+    expect(
+      within(card('beta')).queryByTestId('session-agent-settings-badge'),
+    ).toBeNull();
+  });
+
+  it('is marked on its tile in the collapsed list, as a session waiting for the reader', () => {
+    useNavStore.setState({ navigatorCollapsed: true });
+    renderColumn([waiting, beta]);
+    expect(tile('alpha').dataset.state).toBe('awaiting confirmation');
+    expect(tile('alpha').textContent).toContain('!');
+    expect(tile('beta').dataset.state).toBeUndefined();
+  });
+});

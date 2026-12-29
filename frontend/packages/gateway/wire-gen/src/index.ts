@@ -103,6 +103,8 @@ export type { StorageResponse } from './generated/StorageResponse';
 export type { StorageWorktree } from './generated/StorageWorktree';
 export type { StorageWorktreeBranch } from './generated/StorageWorktreeBranch';
 export type { StorageWorktreesResponse } from './generated/StorageWorktreesResponse';
+export type { StorageDeltaClone } from './generated/StorageDeltaClone';
+export type { StorageDeltaClonesResponse } from './generated/StorageDeltaClonesResponse';
 export type { RemoveWorktreeRequest } from './generated/RemoveWorktreeRequest';
 export type { DeleteSnapshotRequest } from './generated/DeleteSnapshotRequest';
 export type { PruneStatus } from './generated/PruneStatus';

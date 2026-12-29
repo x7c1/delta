@@ -113,6 +113,7 @@ const EVENT_REDUCERS: {
   session_closed: reduceSessionClosed,
   status_updated: reduceStatusUpdated,
   preparation_progress: reducePreparationProgress,
+  preparation_finished: reducePreparationEnded,
 };
 
 export const createEventsSlice: StateCreator<LiveState, [], [], EventsSlice> = (

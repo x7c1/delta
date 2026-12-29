@@ -126,7 +126,7 @@ phase: string,
  * How far through `phase`, in percent. Absent from the frame when git
  * reports none for it.
  */
-percent?: number, } | { "kind": "assistant_streaming", session_id: string, thread_id: number, message_id: string, index: number, 
+percent?: number, } | { "kind": "preparation_finished", session_id: string, } | { "kind": "assistant_streaming", session_id: string, thread_id: number, message_id: string, index: number, 
 /**
  * `final` is a Rust keyword, so the field is `is_final` here while the
  * wire key stays `final` (the client accumulates until it is `true`).
