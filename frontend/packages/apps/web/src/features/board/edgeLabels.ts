@@ -50,7 +50,7 @@ interface Place {
  * runs along. Edges leaving one node share a trunk before they part, and a
  * label there could belong to any of them.
  *
- * A label covers the line under it, so a place is good only where it covers no
+ * No line is drawn under a label, so a place is good only where it covers no
  * other edge's route ({@link LABEL_CLEARANCE}), and where its own is seen on both
  * sides of it ({@link LABEL_LEAD}): then it is plain which edge it is on. Of the
  * good places it takes the one nearest the start of the route, where a reader who
@@ -60,8 +60,8 @@ interface Place {
  * Labels are placed one by one, and none goes where it would overlap a node, a
  * group's name or a label placed before it (within {@link LABEL_GAP}). On a board
  * with groups, it takes a place across the border of a frame of `on`, or of a
- * lane's band, only when no other is as good: the colour behind it changes there,
- * and it can have only one of the two.
+ * lane's band, only when no other is as good: the border would run
+ * through its text.
  *
  * An edge from a node to itself has its label beside it ({@link besideLoop}).
  * Those are placed first. With no good place left, any other label goes where it at least covers no other edge,

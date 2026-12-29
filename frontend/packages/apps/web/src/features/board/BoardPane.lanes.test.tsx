@@ -69,15 +69,12 @@ describe('BoardPane with lanes', () => {
         node('Order').closest('.react-flow__viewport'),
       );
     }
-    // A label on a lane breaks its line with the lane's colour.
-    expect(screen.getByTestId('board-edge-label')).toHaveClass('delta-board-on-lane');
   });
 
   it('draws no lane on a board without them', async () => {
     await show(lanedBoard([], ['Order', 'Pack'], ['Order>Pack:go']));
 
     expect(screen.queryByTestId('board-lane')).not.toBeInTheDocument();
-    expect(screen.getByTestId('board-edge-label')).not.toHaveClass('delta-board-on-lane');
   });
 
   it('drops a removed lane at once and keeps its nodes', async () => {

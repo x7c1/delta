@@ -57,6 +57,7 @@ import type { BoardEditor } from './useBoardEditor';
 import type { PlacedBoard } from './useBoardLayout';
 import { useChangeMarks, type PendingMark } from './useChangeMarks';
 import type { DrawingClicks } from './useClickedComments';
+import { LabelGaps } from './LabelGaps';
 import { WheelZoom } from './WheelZoom';
 import { ZoomControls } from './ZoomControls';
 
@@ -758,6 +759,9 @@ export function BoardView({
               bounds={placed.bounds}
               onChange={onViewport}
             />
+          )}
+          {placed.bounds !== null && (
+            <LabelGaps bounds={placed.bounds} labels={placed.labels} />
           )}
           <WheelZoom minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
           <ZoomControls minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />

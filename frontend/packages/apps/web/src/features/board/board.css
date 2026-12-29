@@ -176,8 +176,8 @@
   width: 100%;
 }
 
-/* What covers an edge's line with the background colour, its label or the input
- * in the label's place, uses the colour of what it lies on: a band, or the gap
+/* The input in the place of an edge's label, which grows over the line, covers
+ * it with the colour of what it lies on: a band, or the gap
  * between two, or else a frame. */
 .delta-board .delta-board-on-lane {
   --xy-background-color: var(--delta-board-lane-color);
@@ -309,12 +309,10 @@
   pointer-events: visibleStroke;
 }
 
-/* An edge's label sits on the drawing's own colour, so it reads as text on
- * the drawing rather than as a box: its background only breaks the line
- * under it. */
+/* An edge's label has no background, so it reads as text on whatever it lies
+ * on: the lines stop at it instead (see LabelGaps). */
 .delta-board .delta-board-edge-label {
   pointer-events: auto;
-  background: var(--xy-background-color);
 }
 
 /* An edge takes clicks along that band and on its label, which select it. */
