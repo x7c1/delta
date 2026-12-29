@@ -12,6 +12,7 @@ import {
   board,
   click,
   doubleClick,
+  quickDoubleClick,
   drawingReady,
   emptySpace,
   flowNode,
@@ -26,7 +27,6 @@ import { MIN_DRAWER_HEIGHT, MIN_DRAWING_HEIGHT } from './BoardCommentDrawer';
 import { openBoardComments, useCommentsRequestStore } from './openBoardComments';
 import { forgetPersonRevisions } from './personRevisions';
 import { MARK_MS } from './useChangeMarks';
-import { OPEN_DELAY_MS } from './useClickedComments';
 import { forgetKeptReplies } from './keptReplies';
 import { forgetKeptViews, reloadKeptViews } from './keptViews';
 import { forgetBoardLayouts } from './useBoardLayout';
@@ -170,11 +170,6 @@ function drawer(): HTMLElement {
 /** What the drawer says it is about. */
 function target(): HTMLElement {
   return within(drawer()).getByTestId('board-comment-target');
-}
-
-/** Wait past the time a click takes to open the drawer. */
-async function openDelay() {
-  await act(() => new Promise((resolve) => setTimeout(resolve, OPEN_DELAY_MS + 50)));
 }
 
 /** Show a board of two lanes, `Frontend` holding `Start` and `Backend` holding `Middle`. */
@@ -394,9 +389,6 @@ describe('BoardPane comments', () => {
 
     click(flowNode(node('Start')));
     expect(node('Start')).toHaveAttribute('data-selected', 'true');
-    // Not at once: a moment later, so a double-click's second press misses it.
-    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
-    await openDelay();
     expect(target()).toHaveTextContent('Start');
     // The keys still act on the drawing.
     expect(screen.getByTestId('board-view')).toHaveFocus();
@@ -412,25 +404,32 @@ describe('BoardPane comments', () => {
     expect(screen.queryByTestId('board-edge-toolbar')).not.toBeInTheDocument();
   });
 
-  it('opens no comments on a double-click, and closes those of another item', async () => {
+  it('edits by a double-click only what was selected before it', async () => {
     await showBoard();
-    const user = userEvent.setup();
 
-    doubleClick(flowNode(node('End')));
-    expect(await screen.findByTestId('board-label-input')).toBeInTheDocument();
-    await openDelay();
-    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
-    // Nor once the input closes.
-    await user.keyboard('{Escape}');
-    await openDelay();
-    expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
+    // The first click selects the node, so the double-click does no more.
+    quickDoubleClick(flowNode(node('End')));
+    expect(node('End')).toHaveAttribute('data-selected', 'true');
+    expect(target()).toHaveTextContent('End');
+    expect(screen.queryByTestId('board-label-input')).not.toBeInTheDocument();
 
-    await user.click(nodeBadge('Start') as HTMLElement);
-    doubleClick(flowNode(node('End')));
-    await waitFor(() =>
-      expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument(),
-    );
-    expect(screen.getByTestId('board-label-input')).toBeInTheDocument();
+    quickDoubleClick(flowNode(node('End')));
+    expect(await screen.findByTestId('board-label-input')).toHaveValue('End');
+    expect(target()).toHaveTextContent('End');
+  });
+
+  it('ignores the second click of a double-click when the drawing has moved from under it', async () => {
+    await showBoard();
+    const nodes = screen.getAllByTestId('board-node').length;
+
+    fireEvent.click(flowNode(node('End')), { detail: 1 });
+    fireEvent.click(emptySpace(), { detail: 2 });
+    fireEvent.doubleClick(emptySpace(), { detail: 2 });
+
+    expect(node('End')).toHaveAttribute('data-selected', 'true');
+    expect(target()).toHaveTextContent('End');
+    expect(screen.queryByTestId('board-label-input')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('board-node')).toHaveLength(nodes);
   });
 
   it('leaves the selection when only the drawer is closed, and opens it again on a click', async () => {
@@ -440,7 +439,6 @@ describe('BoardPane comments', () => {
     click(flowNode(node('Start')));
     await screen.findByTestId('board-comment-drawer');
     await user.click(within(drawer()).getByRole('button', { name: 'Close comments' }));
-    await openDelay();
     expect(screen.queryByTestId('board-comment-drawer')).not.toBeInTheDocument();
     expect(node('Start')).toHaveAttribute('data-selected', 'true');
 
@@ -514,7 +512,7 @@ describe('BoardPane comments', () => {
     expect(within(heading).getByText('Arrow')).toHaveClass('sr-only');
   });
 
-  it('opens a lane’s comments a moment after its name is clicked, and closes them as a node’s', async () => {
+  it('opens a lane’s comments when its name is clicked, and closes them as a node’s', async () => {
     await showLanes();
     const user = userEvent.setup();
     const lane = () => screen.getByRole('group', { name: 'Backend' });
@@ -523,8 +521,6 @@ describe('BoardPane comments', () => {
 
     click(header());
     expect(lane()).toHaveAttribute('data-selected', 'true');
-    expect(drawerShown()).not.toBeInTheDocument();
-    await openDelay();
     expect(target()).toHaveTextContent('Backend');
     expect(screen.getByTestId('board-view')).toHaveFocus();
 
@@ -543,7 +539,6 @@ describe('BoardPane comments', () => {
 
     // Empty space clears both.
     click(header());
-    await openDelay();
     expect(drawerShown()).toBeInTheDocument();
     click(emptySpace());
     await waitFor(() => expect(drawerShown()).not.toBeInTheDocument());

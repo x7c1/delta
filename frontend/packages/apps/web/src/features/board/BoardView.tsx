@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Position,
   ReactFlow,
@@ -39,13 +39,24 @@ import { ConnectionTarget } from './ConnectionTarget';
 import { containerOf, nestedGroups, type Container } from './containers';
 import { draftItem } from './draft';
 import { EditActionsContext } from './editActions';
-import { isEdge, isGroup, isLane, isNode, labelEdit, sameItem, type BoardItem } from './items';
+import {
+  editedItem,
+  isEdge,
+  isGroup,
+  isLane,
+  isNode,
+  labelEdit,
+  sameItem,
+  type BoardEdit,
+  type BoardItem,
+} from './items';
 import { laneSiblings } from './laneSiblings';
 import { anyNodeMoved, type Point, type Rect } from './layout';
 import { MAX_TEXT_WIDTH } from './measure';
 import type { BoardEditor } from './useBoardEditor';
 import type { PlacedBoard } from './useBoardLayout';
 import { useChangeMarks, type PendingMark } from './useChangeMarks';
+import type { DrawingClicks } from './useClickedComments';
 import { ZoomControls } from './ZoomControls';
 
 /** How long nodes take to move to a new layout, ms (matches board.css). */
@@ -143,7 +154,7 @@ function withoutDraft(changes: BoardChanges, draft: BoardItem | null): BoardChan
 }
 
 /** What the drawing shows of the board's comments, and how it opens them. */
-export interface DrawnComments {
+export interface DrawnComments extends DrawingClicks {
   /** The badge of each item with threads, by `itemKey`. */
   badges: ReadonlyMap<string, CommentBadge>;
   /** What the comment drawer is open on, or `null`. */
@@ -152,8 +163,6 @@ export interface DrawnComments {
   reveal: CommentReveal | null;
   /** Whether the drawer is open as the reader left it on an earlier visit. */
   restored: boolean;
-  /** What a click on `item`, or on empty space (`null`), does (see `useClickedComments`). */
-  click: (item: BoardItem | null) => void;
   /** Open the comment drawer on a node, an edge, a lane or a group. */
   open: (item: BoardItem) => void;
   /** Close the comment drawer. */
@@ -252,7 +261,7 @@ const NO_EXTRA = { width: 0, height: 0 };
  * The person edits nodes, edges, lanes and groups on the drawing itself, through
  * `editor`.
  * Clicking a node selects it and shows a toolbar of its actions just above it;
- * double-clicking it, or Enter, renames it in place; Delete or Backspace
+ * double-clicking it once selected, or Enter, renames it in place; Delete or Backspace
  * removes it; and double-clicking empty space, or the add-node tool in the
  * column of editing tools at the top left (see `DrawingTools`), adds an
  * unconnected node, in the lane or the group that was double-clicked, if any. The pane draws a board only when it can be edited, so the
@@ -261,7 +270,7 @@ const NO_EXTRA = { width: 0, height: 0 };
  * the line follows the pointer, and the node a drop would join is outlined
  * (see `ConnectionTarget`). Clicking an edge (along a wide band around its
  * route) or its label selects the edge and shows its toolbar by the label, or
- * by the middle of the route when it has none; double-clicking it, or Enter,
+ * by the middle of the route when it has none; double-clicking it once selected, or Enter,
  * opens its label in place, even when it has none yet; Delete or Backspace removes it.
  * Clicking a lane's header selects the lane, which marks its band, and shows its toolbar by its name;
  * the same double-click and keys rename and remove it, and the add-lane tool
@@ -570,15 +579,25 @@ export function BoardView({
     }
   };
 
+  const { startEdit } = editor;
+  const { takesDoubleClick } = comments;
+  const editByDoubleClick = useCallback(
+    (edit: BoardEdit) => {
+      if (takesDoubleClick(editedItem(edit))) {
+        startEdit(edit);
+      }
+    },
+    [takesDoubleClick, startEdit],
+  );
   const actions = useMemo(
     () => ({
       finishEdit: editor.finishEdit,
       select: comments.click,
-      startEdit: editor.startEdit,
+      editByDoubleClick,
       openComments: comments.open,
       closeComments: comments.close,
     }),
-    [editor.finishEdit, editor.startEdit, comments.click, comments.open, comments.close],
+    [editor.finishEdit, editByDoubleClick, comments.click, comments.open, comments.close],
   );
   const toolbarShown = editing === null && !moving;
   const tools: DrawingTool[] = [
@@ -630,7 +649,8 @@ export function BoardView({
         onDoubleClick={(event) => {
           if (
             event.target instanceof Element &&
-            event.target.classList.contains('react-flow__pane')
+            event.target.classList.contains('react-flow__pane') &&
+            takesDoubleClick(null)
           ) {
             const at = flow.current?.screenToFlowPosition({ x: event.clientX, y: event.clientY });
             editor.addNode(at === undefined ? null : containerAt(placed, at));
@@ -661,9 +681,9 @@ export function BoardView({
           deleteKeyCode={null}
           selectionKeyCode={null}
           multiSelectionKeyCode={null}
-          onNodeClick={(_, node) => {
+          onNodeClick={(event, node) => {
             if (node.type === 'board' && !placed.removing.nodes.has(node.id)) {
-              comments.click({ kind: 'node', id: node.id });
+              comments.click({ kind: 'node', id: node.id }, event);
             }
           }}
           onNodeMouseEnter={(_, node) => {
@@ -679,17 +699,17 @@ export function BoardView({
               const onNote =
                 event.target instanceof Element &&
                 event.target.closest('[data-board-note]') !== null;
-              editor.startEdit({ kind: onNote ? 'note' : 'label', id: node.id });
+              editByDoubleClick({ kind: onNote ? 'note' : 'label', id: node.id });
             }
           }}
-          onEdgeClick={(_, edge) => {
+          onEdgeClick={(event, edge) => {
             if (!placed.removing.edges.has(edge.id)) {
-              comments.click({ kind: 'edge', id: edge.id });
+              comments.click({ kind: 'edge', id: edge.id }, event);
             }
           }}
           onEdgeDoubleClick={(_, edge) => {
             if (!placed.removing.edges.has(edge.id)) {
-              editor.startEdit({ kind: 'edge-label', id: edge.id });
+              editByDoubleClick({ kind: 'edge-label', id: edge.id });
             }
           }}
           onConnectEnd={(_, connection) => {
@@ -702,7 +722,7 @@ export function BoardView({
               editor.connect(from, to);
             }
           }}
-          onPaneClick={() => comments.click(null)}
+          onPaneClick={(event) => comments.click(null, event)}
           onInit={(instance) => {
             flow.current = instance;
             setReady(true);

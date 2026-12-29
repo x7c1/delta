@@ -61,7 +61,7 @@ export function laneInputRect(rect: Rect): Rect {
  * A band takes no pointer, so what the pointer does on one, it does on the
  * drawing's empty space. Only its header, the strip at the top with the name,
  * does: a click selects the lane, which marks the whole band, as a selected
- * group's frame is marked, and a double-click opens the name in an input in its place. A drag
+ * group's frame is marked, and a double-click, once selected, opens the name in an input in its place. A drag
  * from it pans the drawing like one from empty space. Pointing at the header
  * marks the band at once, as lightly as a selected one, so the reader sees what
  * a click would select; the band of a lane being added, or of the one the
@@ -96,7 +96,7 @@ export function LaneBands({
   /** The comment badge of the lane with an id, if it shows one. */
   badgeOf: (lane: string) => CommentBadge | null;
 }) {
-  const { select, startEdit, openComments, closeComments } = useContext(EditActionsContext);
+  const { select, editByDoubleClick, openComments, closeComments } = useContext(EditActionsContext);
   // The lane whose header is under the pointer: its band is marked. A lane
   // removed (by Delete, say) with the pointer still on its header gets no
   // mouseleave: it is forgotten then, or an undo would bring the band back
@@ -145,10 +145,10 @@ export function LaneBands({
                 style={{ height: LANE_HEADER, pointerEvents: 'auto' }}
                 onMouseEnter={() => setHoveredLane(lane.id)}
                 onMouseLeave={() => setHoveredLane((id) => (id === lane.id ? null : id))}
-                onClick={() => select({ kind: 'lane', id: lane.id })}
+                onClick={(event) => select({ kind: 'lane', id: lane.id }, event)}
                 onDoubleClick={() => {
                   if (!draft) {
-                    startEdit({ kind: 'lane-name', id: lane.id });
+                    editByDoubleClick({ kind: 'lane-name', id: lane.id });
                   }
                 }}
               >

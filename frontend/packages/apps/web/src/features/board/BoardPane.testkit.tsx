@@ -206,14 +206,23 @@ export function click(element: Element) {
   fireEvent.click(element);
 }
 
-/** Double-click `element` in the drawing. */
+/** Double-click `element` in the drawing, once a click has selected it. */
 export function doubleClick(element: Element) {
   click(element);
-  fireEvent.doubleClick(element);
+  quickDoubleClick(element);
+}
+
+/** Double-click `element` in the drawing as it is, its clicks counted as a browser does. */
+export function quickDoubleClick(element: Element) {
+  fireEvent.pointerDown(element);
+  fireEvent.click(element, { detail: 1 });
+  fireEvent.click(element, { detail: 2 });
+  fireEvent.doubleClick(element, { detail: 2 });
 }
 
 /** Double-click the drawing's empty space at a point of the drawing. */
 export function doubleClickAt(clientX: number, clientY: number) {
+  click(emptySpace());
   fireEvent.doubleClick(emptySpace(), { clientX, clientY });
 }
 

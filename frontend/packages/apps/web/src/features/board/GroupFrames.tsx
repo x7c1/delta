@@ -26,7 +26,7 @@ const BADGE_INSET = 4;
  *
  * A frame takes no pointer, so what the pointer does on one, it does on the
  * drawing's empty space. Only its name does: a click selects the group, which
- * marks the frame, and a double-click opens the name in an input over it (see
+ * marks the frame, and a double-click, once selected, opens the name in an input over it (see
  * `nameInputRect`). A drag from it pans the drawing like one from
  * empty space. Pointing at the name marks the frame at once, as lightly as a
  * selected one, so the reader sees what a click would select; the frame of a
@@ -61,7 +61,7 @@ export function GroupFrames({
   /** The comment badge of the group with an id, if it shows one. */
   badgeOf: (group: string) => CommentBadge | null;
 }) {
-  const { select, startEdit, finishEdit, openComments, closeComments } =
+  const { select, editByDoubleClick, finishEdit, openComments, closeComments } =
     useContext(EditActionsContext);
   // The group whose name is under the pointer: its frame is marked. While the
   // name is open in an input, or once the group is removed (by Delete, say),
@@ -130,10 +130,10 @@ export function GroupFrames({
             style={{ ...placeOf(name), ...lineStyle(LANE_FONT), pointerEvents: 'auto' }}
             onMouseEnter={() => setHoveredGroup(id)}
             onMouseLeave={() => setHoveredGroup((hovered) => (hovered === id ? null : hovered))}
-            onClick={() => select({ kind: 'group', id })}
+            onClick={(event) => select({ kind: 'group', id }, event)}
             onDoubleClick={() => {
               if (!draft) {
-                startEdit({ kind: 'group-name', id });
+                editByDoubleClick({ kind: 'group-name', id });
               }
             }}
           >

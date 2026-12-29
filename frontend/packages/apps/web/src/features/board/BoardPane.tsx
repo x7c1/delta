@@ -169,10 +169,19 @@ function CommentedBoard({
       });
     }
   }, [closeDrawer]);
-  const click = useClickedComments(editor, comments, closeComments, response.board);
+  const { click, takesDoubleClick } = useClickedComments(editor, comments, closeComments, response.board);
   const drawn = useMemo(
-    () => ({ badges, shown, reveal, restored, click, open: openComments, close: closeComments }),
-    [badges, shown, reveal, restored, click, openComments, closeComments],
+    () => ({
+      badges,
+      shown,
+      reveal,
+      restored,
+      click,
+      takesDoubleClick,
+      open: openComments,
+      close: closeComments,
+    }),
+    [badges, shown, reveal, restored, click, takesDoubleClick, openComments, closeComments],
   );
   return (
     <div
