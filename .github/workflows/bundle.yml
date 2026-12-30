@@ -114,7 +114,7 @@ jobs:
     steps:
       # The pull_request run builds the event's merge ref; the other two build
       # the ref they were given.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.ref || github.ref }}
           persist-credentials: false
@@ -133,7 +133,7 @@ jobs:
 
       - name: Cache apt archives
         if: runner.os == 'Linux'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6.1.0
         with:
           path: /var/cache/apt/archives/*.deb
           key: ${{ steps.apt-cache-key.outputs.key }}
@@ -162,7 +162,7 @@ jobs:
       # scratch (see the next step).
       - name: Cache cargo
         if: ${{ !inputs.release }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -179,7 +179,7 @@ jobs:
       # what a release build restores.
       - name: Cache the cargo registry
         if: ${{ inputs.release }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -189,12 +189,12 @@ jobs:
             ${{ runner.os }}-bundle-registry-
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        uses: pnpm/action-setup@v6.1.1
         with:
           package_json_file: frontend/package.json
 
       - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -244,7 +244,7 @@ jobs:
       - name: Build the bundles
         id: tauri
         continue-on-error: ${{ runner.os == 'macOS' }}
-        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
+        uses: tauri-apps/tauri-action@v1.0.1
         env:
           # Marks the bundle as built by this workflow, the only build the
           # desktop app's Update may replace (every other build is `local`; see
@@ -258,7 +258,7 @@ jobs:
       - name: Build the bundles (retry on macOS)
         id: tauri-retry
         if: steps.tauri.outcome == 'failure'
-        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
+        uses: tauri-apps/tauri-action@v1.0.1
         env:
           DELTA_BUILD_ORIGIN: release
         with:
@@ -311,7 +311,7 @@ jobs:
       - name: Upload the bundles
         id: upload
         continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: delta-${{ matrix.name }}
           path: ${{ steps.paths.outputs.list }}
@@ -319,7 +319,7 @@ jobs:
 
       - name: Upload the bundles (retry)
         if: steps.upload.outcome == 'failure'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: delta-${{ matrix.name }}
           path: ${{ steps.paths.outputs.list }}
