@@ -428,8 +428,8 @@ export async function layout(
   if (board.lanes.length > 0 || board.groups.length > 0) {
     // A size missing from `sizes` is an error, as it is without either.
     board.nodes.forEach((node) => sizeOf(sizes, node.id));
-    const placeAround = (graph: Graph, label: Size | null) =>
-      placeGraph(graph, limit, label === null ? {} : labelRoom(label));
+    const placeAround = (graph: Graph, label: Size | null, first?: ReadonlySet<string>) =>
+      placeGraph(graph, limit, label === null ? {} : labelRoom(label), first);
     const placed =
       board.groups.length > 0
         ? await layoutWithGroups(board, sizes, wrapped(placeAround))
@@ -475,10 +475,10 @@ export async function elkLayout(
     limit,
     {},
     // The box a cycle starts from goes in the first layer, where ELK would put
-    // it anywhere along the cycle (see `cycleEntries`). Only here: a board with
-    // groups has its edges back turned round before ELK sees them (see
-    // `backEdges.ts`), and a board with lanes hands ELK the grid as one node
-    // after the nodes outside it, out of the board's order.
+    // it anywhere along the cycle (see `cycleEntries`). A board with lanes
+    // does the same for an entry outside them (see `layoutWithLanes`); a board
+    // with groups instead has its edges back, the edges into each entry among
+    // them, turned round before ELK sees them (see `backEdges.ts`).
     cycleEntries(nodes, board.edges),
   );
   return shiftedOnto(previous, { ...placed, lanes: new Map(), groups: new Map() });

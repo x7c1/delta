@@ -127,10 +127,14 @@ joined to it: those leaving it solid, those coming into it dashed. They stay
 highlighted while the node is selected.
 
 Delta places the nodes top to bottom along the arrows, routes the arrows
-around them, and sizes each node to its text. On a board with no lanes or
-groups, where arrows go round in a cycle that no other arrow leads into, such
-as Internet → ALB → app → NAT → Internet, the cycle's first node in the
-board's order goes at the top, and the arrow back to it leads up. A board is
+around them, and sizes each node to its text. Where arrows go round in a
+cycle that no other arrow leads into, such as
+Internet → ALB → app → NAT → Internet, the cycle's first node in the board's
+order goes at the top, and the arrow back to it leads up, whatever order the
+arrows were drawn in. That holds whether the nodes are in lanes, in groups, in
+groups inside other groups, or in none, as long as, when the first node is in
+a lane, every node of the cycle is in a lane of the same group, or in a lane
+outside every group when the first node's lane is. A board is
 fitted to the pane when it is first shown: a large one is shrunk until all of it is in view, and
 a small one is shown at its own size, not enlarged to fill the pane. The fit
 button does the same. After that the pane keeps your pan and zoom, and the
@@ -150,7 +154,8 @@ node belongs to, and down to follow the steps.
 
 - A node stands one step below the lowest of the nodes in lanes that have an
   arrow to it. An arrow that leads back to an earlier step, as "try again"
-  does, goes up instead and moves nothing.
+  does, goes up instead and moves nothing. In a cycle that no other arrow
+  leads into, the arrow back is the one into the cycle's first node.
 - Nodes of one lane on the same step stand side by side, and the lane widens.
   They keep the board's order unless another makes fewer arrows cross.
 - Nodes with no arrow to or from another node in a lane are stacked down their
