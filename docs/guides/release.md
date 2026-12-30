@@ -276,9 +276,10 @@ so in the release notes.
   workflow artifacts, on manual runs and for `release.yml`, and on pull
   requests for Linux only.
 
-Every colophon call is pinned to the commit of colophon v0.3.0, as the other
-actions here are pinned (`make check-workflow-pins`); Dependabot proposes
-updates to it with the other GitHub Actions.
+Every colophon call is pinned to the commit of colophon v0.3.0
+(`make check-workflow-pins`), because `actions.lock` does not cover another
+repository's reusable workflows; Dependabot proposes updates to it with the
+other GitHub Actions.
 
 ## Recovery
 

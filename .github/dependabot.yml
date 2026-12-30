@@ -1,6 +1,6 @@
 # Weekly update pull requests. The day is cksum of "owner/repo" modulo 7
 # (0 = Monday), so that repositories update on different days. For the
-# workflows this keeps the pinned commit SHAs (and their `# vX.Y.Z` comments)
+# workflows this keeps the action versions and the commits in actions.lock
 # current; see docs/guides/development/README.md ("Workflows and dependency
 # audit"). For the Rust toolchain it raises the version rust-toolchain.toml
 # pins; see docs/guides/development/README.md ("Rust toolchain").

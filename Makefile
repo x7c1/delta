@@ -172,7 +172,7 @@ vendor-codex-schema-test:
 
 # --- Workflow and dependency checks -------------------------------------------
 
-## check-workflow-pins: fail, naming each offender, when a `uses:` in .github/workflows/ is not pinned to a full commit SHA with a `# <version>` comment (local `./` workflows exempt; part of `make check` and of CI)
+## check-workflow-pins: fail, naming each offender, when a `uses:` in .github/workflows/ calls another repository's reusable workflow by anything but a full commit SHA with a `# <version>` comment (actions are pinned by actions.lock; part of `make check` and of CI)
 .PHONY: check-workflow-pins
 check-workflow-pins:
 	scripts/check-workflow-pins.sh
