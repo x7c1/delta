@@ -392,12 +392,11 @@ where
                     }
                 }
                 Effect::AutoCompactFinished => {
-                    // A compaction summary just landed — re-type any send
-                    // stuck behind the swallowed echo. The debounce inside
-                    // the helper deduplicates against the live
+                    // A compaction summary just landed — schedule the re-type
+                    // of any send stuck behind the swallowed echo. The
+                    // debounce inside the helper deduplicates against the live
                     // `SessionStart(source=compact)` hook path.
-                    self.try_redispatch_after_compact("AutoCompactFinished")
-                        .await?;
+                    self.try_redispatch_after_compact("AutoCompactFinished");
                 }
                 Effect::SendInPromptQueue { send_id, place } => {
                     self.state.note_prompt_queue(send_id, place);

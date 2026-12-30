@@ -36,8 +36,10 @@ where
     ///   Claude Code finishes auto- or manually compacting it. Not a launch
     ///   (so binding/readiness stays out of it), but the compaction routine
     ///   may have swallowed a prompt the user keyed in at the same moment:
-    ///   re-type any `Dispatched` `OutstandingSend` so the user's intent is
-    ///   preserved, unless Claude Code recorded that it queued the prompt.
+    ///   re-type the awaited `OutstandingSend` so the user's intent is
+    ///   preserved, unless Claude Code recorded that it queued the prompt. The
+    ///   decision is scheduled rather than taken here, since that record can
+    ///   land a moment after the hook (`QUEUED_SEND_RECORD_WAIT`).
     ///   Idempotent with the ingestion-time `Effect::AutoCompactFinished` path
     ///   via the `try_claim_auto_compact_redispatch` debounce on
     ///   `SessionRuntime`.
@@ -93,13 +95,12 @@ where
                 }
             }
             SessionStartHook::SOURCE_COMPACT => {
-                // Auto/manual `/compact` finished — re-type any send stuck
-                // behind the swallowed echo. The debounce inside the
-                // helper deduplicates against the ingestion-time
-                // `Effect::AutoCompactFinished` path.
-                self.look_for_queued_send().await?;
-                self.try_redispatch_after_compact("SessionStart(compact)")
-                    .await?;
+                // Auto/manual `/compact` finished — schedule the re-type of
+                // any send stuck behind the swallowed echo, decided once Claude
+                // Code has had time to record that it queued the send instead.
+                // The debounce inside the helper deduplicates against the
+                // ingestion-time `Effect::AutoCompactFinished` path.
+                self.try_redispatch_after_compact("SessionStart(compact)");
             }
             SessionStartHook::SOURCE_CLEAR => {
                 // A clear is a deliberate context wipe; resurrecting prior
