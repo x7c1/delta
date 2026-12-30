@@ -109,6 +109,49 @@ describe('the layout of a board with lanes', () => {
     expect(sorry.x + sorry.width).toBeLessThan(ship.x);
   });
 
+  it.each([
+    ['first', ['nat>internet', 'internet>alb', 'alb>app', 'app>nat']],
+    ['third', ['internet>alb', 'alb>app', 'nat>internet', 'app>nat']],
+  ])(
+    'puts the box a cycle starts from at the top, with the edge back written %s',
+    async (_, edges) => {
+      const board = lanedBoard(
+        ['public', 'private'],
+        ['public/internet', 'public/alb', 'private/app', 'public/nat'],
+        edges,
+      );
+      const sizes = lanedSizes(board);
+
+      const placed = await layout(board, sizes, null);
+
+      expect(faults(board, sizes, placed)).toEqual([]);
+      const entry = rect(placed, 'internet');
+      for (const id of ['alb', 'app', 'nat']) {
+        expect(rect(placed, id).y, id).toBeGreaterThan(entry.y + entry.height);
+      }
+    },
+  );
+
+  it('puts the box a cycle starts from above the lanes when it is in none', async () => {
+    const board = lanedBoard(
+      ['public', 'private'],
+      ['internet', 'public/alb', 'private/app', 'public/nat'],
+      ['internet>alb', 'alb>app', 'app>nat', 'nat>internet'],
+    );
+    const sizes = lanedSizes(board);
+
+    const placed = await layout(board, sizes, null);
+
+    expect(faults(board, sizes, placed)).toEqual([]);
+    const entry = rect(placed, 'internet');
+    for (const id of ['alb', 'app', 'nat']) {
+      expect(rect(placed, id).y, id).toBeGreaterThan(entry.y + entry.height);
+    }
+    for (const lane of placed.lanes.values()) {
+      expect(lane.y).toBeGreaterThanOrEqual(entry.y + entry.height);
+    }
+  });
+
   it('swaps nodes on one step of a lane where that takes a crossing away', async () => {
     // As FLOW, but `ship`, which leads right, is written before `sorry`, which leads left.
     const nodes = [...FLOW.nodes];

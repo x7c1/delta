@@ -1,4 +1,5 @@
 import type { Board } from '@delta/wire-gen';
+import { cycleEntries } from './cycleEntries';
 import { labelBoxOf } from './edgeLabels';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, PlacedGraph, Port } from './graph';
@@ -30,12 +31,19 @@ export interface PlacedLanes extends PlacedGraph {
  * out alone and the grid stands to its right, so a lane that is added or
  * renamed widens the grid away from the rest and moves none of the rest.
  * `placeAround` is also given the size of the largest label on the edges it
- * routes, to leave room for.
+ * routes, to leave room for, and the nodes it is to put in the first layer:
+ * the entry of a cycle that is not in a lane, decided from the whole board
+ * (see `cycleEntries`), so that it comes above the grid rather than wherever
+ * ELK breaks the cycle. An entry in a lane is put first by the grid's steps.
  */
 export async function layoutWithLanes(
   board: Board,
   sizes: BoardSizes,
-  placeAround: (graph: Graph, label: Size | null) => Promise<PlacedGraph>,
+  placeAround: (
+    graph: Graph,
+    label: Size | null,
+    first: ReadonlySet<string>,
+  ) => Promise<PlacedGraph>,
 ): Promise<PlacedLanes> {
   const grid = layoutUncrossedGrid(board, sizes);
   const free = board.nodes.filter((node) => !grid.nodes.has(node.id));
@@ -65,6 +73,11 @@ export async function layoutWithLanes(
       })),
     },
     largest(outer.flatMap((edge) => sizes.edgeLabels.get(edge.id) ?? [])),
+    new Set(
+      [...cycleEntries(board.nodes.map((node) => node.id), board.edges)].filter(
+        (id) => !grid.nodes.has(id),
+      ),
+    ),
   );
   const routes = straightened(placed, outer);
 
