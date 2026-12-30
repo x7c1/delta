@@ -507,8 +507,8 @@
 }
 
 /* An edge's label is edited in an input exactly where the label is, at its
- * size and in its type (set inline), centred on the same point and growing
- * with the text. It has no border, so its box is the label's; a faint ring is
+ * size and in its type (set inline), and grows with the text (see `inputPlace`
+ * in BoardEdgeView). It has no border, so its box is the label's; a faint ring is
  * drawn outside it. Like the label, it breaks the line under it with the
  * drawing's own background. */
 .delta-board .delta-board-edge-input {

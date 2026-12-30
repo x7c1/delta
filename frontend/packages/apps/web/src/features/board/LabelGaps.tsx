@@ -12,6 +12,7 @@ const boxPath = ({ x, y, width, height }: Rect) => `M${x} ${y}h${width}v${height
  * Where the edges' lines are not drawn: under every edge label. So a label
  * needs no background to be read on its line, and what it lies on shows
  * through it, also where that changes under it (across the border of a lane).
+ * A label beside its line lies on no line, so there the line is drawn whole.
  * It takes no room, but is not `display: none`, which would undo the clip.
  */
 export function LabelGaps({

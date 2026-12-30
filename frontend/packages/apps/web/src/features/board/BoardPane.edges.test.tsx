@@ -224,6 +224,96 @@ describe('BoardPane edge editing', () => {
     });
   });
 
+  describe('a label beside its line', () => {
+    const LABELS = ['goes straight on to it', 'turns off'];
+
+    /**
+     * Show a board whose edges `e0` and `e1` leave one node side by side, `e0`
+     * straight down, with a label that has a place beside it only.
+     */
+    async function showBranch() {
+      const shown = board('b-1', 'Flow', ['Start', 'Next', 'Aside']);
+      mockApi.setBoardFiles(SESSION_ID, [
+        {
+          path: PATH,
+          board: {
+            ...shown,
+            lanes: ['main', 'side'].map((id) => ({ id, label: id, group: null })),
+            nodes: shown.nodes.map((each, index) => ({ ...each, lane: index < 2 ? 'main' : 'side' })),
+            edges: LABELS.map((label, index) => ({
+              id: `e${index}`,
+              from: 'n0',
+              to: `n${index + 1}`,
+              label,
+            })),
+          },
+        },
+      ]);
+      renderPane();
+      await screen.findByText('Start');
+      await drawingReady();
+    }
+
+    it('leaves the line drawn whole past it', async () => {
+      await showBranch();
+
+      // The line, straight down, and the boxes cut out of the drawing's lines.
+      const line = document.querySelector('.react-flow__edge[data-id="e0"] .react-flow__edge-path');
+      const [x, top, endX, bottom] = (line?.getAttribute('d')?.match(/-?[\d.]+/g) ?? []).map(Number);
+      expect(endX).toBe(x);
+      const cut = screen.getByTestId('board-label-gaps').querySelector('path')?.getAttribute('d');
+      const boxes = [...(cut ?? '').matchAll(/M(\S+) (\S+?)h(\S+?)v(\S+?)h/g)]
+        .slice(1)
+        .map((box) => box.slice(1).map(Number));
+      expect(boxes).toHaveLength(LABELS.length);
+      for (const [left, boxTop, width, height] of boxes) {
+        const isCut = left < x && x < left + width && boxTop < bottom && top < boxTop + height;
+        expect(isCut).toBe(false);
+      }
+    });
+
+    it('selects its edge at a click and, at a double-click, opens in place, to grow away from the line', async () => {
+      await showBranch();
+      const label = edgeLabel(LABELS[0]);
+      const middle = Number(/translate\(([-\d.]+)px/.exec(label.style.transform)?.[1]);
+
+      click(label);
+
+      expect(arrow('e0')).toHaveAttribute('data-selected', 'true');
+      expect(arrow('e1')).not.toHaveAttribute('data-selected');
+
+      doubleClick(label);
+      const input = await screen.findByTestId('board-edge-label-input');
+      // Its right end, by the line, is the label's, and stays there as it grows.
+      const { transform } = screen.getByTestId('board-edge-label-editor').style;
+      expect(transform).toMatch(/^translate\(-100%, -50%\)/);
+      const right = Number(/translate\(([-\d.]+)px/.exec(transform)?.[1]);
+      expect(right).toBeCloseTo(middle + parseFloat(input.style.minWidth) / 2);
+    });
+
+    it('has its comment badge at the top left, off the line at its right', async () => {
+      mockApi.setBoardComments('b-1', [
+        {
+          id: 't-0',
+          target: { kind: 'edge', id: 'e0' },
+          started_at: '2026-12-20T02:00:00Z',
+          comments: [{ author: 'person', written_at: '2026-12-20T02:00:00Z', body: 'Why?' }],
+          personRead: 1,
+        },
+      ]);
+      await showBranch();
+
+      const badge = await screen.findByTestId('board-comment-badge');
+      mockApi.setBoardComments('b-1', []);
+
+      const centre = (element: HTMLElement) =>
+        Number(/translate\(([-\d.]+)px/.exec(element.style.transform)?.[1]);
+      // Its right end reaches a little over the label's left.
+      expect(badge.style.transform).toMatch(/^translate\(-100%, -50%\)/);
+      expect(centre(badge)).toBeLessThan(centre(edgeLabel(LABELS[0])));
+    });
+  });
+
   describe('labelling', () => {
     it('draws no edge under a label', async () => {
       await showBoard(['Start', 'End']);

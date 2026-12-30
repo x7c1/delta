@@ -1,6 +1,7 @@
 import type { Board, BoardNode } from '@delta/wire-gen';
 import type { Point } from './geometry';
 import { layoutGrid, type BoardSizes, type LaneGrid } from './laneGrid';
+import { withLabelRoom } from './laneRoom';
 import { segmentsOf } from './pieces';
 
 /**
@@ -13,9 +14,14 @@ const MAX_TRIES = 100;
  * Lay out the grid (see `layoutGrid`) with the nodes that share a lane and a
  * step in an order whose edges cross less. The board's order stands unless
  * swapping two of them takes a crossing away, so a board with nothing to gain
- * is drawn as it is written.
+ * is drawn as it is written. The labels left with no good place are then made
+ * room for, which moves nothing across the grid and so crosses no more edges.
  */
 export function layoutUncrossedGrid(board: Board, sizes: BoardSizes): LaneGrid {
+  return withLabelRoom(leastCrossed(board, sizes), sizes);
+}
+
+function leastCrossed(board: Board, sizes: BoardSizes): LaneGrid {
   let nodes = board.nodes;
   let best = layoutGrid(board, sizes);
   let fewest = crossingsOf(best.edges);

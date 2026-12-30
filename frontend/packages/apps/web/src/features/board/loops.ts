@@ -1,5 +1,5 @@
 import type { Point, Rect, Size } from './geometry';
-import { LABEL_CLEARANCE } from './edgeLabels';
+import { LABEL_CLEARANCE } from './labelPlaces';
 
 /**
  * Edges from a node to itself. Each is a small loop beside its node, no higher

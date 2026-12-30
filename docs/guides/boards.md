@@ -115,7 +115,9 @@ the bottom-left corner to zoom or fit the whole board in view. The zoom goes in
 steps of 10%, and of 5% below 50%. The number among the buttons is the zoom in
 per cent; click it to go to 100%. An arrow's
 label sits on the arrow, near the node it leaves and clear of other arrows; Delta
-spreads the nodes to make room for it. An arrow from a node to
+spreads the nodes to make room for it. Where other arrows or labels leave it no
+place there, the label stands right beside its arrow instead, closer to it than
+to any other. An arrow from a node to
 itself is a small loop that comes back in above where it left, with its label
 beside it. It is at the node's right; in a lane, it is at the left when more of the
 node's other arrows lead right. Point at an

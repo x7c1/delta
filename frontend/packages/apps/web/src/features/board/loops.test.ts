@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LABEL_CLEARANCE } from './edgeLabels';
+import { LABEL_CLEARANCE } from './labelPlaces';
 import { loopRoutes, loopsOf, reachOf } from './loops';
 
 /** Edges from a node to itself: the room they keep, and their routes. */
