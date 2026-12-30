@@ -110,18 +110,20 @@ describe('fewestBackEdges', () => {
     expect(turned.size).toBeLessThan(edges.length / 2);
   });
 
-  it('orders 14 members with 40 edges in a few milliseconds', () => {
-    const members = names(14);
-    const edges = generated(members, 40, 3);
+  // Trying every order takes time that doubles with each member, so the number
+  // of members past which it walks the edges instead is what keeps it to a few
+  // milliseconds.
+  it('tries every order of at most 14 members, and walks the edges for more', () => {
+    // Walked from `m0`, both edges back from `m1` close the cycle; the best
+    // order puts `m1` first and turns the one edge from `m0` alone.
+    const edges: GraphEdge[] = [
+      { id: 'there', from: 'm0', to: 'm1' },
+      { id: 'back', from: 'm1', to: 'm0' },
+      { id: 'back again', from: 'm1', to: 'm0' },
+    ];
 
-    const times = Array.from({ length: 5 }, () => {
-      const start = performance.now();
-      fewestBackEdges(members, edges);
-      return performance.now() - start;
-    });
-
-    // With room for a slow machine.
-    expect(Math.min(...times)).toBeLessThan(50);
+    expect([...fewestBackEdges(names(14), edges)]).toEqual(['there']);
+    expect([...fewestBackEdges(names(15), edges)]).toEqual(['back', 'back again']);
   });
 });
 
