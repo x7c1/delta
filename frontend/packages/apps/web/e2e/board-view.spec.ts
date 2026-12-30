@@ -523,3 +523,50 @@ test('a person adds a group and puts a node in it', async ({ page }) => {
   expect(typed.x).toBeGreaterThan(around.x);
   expect(typed.x + typed.width).toBeLessThan(around.x + around.width);
 });
+
+// The drawing off the pane by one of its left corners: the least movement would
+// bring what is added under the column of buttons there.
+for (const [corner, down] of [
+  ['bottom', 1],
+  ['top', -1],
+] as const) {
+  test(`what is added at the ${corner} left is named clear of the columns of buttons`, async ({
+    page,
+  }) => {
+    await useManualEventControl(page);
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await page.goto('/');
+    await openBoard(page);
+    const pane = (await page.locator('.delta-board .react-flow').boundingBox())!;
+    const zoom = page.locator('.delta-board-zoom');
+    const tools = page.getByTestId('board-tools');
+
+    for (const tool of ['add-node', 'add-lane', 'add-group']) {
+      await zoom.getByRole('button', { name: 'Fit View' }).click();
+      await settled(page);
+      const from = pane.y + (down > 0 ? 10 : pane.height - 10);
+      for (let drag = 0; drag < 2; drag += 1) {
+        await page.mouse.move(pane.x + pane.width - 10, from);
+        await page.mouse.down();
+        await page.mouse.move(pane.x + 70, from + down * (pane.height - 20), { steps: 5 });
+        await page.mouse.up();
+      }
+      await tools.locator(`[data-tool="${tool}"]`).click();
+      const input = page.locator('.delta-board input:focus');
+      await expect(input).toBeVisible();
+      await settled(page);
+      const box = (await input.boundingBox())!;
+      for (const column of [tools, zoom]) {
+        const buttons = (await column.boundingBox())!;
+        const covered =
+          box.x < buttons.x + buttons.width &&
+          box.y < buttons.y + buttons.height &&
+          box.y + box.height > buttons.y;
+        expect(covered, tool).toBe(false);
+      }
+      await page.keyboard.press('Escape');
+      await expect(input).toHaveCount(0);
+      await settled(page);
+    }
+  });
+}

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { useManualEventControl } from './support/app';
 import { openBoard, waitForBoard } from './support/board';
 
@@ -92,11 +92,24 @@ async function addAgentReply(page: Page, id: string): Promise<void> {
   );
 }
 
-/** That the drawer shows the comment linked to, marked. */
-async function expectAtComment(page: Page): Promise<void> {
-  const comment = page.getByTestId('board-comment').nth(1);
-  await expect(comment).toHaveAttribute('data-revealed', 'true');
-  await expect(comment).toBeInViewport({ ratio: 1 });
+/**
+ * Click `link`, and wait until the comment it links to is marked and in view.
+ * The mark lasts a second, less than drawing the board may take on a loaded
+ * machine, so it is watched for on every frame from before the click.
+ */
+async function followToComment(page: Page, link: Locator): Promise<void> {
+  const marked = page.waitForFunction(
+    () =>
+      document
+        .querySelectorAll('[data-testid="board-comment"]')[1]
+        ?.getAttribute('data-revealed') === 'true',
+    undefined,
+    { polling: 'raf' },
+  );
+  await link.click();
+  await marked;
+  await waitForBoard(page);
+  await expect(page.getByTestId('board-comment').nth(1)).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId('board-comment').last()).not.toBeInViewport();
 }
 
@@ -125,24 +138,20 @@ test('a board comment in the conversation opens the board on its node', async ({
   await expect(page.getByTestId('board-pane')).toHaveCount(0);
 
   // With the pane closed: it opens on the node.
-  await link.click();
-  await waitForBoard(page);
+  await followToComment(page, link);
   await expect(page.getByTestId('board-comment-drawer')).toContainText('Transcript');
-  await expectAtComment(page);
   await expectInDrawing(page, 'Transcript');
 
   // With the drawer already there and scrolled away, the click scrolls back.
   await page.getByTestId('board-comment').last().scrollIntoViewIfNeeded();
   await expect(page.getByTestId('board-comment').nth(1)).not.toBeInViewport();
-  await link.click();
-  await expectAtComment(page);
+  await followToComment(page, link);
 
   // With the pane open and the drawer closed, the click opens it again.
   await page.getByRole('button', { name: 'Close comments' }).click();
   await expect(page.getByTestId('board-comment-drawer')).toHaveCount(0);
-  await link.click();
+  await followToComment(page, link);
   await expect(page.getByTestId('board-comment-drawer')).toContainText('Transcript');
-  await expectAtComment(page);
   await expectInDrawing(page, 'Transcript');
 });
 

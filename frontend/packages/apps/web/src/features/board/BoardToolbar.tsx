@@ -3,6 +3,7 @@ import { useReactFlow, useViewportStore, type Viewport } from '@xyflow/react';
 import type { BoardGroup, BoardLane } from '@delta/wire-gen';
 import { CrossIcon, PlusIcon } from '@delta/ui-kit';
 import { AddLaneIcon, ArrowLeftIcon, ArrowRightIcon, PencilIcon, ThreadIcon } from './BoardIcons';
+import { buttonColumns, leftClearOf } from './buttonColumns';
 import { GroupMenu, NodeContainerMenu } from './ContainerMenu';
 import type { Container } from './containers';
 import type { Rect, Size } from './layout';
@@ -19,8 +20,8 @@ const DANGER_BUTTON = `${BUTTON} text-danger enabled:hover:bg-danger/10`;
 /**
  * A small toolbar just above `rect` — below it when there is no room above —
  * centred on it, in screen pixels (it does not scale with the zoom) and never
- * outside the pane nor under the drawing's tools at the top left (see
- * `DrawingTools`). It is out of sight while the pointer is elsewhere (see
+ * outside the pane nor under a column of buttons at its left (see
+ * `buttonColumns`). It is out of sight while the pointer is elsewhere (see
  * `useIdleToolbar`), or while `away`, yet still reached by the keyboard. When it is
  * taken away while it has the focus, the drawing takes the focus, so that its keys
  * still work. Rendered inside React Flow, whose viewport it follows.
@@ -47,8 +48,7 @@ function FloatingToolbar({
   const ref = useRef<HTMLDivElement>(null);
   const idle = useIdleToolbar(ref);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  // The corner of the pane the drawing's tools take, from its top left.
-  const [tools, setTools] = useState({ width: 0, height: 0 });
+  const [columns, setColumns] = useState<Rect[]>([]);
   useLayoutEffect(() => {
     const element = ref.current;
     if (element === null) {
@@ -57,12 +57,8 @@ function FloatingToolbar({
     const keep = (width: number, height: number) => (current: Size) =>
       current.width === width && current.height === height ? current : { width, height };
     setSize(keep(element.offsetWidth, element.offsetHeight));
-    const column = element.closest('.react-flow')?.querySelector<HTMLElement>('.delta-board-tools');
-    if (column) {
-      setTools(
-        keep(column.offsetLeft + column.offsetWidth, column.offsetTop + column.offsetHeight),
-      );
-    }
+    const now = buttonColumns(element);
+    setColumns((current) => (sameRects(current, now) ? current : now));
   });
   useLayoutEffect(() => {
     const element = ref.current;
@@ -81,8 +77,11 @@ function FloatingToolbar({
     paneHeight - PANE_MARGIN - size.height,
   );
   const centred = (rect.x + rect.width / 2) * zoom + x - size.width / 2;
-  const besideTools = placedTop < tools.height + PANE_MARGIN ? tools.width + PANE_MARGIN : 0;
-  const left = clamp(Math.max(centred, besideTools), paneWidth - PANE_MARGIN - size.width);
+  const maxLeft = paneWidth - PANE_MARGIN - size.width;
+  const left = clamp(
+    leftClearOf({ x: clamp(centred, maxLeft), y: placedTop, ...size }, columns, PANE_MARGIN),
+    maxLeft,
+  );
 
   return (
     <div
@@ -98,6 +97,16 @@ function FloatingToolbar({
     >
       {children}
     </div>
+  );
+}
+
+function sameRects(a: readonly Rect[], b: readonly Rect[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      ({ x, y, width, height }, index) =>
+        x === b[index].x && y === b[index].y && width === b[index].width && height === b[index].height,
+    )
   );
 }
 
@@ -368,7 +377,8 @@ const CENTRE_MS = 300;
  * is the rectangle of, changes. At a readable zoom, one cut off by the pane's edge is moved
  * just within it, no further, so the drawing does not jump; one already
  * within the pane stays put. Below a readable zoom, it is centred and zoomed
- * in on, unless `keepZoom`. `extra` widens and lengthens what must be in view (an
+ * in on, unless `keepZoom`. Either way it ends beside the columns of buttons at
+ * the pane's left, not under them (see `buttonColumns`). `extra` widens and lengthens what must be in view (an
  * input opened under the node). Rendered inside React Flow. Waits while the
  * pane has no size yet.
  *
@@ -392,6 +402,7 @@ export function RevealNode({
   keepZoom?: boolean;
 }) {
   const flow = useReactFlow();
+  const marker = useRef<HTMLSpanElement>(null);
   const paneWidth = useViewportStore((state) => state.width);
   const paneHeight = useViewportStore((state) => state.height);
   const latest = useRef({ flow, rect, extra, keepZoom, paneWidth, paneHeight });
@@ -422,6 +433,17 @@ export function RevealNode({
         zoom: 1,
       };
       duration = CENTRE_MS;
+    }
+    const seen = {
+      x: rect.x * view.zoom + view.x,
+      y: rect.y * view.zoom + view.y,
+      width: width * view.zoom,
+      height: height * view.zoom,
+    };
+    const columns = marker.current === null ? [] : buttonColumns(marker.current);
+    const aside = leftClearOf(seen, columns, VIEW_MARGIN) - seen.x;
+    if (aside > 0) {
+      view = { ...view, x: view.x + aside };
     }
     if (view === from) {
       left.current ??= { view, until: 0 };
@@ -466,7 +488,8 @@ export function RevealNode({
       left.current = null;
     }
   }, [beside, sized, paneWidth, paneHeight, reveal]);
-  return null;
+  // Only there to find the columns of buttons from.
+  return <span ref={marker} hidden />;
 }
 
 function sameView(a: Viewport, b: Viewport): boolean {

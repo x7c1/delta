@@ -224,8 +224,9 @@ You can change a board's nodes right on the drawing.
   of arrows, lanes and groups do the same. Selecting
   the node also opens its comments under the drawing
   (see [Commenting on the board](#commenting-on-the-board)). Click empty space or
-  press Escape to clear the selection, which closes them too. A node the pane cuts off is brought into view when you select
-  or edit it.
+  press Escape to clear the selection, which closes them too. A node the pane cuts off, or one under
+  the buttons at the drawing's left, is brought into view when you select or edit
+  it.
 - **Add after** adds a node joined by a new arrow from the selected one and
   opens a name input on it. The add-node tool (a box with a small
   **+** beside it) in the column of drawing tools at the drawing's top left, or
