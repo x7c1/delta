@@ -1,4 +1,4 @@
-import Elk from 'elkjs/lib/elk.bundled.js';
+import Elk, { type ElkNode } from 'elkjs/lib/elk.bundled.js';
 import { setLayoutEngineFactory, type LayoutEngine } from './layout';
 
 /** What the layout's tests and the board pane's share. */
@@ -25,14 +25,34 @@ export function stalledEngines(): { terminated: boolean }[] {
 
 /** Count the runs of ELK from here on. Undone by `setLayoutEngineFactory(null)`. */
 export function countRuns(): () => number {
+  const work = countWork();
+  return () => work().runs;
+}
+
+/** The work handed to ELK: how many runs, and how many nodes they laid out together. */
+export interface ElkWork {
+  runs: number;
+  /** Every node and frame below the root of each graph, summed over the runs. */
+  nodes: number;
+}
+
+/**
+ * Count the work handed to ELK from here on, which, unlike the time a layout
+ * takes, does not change with how busy the machine is. Undone by
+ * `setLayoutEngineFactory(null)`.
+ */
+export function countWork(): () => ElkWork {
   const elk = new Elk();
-  let runs = 0;
+  const work: ElkWork = { runs: 0, nodes: 0 };
+  const below = ({ children = [] }: ElkNode): number =>
+    children.reduce((sum, child) => sum + 1 + below(child), 0);
   setLayoutEngineFactory(() => ({
     layout: (graph) => {
-      runs += 1;
+      work.runs += 1;
+      work.nodes += below(graph);
       return elk.layout(graph);
     },
     terminate: () => {},
   }));
-  return () => runs;
+  return () => ({ ...work });
 }
