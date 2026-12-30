@@ -30,7 +30,9 @@ import { loopRoutes } from './loops';
  * their lanes and steps, `laneLinks.ts` chooses the lines each edge runs
  * along, `laneColumns.ts` sets the lanes and gutters side by side, and
  * `laneRows.ts` the rows and gaps one below another. This module puts their
- * answers together into the routes.
+ * answers together into the routes. `laneOrder.ts` then settles the order of the
+ * nodes on one step, and `laneRoom.ts` makes gaps higher where a label still
+ * has no place.
  */
 
 export type { BoardSizes } from './laneCells';

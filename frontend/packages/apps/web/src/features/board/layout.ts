@@ -6,13 +6,14 @@ import Elk, {
   type LayoutOptions,
 } from 'elkjs/lib/elk-api.js';
 import { cycleEntries } from './cycleEntries';
-import { LABEL_CLEARANCE, labelBoxOf } from './edgeLabels';
+import { labelBoxOf } from './edgeLabels';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, GraphEdge, GraphNode, PlacedGraph } from './graph';
 import { layoutWithGroups, type PlacedGroup } from './groupLayout';
 import { wrapped } from './groupWrap';
 import type { BoardSizes } from './laneGrid';
 import { layoutWithLanes } from './laneLayout';
+import { LABEL_CLEARANCE } from './labelPlaces';
 import { loopRoutes, loopsOf, reachOf } from './loops';
 import { straightenJogs } from './straighten';
 

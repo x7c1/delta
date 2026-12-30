@@ -1,4 +1,3 @@
-import { LABEL_CLEARANCE } from './edgeLabels';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, GraphEdge, GraphNode, Padding, PlacedGraph } from './graph';
 import { shiftPastName } from './groupName';
@@ -15,6 +14,7 @@ import {
   type Block,
   type Gap,
 } from './groupRows';
+import { LABEL_CLEARANCE } from './labelPlaces';
 import { crossingsOf } from './laneOrder';
 
 /**

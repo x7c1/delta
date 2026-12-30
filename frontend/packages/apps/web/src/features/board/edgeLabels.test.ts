@@ -1,19 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { placeLabels } from './edgeLabels';
 import { groupedBoard } from './groupLayout.testkit';
+import { hides } from './laneLabels.testkit';
 import { boxesOverlap, lanedBoard, lanedSizes } from './laneLayout.testkit';
+import { sideOfLine } from './labelPlaces';
 import { layout, type Point, type Rect } from './layout';
-import { segmentsOf, type Piece } from './pieces';
-
-/** Whether `box` hides some of the segment. */
-function hidden(box: Rect, { from, to }: Piece): boolean {
-  return (
-    Math.max(from.x, to.x) > box.x &&
-    Math.min(from.x, to.x) < box.x + box.width &&
-    Math.max(from.y, to.y) > box.y &&
-    Math.min(from.y, to.y) < box.y + box.height
-  );
-}
+import { segmentsOf } from './pieces';
 
 describe('placeLabels', () => {
   /** Whether two boxes overlap; boxes that only touch do not. */
@@ -67,9 +59,9 @@ describe('placeLabels', () => {
     expect(centre(boxes.get('upper'))).toEqual({ x: 100, y: 80 });
     const lower = boxes.get('lower') as Rect;
     expect(overlaps(lower, boxes.get('upper') as Rect)).toBe(false);
-    // Still on its own run, as near the middle as it can be.
+    // Still on its own run, as near the middle as leaves 12 px between the two.
     expect(lower.y + lower.height / 2).toBe(86);
-    expect(Math.abs(lower.x + lower.width / 2 - 100)).toBeLessThanOrEqual(44);
+    expect(Math.abs(lower.x + lower.width / 2 - 100)).toBe(52);
   });
 
   it('tries the other free pieces when its own is taken, and overlaps only when all are', () => {
@@ -121,9 +113,11 @@ describe('placeLabels', () => {
 
   it('prefers a free piece the label fits along over a longer one it does not', () => {
     // A horizontal run 30 long (too short for a label 40 wide) and a vertical
-    // run 20 long (long enough for one 16 high).
+    // run 20 long (long enough for one 16 high), with no place beside either.
     const edges = new Map([
       ['e', [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 20 }]],
+      ['left', [{ x: -20, y: -50 }, { x: -20, y: 50 }]],
+      ['right', [{ x: 60, y: -50 }, { x: 60, y: 50 }]],
     ]);
 
     const boxes = placeLabels(edges, new Map([['e', size]]));
@@ -183,6 +177,119 @@ describe('placeLabels', () => {
 
     expect((boxes.get('e') as Rect).y).toBeGreaterThanOrEqual(82);
   });
+
+  describe('with no good place on the line', () => {
+    const down = (x: number, from = 0, to = 48) => [{ x, y: from }, { x, y: to }];
+
+    it('goes beside the line, close to it, only when no place on it is free', () => {
+      const alone = placeLabels(new Map([['e', down(50)]]), new Map([['e', size]]));
+      expect(centre(alone.get('e'))?.x).toBe(50);
+
+      const crowded = new Map([['e', down(50)], ['other', down(36)]]);
+      const box = placeLabels(crowded, new Map([['e', size]])).get('e') as Rect;
+      expect(box.x).toBe(54);
+    });
+
+    it('goes above or below a line across', () => {
+      // `under` leaves no place on `e` or below it.
+      const edges = new Map([
+        ['e', [{ x: 0, y: 50 }, { x: 60, y: 50 }]],
+        ['under', [{ x: -40, y: 58 }, { x: 100, y: 58 }]],
+      ]);
+
+      const box = placeLabels(edges, new Map([['e', size]])).get('e') as Rect;
+
+      expect(box.y + box.height).toBe(46);
+    });
+
+    it('goes beside it only where every other line is farther than its own', () => {
+      // One line close at the left; one at the right, `gap` from where the label would end.
+      const at = (gap: number) =>
+        placeLabels(
+          new Map([['e', down(50)], ['left', down(36)], ['right', down(94 + gap)]]),
+          new Map([['e', size]]),
+        ).get('e') as Rect;
+
+      expect(at(12).x).toBe(54);
+      // Its own line could not be told from the other: it stays over `left`, on its line.
+      expect(centre(at(11))?.x).toBe(50);
+    });
+
+    it('stays 12 px from the labels already there', () => {
+      // `wall` keeps `far`'s label from making way, on lines too short for one above the other.
+      const labels = (x: number) => {
+        const edges = new Map([
+          ['far', down(x, 0, 40)],
+          ['wall', down(x + 30, 0, 40)],
+          ['e', down(50, 0, 40)],
+          ['other', down(36, 0, 40)],
+        ]);
+        return placeLabels(edges, new Map([['far', size], ['e', size]]));
+      };
+      // `far`'s label is 20 px to either side of its line.
+      expect(labels(126).get('e')?.x).toBe(54);
+      expect(centre(labels(125).get('e'))?.x).toBe(50);
+    });
+
+    it('keeps two labels side by side 12 px apart, however close their lines are', () => {
+      const edges = new Map([['a', down(0)], ['b', down(45)]]);
+
+      const boxes = placeLabels(edges, new Map([['a', size], ['b', size]]));
+
+      const [a, b] = [boxes.get('a'), boxes.get('b')] as Rect[];
+      // `b` would have been 5 px from `a`, on its line.
+      expect(centre(a)?.x).toBe(0);
+      expect(b.x).toBe(49);
+      expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(12);
+    });
+
+    it('moves an earlier label that has another place out of the only one of a later label', () => {
+      // `b` is hemmed in by lines but at its top, where `a`, which is placed first, would go.
+      const edges = new Map([
+        ['a', down(0, 0, 200)],
+        ['b', down(30, 0, 48)],
+        ['wall', down(44, 0, 48)],
+      ]);
+      const wide = new Map([['a', size], ['b', { width: 20, height: 16 }]]);
+
+      const boxes = placeLabels(edges, wide);
+
+      const [a, b] = [boxes.get('a'), boxes.get('b')] as Rect[];
+      expect(centre(b)).toEqual({ x: 30, y: 20 });
+      // `a` moves on down its line.
+      expect(centre(a)?.x).toBe(0);
+      expect(a.y).toBeGreaterThan(b.y + b.height);
+    });
+
+    it('leaves the line of an edge drawn whole past the label beside it', () => {
+      // The label would reach the turn of its own edge at y = 30 if it were lower.
+      const edges = new Map([
+        ['e', [{ x: 50, y: 0 }, { x: 50, y: 30 }, { x: 160, y: 30 }, { x: 160, y: 34 }]],
+        ['other', down(36)],
+        ['under', [{ x: 60, y: 38 }, { x: 170, y: 38 }]],
+      ]);
+
+      const box = placeLabels(edges, new Map([['e', size]])).get('e') as Rect;
+
+      expect(segmentsOf(edges.get('e') ?? []).some((piece) => hides(box, piece))).toBe(false);
+      expect(box.x).toBe(54);
+      expect(box.y + box.height).toBeLessThanOrEqual(26);
+    });
+  });
+});
+
+describe('sideOfLine', () => {
+  const box = { x: 0, y: 0, width: 40, height: 16 };
+
+  it.each([
+    ['right', [{ x: 44, y: -20 }, { x: 44, y: 40 }]],
+    ['left', [{ x: -4, y: -20 }, { x: -4, y: 40 }]],
+    ['above', [{ x: -20, y: -4 }, { x: 80, y: -4 }]],
+    ['below', [{ x: -20, y: 20 }, { x: 80, y: 20 }]],
+    [null, [{ x: 20, y: -20 }, { x: 20, y: 40 }, { x: 60, y: 40 }]],
+  ])('finds the line at the %s of the label', (side, points) => {
+    expect(sideOfLine(box, points)).toBe(side);
+  });
 });
 
 describe('the label of an edge from a node to itself', () => {
@@ -210,7 +317,7 @@ describe('the label of an edge from a node to itself', () => {
         expect(other !== id && boxesOverlap(box, theirs), `${id} on ${other}`).toBe(false);
       }
       for (const [other, points] of placed.edges) {
-        const isCovered = segmentsOf(points).some((piece) => hidden(box, piece));
+        const isCovered = segmentsOf(points).some((piece) => hides(box, piece));
         expect(other !== id && isCovered, `${id} on ${other}`).toBe(false);
       }
     }
@@ -235,9 +342,9 @@ describe('the room a layout keeps for labels', () => {
   function unclear(edges: ReadonlyMap<string, readonly Point[]>, labels: ReadonlyMap<string, Rect>) {
     return [...labels].flatMap(([id, box]) => {
       const covered = [...edges].filter(
-        ([other, points]) => other !== id && segmentsOf(points).some((piece) => hidden(box, piece)),
+        ([other, points]) => other !== id && segmentsOf(points).some((piece) => hides(box, piece)),
       );
-      const own = segmentsOf(edges.get(id) ?? []).filter((piece) => hidden(box, piece));
+      const own = segmentsOf(edges.get(id) ?? []).filter((piece) => hides(box, piece));
       const isSeen = own.some(({ from, to }) =>
         from.y === to.y
           ? Math.min(from.x, to.x) <= box.x - 12 && Math.max(from.x, to.x) >= box.x + box.width + 12

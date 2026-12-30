@@ -92,6 +92,7 @@ export interface Down {
 /**
  * Set the rows one below another, each gap high enough for the lines across
  * it, and for a label on one of them or on the piece of a line down beside it.
+ * Where several labels crowd one gap, `laneRoom.ts` makes it higher after.
  */
 export function placeRows(
   cells: ReadonlyMap<string, Cell>,

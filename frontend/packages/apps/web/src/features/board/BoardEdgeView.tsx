@@ -12,6 +12,7 @@ import type { CommentBadge } from './comments';
 import { halfway, lineStyle, midpoint, routeShape } from './drawing';
 import { EditActionsContext } from './editActions';
 import { InlineText } from './InlineText';
+import { sideOfLine } from './labelPlaces';
 import type { Point, Rect } from './layout';
 import { EDGE_LABEL_PADDING_X, NOTE_FONT } from './measure';
 
@@ -90,12 +91,31 @@ function centredOn(point: Point) {
 }
 
 /**
+ * The style that places the input for an edge's label: where the label is, or the
+ * middle of the route when it has none, growing both ways from there. When the
+ * label is left or right of its edge's line, the end by the line stays put and the
+ * input grows away from it, so that typing does not hide the line, nor the edges
+ * across it.
+ */
+function inputPlace(points: readonly Point[], box: Rect | undefined) {
+  const line = box === undefined ? null : sideOfLine(box, points);
+  if (box === undefined || (line !== 'left' && line !== 'right')) {
+    return centredOn(labelCentre(points, box));
+  }
+  const y = box.y + box.height / 2;
+  return line === 'left'
+    ? { transform: `translate(0, -50%) translate(${box.x}px, ${y}px)` }
+    : { transform: `translate(-100%, -50%) translate(${box.x + box.width}px, ${y}px)` };
+}
+
+/**
  * Where an edge's comment badge goes: the style that puts it at its label's
  * top right, as a node's is at the node's top right corner, but mostly beside
  * the label rather than over it, since the label has no margin to spare: its
  * left reaches {@link COMMENT_BADGE_OVERLAP} screen px over the label's box at
  * `zoom`, and its middle is {@link COMMENT_BADGE_RISE} screen px above the
- * box's top. With
+ * box's top. Where the edge's line runs just there, beside the label or above
+ * it, the badge goes to the label's top left or bottom right instead, off the line. With
  * no label, it stands {@link COMMENT_BADGE_STANDOFF} screen px off the line at
  * the middle of the route, where the label would be, rather than over it: to
  * the right of a vertical segment, centred on that point down it, or above a
@@ -106,7 +126,7 @@ function badgePlace(
   points: readonly Point[],
   box: Rect | undefined,
   zoom: number,
-): { style: { transform: string }; origin: 'left' | 'bottom' } {
+): { style: { transform: string }; origin: 'left' | 'right' | 'bottom' } {
   if (box === undefined) {
     const { point, horizontal } = halfway(points);
     const off = COMMENT_BADGE_STANDOFF / zoom;
@@ -120,8 +140,19 @@ function badgePlace(
           origin: 'left',
         };
   }
+  const line = sideOfLine(box, points);
+  const y =
+    line === 'above'
+      ? box.y + box.height + COMMENT_BADGE_RISE / zoom
+      : box.y - COMMENT_BADGE_RISE / zoom;
+  if (line === 'right') {
+    const x = box.x + COMMENT_BADGE_OVERLAP / zoom;
+    return {
+      style: { transform: `translate(-100%, -50%) translate(${x}px, ${y}px)` },
+      origin: 'right',
+    };
+  }
   const x = box.x + box.width - COMMENT_BADGE_OVERLAP / zoom;
-  const y = box.y - COMMENT_BADGE_RISE / zoom;
   return {
     style: { transform: `translate(0, -50%) translate(${x}px, ${y}px)` },
     origin: 'left',
@@ -131,8 +162,8 @@ function badgePlace(
 /**
  * An edge drawn along the route the layout gave it, as it is, with an
  * arrowhead at its target and its label where `placeLabels` put it, on a part
- * of the route clear of other edges. No line is drawn under a label (see
- * `LabelGaps`). The positions React Flow computes from
+ * of the route clear of other edges or just beside one. No line is drawn under a
+ * label (see `LabelGaps`). The positions React Flow computes from
  * the handles are ignored.
  *
  * While the pointer is over the route (a band {@link EDGE_HIT_WIDTH} wide) or
@@ -148,10 +179,10 @@ function badgePlace(
  * drawer is open on is drawn heavier in the accent colour, as the hovered one
  * is, so it is plain whose threads the drawer shows. While its label is open, an input takes the label's
  * place — the same point, size and type, growing
- * with the text — or, for an edge with no label, a small input sits at the
+ * with the text (see `inputPlace`) — or, for an edge with no label, a small input sits at the
  * middle of its route.
  *
- * An edge with comment threads shows their badge just right of its label's top, or where
+ * An edge with comment threads shows their badge at a corner of its label, or where
  * its label would be when it has none (see `CommentBadgeButton`), which opens
  * the comment drawer on it, or closes it when it is open there; while the drawer is open on the edge, the badge is
  * drawn in the foreground colour, and is there even when the edge has no
@@ -254,7 +285,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
           <div
             className={`delta-board-edge-input absolute${ground}`}
             data-testid="board-edge-label-editor"
-            style={centredOn(labelCentre(data.points, box))}
+            style={inputPlace(data.points, box)}
           >
             <InlineText
               initial={data.label ?? ''}

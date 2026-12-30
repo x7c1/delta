@@ -7,6 +7,7 @@ import { badgeLabel, type CommentBadge } from './comments';
 const ORIGINS = {
   center: 'center',
   left: 'left center',
+  right: 'right center',
   bottom: 'center bottom',
   'bottom-right': 'right bottom',
 } as const;
