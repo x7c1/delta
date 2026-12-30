@@ -227,6 +227,15 @@ pub(crate) struct FakeGitWorktree {
     pub(crate) clone_work_script: Mutex<Vec<(String, Scripted<Option<CloneWork>>)>>,
     /// The paths `clone_work` was asked about, in order.
     pub(crate) clone_work_calls: Mutex<Vec<String>>,
+    /// The linked worktrees made from each clone, keyed by clone path.
+    /// `clone_work` counts each as work until it is removed (by a
+    /// `remove_worktree` that answers [`WorktreeRemoval::Removed`], or by
+    /// `force_remove_worktree`), as git would once the removal pruned it;
+    /// `clone_work_disregarding` counts each unless told to disregard it.
+    pub(crate) clone_worktrees: Mutex<Vec<(String, Vec<String>)>>,
+    /// The clone paths `clone_work_disregarding` was asked about, with the
+    /// worktree paths it was told to disregard, in order.
+    pub(crate) clone_work_disregarding_calls: Mutex<Vec<(String, Vec<String>)>>,
     /// `remove_worktree <path>`, in order, in a log a test may share with
     /// other fakes (see [`CallJournal`]).
     pub(crate) journal: CallJournal,
@@ -528,6 +537,54 @@ impl FakeGitWorktree {
             .unwrap()
             .push((path.to_owned(), answer));
         self
+    }
+
+    /// Make the clone at `path` hold linked worktrees at `worktrees`, which
+    /// `clone_work` counts as work until they are removed and
+    /// `clone_work_disregarding` unless disregarded; past them, both answer
+    /// what `clone_work(path)` is scripted to.
+    pub(crate) fn with_clone_worktrees(self, path: &str, worktrees: &[&str]) -> Self {
+        self.clone_worktrees.lock().unwrap().push((
+            path.to_owned(),
+            worktrees.iter().map(|wt| (*wt).to_owned()).collect(),
+        ));
+        self
+    }
+
+    /// The linked worktrees scripted for the clone at `path`.
+    fn clone_worktrees_of(&self, path: &str) -> impl Iterator<Item = String> {
+        self.clone_worktrees
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(clone, _)| clone == path)
+            .flat_map(|(_, worktrees)| worktrees.clone())
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+
+    /// Whether the worktree at `path` was removed: by a `remove_worktree`
+    /// whose answer is [`WorktreeRemoval::Removed`], or by
+    /// `force_remove_worktree`.
+    fn worktree_removed(&self, path: &str) -> bool {
+        let removed = self
+            .removed_worktrees
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, removed)| removed == path)
+            && scripted(
+                &self.worktree_removal_script,
+                path,
+                WorktreeRemoval::Removed,
+            ) == Scripted::Answer(WorktreeRemoval::Removed);
+        removed
+            || self
+                .force_removed
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(_, removed)| removed == path)
     }
 
     /// True iff no removal-side call (`remove_worktree`,

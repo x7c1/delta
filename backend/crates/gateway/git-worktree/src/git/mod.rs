@@ -654,7 +654,17 @@ impl GitWorktree for Git {
         &self,
         path: &str,
     ) -> std::result::Result<Option<CloneWork>, delta_usecase::Error> {
-        self.work_in_clone(path)
+        self.work_in_clone(path, &[])
+            .await
+            .map_err(delta_usecase::Error::from)
+    }
+
+    async fn clone_work_disregarding(
+        &self,
+        path: &str,
+        disregarded: &[String],
+    ) -> std::result::Result<Option<CloneWork>, delta_usecase::Error> {
+        self.work_in_clone(path, disregarded)
             .await
             .map_err(delta_usecase::Error::from)
     }

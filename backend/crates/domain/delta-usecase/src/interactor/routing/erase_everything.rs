@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::interactor::repository::repos_dir;
 use crate::interactor::Interactor;
 use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
-use crate::session_prune::{PruneCriteria, SkipReason};
+use crate::session_prune::{PruneCriteria, SessionKeptItem, SkipReason};
 use crate::session_removal::{DiskItem, KeepReason, KeptItem, SessionRemoval};
 use crate::with_causes;
 
@@ -62,7 +62,9 @@ where
     ///    is removed, with its trust entry and an owner directory it leaves
     ///    empty; one that does is kept, in [`EraseReport::kept_leftovers`]
     ///    with the reason. A clone a removed session already removed or kept
-    ///    is not considered twice.
+    ///    is not considered twice — except one it kept only for a worktree
+    ///    left ([`KeepReason::WorktreeLeft`]), which step 4 may have removed:
+    ///    that clone is asked again, and the answer replaces its kept entry.
     /// 6. The worktree base is removed when it is empty, and so is `home` (the
     ///    transport passes Delta's home when the base is the default
     ///    `<home>/worktrees`), its emptied `repos/` first. A home that still
@@ -183,19 +185,41 @@ where
     }
 
     /// Step 5: settle every clone under Delta's home that no removed session
-    /// already settled.
+    /// already settled. A clone kept for [`KeepReason::WorktreeLeft`] is asked
+    /// again; if it is still kept, it stays reported against the same session.
     async fn remove_unused_delta_clones(&self, report: &mut EraseReport) {
         for clone in self.delta_home_clones().await {
             let item = DiskItem::Clone(clone.path.clone());
-            let settled = report.removed.contains(&item)
-                || report.kept.iter().any(|kept| kept.kept.item == item);
-            if settled {
+            if report.removed.contains(&item) {
                 continue;
             }
+            let kept_by: Vec<&SessionKeptItem> = report
+                .kept
+                .iter()
+                .filter(|kept| kept.kept.item == item)
+                .collect();
+            if kept_by
+                .iter()
+                .any(|kept| kept.kept.reason != KeepReason::WorktreeLeft)
+            {
+                continue;
+            }
+            let session_id = kept_by.first().map(|kept| kept.session_id.clone());
+            report.kept.retain(|kept| kept.kept.item != item);
             let mut removal = SessionRemoval::default();
             self.remove_unused_delta_clone(&clone, &mut removal).await;
             report.removed.extend(removal.removed);
-            report.kept_leftovers.extend(removal.kept);
+            match session_id {
+                Some(session_id) => {
+                    report
+                        .kept
+                        .extend(removal.kept.into_iter().map(|kept| SessionKeptItem {
+                            session_id: session_id.clone(),
+                            kept,
+                        }))
+                }
+                None => report.kept_leftovers.extend(removal.kept),
+            }
         }
     }
 

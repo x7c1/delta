@@ -57,3 +57,14 @@ pub(super) async fn closed_session_in_worktree_of(
 pub(super) fn worktree_of(id: &str) -> String {
     under_base(&format!("x7c1-delta-{id}"))
 }
+
+/// Create a clone at `<home>/repos/<owner>/<repo>`, returning its resolved
+/// path.
+pub(super) fn make_clone(home: &std::path::Path, owner: &str, repo: &str) -> String {
+    let path = home.join("repos").join(owner).join(repo);
+    std::fs::create_dir_all(path.join(".git")).unwrap();
+    std::fs::canonicalize(&path)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
+}
