@@ -13,7 +13,7 @@ import {
   type BoardSizes,
   type Rect,
 } from './layout';
-import { countRuns } from './layout.testkit';
+import { countRuns, countWork } from './layout.testkit';
 
 /** Six services, each a group of nodes that edges join: by its name, its nodes and edges. */
 const SERVICES: Record<string, [nodes: string[], edges: string[]]> = {
@@ -454,15 +454,19 @@ describe('wrapping what a group holds', () => {
 });
 
 describe('the time a layout with groups takes', () => {
-  it('is well within a second for 60 nodes in 12 groups', async () => {
+  // Nearly all of the time goes to ELK, so the work handed to it stands for the
+  // time, without depending on how busy the machine is. 60 nodes in 12 groups
+  // took about a fifth of a second, laying out 184 nodes and frames in 11 runs.
+  it('keeps ELK to a run per group and under three times the nodes and frames, for 60 nodes in 12 groups', async () => {
     const board = sixty();
     const sizes: BoardSizes = lanedSizes(board);
-    await layout(board, sizes, null);
+    const work = countWork();
 
-    const start = performance.now();
     const placed = await layout(board, sizes, null);
 
-    expect(performance.now() - start).toBeLessThan(1_000);
+    const { runs, nodes } = work();
+    expect(runs).toBeLessThanOrEqual(board.groups.length);
+    expect(nodes).toBeLessThan(3 * (board.nodes.length + board.groups.length));
     expect(groupFaults(board, sizes, placed)).toEqual([]);
   });
 
