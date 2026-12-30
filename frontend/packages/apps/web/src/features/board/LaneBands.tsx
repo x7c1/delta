@@ -117,6 +117,9 @@ export function LaneBands({
         const isSelected = isLane(selected, lane.id);
         const commentsOpen = isLane(commentsShown, lane.id);
         const hovered = hoveredLane === lane.id && !draft && !commentsOpen;
+        // While its name is in an input, the band draws no frame of its own
+        // beside the input's.
+        const framed = editing !== lane.id;
         const badge = draft ? null : badgeOf(lane.id);
         const marks = {
           'data-selected': isSelected || undefined,
@@ -132,7 +135,7 @@ export function LaneBands({
               data-draft={draft || undefined}
               {...marks}
               data-hovered={hovered || undefined}
-              className={`delta-board-lane${draft ? ' delta-board-draft' : ''}${isSelected ? ' delta-board-selected' : ''}${hovered ? ' delta-board-hovered' : ''}${commentsOpen ? ' delta-board-threads-open' : ''}`}
+              className={`delta-board-lane${draft ? ' delta-board-draft' : ''}${framed && isSelected ? ' delta-board-selected' : ''}${framed && hovered ? ' delta-board-hovered' : ''}${framed && commentsOpen ? ' delta-board-threads-open' : ''}`}
               style={{
                 transform: `translate(${rect.x}px, ${rect.y}px)`,
                 width: rect.width,

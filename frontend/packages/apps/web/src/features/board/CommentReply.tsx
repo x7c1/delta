@@ -40,11 +40,15 @@ const OUTCOME_LOOK: Record<Outcome['kind'], string> = {
  *
  * Text not sent is kept for `item` (see `keptReplies`), and is there again when
  * the drawer comes back to it.
+ *
+ * With `gone`, `item` is no longer on the board: the text stays in view, to
+ * be selected and copied, but cannot be changed or sent.
  */
 export function CommentReply({
   sessionId,
   path,
   item,
+  gone = false,
   threadId,
   focus,
   onNotified,
@@ -53,6 +57,7 @@ export function CommentReply({
   sessionId: SessionId;
   path: string;
   item: BoardItem;
+  gone?: boolean;
   threadId: string | null;
   /** Each new object puts the focus in the input; `null` leaves it where it is. */
   focus: object | null;
@@ -81,7 +86,7 @@ export function CommentReply({
 
   const send = () => {
     const body = text.trim();
-    if (body === '' || sending) {
+    if (body === '' || sending || gone) {
       return;
     }
     setOutcome(null);
@@ -155,22 +160,24 @@ export function CommentReply({
             placeholder={target === null ? 'Start a thread…' : 'Reply…'}
             rows={2}
             value={text}
-            readOnly={sending}
+            readOnly={sending || gone}
             onChange={(event) => write(event.target.value)}
             onKeyDown={onKeyDown}
             className="block w-full resize-none bg-transparent py-1.5 pl-0.5 pr-10 text-body text-fg focus:outline-hidden"
           />
-          <SendButton
-            type="button"
-            aria-label={target === null ? 'Post comment' : 'Post reply'}
-            disabled={text.trim() === '' || sending}
-            onClick={() => {
-              send();
-              // The button is disabled once the text is sent, which would
-              // drop the focus out of the drawer.
-              input.current?.focus();
-            }}
-          />
+          {!gone && (
+            <SendButton
+              type="button"
+              aria-label={target === null ? 'Post comment' : 'Post reply'}
+              disabled={text.trim() === '' || sending}
+              onClick={() => {
+                send();
+                // The button is disabled once the text is sent, which would
+                // drop the focus out of the drawer.
+                input.current?.focus();
+              }}
+            />
+          )}
         </div>
       </div>
     </div>

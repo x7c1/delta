@@ -1,5 +1,5 @@
 import type { Board, BoardGroup, BoardLane, BoardNode } from '@delta/wire-gen';
-import type { BoardItem } from './items';
+import { boardHas, type BoardItem } from './items';
 
 /**
  * A node, a lane or a group the person is adding and has not confirmed yet:
@@ -72,9 +72,7 @@ export function confirmed(draft: BoardDraft, label: string): BoardDraft {
 
 /** Whether `board` holds what `draft` adds: it has been written. */
 export function isWritten(board: Board, draft: BoardDraft): boolean {
-  const { kind, id } = draftItem(draft);
-  const items = { node: board.nodes, edge: board.edges, lane: board.lanes, group: board.groups };
-  return items[kind].some((item) => item.id === id);
+  return boardHas(board, draftItem(draft));
 }
 
 /** `draft`, in no lane or group when `board` no longer has the one it is added to. */

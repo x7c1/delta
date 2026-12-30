@@ -55,6 +55,14 @@ describe('applyMockBoardOps on groups', () => {
     expect(board.nodes[0].group).toBe('vpc');
   });
 
+  it('adds a group before the sibling named, or after the groups', () => {
+    const { board } = apply([
+      { op: 'add-group', id: 'edge', label: 'Edge', before: 'vpc' },
+      { op: 'add-group', id: 'tail', label: 'Tail' },
+    ]);
+    expect(board.groups.map((group) => group.id)).toEqual(['subnet', 'edge', 'vpc', 'tail']);
+  });
+
   it('leaves the nodes of a removed lane in its group', () => {
     const { board, applied } = apply([{ op: 'remove-lane', id: 'shop' }]);
     expect(applied).toEqual([
@@ -70,6 +78,8 @@ describe('applyMockBoardOps on groups', () => {
     ['group_cycle', { op: 'set-group', id: 'vpc', group: 'vpc' }],
     ['two_containers', { op: 'set-node', id: 'api', lane: 'web', group: 'vpc' }],
     ['lane_not_sibling', { op: 'set-lane', id: 'shop', before: 'web' }],
+    ['unknown_group', { op: 'add-group', label: 'A', before: 'ghost' }],
+    ['group_not_sibling', { op: 'add-group', label: 'A', before: 'subnet' }],
     ['accepted', { op: 'set-lane', id: 'shop', group: 'vpc', before: 'web' }],
     ['accepted', { op: 'set-node', id: 'api', lane: 'web', group: null }],
   ])('answers %s', (kind, op) => {

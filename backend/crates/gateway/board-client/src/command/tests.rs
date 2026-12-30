@@ -183,6 +183,7 @@ fn add_group() {
         WireBoardOp::AddGroup {
             id: None,
             label: "VPC".into(),
+            before: None,
             group: None,
         }
     );
@@ -194,12 +195,15 @@ fn add_group() {
             "Subnet",
             "--id",
             "subnet",
+            "--before",
+            "edge",
             "--group",
             "vpc",
         ]),
         WireBoardOp::AddGroup {
             id: Some("subnet".into()),
             label: "Subnet".into(),
+            before: Some("edge".into()),
             group: Some("vpc".into()),
         }
     );

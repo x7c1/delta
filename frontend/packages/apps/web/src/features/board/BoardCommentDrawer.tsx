@@ -38,12 +38,17 @@ export const MIN_DRAWING_HEIGHT = 96;
  * on the edge gives it its own height again.
  *
  * Escape anywhere in it, or its close button, closes it (`onClose`).
+ *
+ * When `item` has left the board while a comment about it was being written
+ * (`gone`), it stays open with the name the item last had, says the item is
+ * gone, and keeps the text in view to copy, with no way to send it.
  */
 export function BoardCommentDrawer({
   sessionId,
   path,
   board,
   item,
+  gone = false,
   threads,
   reveal,
   focus,
@@ -55,6 +60,8 @@ export function BoardCommentDrawer({
   path: string;
   board: Board;
   item: BoardItem;
+  /** Whether `item` is no longer on the board. */
+  gone?: boolean;
   /** Every thread of the board, in the server's order. */
   threads: readonly SessionCommentThreadEntry[];
   /** What the drawer was last opened on, with the comment asked for, if any. */
@@ -75,7 +82,13 @@ export function BoardCommentDrawer({
     chosen !== null && chosen.key === key && about.some((entry) => entry.id === chosen.id)
       ? chosen.id
       : (about[0]?.id ?? null);
-  const name = itemName(board, item) ?? item.id;
+  // The name it last had on the board, for once it is gone.
+  const named = itemName(board, item);
+  const [lastName, setLastName] = useState<{ key: string; name: string } | null>(null);
+  if (named !== null && (lastName?.key !== key || lastName.name !== named)) {
+    setLastName({ key, name: named });
+  }
+  const name = named ?? (lastName?.key === key ? lastName.name : item.id);
   const { scroller, content, onScroll, scrollTo } = useStickToBottom();
   const revealed = reveal?.comment?.threadId;
   const onReveal = useCallback(
@@ -173,11 +186,22 @@ export function BoardCommentDrawer({
           )}
         </div>
       </div>
+      {gone && (
+        <p
+          role="status"
+          data-testid="board-comment-gone"
+          className="shrink-0 px-3 pt-1 text-caption text-warning"
+        >
+          This {KIND_NAMES[item.kind].toLowerCase()} is no longer on the board, so the comment
+          cannot be sent. Copy the text to keep it.
+        </p>
+      )}
       <CommentReply
         key={key}
         sessionId={sessionId}
         path={path}
         item={item}
+        gone={gone}
         threadId={chosenId}
         focus={focus}
         onNotified={(threadId, index, notice) =>

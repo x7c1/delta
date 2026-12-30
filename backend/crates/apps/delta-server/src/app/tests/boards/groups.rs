@@ -118,6 +118,12 @@ async fn both_apis_refuse_a_group_operation_with_its_kind() {
                 }),
                 "lane_not_sibling",
             ),
+            (
+                serde_json::json!({
+                    "op": "add-group", "label": "Edge", "before": "subnet",
+                }),
+                "group_not_sibling",
+            ),
         ] {
             let ops = serde_json::json!([
                 { "op": "add-group", "id": "vpc", "label": "VPC" },

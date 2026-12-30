@@ -107,7 +107,7 @@ delta-board thread <board> <thread-id> [--all]
 delta-board reply <board> <thread-id> --body <text>
 delta-board set-board <board> --title <text>
 delta-board rm-board <board>
-delta-board add-group <board> --label <text> [--id <id>] [--group <group-id>]
+delta-board add-group <board> --label <text> [--id <id>] [--before <group-id>] [--group <group-id>]
 delta-board set-group <board> <group-id> [--label <text>] [--group <group-id> | --no-group]
 delta-board rm-group <board> <group-id>
 delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>] [--group <group-id>]
@@ -416,7 +416,10 @@ removed group private, leaving in group vpc: lanes ops
 ```
 
 `add-group` mints an id unless `--id` gives one, and puts the group in no other
-unless `--group` names one. `set-group` changes the label (`--label`), puts the
+unless `--group` names one. The group goes after its siblings (the groups in the
+same group, or in none), unless `--before` names one of them: then it goes in
+front of that one. A `--before` that names no group, or a group that is not a
+sibling, is refused. `set-group` changes the label (`--label`), puts the
 group in another (`--group`), or takes it out of all of them (`--no-group`); it
 needs at least one of them, and `--group` with `--no-group` is a usage error. A
 group put in itself, or in a group inside it, is refused. `rm-group` keeps the

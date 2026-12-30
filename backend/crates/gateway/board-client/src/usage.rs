@@ -97,7 +97,7 @@ delta-board thread <board> <thread-id> [--all]                                  
 delta-board reply <board> <thread-id> --body <text>                                                                                                   reply in a comment thread
 delta-board set-board <board> --title <text>                                                                                                          change a board's title
 delta-board rm-board <board>                                                                                                                          delete a board's file, only when the user asks for it
-delta-board add-group <board> --label <text> [--id <id>] [--group <group-id>]                                                                         add a group, inside another with --group
+delta-board add-group <board> --label <text> [--id <id>] [--before <group-id>] [--group <group-id>]                                                   add a group, after its siblings or before another, inside another with --group
 delta-board set-group <board> <group-id> [--label <text>] [--group <group-id> | --no-group]                                                           rename a group, put it in another group, or take it out of all groups
 delta-board rm-group <board> <group-id>                                                                                                               remove a group, leaving what was in it in the group around it, if any
 delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>] [--group <group-id>]                                                     add a lane, at the right end or before another lane, in a group with --group
@@ -132,7 +132,7 @@ delta-board help                                                                
        delta-board reply <board> <thread-id> --body <text>
        delta-board set-board <board> --title <text>
        delta-board rm-board <board>
-       delta-board add-group <board> --label <text> [--id <id>] [--group <group-id>]
+       delta-board add-group <board> --label <text> [--id <id>] [--before <group-id>] [--group <group-id>]
        delta-board set-group <board> <group-id> [--label <text>] [--group <group-id> | --no-group]
        delta-board rm-group <board> <group-id>
        delta-board add-lane <board> --label <text> [--id <id>] [--before <lane-id>] [--group <group-id>]
@@ -164,7 +164,7 @@ delta-board help                                                                
                 ("reply", "reply in a comment thread"),
                 ("set-board", "change a board's title"),
                 ("rm-board", "delete a board's file, only when the user asks for it"),
-                ("add-group", "add a group, inside another with --group"),
+                ("add-group", "add a group, after its siblings or before another, inside another with --group"),
                 ("set-group", "rename a group, put it in another group, or take it out of all groups"),
                 ("rm-group", "remove a group, leaving what was in it in the group around it, if any"),
                 ("add-lane", "add a lane, at the right end or before another lane, in a group with --group"),

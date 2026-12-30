@@ -284,6 +284,22 @@ describe('BoardPane editing lanes', () => {
       });
     });
 
+    it('draws no frame round the band of a lane whose name is in an input', async () => {
+      await show(FLOW);
+      const shop = screen.getByRole('group', { name: 'shop' });
+      click(header('shop'));
+      await waitFor(() => expect(shop).toHaveClass('delta-board-selected'));
+
+      doubleClick(header('shop'));
+      await screen.findByTestId('board-lane-input');
+      fireEvent.mouseEnter(header('shop'));
+
+      expect(header('shop')).toHaveAttribute('data-selected', 'true');
+      for (const look of ['delta-board-selected', 'delta-board-hovered', 'delta-board-threads-open']) {
+        expect(shop).not.toHaveClass(look);
+      }
+    });
+
     it('opens the name by Enter; Delete, Enter and Escape typed in it are its own', async () => {
       const user = await show(FLOW);
       click(header('shop'));
