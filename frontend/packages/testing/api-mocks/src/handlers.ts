@@ -8,7 +8,7 @@ import type {
   SessionEvent,
   RepositoriesResponse,
 } from '@delta/wire-gen';
-import { seedData, type MockStore } from './fixtures';
+import { nextOpenedAt, seedData, type MockStore } from './fixtures';
 import type { HandlerContext } from './handlerContext';
 import { sessionHandlers } from './sessionHandlers';
 import { workdirHandlers } from './workdirHandlers';
@@ -447,6 +447,10 @@ export function createMockApi(): MockApi {
           (s) => s.session.id === event.session_id,
         );
         if (entry) {
+          // A resume dates the session's opening, as on the server.
+          if (event.kind === 'session_opened' && !entry.open) {
+            entry.session.opened_at = nextOpenedAt(store);
+          }
           entry.open = event.kind === 'session_opened';
           if (event.kind === 'session_closed') {
             // No live process, no dialog — the server clears its runtime

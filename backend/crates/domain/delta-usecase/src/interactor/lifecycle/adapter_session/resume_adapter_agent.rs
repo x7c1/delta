@@ -72,6 +72,10 @@ where
     /// survives the restart; on failure the row is left as-is (unlike a fresh
     /// spawn there is nothing eager to roll back).
     ///
+    /// Once reattached, the session's opening is dated now
+    /// ([`Self::record_opening`]), so it lists below every open session, as a
+    /// resumed Claude session does.
+    ///
     /// [`InteractorCore::connect_adapter_agent`]: crate::interactor::InteractorCore::connect_adapter_agent
     pub(in crate::interactor) async fn resume_adapter_agent(
         &mut self,
@@ -115,6 +119,7 @@ where
             main_thread_id,
             seed_seq,
         );
+        self.record_opening().await;
         Ok(())
     }
 }

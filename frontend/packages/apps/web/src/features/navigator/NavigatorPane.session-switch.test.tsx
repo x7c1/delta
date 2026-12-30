@@ -158,9 +158,16 @@ describe('NavigatorPane session switch order', () => {
     document.documentElement.dataset.shell = LINUX_SHELL;
   });
 
-  it('follows the rendered order, with the tracked launch pinned above the server order', () => {
+  it('follows the rendered order, with the tracked launch kept among the open sessions', () => {
     const failed: SessionListItem = { ...makeItem('failed', 999), open: false };
-    failed.session = { ...failed.session, status: 'failed' };
+    // Opened after the open sessions, as a launch started last is.
+    failed.session = {
+      ...failed.session,
+      status: 'failed',
+      opened_at: '2026-01-01T00:00:01.000Z',
+    };
+    const closed: SessionListItem = { ...makeItem('closed', 998), open: false };
+    closed.session = { ...closed.session, status: 'ended' };
     useLiveStore.setState({
       spawns: [
         {
@@ -177,16 +184,18 @@ describe('NavigatorPane session switch order', () => {
         },
       ],
     });
-    // The server lists the failed launch last; the navigator renders it first.
-    renderPane([alpha, beta, failed]);
+    // The server lists the failed launch among the closed sessions; the
+    // navigator renders it below the open ones, above the closed one.
+    renderPane([alpha, beta, closed, failed]);
 
-    pressCtrlTab();
-    expect(focused()).toBe('failed');
     pressCtrlTab();
     expect(focused()).toBe('alpha');
     pressCtrlTab();
     expect(focused()).toBe('beta');
-    pressCtrlTab(document.body, true);
+    pressCtrlTab();
+    expect(focused()).toBe('failed');
+    pressCtrlTab();
+    expect(focused()).toBe('closed');
     pressCtrlTab(document.body, true);
     expect(focused()).toBe('failed');
   });

@@ -101,6 +101,10 @@ pub(crate) struct FakeStoreInner {
     /// The tmux pane each session row remembers, mirroring the SQL
     /// `session.tmux_session` / `tmux_pane` / `hooks_unreachable` columns.
     pub(crate) remembered_panes: HashMap<SessionId, RememberedPane>,
+    /// How many times a session was opened (created or resumed): the fake's
+    /// clock for `opened_at`, which stamps each opening one millisecond after
+    /// the one before, so the open head's order never depends on a tie.
+    pub(crate) openings: i64,
     /// When set, [`SendStore::cancel_send`](crate::ports::SendStore::cancel_send) fails with a store error, so a
     /// test can make the `TurnInput::Close` of a session with an unechoed send
     /// fail at its row write.

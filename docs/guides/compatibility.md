@@ -113,6 +113,12 @@ dates, so nothing is left for it to expire; the step that added it counts the
 board data already there as seen when it ran, so that data is kept for the
 whole period from the upgrade.
 
+When each session was last opened (`session.opened_at`, which orders the open
+sessions in the session list) exists only in the overlay too, and a reset
+loses it along with the sessions. The step that added it filled it in from
+each session's creation time, so the open sessions keep their order across
+the upgrade.
+
 ### Operational safety net: the startup gate
 
 A monotonically incremented `SCHEMA_VERSION` constant lives in the

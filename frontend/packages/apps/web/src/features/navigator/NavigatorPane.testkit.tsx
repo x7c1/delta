@@ -34,6 +34,7 @@ export function makeItem(
       title: null,
       status: 'active',
       created_at: '2026-01-01T00:00:00Z',
+      opened_at: '2026-01-01T00:00:00.000Z',
       branch_at_launch: 'main',
       repo_root: `/home/dev/${id}`,
       repository_display_name: `dev/${id}`,

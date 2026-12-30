@@ -28,7 +28,10 @@ import { shownTerminal, startNewSession } from './support/app';
 
 type ListedSession = SessionsResponse['sessions'][number];
 
-/** Every session the server knows, newest-active first. */
+/**
+ * The first page of the session list: every live session, in the order they
+ * were opened (oldest first), then closed ones, most recently active first.
+ */
 async function listSessions(page: Page): Promise<ListedSession[]> {
   const response = await page.request.get('/api/sessions');
   expect(response.ok()).toBe(true);
@@ -93,9 +96,10 @@ test('a launch that fails while you are elsewhere turns its row failed, and open
   });
 
   // The deadline passes. The row turns failed in the navigator, and focus does
-  // not move: the user stays on what they were reading. A failed card is listed
-  // after every open one, and earlier specs leave many open, but a launch this
-  // page started is pinned to the top of the navigator — so it is in view
+  // not move: the user stays on what they were reading. Earlier specs leave
+  // many sessions open, but a launch this page started is listed below them
+  // and scrolled into view as it starts, and stays there when it fails; the
+  // second session, started after it, is right below it — so it is in view
   // without scrolling.
   await expect(cardWithStatus(page, 'Failed')).toBeInViewport({
     timeout: 15_000,
@@ -263,13 +267,13 @@ test('a launch you watched and then left for another session turns failed at the
   // not: it is dropped, so nobody is watching the pane any more, and the
   // deadline runs out from the detach.
   // Sessions left open by earlier specs share this server. The navigator lists
-  // them in the server's order, newest-active first, so the first open card is
-  // the one just started — checked here rather than assumed.
+  // the open ones in the order they were opened, so the last open card is the
+  // one just started (the doomed launch below it is still starting) — checked
+  // here rather than assumed.
   expect(
-    (await listSessions(page)).find((item) => item.open)
-      ?.session.id,
+    (await listSessions(page)).filter((item) => item.open).at(-1)?.session.id,
   ).toBe(boundId);
-  await cardWithStatus(page, 'Open').first().getByTestId('session-node').click();
+  await cardWithStatus(page, 'Open').last().getByTestId('session-node').click();
   await expect(cardWithStatus(page, 'Failed')).toBeInViewport({
     timeout: 15_000,
   });

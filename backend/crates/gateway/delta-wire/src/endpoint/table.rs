@@ -104,7 +104,8 @@ declare_endpoints! {
     /// `/api/*`.
     MintAuthCode: POST "/api/auth/codes", response = WireAuthCodeResponse;
 
-    /// The session list: open sessions newest-created first, then closed ones
+    /// The session list: open sessions in the order they were opened, oldest
+    /// first, then closed ones
     /// most-recently-active first, paged by an opaque cursor.
     ListSessions: GET "/api/sessions", response = WireSessionsResponse;
 

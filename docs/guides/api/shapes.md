@@ -19,6 +19,7 @@ name. Conventions (timestamps, id types, error bodies) are in
   "title": null,
   "status": "active",
   "created_at": "2026-01-01T00:00:00Z",
+  "opened_at": "2026-01-01T00:00:00.000Z",
   "branch_at_launch": "main",
   "repo_root": "/work/delta",
   "repository_display_name": "x7c1/delta",
@@ -41,6 +42,14 @@ name. Conventions (timestamps, id types, error bodies) are in
   deadline, its repository could not be cloned, Delta stopped while cloning
   it, or the user closed it while it was still starting. Its row is kept, so
   the failure is something the user can open, read, retry and remove.
+- `opened_at` is when the session was last opened: the moment it was
+  created, or the latest resume after it was closed. Unlike the other
+  timestamps it carries milliseconds, so two sessions opened within one second
+  still order the way they were opened. The live sessions of
+  [`GET /api/sessions`](sessions.md#get-apisessions) are ordered by it, oldest
+  first. Re-adopting an agent that kept running across a restart of Delta
+  leaves it as it was. A session from before the field existed has its
+  `created_at` here until it is resumed.
 - `failure_reason` is why a `failed` session's launch ended, when Delta could
   name a cause. It is the row's copy of the `reason` the
   [`spawn_failed`](live-channels.md#session-lifecycle) frame carried, which

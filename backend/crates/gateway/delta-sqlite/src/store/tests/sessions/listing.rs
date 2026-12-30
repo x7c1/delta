@@ -1,6 +1,6 @@
 //! The session list: the recency-ordered, cursor-paged closed stream
-//! (`list_sessions_page`) and the creation-ordered open head read by id
-//! (`list_sessions_by_ids`).
+//! (`list_sessions_page`) and the open head read by id in the order its
+//! sessions were opened (`list_sessions_by_ids`).
 
 use delta_model::{SessionId, SessionStatus};
 use delta_usecase::{NewSession, SessionPageCursor};
@@ -177,72 +177,98 @@ async fn list_sessions_page_signals_more_via_full_page_only() {
     assert_eq!(short.len(), 2, "a last page returns fewer than the limit");
 }
 
-/// Set a session row's `created_at` directly, so the creation order the open
-/// head sorts on is fully controlled regardless of wall-clock registration.
-async fn set_created_at(store: &SqliteStore, id: &str, created_at: &str) {
+/// Set a session row's `opened_at` directly, so the order the open head sorts
+/// on is fully controlled regardless of wall-clock registration.
+async fn set_opened_at(store: &SqliteStore, id: &str, opened_at: &str) {
     let conn = store.conn.lock().await;
     let changed = conn
         .execute(
-            "UPDATE session SET created_at = ?1 WHERE id = ?2",
-            rusqlite::params![created_at, id],
+            "UPDATE session SET opened_at = ?1 WHERE id = ?2",
+            rusqlite::params![opened_at, id],
         )
         .unwrap();
-    assert_eq!(changed, 1, "set_created_at on an unknown session {id}");
+    assert_eq!(changed, 1, "set_opened_at on an unknown session {id}");
+}
+
+/// A new session is opened as it is created: its `opened_at` is the moment
+/// of its `created_at`, in the column's millisecond form, on every insert.
+#[tokio::test]
+async fn a_new_session_is_opened_when_it_is_created() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let (registered, _) = store
+        .register_session(new_session_with("sess-hook"))
+        .await
+        .unwrap();
+    let spawning = SessionId::from("sess-spawn");
+    let (inserted, _) = store
+        .insert_spawning_session(spawning_session(&spawning, "/work"))
+        .await
+        .unwrap();
+    let read = store.session(&spawning).await.unwrap().unwrap();
+    for session in [registered, inserted, read] {
+        let created = session.created_at.trim_end_matches('Z');
+        assert!(
+            session.opened_at.starts_with(created) && session.opened_at.len() == 24,
+            "opened_at {} names the moment of created_at {} in milliseconds",
+            session.opened_at,
+            session.created_at,
+        );
+    }
 }
 
 /// `list_sessions_by_ids` backs the open head of the session list: the usecase
-/// knows which sessions are live and needs their rows in creation order,
-/// newest first, whatever their activity. Unknown ids drop out silently (a
-/// spawn reaped between the liveness snapshot and this query) and an empty
-/// request is an empty answer.
+/// knows which sessions are live and needs their rows in the order they were
+/// opened, oldest first, whatever their creation time and activity. Unknown
+/// ids drop out silently (a spawn reaped between the liveness snapshot and
+/// this query) and an empty request is an empty answer.
 #[tokio::test]
-async fn list_sessions_by_ids_returns_requested_rows_in_creation_order() {
+async fn list_sessions_by_ids_returns_requested_rows_in_opening_order() {
     let store = SqliteStore::open_in_memory().unwrap();
-    // Creation order and activity order disagree: the newest-created session
-    // is the least recently active.
+    // Opening order disagrees with both creation order (registration, here)
+    // and activity order.
     session_active_at(&store, "sess-mid", "2026-02-01T00:00:00Z").await;
     session_active_at(&store, "sess-new", "2026-01-01T00:00:00Z").await;
     session_active_at(&store, "sess-old", "2026-03-01T00:00:00Z").await;
-    set_created_at(&store, "sess-old", "2025-01-01T00:00:00Z").await;
-    set_created_at(&store, "sess-mid", "2025-02-01T00:00:00Z").await;
-    set_created_at(&store, "sess-new", "2025-03-01T00:00:00Z").await;
+    set_opened_at(&store, "sess-old", "2025-01-01T00:00:00.000Z").await;
+    set_opened_at(&store, "sess-mid", "2025-02-01T00:00:00.000Z").await;
+    set_opened_at(&store, "sess-new", "2025-03-01T00:00:00.000Z").await;
 
     // Requested out of order, and including an id with no row.
     let rows = store
         .list_sessions_by_ids(&[
-            SessionId::from("sess-old"),
-            SessionId::from("sess-gone"),
             SessionId::from("sess-new"),
+            SessionId::from("sess-gone"),
+            SessionId::from("sess-old"),
         ])
         .await
         .unwrap();
     assert_eq!(
         page_ids(&rows),
-        vec!["sess-new", "sess-old"],
-        "the requested rows come back newest-created first, unknown ids skipped"
+        vec!["sess-old", "sess-new"],
+        "the requested rows come back oldest-opened first, unknown ids skipped"
     );
     // Each row carries its inline last activity, exactly as a page row does.
-    assert_eq!(rows[0].1.as_deref(), Some("2026-01-01T00:00:00Z"));
-    assert_eq!(rows[1].1.as_deref(), Some("2026-03-01T00:00:00Z"));
+    assert_eq!(rows[0].1.as_deref(), Some("2026-03-01T00:00:00Z"));
+    assert_eq!(rows[1].1.as_deref(), Some("2026-01-01T00:00:00Z"));
 
     let empty = store.list_sessions_by_ids(&[]).await.unwrap();
     assert!(empty.is_empty(), "no ids requested, no rows returned");
 }
 
 /// The open head holds its order while the conversations in it advance: new
-/// activity in the older session does not lift it above the newer one, while
+/// activity in the older session does not move it below the newer one, while
 /// the recency-ordered page stream does reorder on the same activity.
 #[tokio::test]
-async fn list_sessions_by_ids_keeps_creation_order_as_activity_arrives() {
+async fn list_sessions_by_ids_keeps_opening_order_as_activity_arrives() {
     let store = SqliteStore::open_in_memory().unwrap();
     session_active_at(&store, "sess-older", "2026-01-01T00:00:00Z").await;
     session_active_at(&store, "sess-newer", "2026-01-02T00:00:00Z").await;
-    set_created_at(&store, "sess-older", "2025-01-01T00:00:00Z").await;
-    set_created_at(&store, "sess-newer", "2025-01-02T00:00:00Z").await;
+    set_opened_at(&store, "sess-older", "2025-01-01T00:00:00.000Z").await;
+    set_opened_at(&store, "sess-newer", "2025-01-02T00:00:00.000Z").await;
     let ids = [SessionId::from("sess-older"), SessionId::from("sess-newer")];
 
     let before = store.list_sessions_by_ids(&ids).await.unwrap();
-    assert_eq!(page_ids(&before), vec!["sess-newer", "sess-older"]);
+    assert_eq!(page_ids(&before), vec!["sess-older", "sess-newer"]);
 
     // A later message in the older session makes it the most recently active.
     let older = SessionId::from("sess-older");
@@ -259,12 +285,67 @@ async fn list_sessions_by_ids_keeps_creation_order_as_activity_arrives() {
     let after = store.list_sessions_by_ids(&ids).await.unwrap();
     assert_eq!(
         page_ids(&after),
-        vec!["sess-newer", "sess-older"],
+        vec!["sess-older", "sess-newer"],
         "activity does not reorder the open head"
     );
-    assert_eq!(after[1].1.as_deref(), Some("2026-01-03T00:00:00Z"));
+    assert_eq!(after[0].1.as_deref(), Some("2026-01-03T00:00:00Z"));
 
     // The closed stream, by contrast, follows the activity.
     let page = store.list_sessions_page(None, 10).await.unwrap();
     assert_eq!(page_ids(&page), vec!["sess-older", "sess-newer"]);
+}
+
+/// The two reads the session list is assembled from, as the usecase assembles
+/// it: the open sessions by id, in the order they were opened, and the closed
+/// ones from the recency stream with the open ones dropped. Recording that a
+/// session was opened again — a resume — lists it after every session opened
+/// before it, rather than back at its first opening's place; the closed ones
+/// follow the open ones, most recently active first.
+#[tokio::test]
+async fn a_resumed_session_is_listed_after_every_session_opened_before_it() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    for (id, opened_at, activity_at) in [
+        ("sess-a", "2025-01-01T00:00:00.000Z", "2026-01-05T00:00:00Z"),
+        ("sess-b", "2025-01-02T00:00:00.000Z", "2026-01-04T00:00:00Z"),
+        ("sess-c", "2025-01-03T00:00:00.000Z", "2026-01-03T00:00:00Z"),
+        ("sess-d", "2025-01-04T00:00:00.000Z", "2026-01-01T00:00:00Z"),
+        ("sess-e", "2025-01-05T00:00:00.000Z", "2026-01-02T00:00:00Z"),
+    ] {
+        session_active_at(&store, id, activity_at).await;
+        set_opened_at(&store, id, opened_at).await;
+    }
+    let open = [
+        SessionId::from("sess-a"),
+        SessionId::from("sess-b"),
+        SessionId::from("sess-c"),
+    ];
+    let list = |open: Vec<String>, page: Vec<String>| {
+        let closed = page.into_iter().filter(|id| !open.contains(id));
+        open.iter().cloned().chain(closed).collect::<Vec<_>>()
+    };
+
+    let before = list(
+        page_ids(&store.list_sessions_by_ids(&open).await.unwrap()),
+        page_ids(&store.list_sessions_page(None, 10).await.unwrap()),
+    );
+    assert_eq!(
+        before,
+        vec!["sess-a", "sess-b", "sess-c", "sess-e", "sess-d"]
+    );
+
+    // `sess-a` is closed and resumed: only the resume writes to its row, and
+    // it is open again afterwards.
+    store
+        .record_session_opened(&SessionId::from("sess-a"))
+        .await
+        .unwrap();
+    let after = list(
+        page_ids(&store.list_sessions_by_ids(&open).await.unwrap()),
+        page_ids(&store.list_sessions_page(None, 10).await.unwrap()),
+    );
+    assert_eq!(
+        after,
+        vec!["sess-b", "sess-c", "sess-a", "sess-e", "sess-d"],
+        "the resumed session follows every open one; the closed ones follow by recency"
+    );
 }

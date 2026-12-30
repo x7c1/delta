@@ -1,4 +1,4 @@
-import type { PointerEventHandler } from 'react';
+import { useRef, type PointerEventHandler } from 'react';
 import type { SessionListItem } from '@delta/wire-gen';
 import { useListedSessionThreads } from '@delta/api-client';
 import { Spinner, cn } from '@delta/ui-kit';
@@ -9,6 +9,8 @@ import { useNavStore } from '../../store/navStore';
 import { NavigatorToggle } from './NavigatorToggle';
 import { RailFooter } from './RailFooter';
 import { repositoryName, sessionName } from './sessionNames';
+import { useNavigatorOrder } from './useNavigatorOrder';
+import { useRevealOpenedSession } from './useRevealOpenedSession';
 
 /** The rail's width: Tailwind's `w-12`. */
 export const RAIL_WIDTH = '3rem';
@@ -23,7 +25,11 @@ export const RAIL_WIDTH = '3rem';
  * starts), then starting or running, then finished while away. Unlike a session card, whose thread tree shows the sub-threads'
  * own spinners, a tile covers every thread of its session.
  *
- * Closed sessions are left out unless focused, unread or waiting for the reader.
+ * The tiles are in the session list's order (see `navigatorOrder`): the open
+ * sessions in the order they were opened, so a session just started or resumed
+ * gets a tile below every open one and the tiles already there keep their
+ * places, scrolled into view when the column overflows. Closed sessions follow
+ * and are left out unless focused, unread or waiting for the reader.
  *
  * A tile click reopens the thread the session was left on (see
  * `lastThreadBySession` in `navStore`), as the session switch shortcut does:
@@ -42,6 +48,16 @@ export function NavigatorRail({
   onFooterEnter: PointerEventHandler;
   onFooterLeave: PointerEventHandler;
 }) {
+  const order = useNavigatorOrder(sessions);
+  const tiles = useRef<HTMLUListElement>(null);
+  useRevealOpenedSession(order, (index) => {
+    const id = order.rows[index].session.id;
+    const tile = Array.from(
+      tiles.current?.querySelectorAll<HTMLElement>('[data-session-id]') ?? [],
+    ).find((element) => element.dataset.sessionId === id);
+    // jsdom has no `scrollIntoView`.
+    tile?.scrollIntoView?.({ block: 'nearest' });
+  });
   return (
     <nav
       aria-label="Sessions"
@@ -53,8 +69,11 @@ export function NavigatorRail({
       <div className="flex h-11 w-full shrink-0 items-center border-b border-border-default pl-2">
         <NavigatorToggle />
       </div>
-      <ul className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto pl-px pt-1.5">
-        {sessions.map((item) => (
+      <ul
+        ref={tiles}
+        className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto pl-px pt-1.5"
+      >
+        {order.rows.map((item) => (
           <RailTile key={item.session.id} item={item} />
         ))}
       </ul>
@@ -116,7 +135,7 @@ function RailTile({ item }: { item: SessionListItem }) {
               ? 'unread'
               : null;
   return (
-    <li>
+    <li data-session-id={id}>
       <button
         type="button"
         data-state={state ?? undefined}

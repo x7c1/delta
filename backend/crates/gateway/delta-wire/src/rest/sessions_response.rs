@@ -6,7 +6,8 @@ use ts_rs::TS;
 use crate::rest::session_list_item::WireSessionListItem;
 
 /// Response for `GET /api/sessions`: one page of sessions, open-first (every
-/// live session, newest-created first, then the closed ones,
+/// live session, in the order they were opened, oldest first, then the
+/// closed ones,
 /// most-recently-active first),
 /// plus the cursor to fetch the following page. The first page carries the whole
 /// live group; the cursor walks the closed ones.
@@ -45,6 +46,7 @@ mod tests {
                         "title": "title",
                         "status": "active",
                         "created_at": "2026-01-01T00:00:00Z",
+                        "opened_at": "2026-01-01T00:00:00.000Z",
                         "branch_at_launch": null,
                         "repo_root": null,
                         "repository_display_name": null,

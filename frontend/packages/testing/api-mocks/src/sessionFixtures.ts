@@ -72,6 +72,7 @@ export const mockSession: Session = {
   title: null,
   status: 'active',
   created_at: '2026-01-01T00:00:00Z',
+  opened_at: '2026-01-01T00:00:00.000Z',
   branch_at_launch: 'main',
   repo_root: '/home/dev/projects/delta',
   repository_display_name: 'dev/delta',
@@ -92,6 +93,7 @@ export const mockSession2: Session = {
   title: 'scratch notes',
   status: 'ended',
   created_at: '2026-01-02T00:00:00Z',
+  opened_at: '2026-01-02T00:00:00.000Z',
   branch_at_launch: 'feat/scratch-ideas',
   repo_root: '/home/dev/projects/scratch',
   repository_display_name: 'dev/scratch',
@@ -111,6 +113,7 @@ export const mockSession3: Session = {
   title: 'resume-unavailable demo',
   status: 'ended',
   created_at: '2025-12-31T00:00:00Z',
+  opened_at: '2025-12-31T00:00:00.000Z',
   branch_at_launch: 'main',
   repo_root: '/home/dev/projects/old-experiment',
   // `null` exercises the legacy/non-git fallback path on the navigator
@@ -134,6 +137,7 @@ export const mockSession4: Session = {
   // start at 2025-12-30T00:00:00Z and go older), so this Codex session lands at
   // the top-of-page-2 region and page 1 / the auto-focus stay unchanged.
   created_at: '2025-12-30T12:00:00Z',
+  opened_at: '2025-12-30T12:00:00.000Z',
   branch_at_launch: 'feat/codex-adapter',
   repo_root: '/home/dev/projects/codex-lab',
   repository_display_name: 'dev/codex-lab',

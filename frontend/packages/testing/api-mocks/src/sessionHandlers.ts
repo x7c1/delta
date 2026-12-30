@@ -10,7 +10,7 @@ import type {
 } from '@delta/wire-gen';
 import { SESSIONS_PAGE_SIZE } from './sessionFixtures';
 import type { HandlerContext } from './handlerContext';
-import type { MockStore } from './fixtures';
+import { nextOpenedAt, type MockStore } from './fixtures';
 
 type SessionEntry = MockStore['sessions'][number];
 type MockSend = MockStore['sends'][number];
@@ -142,17 +142,18 @@ export function sessionHandlers({
       // Open-first, mirroring the backend: every live session leads, then the
       // closed ones. "Live" is wider than `open` — a still-`spawning` row counts
       // (the backend reads it off the in-flight spawn), so a just-started
-      // session leads the list before anything binds to it.
+      // session is listed at the bottom of the live group before anything
+      // binds to it.
       const live = (item: (typeof items)[number]) =>
         item.open ||
         item.session.status === 'spawning' ||
         item.session.status === 'preparing';
-      // As the backend orders them: live sessions in creation order, newest
-      // first; closed sessions most-recently-active first, keyed on last
+      // As the backend orders them: live sessions in the order they were
+      // opened (created, or resumed), oldest first, with a final tie on id,
+      // ascending; closed sessions most-recently-active first, keyed on last
       // activity falling back to the session's own created_at, with created_at
-      // as the tiebreaker. Both groups break a final tie on id, descending.
-      // ISO-8601 UTC strings compare lexicographically, so a string compare is
-      // a time compare.
+      // and then id, descending, as the tiebreakers. ISO-8601 UTC strings
+      // compare lexicographically, so a string compare is a time compare.
       const recency = (item: (typeof items)[number]) =>
         item.last_activity_at ?? item.session.created_at;
       const descending = (x: string, y: string) => (x < y ? 1 : x > y ? -1 : 0);
@@ -160,8 +161,14 @@ export function sessionHandlers({
         if (live(a) !== live(b)) {
           return live(a) ? -1 : 1;
         }
+        if (live(a)) {
+          return (
+            descending(b.session.opened_at, a.session.opened_at) ||
+            descending(b.session.id, a.session.id)
+          );
+        }
         return (
-          (live(a) ? 0 : descending(recency(a), recency(b))) ||
+          descending(recency(a), recency(b)) ||
           descending(a.session.created_at, b.session.created_at) ||
           descending(a.session.id, b.session.id)
         );
@@ -210,6 +217,11 @@ export function sessionHandlers({
       // as the real server's resume gate does.
       if (entry.resumable === false) {
         return resumeUnavailableResponse();
+      }
+      // A resume dates the session's opening, so it lists below every open
+      // session; opening one already open changes nothing, as on the server.
+      if (!entry.open) {
+        entry.session.opened_at = nextOpenedAt(store);
       }
       entry.open = true;
       return new HttpResponse(null, { status: 204 });

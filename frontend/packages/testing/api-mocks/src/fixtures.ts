@@ -48,6 +48,18 @@ export function mockSpawnSessionId(ordinal: number): string {
   return `sess-mock-spawn-${ordinal}`;
 }
 
+/**
+ * The `opened_at` of a session started or resumed now, as the server writes
+ * it (ISO-8601 UTC with milliseconds): the clock, but always after the
+ * previous opening, so two openings within one millisecond still list in the
+ * order they happened rather than by id.
+ */
+export function nextOpenedAt(store: MockStore): string {
+  const at = Math.max(Date.now(), store.lastOpenedAtMs + 1);
+  store.lastOpenedAtMs = at;
+  return new Date(at).toISOString();
+}
+
 /** In-memory store shape shared by the MSW handlers within one render. */
 export interface MockStore {
   /** Sessions keyed by id, each with its open flag, threads, and main thread. */
@@ -137,6 +149,11 @@ export interface MockStore {
   nextSendId: number;
   /** Ordinal of the next mock spawn (see {@link mockSpawnSessionId}). */
   nextSpawnOrdinal: number;
+  /**
+   * The epoch milliseconds of the latest opening (see {@link nextOpenedAt});
+   * `0` until a session is started or resumed.
+   */
+  lastOpenedAtMs: number;
   /**
    * Registered launch options (the settings-screen registry). Listed the way the
    * server returns them: the rows Delta ships first (ascending `id`, i.e.
@@ -241,6 +258,7 @@ function buildFillerSessions(): MockStore['sessions'] {
         title: `archived session ${ordinal}`,
         status: 'ended' as const,
         created_at: createdAt,
+        opened_at: createdAt,
         // Older filler sessions predate the spawn-time git snapshot; leaving
         // them null exercises the navigator's fallback (cwd basename for the
         // repo line, session label for the branch line).
@@ -308,6 +326,7 @@ export function seedData(): MockStore {
     nextThreadId: FIRST_FILLER_THREAD_ID + FILLER_SESSION_COUNT,
     nextSendId: 1,
     nextSpawnOrdinal: 1,
+    lastOpenedAtMs: 0,
     // Seeded options so the settings screen is developable with no backend:
     // two Claude flags (a valued flag and a valueless-value flag) plus one Codex
     // option so the per-provider picker filter is exercisable without a backend,

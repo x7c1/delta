@@ -14,7 +14,8 @@ use crate::RunningSubagent;
 /// not a persisted column, so it is computed per call rather than read off
 /// `session`. That same runtime state drives the list's open-first ordering:
 /// every live session leads — including a spawn in flight, which still reports
-/// `open: false` — newest-created first, then the closed ones,
+/// `open: false` — in the order they were opened, oldest first (so a session
+/// just started or resumed comes last among them), then the closed ones,
 /// most-recently-active first.
 #[derive(Debug, Clone)]
 pub struct SessionListing {

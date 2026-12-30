@@ -18,6 +18,7 @@ function item(
       title: null,
       status: 'active',
       created_at: createdAt,
+      opened_at: createdAt,
       branch_at_launch: null,
       repo_root: null,
       repository_display_name: null,
@@ -42,11 +43,11 @@ function item(
 
 describe('pickInitialFocus', () => {
   it('focuses the open session active most recently, not the list head', () => {
-    // The server lists open sessions newest-created first; the head is not the
+    // The server lists open sessions oldest-opened first; the head is not the
     // one in use.
     const sessions = [
-      item('open-new', true, '2026-01-03T00:00:00Z', null),
-      item('open-busy', true, '2026-01-01T00:00:00Z', '2026-01-05T00:00:00Z'),
+      item('open-old', true, '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'),
+      item('open-busy', true, '2026-01-02T00:00:00Z', '2026-01-05T00:00:00Z'),
       item('closed', false, '2026-01-01T00:00:00Z', '2026-01-06T00:00:00Z'),
     ];
     expect(pickInitialFocus(sessions)).toBe('open-busy');

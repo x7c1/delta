@@ -144,8 +144,8 @@ export function WorkspaceScreen() {
 
   const sessionsQuery = useSessionsQuery(client);
   // The session list is cursor-paginated; flatten the loaded pages back into one
-  // ordered list. The server decides the order — open sessions first,
-  // newest-created first, then closed ones, most-recently-active first, with
+  // ordered list. The server decides the order — open sessions first, in the
+  // order they were opened, then closed ones, most-recently-active first, with
   // the whole live group on page one — and pages arrive in that order, so
   // plain concatenation preserves it. No client-side sorting: `session_opened`
   // / `session_closed` invalidate the list and the server re-groups it.

@@ -267,7 +267,7 @@ export function applySessionEvent(
       // A session was spawned/bound, resumed, or closed. Refresh the session
       // list so its presence and open flag update — and with them its place in
       // the server's open-first order, since these are exactly the events that
-      // move a session between the live group (creation order) and the closed
+      // move a session between the live group (opening order) and the closed
       // one (activity order). Refresh the focused session's threads too if it
       // is the one affected.
       invalidateSessions(queryClient);
