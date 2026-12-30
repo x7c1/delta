@@ -3,7 +3,7 @@ use crate::ports::BranchDeletion;
 use crate::{DiskItem, KeepReason, KeptItem, SessionKeptItem};
 
 use super::support::{
-    closed_session_in_worktree_of, closed_worktree_session, now, worktree_of, BASE_PARENT,
+    closed_session_in_worktree_of, closed_worktree_session, now, worktree_of, HOME,
 };
 
 /// Two sessions can share one worktree. Erasing removes them one at a time:
@@ -26,7 +26,7 @@ async fn erase_everything_settles_a_worktree_two_sessions_shared() {
     let unmerged = closed_worktree_session(&ix, "unmerged").await;
     closed_session_in_worktree_of(&ix, "unmerged-2", "unmerged").await;
 
-    let report = ix.erase_everything(now(), Some(BASE_PARENT)).await.unwrap();
+    let report = ix.erase_everything(now(), Some(HOME)).await.unwrap();
 
     assert_eq!(report.removed_sessions.len(), 4);
     let mut worktrees: Vec<_> = report.removed_worktrees().collect();

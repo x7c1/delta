@@ -43,7 +43,10 @@ parsing and hook handling. It is two layers, cheapest first:
    real `delta-server` → tmux → real claude → transcript → browser, proving
    the full loop closes against the real binary. `scripts/e2e-real-claude.sh` boots
    the backend with the same per-run isolation as the fake lane (temp
-   database, per-run tmux socket, dedicated ports 7897/5197).
+   database, Delta's home (`DELTA_HOME`) in the run directory rather than
+   `~/.delta`, per-run tmux socket, dedicated ports 7897/5197). Its Vite dev
+   server is started with `--bypass-lock`, so it runs while `make dev` or
+   `make mock` does.
 
 Both layers clean up after earlier runs when they start, under the rule
 described in [e2e.md](e2e.md) ("Test-run residue"): each canary test sweeps

@@ -34,6 +34,8 @@ import { ARTIFACT_DIR, REPO_ROOT } from './paths';
  *   settings, the tmux configuration and the spawn workdirs land in it,
  *   beside the scripted-claude and scripted-codex wrappers, the server pid
  *   file and an `owner.pid` naming this worker;
+ * - Delta's home (`DELTA_HOME`, its clones and worktrees) is `home/` in that
+ *   temp dir, so a run never reads or writes the developer's `~/.delta`;
  * - tmux runs on a unique per-run socket (`delta-e2e-fake-<pid>`), killed on
  *   teardown, so a leftover or parallel run never collides;
  * - the fake's transcripts live under the temp dir too, and are copied into
@@ -341,6 +343,7 @@ export async function bootServer(): Promise<ServerHandle> {
   fs.writeFileSync(path.join(runDir, 'owner.pid'), `${process.pid}\n`);
   const transcripts = path.join(runDir, 'transcripts');
   const pidFile = path.join(runDir, 'server.pids');
+  const deltaHome = path.join(runDir, 'home');
   const tmuxSocket = `${SOCKET_PREFIX}${process.pid}`;
   fs.mkdirSync(transcripts, { recursive: true });
   // Everything this boot preserves for CI goes here: its generation logs, and
@@ -420,6 +423,7 @@ export async function bootServer(): Promise<ServerHandle> {
             DELTA_PORT: String(BACKEND_PORT),
             DELTA_AUTH_TOKEN: AUTH_TOKEN,
             DELTA_DATA_DIR: runDir,
+            DELTA_HOME: deltaHome,
             DELTA_TMUX_SOCKET: tmuxSocket,
             DELTA_CLAUDE_BIN: wrapper,
             DELTA_CODEX_BIN: codexWrapper,
