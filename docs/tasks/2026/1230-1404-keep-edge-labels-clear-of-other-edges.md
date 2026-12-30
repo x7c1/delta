@@ -110,6 +110,6 @@ before the allowance did.
 
 - [x] On the two boards the faults were seen on, laid out by this branch, no
       label covers another edge, a box or another label
-- [ ] The labels of those boards, drawn in the running app, read plainly as
+- [x] The labels of those boards, drawn in the running app, read plainly as
       belonging to their edges — needs a person: whether a label beside a line
       reads as that line's is a matter of the eye
