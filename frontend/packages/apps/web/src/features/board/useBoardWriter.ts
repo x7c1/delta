@@ -69,7 +69,8 @@ const WRITES = {
  * never undone. When the agent changed the board so that the batch is
  * refused — it removed a node the batch names, or took the id of an edge
  * the batch brings back — that entry is dropped and the rest of the history
- * kept.
+ * kept. An edit whose reverse batch cannot be computed clears the history,
+ * undo and redo alike, so an undo never skips over it.
  */
 export function useBoardWriter(sessionId: SessionId, report: WriteReport): BoardWriter {
   const client = useApiClient();
@@ -85,6 +86,9 @@ export function useBoardWriter(sessionId: SessionId, report: WriteReport): Board
     const historyOf = (path: string) => histories.current.get(keyOf(path)) ?? EMPTY_HISTORY;
     const keep = (path: string, history: BoardHistory) =>
       histories.current.set(keyOf(path), history);
+    // An edit that cannot be undone ends the history: undoing what came
+    // before it would skip it, and redoing would replay over it.
+    const forget = (path: string) => keep(path, EMPTY_HISTORY);
     const boardAt = (path: string): Board | undefined =>
       queryClient.getQueryData<BoardResponse>(queryKeys.sessionBoard(sessionId, path))?.board;
     // Run `step` once every post asked for before it has been answered.
@@ -153,6 +157,7 @@ export function useBoardWriter(sessionId: SessionId, report: WriteReport): Board
           if (before === undefined) {
             // The edit stays, but there is nothing to compute its undo from.
             reportWarning('board.history-base', { details: { path } });
+            forget(path);
             return;
           }
           try {
@@ -161,6 +166,7 @@ export function useBoardWriter(sessionId: SessionId, report: WriteReport): Board
             // The board read before the post did not have what the edit
             // touched; the edit stays, it just cannot be undone.
             reportWarning('board.history', { caught: error, details: { path } });
+            forget(path);
           }
         }),
       undo: (path: string) => step(path, 'undo'),

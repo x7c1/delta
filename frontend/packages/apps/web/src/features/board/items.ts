@@ -1,7 +1,23 @@
+import type { Board } from '@delta/wire-gen';
+
 /** A node, an edge, a lane or a group of the board, by its id. */
 export interface BoardItem {
   kind: 'node' | 'edge' | 'lane' | 'group';
   id: string;
+}
+
+/**
+ * Whether `board`, as the server answered it, has `item`. The answer is not
+ * checked against its type where it is read, so this is false, rather than a
+ * crash, for a board whose lists have an unexpected shape: the pane reads it
+ * outside the drawing's error boundary, and the drawing says it cannot be
+ * displayed.
+ */
+export function boardHas(board: Board | undefined, { kind, id }: BoardItem): boolean {
+  const items = { node: board?.nodes, edge: board?.edges, lane: board?.lanes, group: board?.groups }[
+    kind
+  ];
+  return Array.isArray(items) && items.some((item) => item.id === id);
 }
 
 /** What each kind of item is called to the person. */

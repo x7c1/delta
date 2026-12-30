@@ -84,8 +84,12 @@ function shape(board: Board) {
   for (const lane of board.lanes) {
     (siblings[lane.group ?? ''] ??= []).push(lane);
   }
+  const siblingGroups: Record<string, Board['groups']> = {};
+  for (const group of board.groups) {
+    (siblingGroups[group.group ?? ''] ??= []).push(group);
+  }
   return {
-    groups: [...board.groups].sort((a, b) => a.id.localeCompare(b.id)),
+    groups: siblingGroups,
     lanes: siblings,
     nodes: [...board.nodes].sort((a, b) => a.id.localeCompare(b.id)),
     edges: board.edges.map(({ from, to, label }) => `${from}->${to}:${label ?? ''}`).sort(),
@@ -264,6 +268,46 @@ describe('historyEntry', () => {
     // And once more: the redone edit is undone by the same entry.
     const undoneAgain = applyMockBoardOps(redone.board, entry.reverse, mint);
     expect(shape(undoneAgain.board)).toEqual(shape(GROUPED));
+  });
+
+  it('brings a removed group back to its place among its siblings', () => {
+    // `hall` and `lab` beside `vpc` at the top, `cage` beside `subnet` in
+    // `vpc`; the lists mix the levels so a group's siblings are not adjacent.
+    const board: Board = {
+      ...GROUPED,
+      groups: [
+        { id: 'hall', label: 'Hall', group: null },
+        { id: 'rack', label: 'Rack', group: 'subnet' },
+        { id: 'subnet', label: 'Subnet', group: 'vpc' },
+        { id: 'vpc', label: 'VPC', group: null },
+        { id: 'cage', label: 'Cage', group: 'vpc' },
+        { id: 'lab', label: 'Lab', group: null },
+      ],
+    };
+    for (const id of ['hall', 'subnet', 'vpc', 'lab']) {
+      const { entry, undone, mint } = editAndUndo([{ op: 'remove-group', id }], board);
+      expect(shape(undone.board)).toEqual(shape(board));
+      const redone = applyMockBoardOps(undone.board, entry.forward, mint);
+      const undoneAgain = applyMockBoardOps(redone.board, entry.reverse, mint);
+      expect(shape(undoneAgain.board)).toEqual(shape(board));
+    }
+    const { entry } = editAndUndo([{ op: 'remove-group', id: 'hall' }], board);
+    expect(entry.reverse).toEqual([{ op: 'add-group', id: 'hall', label: 'Hall', before: 'vpc' }]);
+  });
+
+  it('follows a group added before a sibling through the batch', () => {
+    const { entry, undone } = editAndUndo(
+      [
+        { op: 'add-group', id: 'gate', label: 'Gate', before: 'vpc' },
+        { op: 'remove-group', id: 'gate' },
+      ],
+      GROUPED,
+    );
+    expect(entry.reverse).toEqual([
+      { op: 'add-group', id: 'gate', label: 'Gate', before: 'vpc' },
+      { op: 'remove-group', id: 'gate' },
+    ]);
+    expect(shape(undone.board)).toEqual(shape(GROUPED));
   });
 
   it('brings a removed group back with what was directly in it', () => {

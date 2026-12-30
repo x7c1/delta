@@ -6,9 +6,11 @@ use ts_rs::TS;
 
 /// One change to a board, internally tagged by `op`:
 ///
-/// - `{"op": "add-group", "id"?, "label", "group"?}` adds a group, directly in
-///   the group `group` when given. With no `id`, one is minted (`g-<token>`);
-///   give one when a later operation of the same batch must name the group.
+/// - `{"op": "add-group", "id"?, "label", "before"?, "group"?}` adds a group,
+///   directly in the group `group` when given, in front of its sibling group
+///   `before`, or after its siblings when that is missing. With no `id`, one
+///   is minted (`g-<token>`); give one when a later operation of the same
+///   batch must name the group.
 /// - `{"op": "set-group", "id", "label"?, "group"?}` changes a group's label
 ///   and/or the group it is directly in. A missing field is left as it is;
 ///   `"group": null` puts it in no group.
@@ -66,6 +68,9 @@ pub enum WireBoardOp {
         #[ts(optional)]
         id: Option<String>,
         label: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        before: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         group: Option<String>,
@@ -221,9 +226,15 @@ fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<S
 impl From<WireBoardOp> for BoardOp {
     fn from(op: WireBoardOp) -> Self {
         match op {
-            WireBoardOp::AddGroup { id, label, group } => BoardOp::AddGroup {
+            WireBoardOp::AddGroup {
+                id,
+                label,
+                before,
+                group,
+            } => BoardOp::AddGroup {
                 id: id.map(GroupId::from),
                 label,
+                before: before.map(GroupId::from),
                 group: group.map(GroupId::from),
             },
             WireBoardOp::SetGroup { id, label, group } => BoardOp::SetGroup {
@@ -325,6 +336,16 @@ mod tests {
             BoardOp::AddGroup {
                 id: Some("subnet".into()),
                 label: "Subnet".to_owned(),
+                before: None,
+                group: Some("vpc".into()),
+            },
+        );
+        assert_eq!(
+            op(r#"{"op":"add-group","label":"Edge","before":"subnet","group":"vpc"}"#),
+            BoardOp::AddGroup {
+                id: None,
+                label: "Edge".to_owned(),
+                before: Some("subnet".into()),
                 group: Some("vpc".into()),
             },
         );

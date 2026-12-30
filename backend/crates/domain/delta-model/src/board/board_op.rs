@@ -6,11 +6,17 @@ use super::{EdgeId, GroupId, LaneId, NodeId};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BoardOp {
     /// Adds a group, directly in `group` when given, which must be on the
-    /// board. With no `id`, one is minted as `g-<token>`; a given `id` that
+    /// board, in front of the group `before`, or after its siblings when
+    /// `None`. With no `id`, one is minted as `g-<token>`; a given `id` that
     /// already exists is an error.
+    ///
+    /// `before` must name a sibling of the group — a group directly in the
+    /// same group, or in none when it is in none. The order of sibling groups
+    /// is the order the groups have on the board.
     AddGroup {
         id: Option<GroupId>,
         label: String,
+        before: Option<GroupId>,
         group: Option<GroupId>,
     },
     /// Changes the label of a group and/or the group it is directly in.

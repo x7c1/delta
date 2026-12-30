@@ -5,11 +5,31 @@ use super::testing::{apply, lanes_in, mention, moved, place_of, refusal, sample,
 use super::*;
 
 fn add_group(id: Option<&str>, label: &str, outer: Option<&str>) -> BoardOp {
+    add_group_before(id, label, None, outer)
+}
+
+fn add_group_before(
+    id: Option<&str>,
+    label: &str,
+    before: Option<&str>,
+    outer: Option<&str>,
+) -> BoardOp {
     BoardOp::AddGroup {
         id: id.map(GroupId::from),
         label: label.to_owned(),
+        before: before.map(GroupId::from),
         group: outer.map(GroupId::from),
     }
+}
+
+/// The ids of the groups directly in `outer`, in the board's order.
+fn groups_in<'a>(board: &'a Board, outer: Option<&str>) -> Vec<&'a str> {
+    board
+        .groups
+        .iter()
+        .filter(|group| group.group.as_ref().map(GroupId::as_str) == outer)
+        .map(|group| group.id.as_str())
+        .collect()
 }
 
 fn set_group(id: &str, label: Option<&str>, outer: Option<Option<&str>>) -> BoardOp {
@@ -82,6 +102,35 @@ fn a_group_is_added_at_the_top_or_in_another_group() {
                 outer: Some(mention("region", "Region")),
             },
         ]
+    );
+}
+
+#[test]
+fn a_group_goes_before_the_sibling_named_or_after_its_siblings() {
+    let (board, _, _) = apply(&[
+        add_group_before(Some("edge"), "Edge", Some("vpc"), None),
+        add_group(Some("tail"), "Tail", None),
+        add_group_before(Some("cage"), "Cage", Some("rack"), Some("subnet")),
+    ]);
+    assert_eq!(groups_in(&board, None), vec!["edge", "vpc", "tail"]);
+    assert_eq!(groups_in(&board, Some("subnet")), vec!["cage", "rack"]);
+}
+
+#[test]
+fn a_group_before_an_unknown_group_or_one_that_is_not_its_sibling_is_refused() {
+    let err = refusal(add_group_before(Some("edge"), "Edge", Some("zz"), None));
+    assert!(
+        matches!(err, BoardError::UnknownGroup { ref id } if id.as_str() == "zz"),
+        "{err:?}"
+    );
+    let err = refusal(add_group_before(Some("edge"), "Edge", Some("subnet"), None));
+    assert!(
+        matches!(
+            err,
+            BoardError::GroupNotSibling { ref group, ref before }
+                if group.as_str() == "edge" && before.as_str() == "subnet"
+        ),
+        "{err:?}"
     );
 }
 
