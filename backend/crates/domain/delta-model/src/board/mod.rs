@@ -124,9 +124,10 @@ mod tests_lanes_in_groups;
 /// - Every edge's `from` and `to` name an existing node. Self-loops and
 ///   several edges between the same pair of nodes are allowed.
 ///
-/// `groups` is in no meaningful order: a group may come before the one it is
-/// in. Lanes with the same `group`, or with none, are siblings and stand, left
-/// to right, in the order `lanes` has them; the order between lanes that are
+/// Groups with the same `group`, or with none, are siblings, in the order
+/// `groups` has them; the order between groups that are not siblings means
+/// nothing, so a group may come before the one it is in. Lanes with the same
+/// `group`, or with none, are siblings and stand, left to right, in the order `lanes` has them; the order between lanes that are
 /// not siblings means nothing. Both lists may be empty, and so may a group.
 /// `nodes` and `edges` keep insertion order. The board file is written in
 /// that order, so a git diff of a board shows only the lines added and

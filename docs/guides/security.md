@@ -65,7 +65,7 @@ the local machine, five guards defend the surface:
   and changes the boards in its working directory, takes a credential of its
   own rather than the bearer token: with the bearer token an agent could call
   `/api/*` and, for example, answer its own permission requests. Delta mints a
-  board token per session (`Authorization: Bearer <board token>`); it opens
+  board token per Claude session (`Authorization: Bearer <board token>`); it opens
   `/board/*` only, and only that session's working directory, while the
   bearer token opens no `/board/*` route. A missing, unknown or revoked board
   token gets `401`, as does one whose session no longer exists. Board tokens are
