@@ -2,9 +2,17 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
-import { SESSION_ID, createMockApi, type MockBoardFile } from '@delta/api-mocks';
+import { SESSION_ID, createMockApi, mockBoardRevision, type MockBoardFile } from '@delta/api-mocks';
+import { queryKeys } from '@delta/api-client';
+import type { BoardListResponse } from '@delta/wire-gen';
 import { useNavStore } from '../../store/navStore';
-import { board, renderPane, stubBoardBrowser, warmUpLayout } from './BoardPane.testkit';
+import {
+  board,
+  deliverBoardChanged,
+  renderPane,
+  stubBoardBrowser,
+  warmUpLayout,
+} from './BoardPane.testkit';
 import { forgetKeptViews } from './keptViews';
 import { forgetBoardLayouts } from './useBoardLayout';
 import {
@@ -16,16 +24,27 @@ import {
 /**
  * The board pane's tabs, against the mock backend: one tab per board in the
  * server's order, how the tabs name boards and cut long titles, scrolling the
- * chosen tab into view, and remembering the chosen board across reloads.
+ * chosen tab into view, remembering the chosen board across reloads, and
+ * revalidating the list by its version.
  */
 
 const mockApi = createMockApi();
 const server = setupServer(...mockApi.handlers);
 const scrollIntoView = vi.fn();
+/** The list reads the mock answered, in order: what each held and its status. */
+const listReads: { ifNoneMatch: string | null; status: number }[] = [];
 const originalScrollIntoView = Element.prototype.scrollIntoView;
 
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' });
+  server.events.on('response:mocked', ({ request, response }) => {
+    if (new URL(request.url).pathname.endsWith('/boards')) {
+      listReads.push({
+        ifNoneMatch: request.headers.get('If-None-Match'),
+        status: response.status,
+      });
+    }
+  });
   stubBoardBrowser();
   await warmUpLayout();
   Element.prototype.scrollIntoView = scrollIntoView as Element['scrollIntoView'];
@@ -43,6 +62,7 @@ afterAll(() => {
 
 beforeEach(() => {
   scrollIntoView.mockClear();
+  listReads.length = 0;
   forgetBoardLayouts();
   forgetBoardChoices();
   useNavStore.setState({
@@ -196,5 +216,45 @@ describe('BoardPane tabs', () => {
     } finally {
       setItem.mockRestore();
     }
+  });
+
+  it('revalidates the list by its version and keeps it on a 304', async () => {
+    setBoards(TWO_BOARDS);
+    const queryClient = renderPane();
+    expect(await screen.findByText('Cart')).toBeInTheDocument();
+    const listKey = queryKeys.sessionBoards(SESSION_ID);
+    const held = queryClient.getQueryData<BoardListResponse>(listKey);
+    expect(held?.version).toBeTruthy();
+    expect(listReads).toEqual([{ ifNoneMatch: null, status: 200 }]);
+
+    // A board's content changes, but not the list: the pane sends the version
+    // it holds and keeps the very same list.
+    const changed = board('b-a', 'Orders', ['Cart', 'Checkout']);
+    setBoards([{ path: 'a.board.json', board: changed }, TWO_BOARDS[1]]);
+    deliverBoardChanged(queryClient, 'a.board.json', mockBoardRevision(changed));
+
+    await waitFor(() =>
+      expect(listReads).toEqual([
+        { ifNoneMatch: null, status: 200 },
+        { ifNoneMatch: `"${held?.version}"`, status: 304 },
+      ]),
+    );
+    expect(queryClient.getQueryData(listKey)).toBe(held);
+    expect(tabNames()).toEqual(['Orders', 'Billing']);
+
+    // A board added changes the list: the held version reads the new one.
+    const added = board('b-c', 'Shipping', ['Parcel']);
+    setBoards([
+      { path: 'a.board.json', board: changed },
+      TWO_BOARDS[1],
+      { path: 'c.board.json', board: added },
+    ]);
+    deliverBoardChanged(queryClient, 'c.board.json', mockBoardRevision(added));
+
+    expect(await screen.findByRole('tab', { name: 'Shipping' })).toBeInTheDocument();
+    expect(listReads[2]).toEqual({ ifNoneMatch: `"${held?.version}"`, status: 200 });
+    expect(queryClient.getQueryData<BoardListResponse>(listKey)?.version).not.toBe(
+      held?.version,
+    );
   });
 });

@@ -27,19 +27,31 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe('ApiClient boards', () => {
-  it('lists a session’s boards', async () => {
-    const fetchFn = vi
-      .fn()
-      .mockResolvedValue(jsonResponse({ boards: [], truncated: false }));
+  it('lists a session’s boards, with no condition when none is held', async () => {
+    const listing = { boards: [], truncated: false, version: 'v1' };
+    const fetchFn = vi.fn().mockResolvedValue(jsonResponse(listing));
     const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
 
     const result = await client.getSessionBoards('sess 1');
 
-    expect(result).toEqual({ boards: [], truncated: false });
+    expect(result).toEqual(listing);
     expect(fetchFn).toHaveBeenCalledWith(
       'http://localhost/api/sessions/sess%201/boards',
       { cache: 'no-store' },
     );
+  });
+
+  it('revalidates a held listing version and answers null for a 304', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 304 }));
+    const client = new ApiClient({ baseUrl: 'http://localhost', fetchFn });
+
+    const result = await client.getSessionBoards('sess-1', 'v1');
+
+    expect(result).toBeNull();
+    const init = fetchFn.mock.calls[0][1] as RequestInit;
+    expect(new Headers(init.headers).get('If-None-Match')).toBe('"v1"');
   });
 
   it('reads a board by its path, with no condition when none is held', async () => {
@@ -164,6 +176,7 @@ describe('changing a session’s board', () => {
     const list: BoardListResponse = {
       boards: [{ state: 'readable', path: 'a.board.json', id: 'b-1', title: 'Orders' }, other],
       truncated: false,
+      version: 'v1',
     };
     queryClient.setQueryData(listKey, list);
     const mutation = new MutationObserver(
@@ -176,6 +189,7 @@ describe('changing a session’s board', () => {
     expect(queryClient.getQueryData(listKey)).toEqual({
       boards: [{ state: 'readable', path: 'a.board.json', id: 'b-1', title: 'Checkout' }, other],
       truncated: false,
+      version: 'v1',
     });
 
     // A write that leaves the title keeps the very same list.
@@ -225,6 +239,7 @@ describe('deleting a session’s board', () => {
     queryClient.setQueryData<BoardListResponse>(listKey, {
       boards: [{ state: 'readable', path: 'docs/a b.board.json', id: 'b-1', title: 'A' }, other],
       truncated: false,
+      version: 'v1',
     });
     const mutation = new MutationObserver(
       queryClient,
@@ -238,7 +253,11 @@ describe('deleting a session’s board', () => {
       'http://localhost/api/sessions/sess%201/board?path=docs%2Fa%20b.board.json',
     );
     expect(init.method).toBe('DELETE');
-    expect(queryClient.getQueryData(listKey)).toEqual({ boards: [other], truncated: false });
+    expect(queryClient.getQueryData(listKey)).toEqual({
+      boards: [other],
+      truncated: false,
+      version: 'v1',
+    });
   });
 
   it('keeps the cached list when the delete is refused', async () => {
@@ -251,6 +270,7 @@ describe('deleting a session’s board', () => {
     const list: BoardListResponse = {
       boards: [{ state: 'readable', path: 'a.board.json', id: 'b-1', title: 'A' }],
       truncated: false,
+      version: 'v1',
     };
     queryClient.setQueryData(listKey, list);
     const mutation = new MutationObserver(
@@ -321,6 +341,7 @@ describe('invalidateChangedSessionBoard', () => {
     queryClient.setQueryData(queryKeys.sessionBoards('sess-1'), {
       boards: [],
       truncated: false,
+      version: 'v1',
     });
     queryClient.setQueryData(queryKeys.sessionBoard('sess-1', 'a.board.json'), BOARD);
     return queryClient;

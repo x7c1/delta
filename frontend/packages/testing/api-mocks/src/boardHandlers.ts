@@ -1,5 +1,6 @@
 import { http, HttpResponse, type RequestHandler } from 'msw';
 import type {
+  BoardEntry,
   BoardErrorBody,
   BoardLayout,
   BoardListResponse,
@@ -8,22 +9,23 @@ import type {
   BoardResponse,
   SaveBoardLayoutRequest,
 } from '@delta/wire-gen';
-import { mockBoardRevision } from './boardFixtures';
+import { mockBoardListVersion, mockBoardRevision } from './boardFixtures';
 import { MockBoardOpsRefused, applyMockBoardOps, type MintMockBoardId } from './boardOps';
 import type { HandlerContext } from './handlerContext';
 
 /**
- * Whether an `If-None-Match` header names `revision`: quoted or not, among a
- * comma-separated list, or `*` — as the server matches it.
+ * Whether an `If-None-Match` header names `tag` (a board's revision or a
+ * listing's version): quoted or not, weak or not, among a comma-separated
+ * list, or `*` — as the server matches it.
  */
-function matchesRevision(header: string | null, revision: string): boolean {
+function matchesTag(header: string | null, tag: string): boolean {
   if (header === null) {
     return false;
   }
   return header
     .split(',')
-    .map((tag) => tag.trim().replace(/^"(.*)"$/, '$1'))
-    .some((tag) => tag === '*' || tag === revision);
+    .map((named) => named.trim().replace(/^W\//, '').replace(/^"(.*)"$/, '$1'))
+    .some((named) => named === '*' || named === tag);
 }
 
 /** A board API error body with the server's status. */
@@ -43,7 +45,8 @@ const MAX_BOARD_LAYOUT_ENGINE_BYTES = 64;
 /**
  * The browser's board routes. The two that read boards answer over the
  * board files the store holds per session (`MockStore.boardFiles`), as the
- * server does: the list carries an unreadable file with why, a read answers the board with
+ * server does: the list carries an unreadable file with why and its version
+ * (also as the `ETag`, `304` to a matching `If-None-Match`), a read answers the board with
  * its revision (also as the `ETag`), `304` to a matching `If-None-Match`, and
  * `422 board_unreadable` with the server's message for a file that is not a
  * board. A batch of operations (`POST /api/sessions/{id}/board/ops`) is
@@ -68,7 +71,7 @@ export function boardHandlers({
   };
 
   return [
-    http.get('*/api/sessions/:id/boards', ({ params }) => {
+    http.get('*/api/sessions/:id/boards', ({ params, request }) => {
       const id = String(params.id);
       if (!sessionExists(id)) {
         return boardError(404, {
@@ -79,25 +82,29 @@ export function boardHandlers({
       const files = [...(store.boardFiles[id] ?? [])].sort((a, b) =>
         a.path.localeCompare(b.path),
       );
-      const body: BoardListResponse = {
-        boards: files.map((file) =>
-          'board' in file
-            ? {
-                state: 'readable',
-                path: file.path,
-                id: file.board.id,
-                title: file.board.title,
-              }
-            : {
-                state: 'unreadable',
-                path: file.path,
-                kind: file.unreadable.kind,
-                error: file.unreadable.error,
-              },
-        ),
-        truncated: false,
-      };
-      return HttpResponse.json(body);
+      const boards: BoardEntry[] = files.map((file) =>
+        'board' in file
+          ? {
+              state: 'readable',
+              path: file.path,
+              id: file.board.id,
+              title: file.board.title,
+            }
+          : {
+              state: 'unreadable',
+              path: file.path,
+              kind: file.unreadable.kind,
+              error: file.unreadable.error,
+            },
+      );
+      const truncated = false;
+      const version = mockBoardListVersion(boards, truncated);
+      const etag = `"${version}"`;
+      if (matchesTag(request.headers.get('If-None-Match'), version)) {
+        return new HttpResponse(null, { status: 304, headers: { ETag: etag } });
+      }
+      const body: BoardListResponse = { boards, truncated, version };
+      return HttpResponse.json(body, { headers: { ETag: etag } });
     }),
 
     http.get('*/api/sessions/:id/board', ({ params, request }) => {
@@ -125,7 +132,7 @@ export function boardHandlers({
       }
       const revision = mockBoardRevision(file.board);
       const etag = `"${revision}"`;
-      if (matchesRevision(request.headers.get('If-None-Match'), revision)) {
+      if (matchesTag(request.headers.get('If-None-Match'), revision)) {
         return new HttpResponse(null, { status: 304, headers: { ETag: etag } });
       }
       const body: BoardResponse = { board: file.board, revision };

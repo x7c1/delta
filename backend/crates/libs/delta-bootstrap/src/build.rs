@@ -72,6 +72,15 @@ pub(crate) mod testing;
 /// The clone died with that process and nothing resumes it on its own;
 /// starting the session again does. Its sends are kept.
 ///
+/// Boot-time sweep of unseen boards: what the store keeps by a board's id
+/// (its comment threads, kept layout, recorded changes and the sessions' read
+/// positions in them) is removed here for every board id not listed or
+/// opened for [`UNSEEN_BOARD_RETENTION_DAYS`], and how many were removed is
+/// logged. Deleting a board's file removes none of it, since the same board
+/// may still exist on another branch or worktree. A failure is logged and
+/// does not stop the start: nothing depends on the sweep, and the next start
+/// sweeps again.
+///
 /// Host requirements: `tmux` must be resolvable before anything else is wired.
 /// See `ensure_tmux_available` for why that is checked here rather than
 /// left to the first launch. The probe searches the `PATH` the spawns run with
@@ -86,6 +95,7 @@ pub(crate) mod testing;
 ///
 /// [`SendStore::restore_all_dispatched`]: delta_usecase::SendStore::restore_all_dispatched
 /// [`launch_option_catalog`]: crate::launch_option_catalog()
+/// [`UNSEEN_BOARD_RETENTION_DAYS`]: delta_usecase::UNSEEN_BOARD_RETENTION_DAYS
 pub async fn build(config: &Config, comms_log: Arc<dyn CommsLogSink>) -> Result<AppInteractor> {
     // Real PATH probe. Constructing it touches no filesystem; the first probe
     // per binary does, then memoises. Built here, ahead of the store, because
@@ -105,6 +115,7 @@ pub async fn build(config: &Config, comms_log: Arc<dyn CommsLogSink>) -> Result<
              they await an explicit release or cancel from the UI"
         );
     }
+    forget_unseen_boards(&store).await;
     let transcript = JsonlTranscript::new();
     let tmux = Tmux::new(
         config.tmux_socket.clone(),
@@ -169,6 +180,25 @@ pub async fn build(config: &Config, comms_log: Arc<dyn CommsLogSink>) -> Result<
         .await
         .map_err(Error::InterruptedPreparations)?;
     Ok(interactor)
+}
+
+/// The boot-time sweep of unseen boards (see [`build`]).
+async fn forget_unseen_boards(store: &SqliteStore) {
+    use delta_usecase::{SeenBoardStore, UNSEEN_BOARD_RETENTION_DAYS};
+    match store
+        .forget_unseen_boards(UNSEEN_BOARD_RETENTION_DAYS)
+        .await
+    {
+        Ok(removed) => tracing::info!(
+            removed,
+            unseen_days = UNSEEN_BOARD_RETENTION_DAYS,
+            "removed the kept data of the boards not seen for the retention period"
+        ),
+        Err(err) => tracing::error!(
+            error = %delta_usecase::with_causes(&err),
+            "could not remove the kept data of the boards not seen for the retention period"
+        ),
+    }
 }
 
 #[cfg(test)]

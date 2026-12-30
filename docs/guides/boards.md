@@ -103,8 +103,10 @@ Only the file goes. What Delta keeps of the board in its own database, by the
 board's id — its comment threads, its layout, the changes recorded for the
 agent and what the agent has read of them — stays, because the same board can
 still live in another worktree or branch. Restoring the file, with git say,
-brings its threads and layout back. A deletion is not one of your edits, so
-it is not in the undo history.
+brings its threads and layout back. Delta removes them only once no board with
+that id has been listed or opened for 90 days, when it next starts
+([What is kept by a board's id](api/boards.md#what-is-kept-by-a-boards-id)).
+A deletion is not one of your edits, so it is not in the undo history.
 
 ## Reading the board
 
@@ -505,5 +507,8 @@ pane lays it out with the change and lines it up with the kept layout.
 
 A change made outside Delta — your editor, `git checkout`, a pull — appears
 within a few seconds while the pane is open, and when you come back to the
-window. Delta does not watch your files; the pane checks the board it shows,
-and an unchanged board costs almost nothing to check.
+window. Delta does not watch your files; the pane checks the board it shows
+and the list of the session's boards, so a board created, renamed or deleted
+outside Delta shows in the tabs within the same few seconds. An unchanged
+board, and an unchanged list, costs almost nothing to check: the server
+answers that it has not changed and sends nothing back.

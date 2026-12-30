@@ -181,7 +181,9 @@ the rule:
 
 A client may still revalidate a response it holds itself: the page sends the
 revision of the board it holds in memory, and an unchanged board is a `304`
-([`GET /api/sessions/{id}/board`](boards.md#get-apisessionsidboard)).
+([`GET /api/sessions/{id}/board`](boards.md#get-apisessionsidboard)); and
+the version of the board listing it holds, and an unchanged listing is a
+`304` ([`GET /api/sessions/{id}/boards`](boards.md#get-apisessionsidboards)).
 
 The built frontend's files are not part of the API and
 [are cached by their own rules](#the-built-frontend-embed-web).

@@ -36,13 +36,27 @@ const JSON_POST = { method: 'POST', headers: { 'Content-Type': 'application/json
 export class BoardEndpoints extends SendEndpoints {
   /**
    * `GET /api/sessions/{id}/boards` — the board files under the session's
-   * working directory, sorted by path. A file that is not a readable board is
-   * listed with why rather than failing the list.
+   * working directory, sorted by path, with the listing's version. A file that
+   * is not a readable board is listed with why rather than failing the list.
+   * Given the version the caller holds, the request revalidates it with
+   * `If-None-Match`, and `null` means the server answered `304`: the held
+   * listing is still current.
    */
-  getSessionBoards(sessionId: SessionId): Promise<BoardListResponse> {
-    return this.request<BoardListResponse>(
+  async getSessionBoards(
+    sessionId: SessionId,
+    heldVersion: string | null = null,
+  ): Promise<BoardListResponse | null> {
+    const response = await this.send(
       `/api/sessions/${encodeURIComponent(sessionId)}/boards`,
+      heldVersion === null
+        ? undefined
+        : { headers: { 'If-None-Match': `"${heldVersion}"` } },
+      { allowNotModified: heldVersion !== null },
     );
+    if (response.status === 304) {
+      return null;
+    }
+    return (await response.json()) as BoardListResponse;
   }
 
   /**

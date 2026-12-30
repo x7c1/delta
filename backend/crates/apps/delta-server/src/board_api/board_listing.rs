@@ -4,12 +4,13 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
-use delta_wire::board_api::{WireBoardEntry, WireBoardListResponse};
+use delta_wire::board_api::WireBoardEntry;
 
 use super::board_path::BOARD_FILE_SUFFIX;
 use super::board_presence::BoardPresence;
 use super::board_target::locate;
 use super::read_problem::ReadProblem;
+use super::walked_boards::WalkedBoards;
 use super::{BoardApiError, BoardPath, PathRule};
 
 /// How many directory entries a listing reads before it stops, so a huge tree
@@ -28,7 +29,7 @@ const SKIPPED_DIRECTORIES: &[&str] = &["node_modules", "target"];
 /// and stops after [`MAX_LISTED_ENTRIES`] directory entries, saying so in
 /// `truncated`. A subdirectory that cannot be read is skipped with a warning;
 /// only `root` itself failing fails the listing.
-pub(super) fn list(root: &Path) -> Result<WireBoardListResponse, BoardApiError> {
+pub(super) fn list(root: &Path) -> Result<WalkedBoards, BoardApiError> {
     let mut boards = Vec::new();
     let mut seen = 0;
     let mut truncated = false;
@@ -90,7 +91,7 @@ pub(super) fn list(root: &Path) -> Result<WireBoardListResponse, BoardApiError> 
         }
     }
     boards.sort_by(|a, b| entry_path(a).cmp(entry_path(b)));
-    Ok(WireBoardListResponse { boards, truncated })
+    Ok(WalkedBoards { boards, truncated })
 }
 
 /// Add to `listing` the boards Delta created below `root` (`recorded`, paths
@@ -108,7 +109,7 @@ pub(super) fn list(root: &Path) -> Result<WireBoardListResponse, BoardApiError> 
 /// [`MAX_LISTED_ENTRIES`] nor toward `truncated`.
 pub(super) fn add_recorded(
     root: &Path,
-    listing: &mut WireBoardListResponse,
+    listing: &mut WalkedBoards,
     recorded: Vec<String>,
 ) -> Vec<String> {
     let walked: HashSet<String> = listing

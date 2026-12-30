@@ -53,6 +53,7 @@ mod tests {
                 },
             ],
             truncated: true,
+            version: "v1".into(),
         };
         assert_eq!(
             listing_text(&listing, &workspace),
@@ -63,6 +64,7 @@ mod tests {
         let empty = WireBoardListResponse {
             boards: vec![],
             truncated: false,
+            version: "v2".into(),
         };
         assert_eq!(listing_text(&empty, &workspace), "no boards\n");
     }

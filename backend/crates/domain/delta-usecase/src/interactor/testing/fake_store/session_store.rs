@@ -22,8 +22,8 @@ use crate::ports::{
     CloneRootStore, CommentThreadRead, CommentThreadStore, CommentThreadSummary, CreatedBoardStore,
     LaunchOptionStore, MessageStore, NewComment, NewSession, PermissionStore, PreparingSession,
     PromptTemplateStore, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
-    RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageRow, SessionRecordStore,
-    SpawningSession, SubagentLaunchStore, ThreadStore,
+    RunningSubagentLaunch, SeenBoardStore, SendStore, SessionHistoryStore, SessionPageRow,
+    SessionRecordStore, SpawningSession, SubagentLaunchStore, ThreadStore,
 };
 use crate::SessionPageCursor;
 
@@ -612,5 +612,16 @@ impl CreatedBoardStore for FakeStore {
 
     async fn forget_created_board(&self, workdir: &str, path: &str) -> Result<()> {
         self.forget_created_board(workdir, path).await
+    }
+}
+
+#[async_trait]
+impl SeenBoardStore for FakeStore {
+    async fn mark_boards_seen(&self, board_ids: &[BoardId]) -> Result<()> {
+        self.mark_boards_seen(board_ids).await
+    }
+
+    async fn forget_unseen_boards(&self, unseen_days: i64) -> Result<u64> {
+        self.forget_unseen_boards(unseen_days).await
     }
 }

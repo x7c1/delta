@@ -14,6 +14,7 @@ mod permissions;
 mod prompt_templates;
 mod remembered_panes;
 mod schema;
+mod seen_boards;
 mod sends;
 mod sessions;
 mod subagents;

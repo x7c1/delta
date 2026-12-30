@@ -22,6 +22,7 @@ async function answerBoard(page: Page, body: unknown): Promise<void> {
   const list: BoardListResponse = {
     boards: [{ state: 'readable', path: BOARD, id: 'b-1', title: 'Broken' }],
     truncated: false,
+    version: 'v1',
   };
   await page.route('**/api/sessions/*/boards', (route) => route.fulfill({ json: list }));
   await page.route('**/api/sessions/*/board?*', (route) => route.fulfill({ json: body }));

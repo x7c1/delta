@@ -74,6 +74,7 @@
 mod board_change;
 mod board_comment;
 mod board_layout;
+mod board_seen;
 mod clone_root;
 mod created_board;
 mod launch_option;
@@ -111,7 +112,7 @@ use crate::error::{Error, Result};
 /// Bump this in the same change that appends a step, and never on its own —
 /// `validate` fails the build's test suite if the two disagree in either
 /// direction.
-pub const SCHEMA_VERSION: u32 = 20;
+pub const SCHEMA_VERSION: u32 = 21;
 
 /// Every subject's steps, in the order the registry lays them out within a
 /// version. Table-creating subjects come before the subjects that reference
@@ -131,6 +132,7 @@ const SUBJECTS: &[&[Step]] = &[
     board_change::STEPS,
     board_comment::STEPS,
     created_board::STEPS,
+    board_seen::STEPS,
 ];
 
 /// The whole ladder, flattened and ordered by [`Step::to_version`].

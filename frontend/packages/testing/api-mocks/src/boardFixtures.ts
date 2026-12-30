@@ -1,4 +1,4 @@
-import type { Board, Comment, CommentTargetRef } from '@delta/wire-gen';
+import type { Board, BoardEntry, Comment, CommentTargetRef } from '@delta/wire-gen';
 
 /**
  * One board file in a mock session's working directory: a board the server
@@ -24,13 +24,11 @@ export interface MockCommentThread {
 }
 
 /**
- * The revision the mock reports for a board: a digest of its content, so it
- * changes exactly when the board does, like the server's SHA-256 of the file.
- * FNV-1a, run from two offsets for sixteen hex digits — the value is opaque to
- * every reader, so any stable digest will do.
+ * A digest of `text`, standing in for the server's SHA-256: FNV-1a, run from
+ * two offsets for sixteen hex digits — the value is opaque to every reader,
+ * so any stable digest will do.
  */
-export function mockBoardRevision(board: Board): string {
-  const text = JSON.stringify(board);
+function mockDigest(text: string): string {
   const fnv = (offset: number) => {
     let hash = offset;
     for (let index = 0; index < text.length; index += 1) {
@@ -40,6 +38,23 @@ export function mockBoardRevision(board: Board): string {
     return hash.toString(16).padStart(8, '0');
   };
   return `${fnv(0x811c9dc5)}${fnv(0x01234567)}`;
+}
+
+/**
+ * The revision the mock reports for a board: a digest of its content, so it
+ * changes exactly when the board does, like the server's SHA-256 of the file.
+ */
+export function mockBoardRevision(board: Board): string {
+  return mockDigest(JSON.stringify(board));
+}
+
+/**
+ * The version the mock reports for a board listing: a digest of its entries
+ * and `truncated`, so it changes exactly when what the listing says does,
+ * like the server's.
+ */
+export function mockBoardListVersion(boards: BoardEntry[], truncated: boolean): string {
+  return mockDigest(JSON.stringify([boards, truncated]));
 }
 
 /**
