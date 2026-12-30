@@ -20,10 +20,11 @@ interface TranscriptTailCardsProps {
   /** Whether the focused session's provider accepts a session-scoped allow. */
   providerHasAllowForSession?: boolean;
   /**
-   * Called once a new card has been laid out, so the pane brings it into view
-   * (see `useStickToBottom`'s `revealTail`).
+   * Called once a new card has been laid out, with that card's element (the
+   * first of them, when several arrive together), so the pane brings it into
+   * view (see `useStickToBottom`'s `revealTail`).
    */
-  onAppear?: () => void;
+  onAppear?: (card: HTMLElement | null) => void;
   /**
    * Called when a card shown already changes size, so the pane keeps following
    * the tail (see `useStickToBottom`'s `restick`).
@@ -181,13 +182,19 @@ export function TranscriptTailCards({
     threadId: Thread['id'] | null | undefined;
     requests: string[];
   }>({ threadId: undefined, requests: [] });
-  const arrivalRef = useRef(false);
+  // The position among the shown cards of the first one that arrived, or
+  // `null` when the last change brought no arrival. The block's children are
+  // the shown cards in `shownRequests` order, so the position finds the card's
+  // element.
+  const arrivalRef = useRef<number | null>(null);
   useEffect(() => {
     const requests = cardsKey === '' ? [] : cardsKey.split(' ');
     const prev = shownRef.current;
-    arrivalRef.current =
-      prev.threadId === threadId &&
-      requests.some((id) => !prev.requests.includes(id));
+    const arrived =
+      prev.threadId === threadId
+        ? requests.findIndex((id) => !prev.requests.includes(id))
+        : -1;
+    arrivalRef.current = arrived === -1 ? null : arrived;
     shownRef.current = { threadId, requests };
   }, [cardsKey, threadId]);
   const [block, setBlock] = useState<HTMLDivElement | null>(null);
@@ -200,9 +207,13 @@ export function TranscriptTailCards({
       return;
     }
     const observer = new ResizeObserver(() => {
-      if (arrivalRef.current) {
-        arrivalRef.current = false;
-        callbacksRef.current.onAppear?.();
+      const arrived = arrivalRef.current;
+      if (arrived !== null) {
+        arrivalRef.current = null;
+        const card = block.children.item(arrived);
+        callbacksRef.current.onAppear?.(
+          card instanceof HTMLElement ? card : null,
+        );
         return;
       }
       callbacksRef.current.onResize?.();

@@ -28,13 +28,15 @@ async fn compact_summary_redispatches_stuck_dispatched() {
 
     // Claude writes the compaction summary line; the background tail ingests
     // it. The pure attribution fold classifies it as `Role::CompactSummary`
-    // and emits `Effect::AutoCompactFinished`; the sync interactor turns the
-    // effect into a re-type via the existing `TmuxDriver::send_line` path.
+    // and emits `Effect::AutoCompactFinished`; the sync interactor schedules a
+    // re-type, which the echo-deadline sweep types through the existing
+    // `TmuxDriver::send_line` path once no queue record arrived in the wait.
     ix.transcript_fake().push(compact_summary_line(
         "cs-1",
         "<summary>of the previous conversation</summary>",
     ));
     let (_groups, _events) = ix.poll_transcript(TICK_BOUND).await;
+    ix.sweep_after_queued_send_record_wait().await;
 
     let sent = ix.tmux_fake().sent.lock().unwrap().clone();
     assert_eq!(
@@ -79,6 +81,7 @@ async fn compact_summary_redispatch_is_debounced_against_hook() {
     ix.on_session_start(session_start(session.as_str(), "compact"))
         .await
         .unwrap();
+    ix.sweep_after_queued_send_record_wait().await;
     assert_eq!(
         ix.tmux_fake().sent.lock().unwrap().len(),
         baseline + 1,
@@ -92,6 +95,7 @@ async fn compact_summary_redispatch_is_debounced_against_hook() {
         "<summary>of the previous conversation</summary>",
     ));
     ix.poll_transcript(TICK_BOUND).await;
+    ix.sweep_after_queued_send_record_wait().await;
     assert_eq!(
         ix.tmux_fake().sent.lock().unwrap().len(),
         baseline + 1,

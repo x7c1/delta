@@ -30,13 +30,21 @@ async fn session_start_compact_redispatches_stuck_dispatched() {
     );
 
     // Auto-`/compact` finishes: the `SessionStart(source=compact)` hook fires.
-    // The handler re-types the stuck send (status stays `Dispatched`).
+    // The handler schedules the re-type, decided once Claude Code has had
+    // time to record that it queued the send; it never does here, so the
+    // stuck send is re-typed then (status stays `Dispatched`).
     let events = ix
         .on_session_start(session_start(session.as_str(), "compact"))
         .await
         .unwrap();
 
     assert!(events.is_empty(), "compact emits no SessionEvents");
+    assert_eq!(
+        ix.tmux_fake().sent.lock().unwrap().len(),
+        1,
+        "nothing is re-typed before the wait for a queue record is over"
+    );
+    ix.sweep_after_queued_send_record_wait().await;
     let sent = ix.tmux_fake().sent.lock().unwrap().clone();
     assert_eq!(
         sent.len(),
@@ -98,6 +106,7 @@ async fn session_start_compact_redispatches_only_the_awaited_send() {
         .on_session_start(session_start(session.as_str(), "compact"))
         .await
         .unwrap();
+    ix.sweep_after_queued_send_record_wait().await;
 
     let sent = ix.tmux_fake().sent.lock().unwrap().clone();
     assert_eq!(
@@ -144,6 +153,7 @@ async fn session_start_compact_redispatch_is_debounced() {
     ix.on_session_start(session_start(session.as_str(), "compact"))
         .await
         .unwrap();
+    ix.sweep_after_queued_send_record_wait().await;
     assert_eq!(
         ix.tmux_fake().sent.lock().unwrap().len(),
         baseline + 1,
@@ -155,6 +165,7 @@ async fn session_start_compact_redispatch_is_debounced() {
     ix.on_session_start(session_start(session.as_str(), "compact"))
         .await
         .unwrap();
+    ix.sweep_after_queued_send_record_wait().await;
     assert_eq!(
         ix.tmux_fake().sent.lock().unwrap().len(),
         baseline + 1,

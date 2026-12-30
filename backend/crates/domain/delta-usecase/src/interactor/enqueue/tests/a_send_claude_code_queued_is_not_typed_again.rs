@@ -3,12 +3,16 @@
 //! by itself afterwards. Delta used to type it again when the compaction
 //! finished, and the second copy — with no send left to claim it — landed on
 //! `main` together with the reply, wherever the user had been talking.
+//!
+//! The record can land a moment after the compaction's signal, so the decision
+//! waits [`QUEUED_SEND_RECORD_WAIT`] for it, measured on the clock the
+//! echo-deadline sweep is given.
 
 use std::time::{Duration, Instant};
 
 use delta_model::{MessageUuid, Role, Send, SendStatus, SessionId};
 
-use crate::interactor::session_actor::runtime::ECHO_DEADLINE;
+use crate::interactor::session_actor::runtime::{ECHO_DEADLINE, QUEUED_SEND_RECORD_WAIT};
 use crate::interactor::testing::*;
 use crate::ports::{PromptQueueChange, TranscriptMessage};
 use crate::turn::TurnState;
@@ -62,6 +66,7 @@ async fn a_queued_send_stays_on_its_thread_after_a_compaction() {
     ix.on_session_start(session_start("sess-1", "compact"))
         .await
         .unwrap();
+    ix.sweep_after_queued_send_record_wait().await;
     assert_eq!(typed(&ix), 1, "Claude Code holds the prompt already");
 
     // Claude Code submits it by itself, and answers.
@@ -76,6 +81,76 @@ async fn a_queued_send_stays_on_its_thread_after_a_compaction() {
     let (batch, _) = ix.poll_transcript(TICK_BOUND).await;
     let threads: Vec<_> = batch.iter().flatten().map(|m| m.thread_id).collect();
     assert_eq!(threads, [send.thread_id, send.thread_id]);
+}
+
+/// Claude Code writes the queue record about 0.4 seconds after the keystrokes,
+/// so a compaction ending inside that gap signals before the record exists.
+/// The decision waits for it: the clock below is the one the sweep is given.
+#[tokio::test]
+async fn a_queue_record_written_after_the_compaction_ends_is_waited_for() {
+    let ix = interactor();
+    branch_send(&ix).await;
+
+    ix.on_session_start(session_start("sess-1", "compact"))
+        .await
+        .unwrap();
+    let ended = Instant::now();
+    ix.sweep_echo_deadlines(ended, TICK_BOUND).await;
+    assert_eq!(typed(&ix), 1, "nothing is decided before the wait is over");
+
+    // The record lands within the wait, before the tail has reached it.
+    ix.transcript_fake()
+        .push_prompt_queue(typed_prompt_queued());
+    ix.sweep_echo_deadlines(ended + QUEUED_SEND_RECORD_WAIT, TICK_BOUND)
+        .await;
+
+    assert_eq!(
+        typed(&ix),
+        1,
+        "Claude Code submits the queued prompt itself"
+    );
+}
+
+/// A prompt the compaction really swallowed leaves no record, and is typed
+/// again once the wait for one is over — not before.
+#[tokio::test]
+async fn a_send_with_no_queue_record_is_typed_again_once_the_wait_ends() {
+    let ix = interactor();
+    branch_send(&ix).await;
+
+    ix.on_session_start(session_start("sess-1", "compact"))
+        .await
+        .unwrap();
+    let ended = Instant::now();
+    ix.sweep_echo_deadlines(ended + QUEUED_SEND_RECORD_WAIT / 2, TICK_BOUND)
+        .await;
+    assert_eq!(typed(&ix), 1, "still waiting for a record");
+
+    ix.sweep_echo_deadlines(ended + QUEUED_SEND_RECORD_WAIT, TICK_BOUND)
+        .await;
+    assert_eq!(typed(&ix), 2, "no record came, so the send is typed again");
+
+    // Decided once: later sweeps do not type it a third time.
+    ix.sweep_echo_deadlines(ended + 2 * QUEUED_SEND_RECORD_WAIT, TICK_BOUND)
+        .await;
+    assert_eq!(typed(&ix), 2);
+}
+
+/// An echo heard during the wait means the send was delivered after all.
+#[tokio::test]
+async fn a_send_echoed_during_the_wait_is_not_typed_again() {
+    let ix = interactor();
+    branch_send(&ix).await;
+
+    ix.on_session_start(session_start("sess-1", "compact"))
+        .await
+        .unwrap();
+    ix.on_user_prompt_submit(submit("the question"))
+        .await
+        .unwrap();
+    ix.sweep_after_queued_send_record_wait().await;
+
+    assert_eq!(typed(&ix), 1);
 }
 
 /// The summary line reaches Delta in the same batch as the queue's lines, with
@@ -111,6 +186,7 @@ async fn a_queued_task_notification_does_not_hold_back_the_recovery() {
     ix.on_session_start(session_start("sess-1", "compact"))
         .await
         .unwrap();
+    ix.sweep_after_queued_send_record_wait().await;
 
     assert_eq!(typed(&ix), 2);
 }
