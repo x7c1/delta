@@ -24,6 +24,7 @@ use super::{new_session, spawning_session};
 use crate::migrations::{migrate, Step, UNDO_HELD_AT_RENAME};
 use crate::SCHEMA_VERSION;
 
+mod board_seen_seeding;
 mod session_awaited_repository;
 mod session_pane_columns;
 mod subagent_launch_columns;
@@ -271,6 +272,10 @@ async fn a_session_written_before_a_later_step_stays_a_claude_row() {
 /// duplicate column, a table that already exists).
 fn downgrade_sql(version: u32) -> String {
     let mut sql = String::new();
+    // v21 added when each board id was last seen.
+    if version < 21 {
+        sql.push_str("DROP TABLE board_seen;\n");
+    }
     // v20 added the repository a preparing session waits for.
     if version < 20 {
         sql.push_str("ALTER TABLE session DROP COLUMN awaited_repository;\n");

@@ -15,6 +15,7 @@ use crate::state::AppState;
 use super::board_query::BoardQuery;
 use super::board_target::read_existing;
 use super::comment_threads::shown_threads;
+use super::seen_boards::note_seen;
 use super::session_root::token_session_root;
 use super::{run_blocking, BoardApiError, BoardPath};
 
@@ -22,6 +23,7 @@ use super::{run_blocking, BoardApiError, BoardPath};
 /// many operations a person made on it since the session last read its
 /// changes (`GET /board/board/changes`), and how many of its comment threads
 /// await the agent's reply. Counting does not move the session's cursor.
+/// The board's id is recorded as seen.
 pub(crate) async fn get_board(
     State(state): State<AppState>,
     Extension(session): Extension<BoardSession>,
@@ -30,6 +32,7 @@ pub(crate) async fn get_board(
     let root = token_session_root(&state, &session).await?;
     let (board, revision) = read_board_model_in(root, &query.path).await?;
     let board_id = board.id.clone();
+    note_seen(&state, std::slice::from_ref(&board_id)).await;
     let unread = state
         .interactor()
         .store()
@@ -52,24 +55,9 @@ pub(crate) async fn get_board(
     }))
 }
 
-/// The board at `raw_path` below the working directory `root`, with its
-/// revision, shared by the agent's and the browser's read.
-pub(super) async fn read_board_in(
-    root: PathBuf,
-    raw_path: &str,
-) -> Result<WireBoardResponse, BoardApiError> {
-    let (board, revision) = read_board_model_in(root, raw_path).await?;
-    Ok(WireBoardResponse {
-        board: WireBoard::from(&board),
-        revision,
-        unread_changes: None,
-        awaiting_replies: None,
-    })
-}
-
 /// The board at `raw_path` below the working directory `root` as the model
-/// has it, with its revision; also what finds a board's id for its history
-/// and its comment threads.
+/// has it, with its revision, shared by the agent's and the browser's read;
+/// also what finds a board's id for its history and its comment threads.
 ///
 /// Takes no lock: a write replaces the file atomically, so this reads the
 /// board before or after a concurrent change, never half of one.

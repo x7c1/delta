@@ -21,8 +21,8 @@ use delta_usecase::{
     CloneRootStore, CommentThreadRead, CommentThreadStore, CommentThreadSummary, CreatedBoardStore,
     LaunchOptionStore, MessageStore, NewComment, NewSession, PermissionStore, PreparingSession,
     PromptTemplateStore, RecentWorkdir, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
-    RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageCursor, SessionPageRow,
-    SessionRecordStore, SpawningSession, SubagentLaunchStore, ThreadStore,
+    RunningSubagentLaunch, SeenBoardStore, SendStore, SessionHistoryStore, SessionPageCursor,
+    SessionPageRow, SessionRecordStore, SpawningSession, SubagentLaunchStore, ThreadStore,
 };
 
 use super::SqliteStore;
@@ -764,5 +764,22 @@ impl CreatedBoardStore for SqliteStore {
         path: &str,
     ) -> std::result::Result<(), delta_usecase::Error> {
         self.forget_created_board(workdir, path).await
+    }
+}
+
+#[async_trait]
+impl SeenBoardStore for SqliteStore {
+    async fn mark_boards_seen(
+        &self,
+        board_ids: &[BoardId],
+    ) -> std::result::Result<(), delta_usecase::Error> {
+        self.mark_boards_seen(board_ids).await
+    }
+
+    async fn forget_unseen_boards(
+        &self,
+        unseen_days: i64,
+    ) -> std::result::Result<u64, delta_usecase::Error> {
+        self.forget_unseen_boards(unseen_days).await
     }
 }

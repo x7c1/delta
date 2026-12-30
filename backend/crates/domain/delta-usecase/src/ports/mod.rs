@@ -84,9 +84,9 @@ pub use session_store::{
     CommentThreadRead, CommentThreadStore, CommentThreadSummary, CreatedBoardStore,
     LaunchOptionStore, MessageStore, NewComment, PermissionStore, PromptTemplateStore,
     RecentWorkdir, RecordedBoardChange, RememberedPaneStore, RepositoryCloneRow,
-    RunningSubagentLaunch, SendStore, SessionHistoryStore, SessionPageRow, SessionRecordStore,
-    SessionStore, StoredComment, SubagentLaunchStore, ThreadStore, FIRST_READ_BOARD_CHANGES,
-    KEPT_BOARD_CHANGES,
+    RunningSubagentLaunch, SeenBoardStore, SendStore, SessionHistoryStore, SessionPageRow,
+    SessionRecordStore, SessionStore, StoredComment, SubagentLaunchStore, ThreadStore,
+    FIRST_READ_BOARD_CHANGES, KEPT_BOARD_CHANGES, UNSEEN_BOARD_RETENTION_DAYS,
 };
 mod spawning_session;
 pub use spawning_session::SpawningSession;

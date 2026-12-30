@@ -107,6 +107,12 @@ listing does not walk (a hidden directory such as `.tmp/`); those boards
 stay on disk and still open by path, and boards in walked directories are
 listed as before.
 
+When each board id was last seen (`board_seen`, one row per board id) exists
+only in the overlay as well. A reset loses it along with the board data it
+dates, so nothing is left for it to expire; the step that added it counts the
+board data already there as seen when it ran, so that data is kept for the
+whole period from the upgrade.
+
 ### Operational safety net: the startup gate
 
 A monotonically incremented `SCHEMA_VERSION` constant lives in the

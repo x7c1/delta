@@ -22,7 +22,11 @@
 //! A board file is deleted (`DELETE /board/board`, and the browser's
 //! `DELETE /api/sessions/{id}/board`) under the same lock, and announced on
 //! `/ws` as `board_deleted`; only the file goes, never what the store keeps
-//! by the board's id.
+//! by the board's id. That is kept while the board is still seen somewhere:
+//! a listing records the ids of the boards it lists as seen, and a read of a
+//! board (`GET /board/board`, `GET /api/sessions/{id}/board`) its id, and the
+//! server's start removes what is kept by the ids no one has seen for
+//! `delta_usecase::UNSEEN_BOARD_RETENTION_DAYS`.
 //!
 //! A change holds the board file's lock ([`BoardLocks`]) across its read,
 //! apply and write, so two callers changing one board at once lose neither
@@ -69,6 +73,7 @@ mod create_board;
 pub(crate) use create_board::create_board;
 mod delete_board;
 pub(crate) use delete_board::{delete_board, delete_session_board};
+mod entity_tag;
 mod get_board;
 pub(crate) use get_board::get_board;
 mod get_board_changes;
@@ -93,10 +98,12 @@ pub(crate) use session_comment_threads::{
     get_session_comment_thread, list_session_comment_threads, mark_session_comment_thread_read,
     reply_to_session_comment_thread, start_session_comment_thread,
 };
+mod seen_boards;
 mod session_root;
 mod start_comment_thread;
 pub(crate) use start_comment_thread::start_comment_thread;
 mod uuid_id_mint;
+mod walked_boards;
 
 /// Runs `work` on the blocking pool, where filesystem calls belong.
 async fn run_blocking<T, F>(work: F) -> Result<T, BoardApiError>
