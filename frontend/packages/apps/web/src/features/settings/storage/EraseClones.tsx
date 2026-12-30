@@ -7,8 +7,8 @@ import { errorMessage } from './StorageParts';
 /**
  * The Erase everything preview's account of Delta's own clones of
  * repositories, under its home (`<home>/repos/<owner>/<repo>`): the ones
- * erasing removes, by repository, the ones worktrees are still made from, and
- * the ones it keeps because they hold work, with why. All come from
+ * erasing removes, by repository, the ones worktrees that stay are still made
+ * from, and the ones it keeps because they hold work, with why. All come from
  * `GET /api/storage/delta-clones`, which reads the clones the erase itself
  * considers and asks git about each as the erase does. `active` gates the
  * fetch to while the category is shown.
@@ -50,10 +50,9 @@ export function EraseClones({ active }: { active: boolean }) {
     );
   }
   const removed = clones.filter((clone) => clone.kept_reason === null);
-  // Asked now, a clone a session's worktree is made from answers
-  // `worktree_left`, yet the erase removes that worktree first when it is
-  // clean and only then asks the clone again. So such a clone is neither
-  // promised to stay nor to go: it is said to follow its worktrees.
+  // The server leaves out the clean worktrees the erase removes first, so
+  // `worktree_left` means a worktree that stays (a dirty one, say) is still
+  // made from the clone, and the clone stays with it.
   const withWorktrees = clones.filter(
     (clone) => clone.kept_reason === 'worktree_left',
   );
@@ -91,9 +90,8 @@ export function EraseClones({ active }: { active: boolean }) {
       {withWorktrees.length > 0 && (
         <div data-testid="storage-erase-clones-with-worktrees">
           <p>
-            These clones of repositories have worktrees made from them. Each
-            stays while one of those worktrees does, and is removed with them
-            otherwise, unless it holds work of its own:
+            These clones of repositories have worktrees made from them that
+            will stay. Each stays while one of those worktrees does:
           </p>
           <ul className="flex flex-col gap-0.5">
             {withWorktrees.map((clone) => (

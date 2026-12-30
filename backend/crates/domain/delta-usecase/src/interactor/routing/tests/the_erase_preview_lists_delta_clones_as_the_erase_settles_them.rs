@@ -2,16 +2,7 @@ use crate::interactor::testing::*;
 use crate::ports::CloneWork;
 use crate::{DeltaHomeClone, KeepReason};
 
-/// Create a clone at `<home>/repos/<owner>/<repo>`, returning its resolved
-/// path.
-fn make_clone(home: &std::path::Path, owner: &str, repo: &str) -> String {
-    let path = home.join("repos").join(owner).join(repo);
-    std::fs::create_dir_all(path.join(".git")).unwrap();
-    std::fs::canonicalize(&path)
-        .unwrap()
-        .to_string_lossy()
-        .into_owned()
-}
+use super::support::make_clone;
 
 /// The preview before erasing everything lists every clone under Delta's
 /// home, as the erase finds them: the ones that hold no work as removed, the

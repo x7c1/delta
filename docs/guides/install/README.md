@@ -349,10 +349,11 @@ unmerged branch, a branch Delta did not create, and a clone of Delta's that
 holds work are kept. Before you confirm,
 the Erase block lists the worktrees that will stay and the branches of those
 worktrees that will stay, each with the reason, and Delta's own clones under
-`~/.delta/repos/`: the ones it will remove, the ones that will stay because
-they hold work, with the reason, and the ones worktrees are still made from,
-each of which is removed with those worktrees, or stays while one of them
-does; afterwards a browser is left showing what was kept, with the reason.
+`~/.delta/repos/`: the ones it will remove (a clone whose only worktrees are
+clean ones it removes first is among them, unless it holds work of its own),
+the ones that will stay because they hold work, with the reason, and the ones
+that will stay because a worktree that stays is still made from them;
+afterwards a browser is left showing what was kept, with the reason.
 The desktop app closes its window, lists what was kept in a message dialog,
 and quits when you dismiss it. As it quits it removes its own files too — the
 [webview storage](#where-the-app-keeps-its-data) and every other directory it

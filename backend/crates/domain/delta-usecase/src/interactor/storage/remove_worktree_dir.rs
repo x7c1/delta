@@ -2,9 +2,14 @@
 
 use crate::error::{Error, Result};
 use crate::interactor::InteractorCore;
-use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace, WorktreeRemoval};
+use crate::ports::{
+    GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace, WorktreeInspection,
+    WorktreeRemoval,
+};
 
 use super::is_directly_under;
+
+mod worktrees_removed_without_force;
 
 impl<T, X, S, W, G> InteractorCore<T, X, S, W, G>
 where
@@ -43,11 +48,14 @@ where
         if self.store.cwd_exists(path).await? {
             return Err(Error::WorktreeInUse(path.to_owned()));
         }
-        let repo_root = match self.git_worktree.inspect_worktree(path).await? {
+        let inspection = self.git_worktree.inspect_worktree(path).await?;
+        if !force {
+            if let Some(refusal) = refusal_without_force(path, inspection.as_ref()) {
+                return Err(refusal);
+            }
+        }
+        let repo_root = match inspection {
             Some(inspection) => {
-                if inspection.dirty && !force {
-                    return Err(Error::WorktreeDirty(path.to_owned()));
-                }
                 self.remove_registered_worktree(
                     &inspection.repo_root,
                     path,
@@ -58,9 +66,6 @@ where
                 Some(inspection.repo_root)
             }
             None => {
-                if !force {
-                    return Err(Error::WorktreeNotRegistered(path.to_owned()));
-                }
                 self.workspace.remove_dir_tree(path).await?;
                 None
             }
@@ -110,5 +115,19 @@ where
         self.git_worktree
             .force_remove_worktree(repo_root, path)
             .await
+    }
+}
+
+/// Why removing the directory `path` under the worktree base without `force`
+/// refuses it, from what git found there (`inspection`; `None` when git does
+/// not know it as a worktree), or `None` when it goes: the rule
+/// [`InteractorCore::remove_worktree_dir`] applies, and with it erasing
+/// everything, and what [`InteractorCore::worktrees_removed_without_force`]
+/// predicts by.
+fn refusal_without_force(path: &str, inspection: Option<&WorktreeInspection>) -> Option<Error> {
+    match inspection {
+        Some(inspection) if inspection.dirty => Some(Error::WorktreeDirty(path.to_owned())),
+        Some(_) => None,
+        None => Some(Error::WorktreeNotRegistered(path.to_owned())),
     }
 }
