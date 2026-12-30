@@ -8,11 +8,12 @@ import {
   deliverBoardChanged,
   doubleClick,
   drawingReady,
+  drawingsTimeout,
   LAYOUT_WAIT,
   node,
   renderPane,
   stubBoardBrowser,
-  warmUpLayout,
+  warmUpPane,
 } from './BoardPane.testkit';
 import { groupedBoard } from './groupLayout.testkit';
 import { forgetKeptViews } from './keptViews';
@@ -29,7 +30,7 @@ const server = setupServer(...mockApi.handlers);
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' });
   stubBoardBrowser();
-  await warmUpLayout();
+  await warmUpPane(mockApi);
 });
 afterEach(() => {
   cleanup();
@@ -85,7 +86,9 @@ const NETWORK = groupedBoard(
   ['Client>API:asks', 'API>Pick', 'Pick>Pack:go'],
 );
 
-describe('BoardPane with groups', () => {
+// The most any test here waits for is three drawings: the board, then the one
+// without a group and the one with it again.
+describe('BoardPane with groups', drawingsTimeout(3), () => {
   it('draws each group with its name, inner frames in front, behind the nodes', async () => {
     await show(NETWORK);
 

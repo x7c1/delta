@@ -18,13 +18,15 @@
 //! (`spawn`), the turn machine (`turn`), the streaming chunk-index cursor
 //! (`streaming`), permission waiters (`permission`), the pending question
 //! (`question`), subagent tracking (`subagents`), the auto-compact
-//! debounce (`auto_compact`), and the background tail's reported transcript
+//! debounce and the re-type it schedules (`auto_compact`,
+//! `compact_redispatch`), and the background tail's reported transcript
 //! failure (`transcript_failure`) — keeps its `impl SessionRuntime` block in its
 //! own file, and each public type those families carry has a module named
 //! after it.
 
 mod agent;
 mod auto_compact;
+mod compact_redispatch;
 mod live_state;
 mod open;
 mod open_agent_session;
@@ -77,6 +79,8 @@ pub use spawn::{PENDING_SPAWN_DEADLINE, RESUME_READY_DEADLINE};
 pub use spawn::RESUME_DISPATCH_SETTLE;
 pub use subagents::RunningSubagent;
 
+pub use auto_compact::QUEUED_SEND_RECORD_WAIT;
+use compact_redispatch::CompactRedispatch;
 use streaming::StreamingCursor;
 pub use turn::{COMPACT_DEADLINE, ECHO_DEADLINE, SLASH_COMMAND_ECHO_DEADLINE};
 
@@ -302,6 +306,15 @@ pub struct SessionRuntime {
     ///
     /// [`AUTO_COMPACT_REDISPATCH_DEBOUNCE`]: auto_compact::AUTO_COMPACT_REDISPATCH_DEBOUNCE
     last_auto_compact_redispatch_at: Option<Instant>,
+    /// The re-type a finished compaction has scheduled for the awaited send,
+    /// waiting out [`QUEUED_SEND_RECORD_WAIT`] for Claude Code's record that it
+    /// queued the send instead. Taken by the echo-deadline sweep once due (see
+    /// [`Self::take_due_compact_redispatch`]); while it waits, the sweep leaves
+    /// the send's echo deadline alone. Not part of [`Self::is_empty`]: it only
+    /// exists while a send is awaited, which already pins the actor alive.
+    ///
+    /// [`QUEUED_SEND_RECORD_WAIT`]: auto_compact::QUEUED_SEND_RECORD_WAIT
+    compact_redispatch: Option<CompactRedispatch>,
     /// How many times each send has been returned to `queued` by the turn
     /// machine's [`OrphanedSend::Requeue`] disposition, keyed by send id — the
     /// budget that stops a send nobody ever hears about from being re-typed

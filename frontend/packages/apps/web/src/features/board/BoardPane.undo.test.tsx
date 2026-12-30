@@ -12,13 +12,14 @@ import {
   deliverBoardChanged,
   doubleClick,
   drawingReady,
+  drawingsTimeout,
   flowNode,
   node,
   recordBoardOps,
   renderPane,
   settle,
   stubBoardBrowser,
-  warmUpLayout,
+  warmUpPane,
 } from './BoardPane.testkit';
 import { forgetPersonRevisions } from './personRevisions';
 import { forgetKeptViews } from './keptViews';
@@ -41,7 +42,7 @@ const posted = recordBoardOps(server);
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' });
   stubBoardBrowser();
-  await warmUpLayout();
+  await warmUpPane(mockApi);
 });
 afterEach(() => {
   cleanup();
@@ -101,7 +102,9 @@ async function press(user: User, keys: string, count: number) {
   await waitFor(() => expect(posted).toHaveLength(count));
 }
 
-describe('BoardPane undo and redo', () => {
+// The most any test here waits for is six drawings: the board, then the one
+// after each of a rename and four presses of undo or redo.
+describe('BoardPane undo and redo', drawingsTimeout(6), () => {
   it('undoes the last edit with Ctrl+Z and redoes it with Ctrl+Shift+Z and Ctrl+Y', async () => {
     await showBoard(['Start', 'End']);
     const user = userEvent.setup();
