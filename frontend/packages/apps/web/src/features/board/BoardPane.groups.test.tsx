@@ -156,8 +156,13 @@ describe('BoardPane with groups', drawingsTimeout(3), () => {
     mockApi.setBoardFiles(SESSION_ID, [{ path: PATH, board: next }]);
     deliverBoardChanged(queryClient, PATH, mockBoardRevision(next));
 
-    await waitFor(() => expect(frames()).toEqual(['VPC']), LAYOUT_WAIT);
-    expect(screen.getByTestId('board-node-removing')).toHaveTextContent('API');
+    // The frames are drawn from the new layout in the render that takes it in,
+    // the nodes only once React Flow has synced them into its store in an
+    // effect after that, so both are waited for.
+    await waitFor(() => {
+      expect(frames()).toEqual(['VPC']);
+      expect(screen.getByTestId('board-node-removing')).toHaveTextContent('API');
+    }, LAYOUT_WAIT);
   });
 
   it('marks a group’s frame at once while its name is pointed at, and not for the rest of it', async () => {

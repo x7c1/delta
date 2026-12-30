@@ -1,3 +1,4 @@
+import { cycleEntries } from './cycleEntries';
 import type { GraphEdge } from './graph';
 
 /**
@@ -29,6 +30,16 @@ const EDGE_COST = 128;
  * the members are what is directly in it, and each edge runs between the two
  * its ends are in; see {@link fewestBackEdges} for the choice among them.
  *
+ * An edge into the entry of a cycle, which the whole board's nodes and edges
+ * decide (see `cycleEntries`), is turned round when it runs between members,
+ * and the choice at its level is made with it turned and weighed above the
+ * level's other edges. Should the choice turn it back all the same, it runs its
+ * own way again, so that no level is left with a cycle. Chosen frame
+ * by frame alone, the edge back could fall elsewhere along a cycle that runs
+ * through nested frames, and another box would look like the start to ELK.
+ * An edge into an entry within one member is left to that member: a grid
+ * puts the entry first by its own steps.
+ *
  * `nodes` are what the edges run between, in the board's order. `memberOf` gives
  * the member a node is laid out as: the grid of its lane, or itself when it is
  * in none. `parentOf` gives the frame each member is directly in, and none for
@@ -50,11 +61,19 @@ export function backEdges(
   };
   const paths = new Map(nodes.map((node) => [node, pathTo(node)]));
 
+  const entries = cycleEntries(nodes, edges);
+  const intoEntries = new Set<string>();
   const levels = new Map<string | undefined, GraphEdge[]>();
   for (const { id, from, to } of edges) {
     const [one, other] = [paths.get(from) ?? [], paths.get(to) ?? []];
     const depth = one.findIndex((member, index) => member !== other[index]);
-    if (depth !== -1) {
+    if (depth === -1) {
+      continue;
+    }
+    if (entries.has(to)) {
+      intoEntries.add(id);
+      append(levels, one[depth - 1], { id, from: other[depth], to: one[depth] });
+    } else {
       append(levels, one[depth - 1], { id, from: one[depth], to: other[depth] });
     }
   }
@@ -67,13 +86,25 @@ export function backEdges(
       }
     }
   }
-  return new Set(
-    [...levels.values()].flatMap((level) => {
-      const joined = [...new Set(level.flatMap(({ from, to }) => [from, to]))];
-      joined.sort((a, b) => (met.get(a) ?? 0) - (met.get(b) ?? 0));
-      return [...fewestBackEdges(joined, level)];
-    }),
-  );
+  const turned = new Set(intoEntries);
+  for (const level of levels.values()) {
+    const joined = [...new Set(level.flatMap(({ from, to }) => [from, to]))];
+    joined.sort((a, b) => (met.get(a) ?? 0) - (met.get(b) ?? 0));
+    // An edge into an entry counts as more edges than the rest of the level
+    // together, so that an order that turns it back loses to one that does not.
+    const weight = level.filter(({ id }) => !intoEntries.has(id)).length + 1;
+    const weighted = level.flatMap((edge) =>
+      intoEntries.has(edge.id) ? Array.from({ length: weight }, () => edge) : [edge],
+    );
+    for (const id of fewestBackEdges(joined, weighted)) {
+      if (intoEntries.has(id)) {
+        turned.delete(id);
+      } else {
+        turned.add(id);
+      }
+    }
+  }
+  return turned;
 }
 
 /** Add `item` to the list `lists` has for `key`. */

@@ -75,6 +75,68 @@ describe('the layout of a board with groups', () => {
     }
   });
 
+  it('puts the box a cycle starts from at the top of lanes in a group, the edge back written first', async () => {
+    const board = groupedBoard(
+      ['vpc'],
+      ['vpc/public', 'vpc/private'],
+      ['public/internet', 'public/alb', 'private/app', 'public/nat'],
+      ['nat>internet', 'internet>alb', 'alb>app', 'app>nat'],
+    );
+    const sizes = lanedSizes(board);
+
+    const placed = await layout(board, sizes, null);
+
+    expect(groupFaults(board, sizes, placed)).toEqual([]);
+    const entry = rect(placed, 'internet');
+    for (const id of ['alb', 'app', 'nat']) {
+      expect(rect(placed, id).y, id).toBeGreaterThan(entry.y + entry.height);
+    }
+  });
+
+  it.each([
+    ['last', ['internet>alb', 'alb>app', 'app>nat', 'nat>internet']],
+    ['first', ['nat>internet', 'internet>alb', 'alb>app', 'app>nat']],
+  ])(
+    'puts the box a cycle starts from at the top of nested groups, the edge back written %s',
+    async (_, edges) => {
+      const board = groupedBoard(
+        ['vpc', 'vpc/public', 'vpc/private'],
+        [],
+        ['public/internet', 'public/alb', 'private/app', 'public/nat'],
+        edges,
+      );
+      const sizes = lanedSizes(board);
+
+      const placed = await layout(board, sizes, null);
+
+      expect(groupFaults(board, sizes, placed)).toEqual([]);
+      const entry = rect(placed, 'internet');
+      for (const id of ['alb', 'app', 'nat']) {
+        expect(rect(placed, id).y, id).toBeGreaterThan(entry.y + entry.height);
+      }
+    },
+  );
+
+  it('puts the box a cycle starts from at the top when more edges lead back into its group', async () => {
+    // `app` leads into `public` four times and out of it once, so ordering the
+    // two groups by those edges alone would put `private` on top.
+    const board = groupedBoard(
+      ['public', 'private'],
+      [],
+      ['public/internet', 'public/alb', 'private/app', 'public/logs', 'public/cache'],
+      ['internet>alb', 'alb>app', 'app>internet', 'app>alb', 'app>logs', 'app>cache'],
+    );
+    const sizes = lanedSizes(board);
+
+    const placed = await layout(board, sizes, null);
+
+    expect(groupFaults(board, sizes, placed)).toEqual([]);
+    const entry = rect(placed, 'internet');
+    for (const id of ['alb', 'app']) {
+      expect(rect(placed, id).y, id).toBeGreaterThan(entry.y + entry.height);
+    }
+  });
+
   it('places a node, a lane, a group and an edge that share an id', async () => {
     const board = groupedBoard(
       ['vpc', 'vpc/data'],

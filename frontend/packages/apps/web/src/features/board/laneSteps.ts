@@ -1,14 +1,18 @@
 import type { Board, BoardEdge } from '@delta/wire-gen';
+import { cycleEntries } from './cycleEntries';
 
 /**
  * The step of every node in a lane, from 0 at the top: the row it stands on.
  * `laneOf` gives the lane of each of those nodes.
  *
  * A node's step is one more than the highest step among the nodes in lanes
- * with an edge to it. An edge that would close a cycle with the edges before
- * it, in the board's order, is a step back and does not count. The nodes with
- * no edge to or from another node in a lane come after the rest of their lane,
- * one to a step, in the board's order.
+ * with an edge to it. Two kinds of edge are steps back and do not count. One
+ * is an edge into the entry of a cycle, which the whole board's nodes and
+ * edges decide (see `cycleEntries`), so that the entry comes first whatever
+ * order the edges are written in. The other is, among the remaining edges, one
+ * that would close a cycle with the edges before it, in the board's order. The
+ * nodes with no edge to or from another node in a lane come after the rest of
+ * their lane, one to a step, in the board's order.
  */
 export function stepsOf(
   board: Board,
@@ -18,7 +22,14 @@ export function stepsOf(
     ({ from, to }) => from !== to && laneOf.has(from) && laneOf.has(to),
   );
   const joined = new Set(edges.flatMap(({ from, to }) => [from, to]));
-  const steps = highestSteps(joined, withoutStepsBack(edges));
+  const entries = cycleEntries(
+    board.nodes.map((node) => node.id),
+    board.edges,
+  );
+  const steps = highestSteps(
+    joined,
+    withoutStepsBack(edges.filter(({ to }) => !entries.has(to))),
+  );
 
   const nextFree = new Map<number, number>();
   for (const [id, step] of steps) {

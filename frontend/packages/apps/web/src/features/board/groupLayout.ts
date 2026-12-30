@@ -54,8 +54,9 @@ const entryId = (edge: string) => `entry:${edge}`;
  * port for each edge that crosses its border. The parts of such an edge inside
  * and outside the grid meet at its port.
  *
- * The edges that lead back up between what one frame holds are turned round
- * first (see `backEdges`), and their routes turned back after.
+ * The edges that lead back up between what one frame holds, the edges into a
+ * cycle's entry among them, are turned round first (see `backEdges`), and their
+ * routes turned back after.
  */
 export async function layoutWithGroups(
   board: Board,
