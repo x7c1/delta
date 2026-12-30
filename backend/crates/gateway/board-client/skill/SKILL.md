@@ -23,7 +23,8 @@ another). delta shows it to the user. Read and change boards only with the
   returns under the same id. Read them from the command's output (`added
   node <id>`) or from `delta-board show`, and use them in later commands.
   `--id <id>` on `add-group`, `add-lane`, `add-node` and `add-edge` gives an id
-  of your choice instead.
+  of your choice instead: lowercase letters, digits and hyphens, starting with
+  a letter or digit, at most 64 bytes.
 - Do not place anything. No command takes or prints a position or a size:
   delta lays the board out.
 - `apply` batches many changes into one call, applied all or nothing. Prefer
@@ -70,8 +71,9 @@ or absolute, inside the session's working directory.
   its id and its file stay as they are.
 - `delta-board rm-board <board>` — delete the board's file. Run it only when
   the user asks for that board to be deleted; never to tidy up, or to replace
-  a board you would rather draw again. Its comment threads stay with delta,
-  and come back if the file is restored.
+  a board you would rather draw again. Its comment threads stay with delta
+  and come back if the file is restored, unless no board with its id has been
+  listed or opened for 90 days.
 - `delta-board add-group <board> --label <text> [--id <id>] [--before <group-id>] [--group <group-id>]`
   — add a group after its siblings, or in front of the sibling group
   `--before` names; inside another with `--group`.
@@ -141,7 +143,7 @@ node is in. The other operations are:
 - `set-board` — `title`, the board's new title
 
 A refused batch changes nothing, and the error names the index of the failing
-operation.
+operation, counted from 0: `operation 1` is the second one.
 
 ## A node between two nodes
 
@@ -265,7 +267,8 @@ person  added edge e-7a8b "API" -> "Queue" "enqueues"
 person  retitled the board "Orders" -> "Checkout"
 ```
 
-- Running it marks those changes as read: the next run prints only newer
+- Running it marks every change so far as read, your own included, even those
+  it did not print: the next run, with `--all` or without, prints only newer
   ones, and `no changes by the user since you last looked` when there are
   none.
 - The first run on a board prints at most the newest 100, after a line
@@ -314,8 +317,8 @@ t-3e4f5a6b  edge e-7a8b "API" -> "Queue" "enqueues"  1 comment, last by you at 2
 - A comment is not blank, at most 4000 characters, and may span lines; pass
   it as one quoted `--body` argument.
 
-A `401`, or a message that the command runs only inside a delta session, means
-this session's board credential is gone: the session ended, or delta could not
+A message that the server refused this session's board credential, or that the
+command runs only inside a delta session, means this session's board credential is gone: the session ended, or delta could not
 hand it a new one after a restart. Retrying does not help. Tell the user; delta hands the session a
 new credential the next time it launches it (closing and reopening the
 session does).

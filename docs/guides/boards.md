@@ -240,12 +240,13 @@ You can change a board's nodes right on the drawing.
   shown whenever the board can be edited, even when it has no nodes. The new
   node is drawn dashed until you confirm its name with Enter or by leaving the input;
   Escape, or an empty name, drops it. Nothing is written until you confirm.
-- **Rename** the selected node by a double-click on it, or Enter:
-  either turns its label into an input in place. Enter, or leaving the
+- **Rename** the selected node by Enter, or by a double-click on it anywhere
+  but on its note: either turns its label into an input in place. Enter, or leaving the
   input, saves the new name; Escape cancels; an empty or unchanged name
   changes nothing.
-- **Note** opens a larger field under the node for its note. Ctrl+Enter
-  (Cmd+Enter on a Mac), or leaving the field, saves it; Escape cancels; an
+- **Note**, or a double-click on the note of the selected node, opens a field
+  for its note inside the node, under its label; the node grows as you type.
+  Ctrl+Enter (Cmd+Enter on a Mac), or leaving the field, saves it; Escape cancels; an
   empty note removes it.
 - **Remove**, or Delete or Backspace on the selected node, removes the node
   and its arrows at once, without asking.
@@ -410,7 +411,7 @@ to show it, also as the drawer grows, until you move the drawing yourself. Drag
 the drawer's top edge to give it another height, to leave more room for the
 drawing on a small screen, say: the board keeps that height whatever the drawer
 is open on. Double-click the edge to have the drawer fit its comments again.
-The badge of what the drawer is open on is drawn larger, in a ring; one with no
+The badge of what the drawer is open on is filled in the colour of the text; one with no
 thread yet shows that badge while the drawer is open on it, so you can see what
 you are writing about.
 
@@ -420,7 +421,8 @@ with the drawing, so Delete removes what you clicked; to write at once, click th
 badge or the thread icon in the toolbar instead, which puts the focus in the
 input. The badge is for the comments only: pointing at it hides the toolbar, and after a
 click on it the toolbar stays away until you click the item itself. A double-click on what is not selected yet does
-the same as a click; on what is selected, it opens the name to edit. What you have typed and
+the same as a click; on what is selected, it opens the name to edit, or the
+note when you double-clicked that. What you have typed and
 not sent is kept for each item until you reload the page.
 
 When what the drawer is about leaves the board — the agent removes it, or you
@@ -440,8 +442,10 @@ button or Ctrl+Enter (Cmd+Enter on a Mac) sends and Enter starts a new line,
 as in the composer.
 Where there is no thread yet, it starts one; otherwise it replies
 in the thread, and when there are several, **Reply here** chooses which.
-After sending, the drawer says whether the agent was notified, or that it
-was not and why. Escape, in the drawer or on the drawing, or its `×` button
+While your last comment awaits the agent's reply, a mark stands beside its
+time: a check once the agent was notified of it, or a clock when this page
+cannot tell, as after a reload; point at the mark to read what it says. When
+the agent could not be notified, the drawer says so, and why. Escape, in the drawer or on the drawing, or its `×` button
 closes the drawer, and so does a second click on the badge; each clears the
 selection too. The keys you type in the drawer stay there: Ctrl+Z undoes your typing, not an edit of the board, and
 Delete never removes what is selected on the drawing.
@@ -489,7 +493,7 @@ for the first time has no picture to keep, so the pane waits for its layout.
 Once they are in place, the nodes and arrows the change added or changed —
 a new or renamed node, a node with a new note or in another lane or group, a new arrow, or an arrow with a
 new label or that now joins other nodes — are marked in the accent colour for
-about three seconds, then the mark fades (with reduced motion it just goes).
+about three seconds, then the mark goes.
 Only a change the agent made, or one made outside Delta, is marked: your own
 edits in the pane are not.
 
@@ -515,6 +519,9 @@ A change made outside Delta — your editor, `git checkout`, a pull — appears
 within a few seconds while the pane is open, and when you come back to the
 window. Delta does not watch your files; the pane checks the board it shows
 and the list of the session's boards, so a board created, renamed or deleted
-outside Delta shows in the tabs within the same few seconds. An unchanged
+outside Delta shows in the tabs within the same few seconds. It does not look
+in hidden directories, `node_modules` or `target`, so a board you put there
+yourself is not listed; and in a very large working directory it stops
+searching early, and the pane says that some boards may be missing. An unchanged
 board, and an unchanged list, costs almost nothing to check: the server
 answers that it has not changed and sends nothing back.

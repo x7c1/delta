@@ -52,9 +52,10 @@ crate (`delta_wire::board_api`) and generated into `@delta/wire-gen`.
 ## The board token
 
 Every `/board/*` request carries `Authorization: Bearer <board token>`. The
-server mints one token per session and accepts it only for that session: the
-request acts in that session's working directory and no other. A missing,
-unknown or revoked token is refused with `401` and no body, and so is a token
+server mints a token for each Claude session it launches, resumes or re-adopts
+after a restart, and accepts it only for that session (a Codex session gets
+none): the request acts in that session's working directory and no other. A
+missing, unknown or revoked token is refused with `401` and no body, and so is a token
 whose session no longer exists.
 
 The two credentials never overlap: the per-run bearer token opens no
@@ -122,9 +123,10 @@ what changed:
 - `groups` are named containers, such as a network or a module. A node, a lane
   or a group names the group it is **directly** in by `group`, which must be a
   group of the board; a group does not list what it holds, and may hold
-  nothing. Groups nest to any depth, but no group is inside itself. Their order
-  in the list means nothing: a group may come before the one it is in. The key
-  is left out when the board has no groups.
+  nothing. Groups nest to any depth, but no group is inside itself. Groups
+  directly in the same group, or in none, are siblings, in the order the list
+  has them; the order between groups that are not siblings means nothing, so a
+  group may come before the one it is in. The key is left out when the board has no groups.
 - `lanes` are the columns that nodes stand in. Lanes in the same group, and
   lanes in no group, are **siblings**: they stand from left to right in the
   order the list has them. The order between lanes that are not siblings means

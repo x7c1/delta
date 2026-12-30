@@ -3,7 +3,7 @@ import { NO_CHANGES, isEmpty, type BoardChanges } from './changes';
 
 /**
  * How long a node or edge stays marked after a change, ms; then the mark
- * fades (see board.css).
+ * goes (see board.css).
  */
 export const MARK_MS = 3_000;
 

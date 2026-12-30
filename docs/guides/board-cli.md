@@ -392,8 +392,10 @@ The same change in a batch for [`apply`](#apply) is
 Deletes the board's file
 ([`DELETE /board/board`](api/boards.md#delete-boardboard)). Only that file
 goes: its comment threads and what delta keeps of it by the board's id stay,
-and come back if the file is restored (with git, say). The skill tells the
-agent to run it only when the user asks for that board to be deleted.
+and come back if the file is restored (with git, say), until no board with that
+id has been seen for 90 days
+([What is kept by a board's id](api/boards.md#what-is-kept-by-a-boards-id)).
+The skill tells the agent to run it only when the user asks for that board to be deleted.
 
 ```console
 $ delta-board rm-board docs/orders.board.json
@@ -548,8 +550,8 @@ The causes of exit `1` include: no credentials (not inside a session), a
 credentials file others may read, a board path outside `workdir`, a server
 that cannot be reached, and an error the server answered with — its `error`
 text; for a refused batch the text names the index of the failing operation,
-and nothing was written. `apply` also checks the batch's form before it sends
-it:
+counted from 0, and nothing was written. `apply` also checks the batch's form
+before it sends it:
 
 ```console
 $ delta-board apply docs/orders.board.json <<< '{"ops": [{"op": "add-node", "id": "a", "label": "A"}, {"op": "rm-node", "id": "ghost"}]}'
@@ -558,5 +560,6 @@ $ delta-board apply docs/orders.board.json <<< '{"ops": [{"op": "add-node", "id"
 delta-board: operation 1: no node has id "ghost"
 ```
 
-A `401` means the session's board credential is no longer valid: the session
-ended, or the server restarted and dropped its tokens.
+When the server answers `401`, the command says that it refused this session's
+board credential: the session ended, or the server restarted and could not give
+the session a new one.

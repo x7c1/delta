@@ -225,8 +225,10 @@ The built frontend's files are not part of the API and
     one that does not exist. Returned by the directory browse
     ([workdirs.md — `GET /api/workdir/list`](workdirs.md#get-apiworkdirlist)).
   - `404 Not Found` — an unknown session id, thread, launch option, or prompt
-    template, or (code `github_repository_not_found`) a repository GitHub does
-    not show this account, from
+    template, a board or comment thread that is not there (codes
+    `board_not_found` and `thread_not_found`, see
+    [boards.md — Errors](boards.md#errors)), or (code
+    `github_repository_not_found`) a repository GitHub does not show this account, from
     [`GET /api/github/repositories/lookup`](workdirs.md#get-apigithubrepositorieslookup).
   - `409 Conflict` — the request cannot take effect against current state. The
     body's `code` says which case it is: `resume_unavailable` (the session's
@@ -258,7 +260,9 @@ The built frontend's files are not part of the API and
     `Content-Type`.
   - `422 Unprocessable Entity` — a syntactically valid JSON body that does not
     match the endpoint's schema (a missing required field or a field of the
-    wrong type).
+    wrong type). The board endpoints also answer it, with a JSON body and a
+    `code`, for a file that is not a readable board and for a refused operation
+    or comment ([boards.md — Errors](boards.md#errors)).
   - `500 Internal Server Error` — a store, transcript, tmux, git, `gh`, agent
     adapter, or workspace failure.
 

@@ -11,8 +11,8 @@ A local app for driving AI coding agent sessions.
 - **Multiple agents, one UI** — run Claude Code and Codex sessions from the
   same workspace.
 - **Boards** — draw diagrams together with the agent, and discuss them in
-  comments on each box and arrow. For now only Claude sessions can draw boards:
-  Codex sessions do not have the `delta-board` command
+  comments on its boxes, arrows, lanes and groups. For now only Claude sessions
+  can draw boards: Codex sessions do not have the `delta-board` command
   ([docs/guides/boards.md](docs/guides/boards.md)).
 
 The name comes from a river delta: the way a conversation forks from its main
