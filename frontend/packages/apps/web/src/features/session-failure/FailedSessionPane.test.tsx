@@ -36,6 +36,7 @@ function failedSession(overrides: Partial<Session> = {}): SessionListItem {
       title: null,
       status: 'failed',
       created_at: '2026-01-01T00:00:00Z',
+      opened_at: '2026-01-01T00:00:00.000Z',
       branch_at_launch: 'main',
       repo_root: '/work/delta',
       repository_display_name: 'x7c1/delta',

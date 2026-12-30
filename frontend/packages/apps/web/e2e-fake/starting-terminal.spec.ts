@@ -1,5 +1,10 @@
 import { test, expect } from './support/fixtures';
-import { focusedSessionNode, shownTerminal, startNewSession } from './support/app';
+import {
+  focusedSessionNode,
+  scrollSessionListTo,
+  shownTerminal,
+  startNewSession,
+} from './support/app';
 
 /**
  * The embedded terminal is reachable while a session is still starting.
@@ -112,9 +117,9 @@ test('a reload mid-launch still reaches the starting session’s pane', async ({
   // to answer it. The session row carries the fact instead, and the refetched
   // row is all the fresh browser needs.
   await page.reload();
-  await expect(
-    page.getByRole('status', { name: 'Starting', exact: true }),
-  ).toHaveCount(1);
+  const starting = page.getByRole('status', { name: 'Starting', exact: true });
+  await scrollSessionListTo(page, starting);
+  await expect(starting).toHaveCount(1);
 
   // Attached again, to a session that is still starting — not the note that
   // there is nothing to show, and never the closed-session wording.

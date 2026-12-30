@@ -1,6 +1,7 @@
 //! Session rows: registration, spawn lifecycle, the recency-ordered
-//! session-list page, and the creation-ordered open head read by id. The
-//! history aggregations over these rows live in `session_history`.
+//! session-list page, and the open head read by id in the order its sessions
+//! were opened. The history aggregations over these rows live in
+//! `session_history`.
 
 use rusqlite::{named_params, params, Connection, OptionalExtension, Row};
 
@@ -8,7 +9,7 @@ use delta_model::{AgentProvider, Session, SessionId, SessionStatus, ThreadId};
 use delta_usecase::{NewSession, SessionPageCursor, SessionPageRow, SpawningSession};
 
 use crate::error::{Error, Result};
-use crate::time::now_iso8601;
+use crate::time::{now_created_and_opened, now_iso8601_millis};
 
 use super::{ensure_main_thread, SqliteStore};
 
@@ -33,6 +34,7 @@ struct SessionParts {
     pull_request_number: Option<i64>,
     failure_reason: Option<String>,
     closed_reason: Option<String>,
+    opened_at: String,
 }
 
 fn map_session(row: &Row<'_>) -> rusqlite::Result<SessionParts> {
@@ -53,6 +55,7 @@ fn map_session(row: &Row<'_>) -> rusqlite::Result<SessionParts> {
         pull_request_number: row.get(13)?,
         failure_reason: row.get(14)?,
         closed_reason: row.get(15)?,
+        opened_at: row.get(16)?,
     })
 }
 
@@ -74,6 +77,7 @@ fn session_from_parts(parts: SessionParts) -> Result<Session> {
         pull_request_number: parts.pull_request_number,
         failure_reason: parts.failure_reason,
         closed_reason: parts.closed_reason,
+        opened_at: parts.opened_at,
     })
 }
 
@@ -85,9 +89,9 @@ fn session_from_parts(parts: SessionParts) -> Result<Session> {
 fn page_row_from_row(row: &Row<'_>) -> Result<SessionPageRow> {
     let session = session_from_parts(map_session(row)?)?;
     // `last_activity_at` follows the `SESSION_COLS` block, so its positional
-    // index is the column count of `SESSION_COLS` (16) — the first column after
+    // index is the column count of `SESSION_COLS` (17) — the first column after
     // the session fields.
-    let last_activity_at: Option<String> = row.get(16)?;
+    let last_activity_at: Option<String> = row.get(17)?;
     Ok((session, last_activity_at))
 }
 
@@ -127,7 +131,7 @@ const SESSION_COLS: &str = concat!(
     status_expr!(),
     ", created_at, branch_at_launch, repo_root, requested_workdir, repository_display_name, ",
     "provider, provider_session_id, provider_thread_id, pull_request_number, ",
-    "failure_reason, closed_reason"
+    "failure_reason, closed_reason, opened_at"
 );
 
 impl SqliteStore {
@@ -136,7 +140,7 @@ impl SqliteStore {
         new: NewSession,
     ) -> std::result::Result<(Session, ThreadId), delta_usecase::Error> {
         let conn = self.conn.lock().await;
-        let now = now_iso8601();
+        let (now, opened_at) = now_created_and_opened();
 
         // Insert the session if absent. When the row already exists as a
         // Delta-launched `spawning` session (inserted eagerly when the id was
@@ -149,16 +153,24 @@ impl SqliteStore {
         // spawn has already recorded the launch-time snapshot via
         // `insert_spawning_session`, and an externally-started `claude` (the
         // fresh-insert path here) has no Delta-known launch context at all, so
-        // all four stay NULL for it.
+        // all four stay NULL for it. The activate path leaves `opened_at` too:
+        // activation completes the opening the spawning insert already dated.
         conn.execute(
-            "INSERT INTO session (id, cwd, transcript_path, title, status, created_at)
-             VALUES (?1, ?2, ?3, NULL, 'active', ?4)
+            "INSERT INTO session
+             (id, cwd, transcript_path, title, status, created_at, opened_at)
+             VALUES (?1, ?2, ?3, NULL, 'active', ?4, ?5)
              ON CONFLICT(id) DO UPDATE SET
                cwd = excluded.cwd,
                transcript_path = excluded.transcript_path,
                status = 'active'
              WHERE session.status = 'spawning'",
-            params![new.id.as_str(), new.cwd, new.transcript_path, now],
+            params![
+                new.id.as_str(),
+                new.cwd,
+                new.transcript_path,
+                now,
+                opened_at
+            ],
         )
         .map_err(Error::from)?;
 
@@ -184,7 +196,7 @@ impl SqliteStore {
             pull_request_number,
         } = spawning;
         let conn = self.conn.lock().await;
-        let now = now_iso8601();
+        let (now, opened_at) = now_created_and_opened();
         // A plain INSERT: the id is a freshly-minted UUID v7, so a conflict is
         // a programming error worth surfacing, not a case to paper over. The
         // spawn-time git snapshot (`branch_at_launch`, `repo_root`,
@@ -194,17 +206,19 @@ impl SqliteStore {
         // the session was opened from, NULL for every other origin. `provider`
         // records the backend; the provider-minted conversation ids are unknown
         // until launch returns, so they stay NULL here and are filled later via
-        // `set_provider_ids`.
+        // `set_provider_ids`. The session is opened as it is created, so
+        // `opened_at` is the same moment as `created_at`.
         conn.execute(
             "INSERT INTO session
-             (id, cwd, transcript_path, title, status, created_at,
+             (id, cwd, transcript_path, title, status, created_at, opened_at,
               branch_at_launch, repo_root, requested_workdir, repository_display_name,
               provider, pull_request_number)
-             VALUES (?1, ?2, NULL, NULL, 'spawning', ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+             VALUES (?1, ?2, NULL, NULL, 'spawning', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 id.as_str(),
                 cwd,
                 now,
+                opened_at,
                 branch_at_launch,
                 repo_root,
                 requested_workdir,
@@ -223,6 +237,7 @@ impl SqliteStore {
                 title: None,
                 status: SessionStatus::Spawning,
                 created_at: now,
+                opened_at,
                 branch_at_launch: branch_at_launch.map(str::to_owned),
                 repo_root: repo_root.map(str::to_owned),
                 requested_workdir: requested_workdir.map(str::to_owned),
@@ -348,6 +363,19 @@ impl SqliteStore {
         Ok(())
     }
 
+    pub(super) async fn record_session_opened(
+        &self,
+        id: &SessionId,
+    ) -> std::result::Result<(), delta_usecase::Error> {
+        let conn = self.conn.lock().await;
+        conn.execute(
+            "UPDATE session SET opened_at = ?2 WHERE id = ?1",
+            params![id.as_str(), now_iso8601_millis()],
+        )
+        .map_err(Error::from)?;
+        Ok(())
+    }
+
     pub(super) async fn relocate_transcript(
         &self,
         id: &SessionId,
@@ -451,9 +479,12 @@ impl SqliteStore {
         }
         let conn = self.conn.lock().await;
 
-        // Same row shape as `list_sessions_page`, but in creation order rather
-        // than by recency, so the open head keeps its places as conversations
-        // advance (see `SessionRecordStore::list_sessions_by_ids`). Selection
+        // Same row shape as `list_sessions_page`, but in the order the
+        // sessions were opened, oldest first, rather than by recency, so the
+        // open head keeps its places as conversations advance and a session
+        // just started or resumed comes last (see
+        // `SessionRecordStore::list_sessions_by_ids`). `id` breaks a tie, which
+        // the millisecond `opened_at` makes rare. Selection
         // is by id rather than by cursor: the caller already holds the
         // (live-pane-bounded) id set, so the sort is over a handful of rows and
         // needs no index. An id with no row simply matches nothing — an
@@ -469,7 +500,7 @@ impl SqliteStore {
                  last_activity_at \
                  FROM session \
                  WHERE id IN ({placeholders}) \
-                 ORDER BY created_at DESC, id DESC"
+                 ORDER BY opened_at ASC, id ASC"
             ))
             .map_err(Error::from)?;
 

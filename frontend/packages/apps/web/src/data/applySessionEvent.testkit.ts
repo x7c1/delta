@@ -45,6 +45,7 @@ export function seedSessionList(queryClient: QueryClient, ids: readonly string[]
       title: null,
       status: 'active',
       created_at: '2026-01-01T00:00:00Z',
+      opened_at: '2026-01-01T00:00:00.000Z',
       branch_at_launch: null,
       repo_root: null,
       repository_display_name: null,

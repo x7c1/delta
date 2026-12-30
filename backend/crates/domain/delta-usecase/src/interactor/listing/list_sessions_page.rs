@@ -22,19 +22,21 @@ where
     /// opaque-able cursor to fetch the next page.
     ///
     /// Every session that currently has a live pane leads the list, then every
-    /// closed one. The live head is in creation order, newest first
-    /// (`created_at` DESC, `id` DESC): `created_at` changes neither on new
-    /// messages nor on resume, so the open rows hold their places while agents
-    /// work in several of them at once, and a resumed session returns to its
-    /// creation-time place rather than to the top. The closed stream is
+    /// closed one. The live head is in the order its sessions were opened,
+    /// oldest first (`opened_at` ASC, `id` ASC): `opened_at` is written when a
+    /// session is created and again when it is resumed, and never on new
+    /// messages, so the open rows hold their places while agents work in
+    /// several of them at once, and a session just started or resumed is
+    /// listed below them all instead of shifting them down. The closed stream is
     /// most-recently-active first (`recency` DESC, `created_at` DESC, `id`
     /// DESC, where `recency` is `last_activity_at` falling back to
     /// `created_at`). A closed session is never the thing the user is about to
     /// act on, so it never outranks a live one however recently its transcript
     /// was touched. "Live" is wider than
     /// `open`: a spawn still in flight counts (it pages as `open: false` until
-    /// its first hook binds it), so a just-started session leads the list from
-    /// the moment it is accepted rather than jumping up seconds later.
+    /// its first hook binds it), so a just-started session is listed at the
+    /// bottom of the live head from the moment it is accepted, and stays there
+    /// once it binds, rather than joining the head seconds later.
     ///
     /// Liveness is process-runtime state the registry owns, not a SQL column,
     /// so the ordering is assembled here rather than pushed into the query —

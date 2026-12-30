@@ -68,6 +68,41 @@ export async function startNewCodexSession(
 }
 
 /**
+ * Like {@link startNewSession}, with the navigator collapsed to its rail: the
+ * "New session" button is in the list that floats out beside the rail, so the
+ * pointer comes onto the rail from the main pane and rests there until the
+ * list shows, presses the button, and leaves for the main pane, where the
+ * new-session screen is filled in. The list goes again once the pointer is
+ * away from it. When the new-session screen is showing already (a cold start
+ * on an empty database), it is filled in straight away.
+ */
+export async function startNewSessionFromRail(
+  page: Page,
+  prompt: string,
+): Promise<void> {
+  const list = page.getByTestId('navigator-list');
+  // Far from the navigator: the right edge of the window, halfway down.
+  const awayFromNavigator = async () => {
+    const size = page.viewportSize();
+    if (size === null) {
+      throw new Error('the page has no viewport to move the pointer in');
+    }
+    await page.mouse.move(size.width - 40, size.height / 2);
+  };
+  if (!(await page.getByTestId('new-session-empty').isVisible())) {
+    // The list floats out when the pointer enters the rail, so it starts
+    // from outside it.
+    await awayFromNavigator();
+    await page.getByTestId('navigator-rail').hover();
+    await expect(list).toBeVisible();
+    await list.getByRole('button', { name: 'New session', exact: true }).click();
+  }
+  await awayFromNavigator();
+  await expect(list).toBeHidden();
+  await fillNewSession(page, null, prompt);
+}
+
+/**
  * The shared body of the two entry points: enter the new-session flow, pick the
  * provider (when one is named — otherwise the form's default, Claude, stands),
  * choose a directory, and send.
@@ -78,12 +113,26 @@ async function startSessionOn(
   prompt: string,
   workdir?: string,
 ): Promise<void> {
-  const newSessionEmpty = page.getByTestId('new-session-empty');
   await waitForSettledApp(page);
-  if (!(await newSessionEmpty.isVisible())) {
+  if (!(await page.getByTestId('new-session-empty').isVisible())) {
     await page.getByRole('button', { name: 'New session', exact: true }).click();
   }
+  await fillNewSession(page, provider, prompt, workdir);
+}
 
+/**
+ * Fill in the new-session screen already showing and send: pick the provider
+ * (when one is named — otherwise the form's default, Claude, stands), choose a
+ * directory, and send. Returns once the send has left the screen.
+ */
+async function fillNewSession(
+  page: Page,
+  provider: 'claude' | 'codex' | null,
+  prompt: string,
+  workdir?: string,
+): Promise<void> {
+  const newSessionEmpty = page.getByTestId('new-session-empty');
+  await expect(newSessionEmpty).toBeVisible();
   if (provider !== null) {
     // The provider radio gates on `GET /api/providers`: a provider whose binary
     // the server cannot find renders disabled, so waiting for it to be enabled
@@ -192,6 +241,30 @@ export function composerInput(page: Page): Locator {
 export async function sendMessage(page: Page, text: string): Promise<void> {
   await composerInput(page).fill(text);
   await page.getByRole('button', { name: 'Send' }).click();
+}
+
+/**
+ * Wheel the session list down until `target`, a locator inside it, is
+ * mounted. The navigator lists a spec's sessions below every open session
+ * earlier specs left behind, since they were opened after them, and the
+ * windowed list mounts a card only once it is scrolled near. A session the
+ * page starts is scrolled into view as it starts, but a reload starts the list
+ * from its top. The pointer stays over the list, which holds its order.
+ */
+export async function scrollSessionListTo(
+  page: Page,
+  target: Locator,
+): Promise<void> {
+  await page.getByTestId('sessions-list').hover();
+  await expect
+    .poll(async () => {
+      if ((await target.count()) > 0) {
+        return true;
+      }
+      await page.mouse.wheel(0, 200);
+      return false;
+    })
+    .toBe(true);
 }
 
 /**

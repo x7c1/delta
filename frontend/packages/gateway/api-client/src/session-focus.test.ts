@@ -5,7 +5,10 @@ import { nextFocusedSessionId } from './cache';
 import { queryKeys } from './query-keys';
 import { mostRecentlyActiveSession } from './session-focus';
 
-/** A listed session, `open` or not, created and last active at the given times. */
+/**
+ * A listed session, `open` or not, created (and opened) and last active at the
+ * given times.
+ */
 function item(
   id: string,
   open: boolean,
@@ -20,6 +23,7 @@ function item(
       title: null,
       status: 'active',
       created_at: createdAt,
+      opened_at: createdAt,
       branch_at_launch: null,
       repo_root: null,
       repository_display_name: null,
@@ -42,12 +46,12 @@ function item(
   };
 }
 
-// The server's order: open sessions newest-created first, then closed ones by
-// activity. The newest-created open session is not the one in use.
+// The server's order: open sessions oldest-opened first, then closed ones by
+// activity. The oldest-opened open session is not the one in use.
 const listed = [
-  item('open-new', true, '2026-01-03T00:00:00Z', '2026-01-03T00:01:00Z'),
-  item('open-busy', true, '2026-01-02T00:00:00Z', '2026-01-05T00:00:00Z'),
   item('open-old', true, '2026-01-01T00:00:00Z', '2026-01-04T00:00:00Z'),
+  item('open-busy', true, '2026-01-02T00:00:00Z', '2026-01-05T00:00:00Z'),
+  item('open-new', true, '2026-01-03T00:00:00Z', '2026-01-03T00:01:00Z'),
   item('closed-recent', false, '2026-01-01T00:00:00Z', '2026-01-06T00:00:00Z'),
   item('closed-older', false, '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'),
 ];
@@ -97,7 +101,7 @@ describe('mostRecentlyActiveSession', () => {
 
   it('answers null when nothing but the excluded session is listed', () => {
     expect(mostRecentlyActiveSession([])).toBeNull();
-    expect(mostRecentlyActiveSession([listed[0]], 'open-new')).toBeNull();
+    expect(mostRecentlyActiveSession([listed[2]], 'open-new')).toBeNull();
   });
 });
 
@@ -123,14 +127,14 @@ describe('nextFocusedSessionId', () => {
   });
 
   it('falls back to the first other closed session when no open one remains', () => {
-    const queryClient = cached([[listed[0], listed[3]], [listed[4]]]);
+    const queryClient = cached([[listed[2], listed[3]], [listed[4]]]);
     expect(nextFocusedSessionId(queryClient, 'open-new')).toBe('closed-recent');
     const closedOnly = cached([[listed[3]], [listed[4]]]);
     expect(nextFocusedSessionId(closedOnly, 'closed-recent')).toBe('closed-older');
   });
 
   it('answers null when no other session is cached, or nothing is', () => {
-    expect(nextFocusedSessionId(cached([[listed[0]]]), 'open-new')).toBeNull();
+    expect(nextFocusedSessionId(cached([[listed[2]]]), 'open-new')).toBeNull();
     expect(nextFocusedSessionId(new QueryClient(), 'open-new')).toBeNull();
   });
 });

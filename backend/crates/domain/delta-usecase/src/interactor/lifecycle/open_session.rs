@@ -167,6 +167,7 @@ where
         self.state
             .bind(OpenHandle::launched(token.clone(), pane.clone()));
         self.remember_bound_pane().await;
+        self.record_opening().await;
         // Record the resume as not-yet-ready: the pane is bound, but the
         // first prompt is held until `SessionStart(source=resume)` confirms
         // the cold TUI can accept input. `enqueue_into_open` parks the
@@ -201,6 +202,29 @@ where
         // not light them again (see `restore_running_subagents`).
         self.forget_subagents_of_the_previous_process().await;
         Ok(())
+    }
+
+    /// Date the session's opening now ([`SessionRecordStore::record_session_opened`]),
+    /// once a resume has bound it, so the open head of the session list
+    /// places it after every session opened before it. Adopting a pane that
+    /// kept running is not an opening and does not call this.
+    ///
+    /// Like [`Self::remember_bound_pane`], a failed write does not undo the
+    /// resume: the session is open and works, and only its place in the list
+    /// is off (it keeps its previous opening's), so the failure is logged
+    /// rather than handed to a caller that has already committed to the
+    /// binding.
+    ///
+    /// [`SessionRecordStore::record_session_opened`]: crate::ports::SessionRecordStore::record_session_opened
+    pub(in crate::interactor) async fn record_opening(&self) {
+        if let Err(err) = self.store.record_session_opened(self.id).await {
+            tracing::warn!(
+                session_id = %self.id,
+                error = %crate::with_causes(&err),
+                "could not record when the resumed session was opened; it works, \
+                 but the session list keeps it at its previous place"
+            );
+        }
     }
 
     /// The session row to resume from, or `None` when its transcript is gone

@@ -2,6 +2,7 @@
 //! aggregations over these rows live in `session_history`.
 
 use delta_model::{AgentProvider, Session, SessionId, SessionStatus, Thread, ThreadId};
+use delta_time::Instant;
 
 use crate::error::{Error, Result};
 use crate::ports::{NewSession, SessionPageRow, SpawningSession};
@@ -10,6 +11,18 @@ use crate::SessionPageCursor;
 use super::{FakeStore, FakeStoreInner};
 
 mod preparing;
+
+/// The `opened_at` of the next opening: one millisecond after the previous
+/// one, counted from the fake's creation timestamp, in the real store's
+/// millisecond form (see [`FakeStoreInner::openings`]).
+fn next_opened_at(g: &mut FakeStoreInner) -> String {
+    /// `2026-01-01T00:00:00Z`, the fake's creation timestamp, in epoch ms.
+    const FIRST_OPENING_MS: i64 = 1_767_225_600_000;
+    let at = Instant::from_epoch_millis(FIRST_OPENING_MS + g.openings)
+        .expect("the fake's openings stay within the representable range");
+    g.openings += 1;
+    at.to_rfc3339_millis()
+}
 
 /// A row's recency key: its last activity, falling back to the session's own
 /// `created_at` when message-less — the `COALESCE(last_activity_at, created_at)`
@@ -79,6 +92,7 @@ impl FakeStore {
             title: None,
             status: SessionStatus::Active,
             created_at: "2026-01-01T00:00:00Z".into(),
+            opened_at: next_opened_at(&mut g),
             // `register_session` is the external-claude / hook-activation
             // path: it never sees Delta's launch context, so the snapshot
             // stays unknown here. Delta-launched sessions record it via
@@ -141,6 +155,7 @@ impl FakeStore {
             title: None,
             status: SessionStatus::Spawning,
             created_at: "2026-01-01T00:00:00Z".into(),
+            opened_at: next_opened_at(&mut g),
             branch_at_launch: branch_at_launch.map(str::to_owned),
             repo_root: repo_root.map(str::to_owned),
             requested_workdir: requested_workdir.map(str::to_owned),
@@ -203,8 +218,7 @@ impl FakeStore {
     }
 
     /// Test seam: back-date (or forward-date) a session's `created_at`: the
-    /// recency a message-less session sorts and prunes on, and the key the
-    /// open head of the session list is ordered by.
+    /// recency a message-less session sorts and prunes on.
     pub(crate) fn set_session_created_at(&self, id: &SessionId, created_at: &str) {
         let mut g = self.inner.lock().unwrap();
         let session = g
@@ -274,6 +288,17 @@ impl FakeStore {
         Ok(())
     }
 
+    /// Mirrors `SqliteStore::record_session_opened`: the next opening's
+    /// stamp, so the session sorts after every one opened before it.
+    pub(super) async fn record_session_opened(&self, id: &SessionId) -> Result<()> {
+        let mut g = self.inner.lock().unwrap();
+        let opened_at = next_opened_at(&mut g);
+        if let Some(session) = g.sessions.iter_mut().find(|s| &s.id == id) {
+            session.opened_at = opened_at;
+        }
+        Ok(())
+    }
+
     pub(super) async fn relocate_transcript(
         &self,
         id: &SessionId,
@@ -321,14 +346,14 @@ impl FakeStore {
             return Ok(Vec::new());
         }
         let g = self.inner.lock().unwrap();
-        // Same creation order as the SQL (`created_at` DESC, `id` DESC); an id
+        // Same opening order as the SQL (`opened_at` ASC, `id` ASC); an id
         // with no row simply matches nothing, mirroring the SQL `IN`.
         let mut rows = session_rows(&g);
         rows.retain(|row| ids.contains(&row.0.id));
         rows.sort_by(|a, b| {
-            b.0.created_at
-                .cmp(&a.0.created_at)
-                .then_with(|| b.0.id.as_str().cmp(a.0.id.as_str()))
+            a.0.opened_at
+                .cmp(&b.0.opened_at)
+                .then_with(|| a.0.id.as_str().cmp(b.0.id.as_str()))
         });
         Ok(rows)
     }

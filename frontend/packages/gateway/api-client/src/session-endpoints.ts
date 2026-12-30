@@ -17,7 +17,8 @@ import { ApiTransport } from './http-transport';
 export class SessionEndpoints extends ApiTransport {
   /**
    * `GET /api/sessions` — one page of sessions with their open flag and main
-   * thread, ordered open-first: every live session, newest-created first, then
+   * thread, ordered open-first: every live session, in the order they were
+   * opened (oldest first), then
    * the closed ones, most-recently-active first. Pass the previous page's
    * `next_cursor` as `cursor` to fetch the following page; omit it for the
    * first page. `limit` caps the page's *closed* portion — the first page

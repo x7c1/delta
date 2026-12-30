@@ -13,8 +13,8 @@ const SESSION_ID: &str = "sess-1";
 /// The timestamp every fixture record was created at.
 const CREATED_AT: &str = "2026-01-01T00:00:00Z";
 
-/// An active Claude session `sess-1` in `/work`, created at [`CREATED_AT`],
-/// with every optional field unset.
+/// An active Claude session `sess-1` in `/work`, created and opened at
+/// [`CREATED_AT`], with every optional field unset.
 pub(crate) fn session() -> Session {
     Session {
         id: SessionId::from(SESSION_ID),
@@ -23,6 +23,7 @@ pub(crate) fn session() -> Session {
         title: None,
         status: SessionStatus::Active,
         created_at: CREATED_AT.into(),
+        opened_at: "2026-01-01T00:00:00.000Z".into(),
         branch_at_launch: None,
         repo_root: None,
         requested_workdir: None,

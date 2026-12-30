@@ -111,6 +111,18 @@ pub trait SessionRecordStore: Send + Sync {
     /// [`RememberedPaneStore::remember_pane`]: super::RememberedPaneStore::remember_pane
     async fn record_closed_reason(&self, id: &SessionId, reason: &str) -> Result<()>;
 
+    /// Record that a closed session was opened again — resumed — now, so the
+    /// open head of the session list ([`Self::list_sessions_by_ids`]) lists it
+    /// after every session opened before it ([`Session::opened_at`]). A missing
+    /// row is a no-op.
+    ///
+    /// Creating a session dates its opening already (the inserts write
+    /// `opened_at` with `created_at`), and re-adopting a pane that kept running
+    /// across a restart of Delta is not an opening, so neither calls this.
+    ///
+    /// [`Session::opened_at`]: delta_model::Session::opened_at
+    async fn record_session_opened(&self, id: &SessionId) -> Result<()>;
+
     /// Point a session at the transcript Claude Code moved it to, in any
     /// status.
     ///
@@ -153,14 +165,19 @@ pub trait SessionRecordStore: Send + Sync {
         limit: u32,
     ) -> Result<Vec<SessionPageRow>>;
 
-    /// The rows of specific sessions, newest-created first.
+    /// The rows of specific sessions, in the order they were opened, oldest
+    /// first.
     ///
     /// Same row shape as [`Self::list_sessions_page`], but selected by id
-    /// rather than paged, and ordered by creation time: `created_at` DESC, then
-    /// `id` DESC, whatever the rows' activity. It backs the open head of the
+    /// rather than paged, and ordered by when each session was last opened
+    /// (created, or resumed — [`Session::opened_at`]): `opened_at` ASC, then
+    /// `id` ASC, whatever the rows' activity. It backs the open head of the
     /// session list, where the set of live sessions is known to the usecase and
     /// bounded by the number of live panes, and whose rows must keep their
-    /// places while the conversations in them advance.
+    /// places while the conversations in them advance: a session just started
+    /// or resumed comes last, below the ones already there.
+    ///
+    /// [`Session::opened_at`]: delta_model::Session::opened_at
     ///
     /// An id with no row is silently skipped (an accepted spawn whose row was
     /// reaped between the liveness snapshot and this query), so the result may
@@ -238,6 +255,10 @@ impl SessionRecordStore for Box<dyn SessionStore> {
 
     async fn record_closed_reason(&self, id: &SessionId, reason: &str) -> Result<()> {
         (**self).record_closed_reason(id, reason).await
+    }
+
+    async fn record_session_opened(&self, id: &SessionId) -> Result<()> {
+        (**self).record_session_opened(id).await
     }
 
     async fn relocate_transcript(

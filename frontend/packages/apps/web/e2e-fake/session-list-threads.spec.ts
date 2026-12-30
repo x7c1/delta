@@ -1,5 +1,9 @@
 import { test, expect } from './support/fixtures';
-import { startNewSession, waitForSettledApp } from './support/app';
+import {
+  scrollSessionListTo,
+  startNewSession,
+  waitForSettledApp,
+} from './support/app';
 import type {
   MessagesResponse,
   SessionsResponse,
@@ -86,9 +90,9 @@ test('a launch draws every row’s thread tree from the session list', async ({
 
   // Every row — focused or not — shows its own branch in its thread tree.
   for (const { branchTitle } of sessions) {
-    await expect(
-      page.getByRole('listitem').filter({ hasText: branchTitle }).first(),
-    ).toBeVisible();
+    const row = page.getByRole('listitem').filter({ hasText: branchTitle });
+    await scrollSessionListTo(page, row);
+    await expect(row.first()).toBeVisible();
   }
   // Let the launch's remaining requests (if any) go out before counting.
   await page.waitForLoadState('networkidle');

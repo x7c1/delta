@@ -125,6 +125,22 @@ describe('GET /api/sessions mock pagination', () => {
     ]);
   });
 
+  it('lists a resumed session below every open one, whatever its creation time', async () => {
+    const api = createMockApi();
+    const handlers = api.handlers as HttpHandler[];
+    // Created long before the seeded open session, so the creation time
+    // alone would list it first.
+    const oldest = `sess-mock-fill-${FILLER_SESSION_COUNT}`;
+    api.applyEvent({ kind: 'session_opened', session_id: oldest });
+
+    const page = await getSessionsPage(handlers);
+
+    expect(page.sessions.slice(0, 2).map((s) => s.session.id)).toEqual([
+      SESSION_ID,
+      oldest,
+    ]);
+  });
+
   it('honors an explicit limit', async () => {
     const handlers = createHandlers() as HttpHandler[];
 

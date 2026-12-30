@@ -9,7 +9,7 @@ use delta_model::{Session, SessionId, ThreadId};
 use delta_usecase::{PreparingSession, SpawningSession};
 
 use crate::error::Error;
-use crate::time::now_iso8601;
+use crate::time::now_created_and_opened;
 
 use super::super::{ensure_main_thread, SqliteStore};
 use super::query_session_by_id;
@@ -28,16 +28,17 @@ impl SqliteStore {
         } = preparing;
         let slug = repository.slug();
         let conn = self.conn.lock().await;
-        let now = now_iso8601();
+        let (now, opened_at) = now_created_and_opened();
         // `'spawning'` with the awaited repository set: the row reads
         // `preparing` (see `STATUS_EXPR`). The clone's path stands in for the
-        // launch directory until the launch writes the worktree's.
+        // launch directory until the launch writes the worktree's. The session
+        // is opened as it is created; the launch later leaves `opened_at` be.
         conn.execute(
             "INSERT INTO session
-             (id, cwd, transcript_path, title, status, created_at,
+             (id, cwd, transcript_path, title, status, created_at, opened_at,
               requested_workdir, repository_display_name, provider, pull_request_number,
               awaited_repository)
-             VALUES (?1, ?2, NULL, NULL, 'spawning', ?3, ?2, ?4, ?5, ?6, ?4)",
+             VALUES (?1, ?2, NULL, NULL, 'spawning', ?3, ?7, ?2, ?4, ?5, ?6, ?4)",
             params![
                 id.as_str(),
                 clone_path,
@@ -45,6 +46,7 @@ impl SqliteStore {
                 slug,
                 provider.as_str(),
                 pull_request_number,
+                opened_at,
             ],
         )
         .map_err(Error::from)?;

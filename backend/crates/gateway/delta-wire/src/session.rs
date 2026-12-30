@@ -27,6 +27,10 @@ pub struct WireSession {
     pub status: WireSessionStatus,
     /// ISO-8601 timestamp.
     pub created_at: String,
+    /// When the session was last opened — created, or resumed after it was
+    /// closed — as ISO-8601 UTC with millisecond resolution. The open sessions
+    /// of the session list are ordered by it, oldest first.
+    pub opened_at: String,
     /// Spawn-time snapshot of the local git branch checked out in `cwd`.
     /// `null` when the launch directory was not inside a git repository, when
     /// HEAD was detached, or for sessions that predate this field. Never
@@ -94,6 +98,7 @@ impl From<Session> for WireSession {
             title: session.title,
             status: session.status.into(),
             created_at: session.created_at,
+            opened_at: session.opened_at,
             branch_at_launch: session.branch_at_launch,
             repo_root: session.repo_root,
             repository_display_name: session.repository_display_name,
@@ -135,6 +140,7 @@ mod tests {
                 "title": null,
                 "status": "active",
                 "created_at": "2026-01-01T00:00:00Z",
+                "opened_at": "2026-01-01T00:00:00.000Z",
                 "branch_at_launch": "main",
                 "repo_root": "/work/delta",
                 "repository_display_name": "x7c1/delta",

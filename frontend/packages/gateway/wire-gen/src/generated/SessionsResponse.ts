@@ -3,7 +3,8 @@ import type { SessionListItem } from "./SessionListItem";
 
 /**
  * Response for `GET /api/sessions`: one page of sessions, open-first (every
- * live session, newest-created first, then the closed ones,
+ * live session, in the order they were opened, oldest first, then the
+ * closed ones,
  * most-recently-active first),
  * plus the cursor to fetch the following page. The first page carries the whole
  * live group; the cursor walks the closed ones.

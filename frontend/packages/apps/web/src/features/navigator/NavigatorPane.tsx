@@ -6,7 +6,6 @@ import {
   type PointerEvent,
 } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { SessionId } from '@delta/model';
 import type { RateLimitWindow, SessionListItem } from '@delta/wire-gen';
 import {
   cn,
@@ -29,8 +28,9 @@ import { SessionNode } from './SessionNode';
 import { NavigatorToggle } from './NavigatorToggle';
 import { NewSessionButton } from './NewSessionButton';
 import { useUpdateControl } from './UpdateControl';
-import { launchesFirst } from './launchesFirst';
-import { heldOrder } from './heldOrder';
+import { useNavigatorOrder } from './useNavigatorOrder';
+import { heldOrder, type HeldIds } from './heldOrder';
+import { useRevealOpenedSession } from './useRevealOpenedSession';
 import { useSessionSwitchShortcut } from './useSessionSwitchShortcut';
 import { useRateLimitGroups } from './useRateLimitGroups';
 import { rateLimitReading, rateLimitRowId } from './rateLimitReading';
@@ -57,10 +57,10 @@ const SESSION_OVERSCAN = 8;
 export interface NavigatorPaneProps {
   /**
    * The loaded sessions so far, in the server's open-first order: every live
-   * session, newest-created first, then the closed ones, most-recently-active
-   * first.
-   * Rendered in that order, except that the launches this window is still
-   * tracking are pinned above it (see {@link launchesFirst}).
+   * session, in the order they were opened (oldest first), then the closed
+   * ones, most-recently-active first.
+   * Rendered in that order, except that a launch this window tracks that
+   * failed stays among the open sessions (see {@link navigatorOrder}).
    */
   sessions: SessionListItem[];
   /** Whether more session pages remain to be fetched. */
@@ -280,30 +280,27 @@ export function NavigatorPane({
   // or a problem block under it (see `useUpdateControl`).
   const update = useUpdateControl(latestRelease);
 
-  // The launches this window started and still tracks, newest first, lead the
-  // list — so a launch that fails stays in view instead of sinking below every
-  // open session (see `launchesFirst`). The registry is oldest first.
-  const spawns = useLiveStore((state) => state.spawns);
-  const liveRows = useMemo(
-    () =>
-      launchesFirst(
-        sessions,
-        spawns.map((spawn) => spawn.sessionId).reverse(),
-      ),
-    [sessions, spawns],
-  );
+  // The open sessions in the order they were opened, then the closed ones; a
+  // launch this window tracks that fails stays among the open sessions instead
+  // of dropping below them (see `navigatorOrder`).
+  const liveOrder = useNavigatorOrder(sessions);
   // While the mouse is over the list, the cards stay in the order they had when
-  // it arrived, so a card does not slide away just as the user clicks it; the
-  // live order returns once the pointer leaves (see `heldOrder`). Touch input
-  // has no hover to hold the order for.
-  const [heldIds, setHeldIds] = useState<SessionId[] | null>(null);
-  const rows = useMemo(
-    () => (heldIds === null ? liveRows : heldOrder(liveRows, heldIds)),
-    [liveRows, heldIds],
+  // it arrived, so a card does not slide away just as the user clicks it; a
+  // session opened meanwhile still goes below the open ones, and the live order
+  // returns once the pointer leaves (see `heldOrder`). Touch input has no hover
+  // to hold the order for.
+  const [heldIds, setHeldIds] = useState<HeldIds | null>(null);
+  const order = useMemo(
+    () => (heldIds === null ? liveOrder : heldOrder(liveOrder, heldIds)),
+    [liveOrder, heldIds],
   );
+  const rows = order.rows;
   const holdOrder = (event: PointerEvent<HTMLUListElement>) => {
     if (event.pointerType !== 'touch') {
-      setHeldIds(rows.map((item) => item.session.id));
+      setHeldIds({
+        ids: rows.map((item) => item.session.id),
+        openCount: order.openCount,
+      });
     }
   };
   const releaseOrder = () => setHeldIds(null);
@@ -318,15 +315,14 @@ export function NavigatorPane({
   // ref (see below); `estimateSize` is only the spacer seed before measurement.
   //
   // `getItemKey` keys the measurement cache by session id, not by index. The
-  // list is open-first: open sessions keep their creation-order places, but
-  // closed ones are activity-ordered, and opening or closing a session carries
-  // it across the groups (as does a launch being pinned to the top or
-  // released, or the order held under the pointer let go) — either way the
-  // rows below reindex. With the default index key, each row would inherit the
-  // cached height of whichever session previously sat at its index — a tall
-  // threaded card's height landing on a short collapsed one, leaving gaps (and
-  // vice versa, overlaps). Keying by
-  // id makes a measured height travel with its session across reorders, so the
+  // list is open-first: open sessions keep the places their opening gives
+  // them, but closed ones are activity-ordered, and opening or closing a
+  // session carries it across the groups (as does the order held under the
+  // pointer let go) — either way the rows below reindex. With the default
+  // index key, each row would inherit the cached height of whichever session
+  // previously sat at its index — a tall threaded card's height landing on a
+  // short collapsed one, leaving gaps (and vice versa, overlaps). Keying by id
+  // makes a measured height travel with its session across reorders, so the
   // spacers stay correct.
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -339,10 +335,16 @@ export function NavigatorPane({
   const virtualItems = virtualizer.getVirtualItems();
 
   // Ctrl+Tab / Ctrl+Shift+Tab in the desktop app move the focus through the
-  // rows in the order rendered here — launches pinned on top, and the order
-  // held under the pointer — and scroll the focused card into view.
+  // rows in the order rendered here — failed launches among the open
+  // sessions, and the order held under the pointer — and scroll the focused
+  // card into view.
   const rowIds = useMemo(() => rows.map((item) => item.session.id), [rows]);
   useSessionSwitchShortcut(rowIds, (index) =>
+    virtualizer.scrollToIndex(index, { align: 'auto' }),
+  );
+  // A session just started or resumed is listed below every open session,
+  // which may be below the fold: scroll its card into view.
+  useRevealOpenedSession(order, (index) =>
     virtualizer.scrollToIndex(index, { align: 'auto' }),
   );
 

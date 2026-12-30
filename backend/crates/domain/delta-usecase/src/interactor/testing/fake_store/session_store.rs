@@ -79,6 +79,10 @@ impl SessionRecordStore for FakeStore {
         self.record_closed_reason(id, reason).await
     }
 
+    async fn record_session_opened(&self, id: &SessionId) -> Result<()> {
+        self.record_session_opened(id).await
+    }
+
     async fn relocate_transcript(
         &self,
         id: &SessionId,

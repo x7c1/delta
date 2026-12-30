@@ -18,9 +18,9 @@ function lastActiveAt(item: SessionListItem): number {
  * first); when none is open, the first listed session; `null` when `items`
  * holds nothing but `excluded`, or nothing at all.
  *
- * The list's head is not that session: the server lists open sessions in
- * creation order, so the head is the newest-created open session, which need
- * not be the one in use. `excluded` is never returned, so a session that is
+ * The list's head is not that session: the server lists open sessions in the
+ * order they were opened, so the head is the oldest-opened open session, which
+ * need not be the one in use. `excluded` is never returned, so a session that is
  * going away cannot be picked to replace itself.
  */
 export function mostRecentlyActiveSession(

@@ -1,86 +1,86 @@
 import { describe, expect, it } from 'vitest';
-import type { SessionListItem } from '@delta/wire-gen';
 import { heldOrder } from './heldOrder';
+import type { NavigatorOrder } from './navigatorOrder';
+import { ids, listItem } from './navigatorOrder.testkit';
 
-function item(id: string, title: string | null = null): SessionListItem {
+/** A live order of open sessions `open` followed by closed sessions `closed`. */
+function live(open: string[], closed: string[] = []): NavigatorOrder {
   return {
-    session: {
-      id,
-      cwd: `/home/dev/${id}`,
-      transcript_path: '',
-      title,
-      status: 'active',
-      created_at: '2026-01-01T00:00:00Z',
-      branch_at_launch: 'main',
-      repo_root: `/home/dev/${id}`,
-      repository_display_name: `dev/${id}`,
-      provider: 'claude',
-      provider_session_id: null,
-      provider_thread_id: null,
-      pull_request_number: null,
-      failure_reason: null,
-      closed_reason: null,
-    },
-    open: true,
-    pane_starting: false,
-    hooks_unreachable: false,
-    agent_settings_confirmation: null,
-    turn: { state: 'idle', send_id: null, thread_id: null },
-    running_subagents: [],
-    main_thread_id: 1,
-    threads: [
-      {
-        id: 1,
-        session_id: id,
-        title: 'main',
-        parent_thread_id: null,
-        root_message_uuid: null,
-        created_at: '2026-01-01T00:00:00Z',
-        last_activity_at: null,
-      },
+    rows: [
+      ...open.map((id) => listItem(id, 'active')),
+      ...closed.map((id) => listItem(id, 'ended')),
     ],
-    last_activity_at: null,
+    openCount: open.length,
   };
 }
 
-const ids = (items: SessionListItem[]) => items.map((i) => i.session.id);
-
 describe('heldOrder', () => {
   it('keeps the held order when the live order has moved', () => {
-    const live = [item('c'), item('a'), item('b')];
-
-    expect(ids(heldOrder(live, ['a', 'b', 'c']))).toEqual(['a', 'b', 'c']);
+    const order = heldOrder(live(['a'], ['c', 'b']), {
+      ids: ['a', 'b', 'c'],
+      openCount: 1,
+    });
+    expect(ids(order.rows)).toEqual(['a', 'b', 'c']);
+    expect(order.openCount).toBe(1);
   });
 
   it('shows the latest content of a held card', () => {
-    const live = [item('b'), item('a', 'renamed')];
+    const current = live(['b']);
+    current.rows = [...current.rows, listItem('a', 'active', 1, 'renamed')];
 
-    const ordered = heldOrder(live, ['a', 'b']);
+    const ordered = heldOrder(current, { ids: ['a', 'b'], openCount: 2 });
 
-    expect(ordered[0]).toBe(live[1]);
-    expect(ordered[0].session.title).toBe('renamed');
+    expect(ordered.rows[0]).toBe(current.rows[1]);
+    expect(ordered.rows[0].session.title).toBe('renamed');
   });
 
-  it('puts a session listed since the hold below the held ones, in the live order', () => {
-    const live = [item('new-1'), item('b'), item('new-2'), item('a')];
+  it('places a session opened since the hold below the held open ones, in the live order', () => {
+    const order = heldOrder(live(['b', 'new-1', 'a', 'new-2'], ['c']), {
+      ids: ['a', 'b', 'c'],
+      openCount: 2,
+    });
+    expect(ids(order.rows)).toEqual(['a', 'b', 'new-1', 'new-2', 'c']);
+    expect(order.openCount).toBe(4);
+  });
 
-    expect(ids(heldOrder(live, ['a', 'b']))).toEqual([
-      'a',
-      'b',
-      'new-1',
-      'new-2',
-    ]);
+  it('moves a held closed session that was resumed up below the held open ones', () => {
+    const order = heldOrder(live(['a', 'b', 'd'], ['c']), {
+      ids: ['a', 'b', 'c', 'd'],
+      openCount: 2,
+    });
+    expect(ids(order.rows)).toEqual(['a', 'b', 'd', 'c']);
+    expect(order.openCount).toBe(3);
+  });
+
+  it('keeps a held open session that closed where it was', () => {
+    const order = heldOrder(live(['a', 'c'], ['b']), {
+      ids: ['a', 'b', 'c'],
+      openCount: 3,
+    });
+    expect(ids(order.rows)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('puts a closed session listed since below every held one', () => {
+    const order = heldOrder(live(['a'], ['new', 'b']), {
+      ids: ['a', 'b'],
+      openCount: 1,
+    });
+    expect(ids(order.rows)).toEqual(['a', 'b', 'new']);
   });
 
   it('drops a held session that is no longer listed', () => {
-    const live = [item('c'), item('a')];
-
-    expect(ids(heldOrder(live, ['a', 'b', 'c']))).toEqual(['a', 'c']);
+    const order = heldOrder(live(['c', 'a']), {
+      ids: ['a', 'b', 'c'],
+      openCount: 3,
+    });
+    expect(ids(order.rows)).toEqual(['a', 'c']);
+    expect(order.openCount).toBe(2);
   });
 
-  it('places a held session the page walk listed twice once', () => {
-    const live = [item('a'), item('b'), item('a')];
-
-    expect(ids(heldOrder(live, ['b', 'a']))).toEqual(['b', 'a']);
+  it('places a session the page walk listed twice once', () => {
+    const twice = live(['a'], ['b', 'b']);
+    expect(
+      ids(heldOrder(twice, { ids: ['a', 'b'], openCount: 1 }).rows),
+    ).toEqual(['a', 'b']);
   });
 });

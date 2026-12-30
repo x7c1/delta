@@ -36,11 +36,15 @@ process: a send to such a session resumes it, exactly as after a server restart.
 List known sessions, **open-first**, each annotated with its live state and
 trunk thread. Every live session comes before every closed one.
 
-- Live sessions are in creation order, newest first (`created_at`, then `id`,
-  both descending). Neither a new message nor a resume changes `created_at`, so
-  the live rows keep their places while the conversations in them advance, and
-  a closed session that is resumed returns to its creation-time place among the
-  live ones rather than to the top.
+- Live sessions are in the order they were opened, oldest first
+  (`opened_at`, then `id`, both ascending). `opened_at` is when the session
+  was last opened: it is written when the session is created and again when a
+  closed session is resumed, and a new message never changes it. So the live
+  rows keep their places while the conversations in them advance, and a
+  session just started or resumed is listed below every other live one,
+  rather than among them where it would shift the rows below it. Re-adopting
+  an agent that kept running across a restart of Delta is not an opening, so
+  the order survives a restart.
 - Closed sessions are most recent activity first. The recency key is a
   session's last activity (`last_activity_at`), falling back to its own
   `created_at` when it has no messages yet.
@@ -52,7 +56,8 @@ route into any of them.
 
 The leading group is wider than `open: true`: a session whose spawn is still in
 flight (`status: "spawning"`, not yet bound to a pane) is live too, so a
-just-started session leads the list from the moment its first send is accepted.
+just-started session is listed at the bottom of the live group from the moment
+its first send is accepted, and stays there once it binds.
 
 Query parameters:
 
@@ -145,7 +150,8 @@ Response:
   other (its threads and open sends are queryable, so the browser can focus it
   and show its first prompt right away), but it is not open — nothing is bound
   to it yet, so it reports `open: false` and nothing can be *dispatched* into
-  it. It counts as live for ordering all the same, so it leads the list. A plain
+  it. It counts as live for ordering all the same, so it is listed in the live
+  group, below the sessions opened before it. A plain
   send to it is still accepted, as a `queued` row typed once the launch binds;
   only a branch send is refused, with `409 session_spawning` (see
   [sends.md](sends.md)). A launch that fails, and a Claude spawn that came up

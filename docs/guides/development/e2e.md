@@ -118,8 +118,9 @@ keeps the fake Claude panes earlier specs left running, and the relaunched
 server re-adopts them, so they stay listed as open: scope a status assertion to
 the spec's own card (`focusedSessionNode`) rather than counting across the
 navigator. They also fill the windowed list ahead of any closed card, which
-may then be unmounted until scrolled to; a failed launch the page itself
-started is the exception, since the navigator pins it to the top. Teardown
+may then be unmounted until scrolled to. A session the page itself starts is
+listed below them, and the navigator scrolls its card into view as it
+starts; a launch that fails stays there. Teardown
 kills both servers and the per-run tmux server but keeps the run's temp dir; the
 cleanup happens at the start of the next run (see "Test-run residue" below).
 Diagnostics are preserved under `packages/apps/web/test-results/e2e-fake/`,

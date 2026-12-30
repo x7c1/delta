@@ -23,6 +23,15 @@ pub struct Session {
     pub status: SessionStatus,
     /// ISO-8601 timestamp.
     pub created_at: String,
+    /// When the session was last opened: created, or resumed after it was
+    /// closed. ISO-8601 UTC with millisecond resolution
+    /// (`YYYY-MM-DDTHH:MM:SS.mmmZ`), so two openings a moment apart still
+    /// order as text the way they happened. The open sessions of the session
+    /// list are ordered by it, oldest first, so a session just started or
+    /// resumed is listed below every other open one. Unlike
+    /// [`Self::created_at`], it moves on resume; re-adopting a pane that kept
+    /// running across a restart of Delta is not an opening and leaves it.
+    pub opened_at: String,
     /// Local branch checked out in [`Self::cwd`] at the moment this session
     /// was spawned (`git rev-parse --abbrev-ref HEAD`). `None` when the launch
     /// directory was not inside a git repository, when HEAD was detached, or

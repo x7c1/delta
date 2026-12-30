@@ -23,6 +23,7 @@ mod launch_option_registry;
 mod schema_gate;
 mod send_hold_marker;
 mod session_awaited_repository;
+mod session_opened_at;
 mod session_pane_columns;
 mod session_pr_and_failure_columns;
 mod subagent_launch_columns;

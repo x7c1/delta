@@ -23,6 +23,12 @@ transcript_path: string, title: string | null, status: SessionStatus,
  */
 created_at: string, 
 /**
+ * When the session was last opened — created, or resumed after it was
+ * closed — as ISO-8601 UTC with millisecond resolution. The open sessions
+ * of the session list are ordered by it, oldest first.
+ */
+opened_at: string, 
+/**
  * Spawn-time snapshot of the local git branch checked out in `cwd`.
  * `null` when the launch directory was not inside a git repository, when
  * HEAD was detached, or for sessions that predate this field. Never

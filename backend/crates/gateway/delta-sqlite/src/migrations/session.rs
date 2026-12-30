@@ -36,11 +36,12 @@
 //! sorts on its own `created_at`.
 //!
 //! Recency is the only key the paged stream sorts on. The list the browser sees
-//! is open-first — live sessions, in creation order, ahead of closed ones by
-//! recency — but liveness is process-runtime state, so that grouping is layered
-//! on in the usecase and deliberately kept out of the `ORDER BY` this index
-//! serves. The live head is read by id (a handful of rows bounded by the live
-//! panes) and sorted on `created_at`, which needs no index. The
+//! is open-first — live sessions, in the order they were opened (oldest
+//! first), ahead of closed ones by recency — but liveness is process-runtime
+//! state, so that grouping is layered on in the usecase and deliberately kept
+//! out of the `ORDER BY` this index serves. The live head is read by id (a
+//! handful of rows bounded by the live panes) and sorted on `opened_at`, which
+//! needs no index. The
 //! remembered pane below is not a liveness column: it says which pane to look
 //! for after a restart, and whether that pane still exists is only known by
 //! asking tmux.
@@ -136,12 +137,22 @@
 //!   session that waits for no clone, for every launched session, and for
 //!   rows written before the column existed; a `CHECK` allows it on
 //!   `'spawning'` and `'failed'` rows only.
+//! - `opened_at` is when the session was last opened: written with
+//!   `created_at` when the row is inserted, and again each time a closed
+//!   session is resumed. Re-adopting a pane that kept running across a restart
+//!   of Delta is not an opening and leaves it, so the open sessions keep their
+//!   order through a restart. Unlike every other timestamp it has millisecond
+//!   resolution (`YYYY-MM-DDTHH:MM:SS.mmmZ`), so a session resumed in the same
+//!   second another was started still sorts after it. Rows from before the
+//!   column are backfilled from their `created_at` (the fraction `.000`), so
+//!   the open sessions keep the relative order they had.
 
 use super::Step;
 
 /// The `session` table's history: the v3 baseline table, its recency index, the
 /// v7 pull-request snapshot column, the v9 failure reason, the v10
-/// remembered pane, the v11 close reason, and the v20 awaited repository.
+/// remembered pane, the v11 close reason, the v20 awaited repository, and the
+/// v22 opening time.
 pub(super) const STEPS: &[Step] = &[
     Step::additive(
         3,
@@ -211,5 +222,19 @@ ALTER TABLE session ADD COLUMN hooks_unreachable INTEGER NOT NULL DEFAULT 0
         "\
 ALTER TABLE session ADD COLUMN awaited_repository TEXT
   CHECK (awaited_repository IS NULL OR status IN ('spawning', 'failed'));",
+    ),
+    // v22: when the session was last opened. `ADD COLUMN` needs a constant
+    // default for a `NOT NULL` column, so it is added with an empty one and
+    // every existing row is then backfilled from its own `created_at`, in the
+    // column's millisecond form: the open sessions keep the relative order
+    // the creation time gave them. A `created_at` the date functions cannot
+    // read is copied as it is rather than leaving the row empty. Every insert
+    // names the column, so the empty default is never what a row keeps.
+    Step::additive(
+        22,
+        "\
+ALTER TABLE session ADD COLUMN opened_at TEXT NOT NULL DEFAULT '';
+UPDATE session
+  SET opened_at = COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', created_at), created_at);",
     ),
 ];

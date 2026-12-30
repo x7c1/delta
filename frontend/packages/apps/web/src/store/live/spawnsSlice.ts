@@ -85,9 +85,9 @@ export interface SpawnItem extends RetainedNewSessionLaunch {
 export interface SpawnsSlice {
   /**
    * Tracked new-session spawns, oldest first, keyed by real session id. The
-   * navigator pins each tracked spawn's card to the top of its list, so a
-   * launch stays in view until it binds, or — failed — until it is retried or
-   * removed (see `launchesFirst`).
+   * navigator keeps each tracked spawn's card among the open sessions, where
+   * its launch put it, until it binds, or — failed — until it is retried or
+   * removed (see `navigatorOrder`).
    */
   spawns: SpawnItem[];
 
@@ -221,11 +221,11 @@ function launchName(spawn: Pick<SpawnItem, 'text'>): string {
  * a spawn as soon as it is accepted, so the user is usually on the failed
  * session's screen when the news arrives, and that screen says what happened.
  * But the user may have moved on while it was starting; then the main pane
- * shows another session, and the failed card — pinned to the top of the
- * navigator — is out of view whenever the list is scrolled. The snackbar names
- * the session by its first prompt, the one thing the user wrote for it, and
- * offers to open it: the card itself shows only the branch and repository, so
- * the name alone would not lead the user to it.
+ * shows another session, and the failed card — kept among the navigator's open
+ * sessions — is out of view whenever the list is scrolled away from it. The
+ * snackbar names the session by its first prompt, the one thing the user wrote
+ * for it, and offers to open it: the card itself shows only the branch and
+ * repository, so the name alone would not lead the user to it.
  *
  * Two callers decide when to raise it, and neither does for a launch the user
  * cancelled (they asked for that ending): the event router, which alone knows

@@ -8,7 +8,7 @@ import type {
   SendToThread,
   Thread,
 } from '@delta/wire-gen';
-import { mockSpawnSessionId } from './fixtures';
+import { mockSpawnSessionId, nextOpenedAt } from './fixtures';
 import { deltaClonePath, isGitHubName, repositoryKey } from './repositoryStart';
 import type { HandlerContext } from './handlerContext';
 import { resumeUnavailableResponse } from './sessionHandlers';
@@ -155,6 +155,8 @@ export function sendHandlers({
             title: null,
             status: awaitedRepository !== undefined ? 'preparing' : 'spawning',
             created_at: createdAt,
+            // Opened as it is created, as on the server.
+            opened_at: nextOpenedAt(store),
             failure_reason: null,
             closed_reason: null,
             // `branch_at_launch`/`repo_root` are captured server-side at the
