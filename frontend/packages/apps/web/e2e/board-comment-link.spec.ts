@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { useManualEventControl } from './support/app';
+import { openBoard, waitForBoard } from './support/board';
 
 /**
  * A comment the agent wrote on a board links the conversation to the board:
@@ -125,6 +126,7 @@ test('a board comment in the conversation opens the board on its node', async ({
 
   // With the pane closed: it opens on the node.
   await link.click();
+  await waitForBoard(page);
   await expect(page.getByTestId('board-comment-drawer')).toContainText('Transcript');
   await expectAtComment(page);
   await expectInDrawing(page, 'Transcript');
@@ -149,7 +151,7 @@ test('the drawer opened by a badge leaves its node in view as it grows', async (
   await addAgentReply(page, 'transcript');
   await page.setViewportSize({ width: 1400, height: 600 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   const node = page.getByTestId('board-node').filter({ hasText: 'Transcript' });
   await expect(node).toBeVisible();
   const zoom = () =>
@@ -202,7 +204,7 @@ test('the empty comment input lines up with the empty composer', async ({ page }
   await addAgentReply(page, 'transcript');
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   const node = page.getByTestId('board-node').filter({ hasText: 'Transcript' });
   await node.getByTestId('board-comment-badge').click();
 
@@ -217,7 +219,7 @@ test('the drawer’s top edge is dragged to give the drawing more room', async (
   await addAgentReply(page, 'transcript');
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   const badge = page.getByTestId('board-comment-badge').first();
   await badge.click();
   const drawer = page.getByTestId('board-comment-drawer');
@@ -267,6 +269,7 @@ test('the drawer’s top edge is dragged to give the drawing more room', async (
   expect(await scrollingAround()).toEqual([]);
 
   await page.reload();
+  await waitForBoard(page);
   await expect(drawer).toBeVisible();
   expect((await heights()).drawer).toBe(least.drawer);
   await page.getByRole('separator', { name: 'Resize comments' }).dblclick();
@@ -280,8 +283,7 @@ test('a badge opens and closes the comments without the toolbar, which a click o
   await addAgentReply(page, 'transcript');
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
-  await expect(page.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false');
+  await openBoard(page);
   const node = page.getByTestId('board-node').filter({ hasText: 'Transcript' });
   const toolbar = page.getByTestId('board-node-toolbar');
 

@@ -161,9 +161,12 @@ log "Server log: $RUN_DIR/server.log"
 #
 # The run directory is the server's data directory: the database, the session
 # settings and the tmux configuration land in it and outlive the run as its
-# evidence, until a later run's sweep removes them.
+# evidence, until a later run's sweep removes them. Delta's home (its clones
+# and per-session worktrees) is `home/` in it too, so the run never reads or
+# writes the developer's ~/.delta.
 DELTA_PORT="$BACKEND_PORT" \
   DELTA_DATA_DIR="$RUN_DIR" \
+  DELTA_HOME="$RUN_DIR/home" \
   DELTA_TMUX_SOCKET="$TMUX_SOCKET" \
   DELTA_CLAUDE_BIN="$CLAUDE_BIN" \
   DELTA_AUTH_TOKEN="$AUTH_TOKEN" \

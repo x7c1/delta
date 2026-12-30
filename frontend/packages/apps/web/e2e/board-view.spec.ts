@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { useManualEventControl } from './support/app';
+import { openBoard, waitForBoard } from './support/board';
 
 /**
  * The board pane keeps where the reader panned and zoomed to for each board:
@@ -50,7 +51,7 @@ test('a board comes back as it was panned and zoomed', async ({ page }) => {
   await addSecondBoard(page);
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   const tabs = page.getByRole('tablist').getByRole('tab');
   await expect(page.getByTestId('board-node').first()).toBeVisible();
   const fitted = await settled(page);
@@ -69,6 +70,8 @@ test('a board comes back as it was panned and zoomed', async ({ page }) => {
 
   await tabs.nth(1).click();
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  // The second board is laid out for the first time here.
+  await waitForBoard(page);
   await expect(page.getByTestId('board-node').first()).toBeVisible();
   expect(await settled(page)).not.toBe(zoomed);
   await tabs.nth(0).click();
@@ -76,6 +79,7 @@ test('a board comes back as it was panned and zoomed', async ({ page }) => {
   expect(await settled(page)).toBe(zoomed);
 
   await page.reload();
+  await waitForBoard(page);
   await expect(page.getByTestId('board-node').first()).toBeVisible();
   expect(await settled(page)).toBe(zoomed);
 });
@@ -85,7 +89,7 @@ test('a board smaller than the pane is fitted at its own size, not enlarged', as
   // Room for the mock's board at well over its own size.
   await page.setViewportSize({ width: 3200, height: 2400 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   await expect(page.getByTestId('board-node').first()).toBeVisible();
   const zoom = async () => /scale\((.+)\)/.exec(await settled(page))?.[1];
   expect(await zoom()).toBe('1');
@@ -100,7 +104,7 @@ test('the zoom goes in round steps, and back to the board’s own size at a clic
   await useManualEventControl(page);
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   const node = page.getByTestId('board-node').first();
   await expect(node).toBeVisible();
   await settled(page);
@@ -133,7 +137,7 @@ test('a tab’s × goes with the pointer after a click, and shows on keyboard fo
   await useManualEventControl(page);
   await addSecondBoard(page);
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   const tab = page.getByTestId('board-tab-second.board.json');
   const cross = page.getByTestId('board-tab-delete-second.board.json');
   await tab.click();
@@ -155,7 +159,7 @@ test('a tab’s × goes with the pointer after a click, and shows on keyboard fo
 test('a node with a note keeps its text centred by its glyphs', async ({ page }) => {
   await useManualEventControl(page);
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   const node = page.getByTestId('board-node').filter({ hasText: 'the web UI' });
   await expect(node).toBeVisible();
   // The space under the last line's glyphs is trimmed as the space over the
@@ -234,7 +238,7 @@ test('a board with lanes shows them as columns in order, each node in its own', 
   );
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   await expect(page.getByTestId('board-node')).toHaveCount(5);
   await settled(page);
 
@@ -283,7 +287,7 @@ test('a board with groups shows each as a frame around what it holds', async ({ 
   );
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   await expect(page.getByTestId('board-node')).toHaveCount(5);
   await settled(page);
 
@@ -350,7 +354,7 @@ test('a board with several large groups in one group shows them on more than one
   );
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   await expect(page.getByTestId('board-node')).toHaveCount(steps.length);
   await settled(page);
 
@@ -372,7 +376,7 @@ test('a person adds two lanes and moves a node into one of them', async ({ page 
   await useManualEventControl(page);
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   await expect(page.getByTestId('board-node')).toHaveCount(5);
   await settled(page);
   await expect(page.getByTestId('board-lane')).toHaveCount(0);
@@ -475,7 +479,7 @@ test('a person adds a group and puts a node in it', async ({ page }) => {
   await useManualEventControl(page);
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
+  await openBoard(page);
   await expect(page.getByTestId('board-node')).toHaveCount(5);
   await settled(page);
   await expect(page.getByTestId('board-group')).toHaveCount(0);

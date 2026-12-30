@@ -58,7 +58,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec vite --port ${PORT} --strictPort`,
+    // `--bypass-lock`: the ports above keep this dev server apart from
+    // `make dev`'s and `make mock`'s, but Vite refuses a second dev process for
+    // the same project unless told not to.
+    command: `pnpm exec vite --port ${PORT} --strictPort --bypass-lock`,
     env: { DELTA_PORT: String(BACKEND_PORT) },
     url: `http://localhost:${PORT}`,
     // Never adopt a stray server on the port: it could be a mock-mode one (no

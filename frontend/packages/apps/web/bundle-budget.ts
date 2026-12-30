@@ -18,20 +18,26 @@ export function bundleBudget(
     apply: 'build',
     generateBundle(_options, bundle) {
       const utf8 = new TextEncoder();
-      const oversized = Object.values(bundle).flatMap((output) => {
+      const oversized: string[] = [];
+      const limitNames = new Set<string>();
+      for (const output of Object.values(bundle)) {
         if (output.type !== 'chunk') {
-          return [];
+          continue;
         }
-        const chunkLimitKb = chunkLimitsKb[output.name] ?? limitKb;
+        const ownLimitKb = chunkLimitsKb[output.name];
+        const chunkLimitKb = ownLimitKb ?? limitKb;
         const sizeKb = utf8.encode(output.code).length / 1000;
-        return sizeKb > chunkLimitKb
-          ? [`${output.fileName} (${sizeKb.toFixed(2)} kB > ${chunkLimitKb} kB limit)`]
-          : [];
-      });
+        if (sizeKb > chunkLimitKb) {
+          oversized.push(
+            `${output.fileName} (${sizeKb.toFixed(2)} kB > ${chunkLimitKb} kB limit)`,
+          );
+          limitNames.add(ownLimitKb === undefined ? 'BUNDLE_BUDGET_KB' : 'CHUNK_BUDGETS_KB');
+        }
+      }
       if (oversized.length > 0) {
         this.error(
           `Bundle budget exceeded: ${oversized.join(', ')}. ` +
-            'See BUNDLE_BUDGET_KB in frontend/packages/apps/web/vite.config.ts.',
+            `See ${[...limitNames].sort().join(' and ')} in frontend/packages/apps/web/vite.config.ts.`,
         );
       }
     },

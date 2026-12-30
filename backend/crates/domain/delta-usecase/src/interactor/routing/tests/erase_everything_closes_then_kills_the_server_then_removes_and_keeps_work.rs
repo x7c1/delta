@@ -4,9 +4,7 @@ use crate::interactor::testing::*;
 use crate::ports::{BranchDeletion, WorktreeRemoval};
 use crate::{DiskItem, KeepReason, KeptItem, SessionKeptItem};
 
-use super::support::{
-    closed_worktree_session, now, under_base, worktree_of, BASE_PARENT, REPO_ROOT,
-};
+use super::support::{closed_worktree_session, now, under_base, worktree_of, HOME, REPO_ROOT};
 
 /// Erasing closes the open session (it is not skipped), kills the tmux server
 /// before any worktree is touched, then removes every session through the
@@ -45,7 +43,7 @@ async fn erase_everything_closes_then_kills_the_server_then_removes_and_keeps_wo
     let dirty = closed_worktree_session(&ix, "dirty").await;
     let unmerged = closed_worktree_session(&ix, "unmerged").await;
 
-    let report = ix.erase_everything(now(), Some(BASE_PARENT)).await.unwrap();
+    let report = ix.erase_everything(now(), Some(HOME)).await.unwrap();
 
     let entries = journal.entries();
     assert_eq!(
@@ -149,8 +147,8 @@ async fn erase_everything_closes_then_kills_the_server_then_removes_and_keeps_wo
         *ix.workspace_fake().removed_empty_dirs.lock().unwrap(),
         vec![
             TEST_WORKTREE_BASE.to_owned(),
-            format!("{BASE_PARENT}/repos"),
-            BASE_PARENT.to_owned()
+            format!("{HOME}/repos"),
+            HOME.to_owned()
         ],
         "the emptied clone directory goes before the home"
     );

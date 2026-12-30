@@ -12,7 +12,7 @@ pub(super) const REPO_ROOT: &str = "/repos/delta";
 
 /// Delta's home holding the worktree base, as the transport names it when the
 /// base is the default `<home>/worktrees`.
-pub(super) const BASE_PARENT: &str = "/home/u/.delta";
+pub(super) const HOME: &str = "/home/u/.delta";
 
 /// A fixed "now" past every fixture's timestamp.
 pub(super) fn now() -> Instant {

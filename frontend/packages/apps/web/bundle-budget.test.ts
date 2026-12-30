@@ -31,13 +31,14 @@ describe('bundleBudget', () => {
     expect(bundleBudget(1).apply).toBe('build');
   });
 
-  it('fails the build naming each chunk above the limit', () => {
+  it('fails the build naming each chunk above the limit and BUNDLE_BUDGET_KB', () => {
     const { run, error } = runGenerateBundle(100, {
       'assets/index.js': chunk('assets/index.js', 100_001),
       'assets/small.js': chunk('assets/small.js', 10),
     });
     expect(run).toThrow(
-      'Bundle budget exceeded: assets/index.js (100.00 kB > 100 kB limit).',
+      'Bundle budget exceeded: assets/index.js (100.00 kB > 100 kB limit). ' +
+        'See BUNDLE_BUDGET_KB in frontend/packages/apps/web/vite.config.ts.',
     );
     expect(error).toHaveBeenCalledOnce();
     expect(error.mock.calls[0][0]).not.toContain('assets/small.js');
@@ -76,5 +77,29 @@ describe('bundleBudget', () => {
     expect(runGenerateBundle(80, bundle, { elkWorker: 160 }).run).toThrow(
       'assets/index.js (90.00 kB > 80 kB limit)',
     );
+  });
+
+  it('names CHUNK_BUDGETS_KB for a chunk held to its own budget', () => {
+    const { run } = runGenerateBundle(
+      100,
+      { 'assets/elk.js': chunk('assets/elk.js', 150_000, 'elkWorker') },
+      { elkWorker: 140 },
+    );
+    expect(run).toThrow(
+      'Bundle budget exceeded: assets/elk.js (150.00 kB > 140 kB limit). ' +
+        'See CHUNK_BUDGETS_KB in frontend/packages/apps/web/vite.config.ts.',
+    );
+  });
+
+  it('names both limits when chunks under each are over', () => {
+    const { run } = runGenerateBundle(
+      80,
+      {
+        'assets/elk.js': chunk('assets/elk.js', 150_000, 'elkWorker'),
+        'assets/index.js': chunk('assets/index.js', 90_000),
+      },
+      { elkWorker: 140 },
+    );
+    expect(run).toThrow('See BUNDLE_BUDGET_KB and CHUNK_BUDGETS_KB in');
   });
 });

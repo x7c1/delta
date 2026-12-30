@@ -33,6 +33,17 @@ mock-mode dev server itself.
 The suite puts the fake event source under manual control (no auto-replay) and
 feeds events explicitly, so every run is fast and deterministic.
 
+The board specs open the board pane through `openBoard`, and wait with
+`waitForBoard` wherever else a board is drawn for the first time (after a
+reload, on switching to a tab not shown yet, or when a link opens the pane),
+both in `packages/apps/web/e2e/support/board.ts`. The
+board's first render loads the pane's lazy chunk, which the dev server
+transforms on first request, and lays the board out with ELK, so it takes
+seconds longer on a loaded machine (about 6.4 s under `make -j4 check` beside a
+Rust build, against 1.8 s idle). `waitForBoard` waits for that one state with an
+allowance sized to the work, so a spec does not race the default 5-second
+assertion timeout; the suite's timeouts stay as they are.
+
 `make e2e` runs isolated: it pins a dedicated mock-server port (`E2E_PORT=5199`)
 so it cannot collide with a dev server on the default 5173, and the suite starts
 its own mock-mode build every run (it never reuses an already-running server).
@@ -83,7 +94,9 @@ process and holds the child-process handle — which is what makes the
 server-restart coverage possible (kill the server, relaunch it against the
 same database and tmux socket) and means a worker crash reboots the server.
 The fixture owns the per-run temp database and tmux socket
-(`delta-e2e-fake-<pid>`, killed on teardown), the scripted-claude and
+(`delta-e2e-fake-<pid>`, killed on teardown), Delta's home (`DELTA_HOME`, set
+to `home/` in the run directory, so a session's clones and worktrees never
+reach the developer's `~/.delta`), the scripted-claude and
 scripted-codex wrappers, a shortened launch watchdog
 (`DELTA_LAUNCH_DEADLINE_MS`), the dedicated backend
 port (7899), and the `/health` readiness poll — and the Vite dev server (port

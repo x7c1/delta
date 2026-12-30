@@ -1,6 +1,6 @@
 use crate::interactor::testing::*;
 
-use super::support::{now, BASE_PARENT};
+use super::support::{now, HOME};
 
 /// A worktree base that still holds something — a kept worktree, or a file the
 /// user put there — stays, and so does the directory above it.
@@ -18,7 +18,7 @@ async fn erase_everything_keeps_a_worktree_base_that_is_not_empty() {
         FakeGitWorktree::default(),
     );
 
-    let report = ix.erase_everything(now(), Some(BASE_PARENT)).await.unwrap();
+    let report = ix.erase_everything(now(), Some(HOME)).await.unwrap();
 
     assert_eq!(report, crate::EraseReport::default());
     assert!(ix

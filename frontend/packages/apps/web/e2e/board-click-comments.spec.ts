@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { useManualEventControl } from './support/app';
+import { openBoard } from './support/board';
 
 /**
  * A click on the board selects an item and opens its comments, and a double-click
@@ -70,8 +71,7 @@ test('a click opens the comments beside what is selected, and empty space closes
   await putInLane(page);
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
-  await expect(page.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false');
+  await openBoard(page);
   const drawer = page.getByTestId('board-comment-drawer');
   const target = page.getByTestId('board-comment-target');
 
@@ -121,8 +121,7 @@ test('everything a click selects has the pointer cursor', async ({ page }) => {
   await putInLane(page);
   await page.setViewportSize({ width: 1900, height: 800 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
-  await expect(page.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false');
+  await openBoard(page);
 
   for (const item of [
     page.getByTestId('board-node').first(),
@@ -140,8 +139,7 @@ test('a double-click edits only what was already selected', async ({ page }) => 
   await useManualEventControl(page);
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
-  await expect(page.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false');
+  await openBoard(page);
   const nodes = page.getByTestId('board-node');
   const count = await nodes.count();
   // The lowest: the drawer its first click opens takes the place it was in.
@@ -169,8 +167,7 @@ test('the toolbar goes once the pointer has left it and what it acts on, and the
   // left, a narrower pane leaves out of view once the lane is brought into it.
   await page.setViewportSize({ width: 1900, height: 800 });
   await page.goto('/');
-  await page.getByTestId('board-toggle').click();
-  await expect(page.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false');
+  await openBoard(page);
 
   for (const [item, toolbar] of [
     [page.getByTestId('board-node').first(), page.getByTestId('board-node-toolbar')],

@@ -97,8 +97,8 @@ runs the whole thing for both parts at once (build, test, lint, the frontend
 typecheck, the backend's rustdoc, the backend and frontend source-file
 lengths, the generated-bindings freshness check, the vendored Codex schema's
 stored form, the canary gate's, the re-vendor script's, the freshness
-check's and the system setup script's own stubbed tests, the workflow pin
-check and its test) **plus both Playwright suites**, so passing it means CI
+check's, the system setup script's and the desktop pre-flight check's own
+stubbed tests, the workflow pin check and its test) **plus both Playwright suites**, so passing it means CI
 will pass — except CI's `audit` job: the dependency audit, which needs the
 network (see [Workflows and dependency audit](#workflows-and-dependency-audit)),
 and the licence check, which needs `cargo-about` (see
@@ -242,7 +242,7 @@ and CI does in the job that builds the embedded server.
 make desktop-dev        # build the dev environment's shell, then run it (refuses while make dev runs)
 make desktop-dev-build  # build the SPA, then the binary make desktop-dev runs, without starting it
 make desktop            # build the installed app, then install it
-make desktop-build      # build the SPA, then bundle the installed app with cargo tauri build, without installing it
+make desktop-build      # check for the Tauri CLI (and webkit2gtk-4.1 on Linux), build the SPA, then bundle the installed app with cargo tauri build, without installing it
 ```
 
 Each pair follows one rule: the `-build` target only builds, and the plain one
@@ -318,6 +318,15 @@ identifier.
 ```bash
 cargo install tauri-cli --version '^2.12.6' --locked
 ```
+
+It checks for it before building anything (`scripts/desktop-preflight.sh`),
+together with, on Linux, the WebKitGTK development files
+(`pkg-config --exists webkit2gtk-4.1`), and stops at once naming what is
+missing: the install command above, or `scripts/setup-system.sh`, which
+installs the desktop shell's libraries on Debian/Ubuntu. Without the check the
+build would find out only after the web app and the licence list, minutes
+later. `make desktop-preflight-test` runs the check against stub `cargo`,
+`pkg-config` and `uname`, and is part of `make check`.
 
 On Linux, every build of `delta-desktop` links with whatever `cc` is first on
 `PATH`. If that is another toolchain's compiler — for example a Nix `gcc`
@@ -502,10 +511,10 @@ it is part of `make check`, and CI's frontend job runs it too.
 
 The `@delta/web` build fails when a JavaScript chunk exceeds its budget: the
 one given in `CHUNK_BUDGETS_KB` for a chunk listed there (ELK's), and 1200 kB
-(`BUNDLE_BUDGET_KB`) for every other chunk. Both live in
-`frontend/packages/apps/web/vite.config.ts`, whose comment explains why the
-main chunk is deliberately unsplit and only the board pane loads lazily.
-`make check`, CI and `make web-dist` therefore all catch a dependency that
+(`BUNDLE_BUDGET_KB`) for every other chunk; the error names the constant whose
+limit a chunk exceeded. Both live in `frontend/packages/apps/web/vite.config.ts`,
+whose comment explains why the main chunk is deliberately unsplit and only the
+board pane loads lazily. `make check`, CI and `make web-dist` therefore all catch a dependency that
 bloats the bundle.
 
 ### TypeScript configs

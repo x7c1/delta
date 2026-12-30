@@ -110,7 +110,7 @@ desktop:
 	fi
 	@echo "Installed. If Delta is running, quit it and start it again to use the new build."
 
-## desktop-build: build the SPA, then bundle the installed app under backend/target/release/bundle/ without installing it (macOS: Delta.app and a .dmg, which needs Xcode 26 or later; Linux: the delta-desktop .deb) (one-time: `cargo install tauri-cli --version '^2.12.6' --locked`)
+## desktop-build: check for the Tauri CLI (and on Linux webkit2gtk-4.1) first, then build the SPA and bundle the installed app under backend/target/release/bundle/ without installing it (macOS: Delta.app and a .dmg, which needs Xcode 26 or later; Linux: the delta-desktop .deb) (one-time: `cargo install tauri-cli --version '^2.12.6' --locked`)
 .PHONY: desktop-build
 # TAURI_CONFIG is unset so an exported value (the dev identifier override, say)
 # cannot leak into the bundle: releases carry tauri.conf.json's identifier.
@@ -121,7 +121,13 @@ desktop:
 # takes from backend/target/release/, so it is built first. On macOS the .app
 # carries the Assets.car the Tauri CLI compiles with Xcode's actool from
 # icons/icon.icon, which tauri.macos.conf.json lists.
-desktop-build: web-dist
+# The pre-flight check runs before the web app is built (hence web-dist is a
+# sub-make rather than a prerequisite, which `-j` could start alongside it), so
+# a missing Tauri CLI or, on Linux, webkit2gtk-4.1 stops the build at once with
+# the way to get it instead of minutes later (scripts/desktop-preflight.sh).
+desktop-build:
+	scripts/desktop-preflight.sh
+	$(MAKE) --no-print-directory web-dist
 	@if [ "$$(uname -s)" = Linux ]; then cd backend && cargo build --release -p delta-update-helper; fi
 	cd backend/crates/apps/delta-desktop && env -u TAURI_CONFIG cargo tauri build
 
@@ -207,7 +213,7 @@ lint:
 	cd backend && cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings
 	cd frontend && pnpm -r lint
 
-## check: full pre-PR gate — everything CI runs except the dependency audit and licence check (`make audit`, `make licenses-check`): backend fmt/build/test/clippy/rustdoc/file length + generated-bindings freshness + vendored-schema form + frontend build/typecheck/test/lint/file length + the embedded-server build/test (`embed-web`) + the desktop-shell build/test/clippy + both Playwright suites (needs tmux) + the release version writer's test + the workflow pin check and its test — plus the canary gate's, the re-vendor script's, gen-check's, the test-residue sweep's and the system setup script's own stubbed tests, which CI does not run. A dependency graph: `make -j4 check` runs independent steps concurrently (add `-O` to keep each step's output together)
+## check: full pre-PR gate — everything CI runs except the dependency audit and licence check (`make audit`, `make licenses-check`): backend fmt/build/test/clippy/rustdoc/file length + generated-bindings freshness + vendored-schema form + frontend build/typecheck/test/lint/file length + the embedded-server build/test (`embed-web`) + the desktop-shell build/test/clippy + both Playwright suites (needs tmux) + the release version writer's test + the workflow pin check and its test — plus the canary gate's, the re-vendor script's, gen-check's, the test-residue sweep's, the system setup script's and the desktop pre-flight check's own stubbed tests, which CI does not run. A dependency graph: `make -j4 check` runs independent steps concurrently (add `-O` to keep each step's output together)
 # The point of this target is that passing it means CI will pass, so it has to
 # stay a superset of what the workflow runs — including BOTH Playwright suites.
 # The one exception is CI's `audit` job. `make audit` fetches advisory data
@@ -229,7 +235,8 @@ lint:
 #   { check-backend-build, check-frontend-build } → { check-backend-doc, check-e2e-fake, check-embedded, check-desktop-build }
 #   check-backend-file-length, check-frontend-file-length, vendor-codex-schema-check,
 #   vendor-codex-schema-test, e2e-real-gate-test, sweep-test-residue-test, gen-check-test,
-#   setup-system-test, set-workspace-version-test, check-workflow-pins, check-workflow-pins-test (no prerequisites)
+#   setup-system-test, desktop-preflight-test, set-workspace-version-test, check-workflow-pins,
+#   check-workflow-pins-test (no prerequisites)
 #
 # Without -j, make walks the same graph left to right, which is the serial
 # order the gate always had. The cargo steps share backend/target and take
@@ -243,7 +250,8 @@ lint:
 CHECK_STEPS := \
 	check-backend-test check-backend-clippy check-backend-doc check-backend-file-length check-gen \
 	vendor-codex-schema-check vendor-codex-schema-test e2e-real-gate-test sweep-test-residue-test \
-	gen-check-test setup-system-test set-workspace-version-test check-workflow-pins check-workflow-pins-test \
+	gen-check-test setup-system-test desktop-preflight-test set-workspace-version-test \
+	check-workflow-pins check-workflow-pins-test \
 	check-frontend-typecheck check-frontend-test check-frontend-lint check-frontend-file-length \
 	check-e2e check-e2e-fake check-embedded check-desktop-build
 
@@ -385,6 +393,11 @@ sweep-test-residue-test:
 .PHONY: setup-system-test
 setup-system-test:
 	bash scripts/tests/setup-system.test.sh
+
+## desktop-preflight-test: exercise the desktop pre-flight check (scripts/desktop-preflight.sh) with stub cargo, pkg-config and uname (never the host's Tauri CLI or libraries; part of `make check`)
+.PHONY: desktop-preflight-test
+desktop-preflight-test:
+	bash scripts/tests/desktop-preflight.test.sh
 
 ## set-workspace-version-test: exercise the release PR's version writer (scripts/set-workspace-version.sh) against throwaway cargo workspaces (needs cargo and jq, no network; part of `make check` and of CI's backend job)
 .PHONY: set-workspace-version-test

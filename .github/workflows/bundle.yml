@@ -38,6 +38,9 @@ on:
       # What the licence list in the bundles is made from, besides the lockfiles.
       - backend/about.toml
       - LICENSE
+      # The licence list carries the Rust standard library's notice, which
+      # comes with the toolchain this file pins.
+      - rust-toolchain.toml
       - .github/workflows/bundle.yml
       - Makefile
       - frontend/**
