@@ -1,14 +1,18 @@
 import { expect, vi } from 'vitest';
-import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { SetupServer } from 'msw/node';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { SESSION_ID } from '@delta/api-mocks';
+import { SESSION_ID, type MockApi } from '@delta/api-mocks';
 import { ApiClient } from '@delta/api-client';
 import type { Board, BoardChangeAuthor, BoardOp, BoardOpsRequest } from '@delta/wire-gen';
 import { ApiProvider } from '../../data/apiContext';
 import { applySessionEvent } from '../../data/applySessionEvent';
+import { useNavStore } from '../../store/navStore';
 import { BoardPane } from './BoardPane';
+import { forgetKeptViews } from './keptViews';
 import { LAYOUT_TIMEOUT_MS, layout } from './layout';
+import { forgetBoardLayouts } from './useBoardLayout';
+import { forgetBoardChoices } from './useSessionBoard';
 
 /**
  * What the board pane's tests share: a board to show, the browser APIs jsdom
@@ -92,6 +96,30 @@ export async function warmUpLayout(): Promise<void> {
   );
 }
 
+/**
+ * Draw a small board in the pane once, then forget it, so that the first test
+ * in a module does not pay alone for loading ELK (see {@link warmUpLayout}) and
+ * for the first render of the pane and React Flow, which take several times as
+ * long as any later one: on a busy machine, enough to run that one test out of
+ * time. Await in `beforeAll`, once the server listens and the browser is
+ * stubbed; it leaves the mock's board files to the test that sets its own.
+ */
+export async function warmUpPane(mockApi: MockApi): Promise<void> {
+  await warmUpLayout();
+  const warm = board('warm-up', 'Warm-up', ['a', 'b']);
+  mockApi.setBoardFiles(SESSION_ID, [{ path: 'warm-up.board.json', board: warm }]);
+  useNavStore.setState({
+    focusedSessionId: SESSION_ID,
+    boardOpenBySession: { [SESSION_ID]: true },
+  });
+  renderPane();
+  await drawingReady();
+  cleanup();
+  forgetBoardLayouts();
+  forgetBoardChoices();
+  forgetKeptViews();
+}
+
 /** Render the pane for the mock's first session; its query client is returned. */
 export function renderPane(): QueryClient {
   const queryClient = new QueryClient({
@@ -126,6 +154,20 @@ export async function drawingReady(): Promise<void> {
  * `waitFor`'s default second.
  */
 export const LAYOUT_WAIT = { timeout: LAYOUT_TIMEOUT_MS };
+
+/**
+ * The time to give a pane test that waits for `drawings` boards to be laid out
+ * and drawn, in place of vitest's default 5 seconds. Each of those waits is
+ * allowed as long as a layout is given before it is stopped (see
+ * `asyncUtilTimeout` above), so a test that waits for several can take longer
+ * than the default on a machine busy with other suites, though nothing is
+ * wrong; past this, one of those waits would have failed on its own. (Only a
+ * layout after the first is stopped at that limit: `useBoardLayout` gives the
+ * first no limit.)
+ */
+export function drawingsTimeout(drawings: number): { timeout: number } {
+  return { timeout: drawings * LAYOUT_TIMEOUT_MS };
+}
 
 /**
  * Deliver a `board_changed` for the focused session, as `/ws` would: by
