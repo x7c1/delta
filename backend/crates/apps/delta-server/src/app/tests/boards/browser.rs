@@ -172,3 +172,122 @@ async fn a_board_is_revalidated_by_its_revision() {
         format!("\"{new_revision}\"")
     );
 }
+
+#[tokio::test]
+async fn a_board_listing_is_revalidated_by_its_version() {
+    let state = test_state().await;
+    let cwd = tempfile::tempdir().unwrap();
+    session_in(&state, "sess-a", cwd.path()).await;
+    board_file_at(cwd.path(), "a.board.json", "b-a", "A");
+    let uri = "/api/sessions/sess-a/boards";
+
+    let (status, headers, body) = get(&state, &bearer(), uri, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let version = json(&body)["version"].as_str().unwrap().to_owned();
+    assert!(!version.is_empty());
+    let etag = headers["etag"].to_str().unwrap().to_owned();
+    assert_eq!(etag, format!("\"{version}\""), "the ETag is the version");
+
+    // Unchanged: 304 and no body.
+    let (status, headers, body) = get(&state, &bearer(), uri, Some(&etag)).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    assert!(body.is_empty());
+    assert_eq!(headers["etag"].to_str().unwrap(), etag);
+    assert_eq!(headers["cache-control"], "no-store");
+
+    // An old version reads the listing with the current one.
+    let (status, _, body) = get(&state, &bearer(), uri, Some("\"old\"")).await;
+    assert_eq!(status, StatusCode::OK);
+    let listing = json(&body);
+    assert_eq!(listing["version"], version.as_str());
+    assert_eq!(listed_paths(&listing), ["a.board.json"]);
+
+    // A board added, renamed or removed, each from outside Delta, changes the
+    // version, and the version held before reads the new listing. Removing
+    // the last board added gives the first listing again, and its version.
+    board_file_at(cwd.path(), "b.board.json", "b-b", "B");
+    let added = relisted(&state, uri, &version, &["a.board.json", "b.board.json"]).await;
+    std::fs::rename(
+        cwd.path().join("b.board.json"),
+        cwd.path().join("c.board.json"),
+    )
+    .unwrap();
+    let renamed = relisted(&state, uri, &added, &["a.board.json", "c.board.json"]).await;
+    std::fs::remove_file(cwd.path().join("c.board.json")).unwrap();
+    let removed = relisted(&state, uri, &renamed, &["a.board.json"]).await;
+    assert_eq!(removed, version);
+}
+
+/// Revalidate the listing at `uri` holding the version `held`, which must no
+/// longer be current: the listing comes back with `paths` and a new version,
+/// also as the `ETag`, which is answered.
+async fn relisted(state: &AppState, uri: &str, held: &str, paths: &[&str]) -> String {
+    let (status, headers, body) = get(state, &bearer(), uri, Some(&format!("\"{held}\""))).await;
+    assert_eq!(status, StatusCode::OK, "{paths:?}");
+    let listing = json(&body);
+    assert_eq!(listed_paths(&listing), paths);
+    let version = listing["version"].as_str().unwrap().to_owned();
+    assert_ne!(version, held, "{paths:?} changes the version");
+    assert_eq!(headers["etag"].to_str().unwrap(), format!("\"{version}\""));
+    version
+}
+
+/// How many board ids the store has a seen time for, taken by sweeping them
+/// all: a period of `-1` days puts the cutoff a day ahead, so every recorded
+/// id counts as unseen, and the sweep removes and counts each one. The store of a
+/// test state keeps nothing else by a board id, so the count is only of the
+/// ids recorded as seen since the last call.
+async fn swept_seen_ids(state: &AppState) -> u64 {
+    use delta_usecase::SeenBoardStore;
+    state
+        .interactor()
+        .store()
+        .forget_unseen_boards(-1)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn listing_or_reading_a_board_records_its_id_as_seen() {
+    let state = test_state().await;
+    let cwd = tempfile::tempdir().unwrap();
+    let token = session_in(&state, "sess-a", cwd.path()).await;
+    board_file_at(cwd.path(), "a.board.json", "b-a", "A");
+    board_file_at(cwd.path(), "b.board.json", "b-b", "B");
+    std::fs::write(cwd.path().join("broken.board.json"), "not json").unwrap();
+    assert_eq!(swept_seen_ids(&state).await, 0);
+
+    // A listing records the readable boards it lists; an unreadable one has
+    // no id to record. A `304` answer records them too.
+    let list = "/api/sessions/sess-a/boards";
+    let (status, headers, _) = get(&state, &bearer(), list, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(swept_seen_ids(&state).await, 2, "the browser's listing");
+    let etag = headers["etag"].to_str().unwrap().to_owned();
+    let (status, _, _) = get(&state, &bearer(), list, Some(&etag)).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    assert_eq!(swept_seen_ids(&state).await, 2, "the browser's 304 listing");
+    let (status, _) = board(&state, &token, "GET", "/board/boards", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(swept_seen_ids(&state).await, 2, "the agent's listing");
+
+    // A read records the board read, a `304` answer included.
+    let read = "/api/sessions/sess-a/board?path=a.board.json";
+    let (status, headers, _) = get(&state, &bearer(), read, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(swept_seen_ids(&state).await, 1, "the browser's read");
+    let etag = headers["etag"].to_str().unwrap().to_owned();
+    let (status, _, _) = get(&state, &bearer(), read, Some(&etag)).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    assert_eq!(swept_seen_ids(&state).await, 1, "the browser's 304 read");
+    let (status, _) = board(
+        &state,
+        &token,
+        "GET",
+        "/board/board?path=a.board.json",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(swept_seen_ids(&state).await, 1, "the agent's read");
+}

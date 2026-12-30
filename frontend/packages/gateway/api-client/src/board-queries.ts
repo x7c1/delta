@@ -35,7 +35,11 @@ export interface BoardRevalidation {
 }
 
 /**
- * A session's board files (`GET /api/sessions/{id}/boards`). Disabled while no
+ * A session's board files (`GET /api/sessions/{id}/boards`), revalidated by
+ * the listing's version as {@link useSessionBoardQuery} revalidates a board by
+ * its revision: every fetch after the first sends the version the cache holds
+ * as `If-None-Match`, and a `304` answer keeps the held listing — the very
+ * same object, so nothing that depends on it re-runs. Disabled while no
  * session is given.
  */
 export function useSessionBoardsQuery(
@@ -43,13 +47,26 @@ export function useSessionBoardsQuery(
   sessionId: SessionId | null,
   revalidation: BoardRevalidation,
 ): UseQueryResult<BoardListResponse> {
+  const queryClient = useQueryClient();
+  const queryKey =
+    sessionId === null ? queryKeys.sessionBoardsNone : queryKeys.sessionBoards(sessionId);
   return useQuery({
-    queryKey:
-      sessionId === null
-        ? queryKeys.sessionBoardsNone
-        : queryKeys.sessionBoards(sessionId),
+    queryKey,
     queryFn:
-      sessionId === null ? skipToken : () => client.getSessionBoards(sessionId),
+      sessionId === null
+        ? skipToken
+        : async () => {
+            const held = queryClient.getQueryData<BoardListResponse>(queryKey);
+            const fresh = await client.getSessionBoards(sessionId, held?.version ?? null);
+            if (fresh !== null) {
+              return fresh;
+            }
+            // A `304` only answers a request that named a held version.
+            if (held === undefined) {
+              throw new Error(`the server answered 304 for the boards of ${sessionId}, which are not held`);
+            }
+            return held;
+          },
     ...revalidation,
   });
 }

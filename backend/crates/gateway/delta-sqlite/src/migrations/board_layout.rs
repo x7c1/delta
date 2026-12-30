@@ -8,8 +8,9 @@
 //! layout is Delta's, not the repository's.
 //!
 //! This table is session-independent (no foreign key, never cascaded). Rows of
-//! boards whose files are gone are left: they are small, and nothing here can
-//! tell a deleted board from one on a branch not checked out.
+//! boards whose files are gone are left, since nothing here can tell a deleted
+//! board from one on a branch not checked out, until the board id has gone
+//! unseen for the retention period (see `board_seen`).
 //!
 //! **Column notes.**
 //!

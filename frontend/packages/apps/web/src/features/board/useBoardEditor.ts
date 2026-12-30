@@ -12,7 +12,14 @@ import {
   withoutMissingContainer,
   type BoardDraft,
 } from './draft';
-import { editedItem, labelEdit, sameItem, type BoardEdit, type BoardItem } from './items';
+import {
+  boardHas,
+  editedItem,
+  labelEdit,
+  sameItem,
+  type BoardEdit,
+  type BoardItem,
+} from './items';
 import { laneSiblings } from './laneSiblings';
 import { useBoardWriter, type BoardEditOps } from './useBoardWriter';
 
@@ -427,18 +434,5 @@ function removal({ kind, id }: BoardItem): BoardOp {
 
 /** Whether `board`, or `draft`, has `item`. */
 function holds(board: Board | undefined, draft: BoardDraft | null, item: BoardItem): boolean {
-  if (draft !== null && sameItem(draftItem(draft), item)) {
-    return true;
-  }
-  const isIt = ({ id }: { id: string }) => id === item.id;
-  switch (item.kind) {
-    case 'node':
-      return board?.nodes.some(isIt) ?? false;
-    case 'edge':
-      return board?.edges.some(isIt) ?? false;
-    case 'lane':
-      return board?.lanes.some(isIt) ?? false;
-    case 'group':
-      return board?.groups.some(isIt) ?? false;
-  }
+  return (draft !== null && sameItem(draftItem(draft), item)) || boardHas(board, item);
 }

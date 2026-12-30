@@ -21,7 +21,8 @@ import { useApiClient } from '../../data/apiContext';
  * Delta — an editor, a `git checkout` — is announced by nothing, since Delta
  * does not watch files, so the pane also revalidates when the window regains
  * focus and every few seconds while the page is visible (TanStack Query skips
- * the interval while the page is hidden). An unchanged board costs a `304`.
+ * the interval while the page is hidden). An unchanged board, and an unchanged
+ * list, costs a `304`.
  */
 export const BOARD_REVALIDATION: BoardRevalidation = {
   refetchInterval: 5_000,

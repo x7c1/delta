@@ -17,6 +17,7 @@ mod messages;
 mod permissions;
 mod prompt_templates;
 mod remembered_panes;
+mod seen_boards;
 mod sends;
 mod session_history;
 mod session_store;

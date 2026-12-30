@@ -67,6 +67,7 @@ export { mockCommsFrames } from './commsFixtures';
 export { MockBoardOpsRefused, applyMockBoardOps, type MintMockBoardId } from './boardOps';
 export {
   mockArchitectureBoard,
+  mockBoardListVersion,
   mockBoardRevision,
   type MockBoardFile,
   type MockCommentThread,

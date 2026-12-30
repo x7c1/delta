@@ -11,7 +11,9 @@ use delta_wire::board_api::WireBoardListResponse;
 use crate::board_auth_guard::BoardSession;
 use crate::state::AppState;
 
+use super::seen_boards::note_seen;
 use super::session_root::token_session_root;
+use super::walked_boards::WalkedBoards;
 use super::{board_listing, run_blocking, BoardApiError};
 
 /// `GET /board/boards` — the `.board.json` files under the session's working
@@ -27,7 +29,9 @@ pub(crate) async fn list_boards(
 
 /// The board listing of the working directory `root`, shared by the agent's
 /// and the browser's listing: the boards its walk finds, and the boards Delta
-/// created there that the walk does not reach (in a hidden directory, say).
+/// created there that the walk does not reach (in a hidden directory, say),
+/// with the listing's version. The ids of the readable boards listed are
+/// recorded as seen.
 ///
 /// The record of a created board whose file is gone is removed here; a
 /// failure to remove it is logged and does not fail the listing, which leaves
@@ -39,7 +43,8 @@ pub(super) async fn list_boards_in(
     root: PathBuf,
 ) -> Result<WireBoardListResponse, BoardApiError> {
     let Some(workdir) = workdir_key(&root) else {
-        return run_blocking(move || board_listing::list(&root)).await;
+        let walked = run_blocking(move || board_listing::list(&root)).await?;
+        return Ok(answer(state, walked).await);
     };
     let store = state.interactor().store();
     let recorded = match store.created_boards(&workdir).await {
@@ -53,10 +58,10 @@ pub(super) async fn list_boards_in(
             Vec::new()
         }
     };
-    let (listing, gone) = run_blocking(move || {
-        let mut listing = board_listing::list(&root)?;
-        let gone = board_listing::add_recorded(&root, &mut listing, recorded);
-        Ok((listing, gone))
+    let (walked, gone) = run_blocking(move || {
+        let mut walked = board_listing::list(&root)?;
+        let gone = board_listing::add_recorded(&root, &mut walked, recorded);
+        Ok((walked, gone))
     })
     .await?;
     for path in gone {
@@ -69,7 +74,13 @@ pub(super) async fn list_boards_in(
             );
         }
     }
-    Ok(listing)
+    Ok(answer(state, walked).await)
+}
+
+/// `walked` as answered, once its readable boards are recorded as seen.
+async fn answer(state: &AppState, walked: WalkedBoards) -> WireBoardListResponse {
+    note_seen(state, &walked.readable_ids()).await;
+    walked.into_response()
 }
 
 /// The key the boards Delta created in the working directory `root` are

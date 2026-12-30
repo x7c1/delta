@@ -5,6 +5,7 @@ import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { commentBadges, itemName, type CommentBadge } from './comments';
 import type { BoardItem } from './items';
+import { keptReply } from './keptReplies';
 import { keepView, keptView } from './keptViews';
 import { useCommentsRequestStore, type CommentPlace } from './openBoardComments';
 
@@ -25,6 +26,12 @@ export interface BoardComments {
   badges: ReadonlyMap<string, CommentBadge>;
   /** What the drawer is open on, while the board has it; or `null`. */
   shown: BoardItem | null;
+  /**
+   * What the drawer is open on when the board no longer has it but a comment
+   * typed about it is not sent yet; or `null`. The drawer stays on it so the
+   * text can be copied, and offers no send.
+   */
+  gone: BoardItem | null;
   /** What to bring into view: what the drawer was last opened on. */
   reveal: CommentReveal | null;
   /** Whether the drawer is open as the reader left it on an earlier visit. */
@@ -66,9 +73,10 @@ interface DrawerState {
  * on the `board_comments_changed` event naming the board (see
  * `applySessionEvent`), so a comment written by the agent or in another pane
  * appears without a reload. The drawer closes by itself when what it is about
- * leaves the board. Each board starts with it as the reader left it there (see
- * `keptViews`). A request made
- * outside the pane (`openBoardComments`) for this board opens it too.
+ * leaves the board, unless a comment typed about it is not sent (see
+ * `keptReplies`): it then stays open on it (`gone`). Each board starts with it
+ * as the reader left it there (see `keptViews`). A request made outside the
+ * pane (`openBoardComments`) for this board opens it too.
  */
 export function useBoardComments(
   sessionId: SessionId,
@@ -123,9 +131,17 @@ export function useBoardComments(
     }
   }, [request, sessionId, path, change]);
   const item = drawer.key === key ? drawer.item : null;
-  const shown =
-    item !== null && board !== undefined && itemName(board, item) !== null ? item : null;
+  const onBoard = item !== null && board !== undefined && itemName(board, item) !== null;
+  const shown = onBoard ? item : null;
+  const gone =
+    !onBoard &&
+    item !== null &&
+    board !== undefined &&
+    path !== null &&
+    keptReply(sessionId, path, item).trim() !== ''
+      ? item
+      : null;
   const reveal = shown === null ? null : drawer.reveal;
   const { restored, focus, height } = drawer;
-  return { threads, badges, shown, reveal, restored, focus, open, close, height, resize };
+  return { threads, badges, shown, gone, reveal, restored, focus, open, close, height, resize };
 }

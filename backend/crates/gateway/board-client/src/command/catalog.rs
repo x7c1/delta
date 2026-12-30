@@ -206,15 +206,16 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     },
     CommandUsage {
         name: "add-group",
-        args: "<board> --label <text> [--id <id>] [--group <group-id>]",
-        summary: "add a group, inside another with --group",
-        values: &["--label", "--id", "--group"],
+        args: "<board> --label <text> [--id <id>] [--before <group-id>] [--group <group-id>]",
+        summary: "add a group, after its siblings or before another, inside another with --group",
+        values: &["--label", "--id", "--before", "--group"],
         flags: &[],
         build: |given, usage| {
             let [board] = given.exactly(usage)?;
             let op = WireBoardOp::AddGroup {
                 label: given.required(usage, "--label")?,
                 id: given.values.remove("--id"),
+                before: given.values.remove("--before"),
                 group: given.values.remove("--group"),
             };
             Ok(Command::Change { board, op })

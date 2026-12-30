@@ -157,6 +157,9 @@ function CommentedBoard({
   const comments = useBoardComments(sessionId, path, response.board);
   const container = useRef<HTMLDivElement>(null);
   const { open: openComments, close: closeDrawer, badges, shown, reveal, restored } = comments;
+  // What the drawer is on: an item of the board, or one removed while a
+  // comment about it was being written.
+  const drawerItem = shown ?? comments.gone;
   // Closing the drawer takes the focus with it when it was in it: the drawing
   // takes it back, so its keys work at once.
   const closeComments = useCallback(() => {
@@ -169,7 +172,24 @@ function CommentedBoard({
       });
     }
   }, [closeDrawer]);
-  const { click, takesDoubleClick } = useClickedComments(editor, comments, closeComments, response.board);
+  const { click: clickItem, takesDoubleClick } = useClickedComments(
+    editor,
+    comments,
+    closeComments,
+    response.board,
+  );
+  // A click on empty space closes the drawer by clearing the selection; once the
+  // drawer's item is gone there is no selection to clear, so close it here.
+  const gone = comments.gone !== null;
+  const click = useCallback<typeof clickItem>(
+    (item, event) => {
+      clickItem(item, event);
+      if (item === null && gone) {
+        closeComments();
+      }
+    },
+    [clickItem, gone, closeComments],
+  );
   // Closed by the person, it takes the selection with it. Both at once, so the
   // drawing is never seen with one of the two.
   const { select } = editor;
@@ -195,7 +215,7 @@ function CommentedBoard({
       ref={container}
       className="flex h-full flex-col"
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && shown !== null && !isTextField(event.target)) {
+        if (event.key === 'Escape' && drawerItem !== null && !isTextField(event.target)) {
           dismissComments();
         }
       }}
@@ -221,12 +241,13 @@ function CommentedBoard({
           fontFamily={fontFamily}
         />
       </div>
-      {shown !== null && (
+      {drawerItem !== null && (
         <BoardCommentDrawer
           sessionId={sessionId}
           path={path}
           board={response.board}
-          item={shown}
+          item={drawerItem}
+          gone={shown === null}
           threads={comments.threads}
           reveal={reveal}
           focus={comments.focus}

@@ -6,7 +6,17 @@ import { setupServer } from 'msw/node';
 import { SESSION_ID, createMockApi } from '@delta/api-mocks';
 import { consoleSink } from '../../reporting/consoleSink';
 import { useNavStore } from '../../store/navStore';
-import { board, drawingReady, renderPane, stubBoardBrowser, warmUpLayout } from './BoardPane.testkit';
+import {
+  board,
+  click,
+  deliverBoardChanged,
+  drawingReady,
+  flowNode,
+  node,
+  renderPane,
+  stubBoardBrowser,
+  warmUpLayout,
+} from './BoardPane.testkit';
 import { forgetKeptViews, keepView } from './keptViews';
 import { forgetBoardLayouts } from './useBoardLayout';
 import { chooseBoard, forgetBoardChoices } from './useSessionBoard';
@@ -114,5 +124,40 @@ it('draws the board again without the comments that crashed it', async () => {
 
   await drawingReady();
   expect(screen.getByText('Start')).toBeInTheDocument();
+  expect(screen.queryByTestId('region-notice')).not.toBeInTheDocument();
+});
+
+it('leaves the tabs when a board turns into one it cannot draw while something is selected', async () => {
+  mockApi.setBoardFiles(SESSION_ID, [
+    { path: 'sound.board.json', board: board('b-2', 'Sound', ['Start', 'End']) },
+    { path: 'other.board.json', board: board('b-3', 'Other', ['Elsewhere']) },
+  ]);
+  chooseBoard(SESSION_ID, 'sound.board.json');
+  const queryClient = renderPane();
+  await drawingReady();
+  click(flowNode(node('Start')));
+  await waitFor(() => expect(node('Start')).toHaveAttribute('data-selected', 'true'));
+
+  // Its next answer is in a shape the page was not built for.
+  server.use(
+    http.get('*/api/sessions/:id/board', ({ request }) =>
+      new URL(request.url).searchParams.get('path') === 'sound.board.json'
+        ? HttpResponse.json({
+            board: { id: 'b-2', title: 'Sound', lanes: null, nodes: null, edges: null },
+            revision: 'r2',
+          })
+        : undefined,
+    ),
+  );
+  deliverBoardChanged(queryClient, 'sound.board.json', 'r2');
+
+  // The drawing's own notice, not the whole region's.
+  expect(await screen.findByText('This board could not be displayed.')).toBeInTheDocument();
+  expect(screen.queryByText('The board could not be displayed.')).not.toBeInTheDocument();
+  expect(reported()).toEqual(['region.board-drawing']);
+
+  await userEvent.click(within(screen.getByRole('tablist')).getByText('Other'));
+  await drawingReady();
+  expect(screen.getByText('Elsewhere')).toBeInTheDocument();
   expect(screen.queryByTestId('region-notice')).not.toBeInTheDocument();
 });

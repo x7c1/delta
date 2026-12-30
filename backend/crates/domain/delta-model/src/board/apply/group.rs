@@ -15,6 +15,7 @@ impl Board {
         &mut self,
         id: Option<&GroupId>,
         label: &str,
+        before: Option<&GroupId>,
         outer: Option<&GroupId>,
         mint: &mut impl IdMint,
     ) -> Result<(Applied, OpDescription), BoardError> {
@@ -37,11 +38,15 @@ impl Board {
             label: label.to_owned(),
             group: outer.cloned(),
         };
+        let index = match before {
+            Some(before) => self.sibling_group_index(&group, before)?,
+            None => self.groups.len(),
+        };
         let description = OpDescription::GroupAdded {
             group: GroupMention::of(&group),
             outer: outer_mention,
         };
-        self.groups.push(group);
+        self.groups.insert(index, group);
         Ok((Applied::GroupAdded { id }, description))
     }
 
@@ -142,6 +147,19 @@ impl Board {
             .iter()
             .position(|group| &group.id == id)
             .ok_or_else(|| BoardError::UnknownGroup { id: id.clone() })
+    }
+
+    /// Where the group `before` is among the groups, or
+    /// [`BoardError::GroupNotSibling`] when `group` is not its sibling.
+    fn sibling_group_index(&self, group: &Group, before: &GroupId) -> Result<usize, BoardError> {
+        let index = self.group_index(before)?;
+        if self.groups[index].group != group.group {
+            return Err(BoardError::GroupNotSibling {
+                group: group.id.clone(),
+                before: before.clone(),
+            });
+        }
+        Ok(index)
     }
 
     /// Puts the group at `index` in `outer`, or in none when `None`. Fails

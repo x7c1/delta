@@ -72,8 +72,9 @@ or absolute, inside the session's working directory.
   the user asks for that board to be deleted; never to tidy up, or to replace
   a board you would rather draw again. Its comment threads stay with delta,
   and come back if the file is restored.
-- `delta-board add-group <board> --label <text> [--id <id>] [--group <group-id>]`
-  — add a group, inside another with `--group`.
+- `delta-board add-group <board> --label <text> [--id <id>] [--before <group-id>] [--group <group-id>]`
+  — add a group after its siblings, or in front of the sibling group
+  `--before` names; inside another with `--group`.
 - `delta-board set-group <board> <group-id> [--label <text>] [--group <group-id> | --no-group]`
   — rename a group, put it in another group, or take it out of all of them.
 - `delta-board rm-group <board> <group-id>` — remove a group. What was in it
@@ -122,7 +123,8 @@ EOF
 `add-node` also takes `lane` or `group`, the id of the lane or the group the
 node is in. The other operations are:
 
-- `add-group` — `label`, and optionally `id` and `group` (the group it is in)
+- `add-group` — `label`, and optionally `id`, `before` (a sibling group's id;
+  without it the group goes after its siblings) and `group` (the group it is in)
 - `set-group` — `id`, and `label`, `group` or `"group": null` (take it out of
   all groups)
 - `remove-group` — `id`

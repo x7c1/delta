@@ -105,7 +105,16 @@ export function applyMockBoardOps(
         }
         checkText(op.label, `the label of group ${JSON.stringify(id)}`);
         checkGroup(op.group);
-        groups.push({ id, label: op.label, group: op.group ?? null });
+        const group = { id, label: op.label, group: op.group ?? null };
+        const before = op.before ?? null;
+        const at = before === null ? groups.length : groupAt(before);
+        if (before !== null && groups[at].group !== group.group) {
+          refuse(
+            'group_not_sibling',
+            `group ${JSON.stringify(before)} is not in the group of group ${JSON.stringify(id)}`,
+          );
+        }
+        groups.splice(at, 0, group);
         applied.push({ kind: 'group-added', id });
         break;
       }

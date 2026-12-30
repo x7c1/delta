@@ -314,6 +314,7 @@ fn board_rule(err: &BoardError) -> &'static str {
         BoardError::GroupCycle { .. } => "group_cycle",
         BoardError::TwoContainers { .. } => "two_containers",
         BoardError::LaneNotSibling { .. } => "lane_not_sibling",
+        BoardError::GroupNotSibling { .. } => "group_not_sibling",
         BoardError::UnknownGroup { .. } => "unknown_group",
         BoardError::UnknownLane { .. } => "unknown_lane",
         BoardError::UnknownNode { .. } => "unknown_node",

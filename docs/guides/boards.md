@@ -103,8 +103,10 @@ Only the file goes. What Delta keeps of the board in its own database, by the
 board's id — its comment threads, its layout, the changes recorded for the
 agent and what the agent has read of them — stays, because the same board can
 still live in another worktree or branch. Restoring the file, with git say,
-brings its threads and layout back. A deletion is not one of your edits, so
-it is not in the undo history.
+brings its threads and layout back. Delta removes them only once no board with
+that id has been listed or opened for 90 days, when it next starts
+([What is kept by a board's id](api/boards.md#what-is-kept-by-a-boards-id)).
+A deletion is not one of your edits, so it is not in the undo history.
 
 ## Reading the board
 
@@ -217,7 +219,9 @@ You can change a board's nodes right on the drawing.
   [Moving a node](#moving-a-node-to-a-lane-or-a-group)), the thread icon (Threads) and **×** (Remove), each
   icon named by its tooltip. The toolbar goes a moment after the pointer has left
   both it and the node, so it does not cover the drawing; point at the node again to
-  bring it back. The toolbars of arrows, lanes and groups do the same. Selecting
+  bring it back. Hidden, it is still there for the keyboard: Tab reaches its
+  buttons, and it shows again as soon as one of them has the focus. The toolbars
+  of arrows, lanes and groups do the same. Selecting
   the node also opens its comments under the drawing
   (see [Commenting on the board](#commenting-on-the-board)). Click empty space or
   press Escape to clear the selection, which closes them too. A node the pane cuts off is brought into view when you select
@@ -360,7 +364,8 @@ its old text back;
 an added node, arrow, lane or group is removed again; a renamed or moved lane or
 group gets its name and place back, a node moved to another lane or group goes back
 to the one it was in, a removed lane comes back in its place with its nodes in it,
-and a removed group comes back with the nodes, lanes and groups that were in it. What comes
+and a removed group comes back in its place among the groups beside it, with the
+nodes, lanes and groups that were in it. What comes
 back keeps the id it had, so the agent can still name it by the id it read
 before. An undo or redo is written to the board file at once, like any other
 edit, and a new edit clears what you could redo.
@@ -369,7 +374,10 @@ Only your own edits in the pane are undone, never the agent's. An undo
 applies to the board as it is now: if the agent changed it in the meantime
 so that the undo no longer fits — it removed the node you renamed, say — the
 pane says why under the drawing, drops that edit from the history and keeps
-the rest. Each board has its own history of your last 100 edits while the
+the rest. An edit the pane cannot work out the undo of — removing a node
+that took an arrow the agent had just added and the pane had not shown yet,
+say — is still made, but it clears the history, undo and redo alike, so that
+Ctrl+Z never skips it to undo the edit before. Each board has its own history of your last 100 edits while the
 board pane stays open, so switching boards keeps it; closing the pane or
 reloading the page starts with none. The keys act only while the drawing has the focus, not the comment drawer,
 and never while you type in a field, where Ctrl+Z undoes your
@@ -411,6 +419,14 @@ input. The badge is for the comments only: pointing at it hides the toolbar, and
 click on it the toolbar stays away until you click the item itself. A double-click on what is not selected yet does
 the same as a click; on what is selected, it opens the name to edit. What you have typed and
 not sent is kept for each item until you reload the page.
+
+When what the drawer is about leaves the board — the agent removes it, or you
+undo its addition — the drawer closes, unless you have typed something there
+and not sent it. Then it stays open under the name the item had, says that it
+is no longer on the board, and keeps your text in view so you can copy it; it
+has no send button, and Ctrl+Enter sends nothing. Close it when you are done,
+as any other drawer: with its close button, Escape or a click on empty space; or
+click something else.
 
 The drawer names what it is about beside the thread icon and shows its threads,
 each comment oldest first and marked as yours or the agent's. The agent's
@@ -494,5 +510,8 @@ pane lays it out with the change and lines it up with the kept layout.
 
 A change made outside Delta — your editor, `git checkout`, a pull — appears
 within a few seconds while the pane is open, and when you come back to the
-window. Delta does not watch your files; the pane checks the board it shows,
-and an unchanged board costs almost nothing to check.
+window. Delta does not watch your files; the pane checks the board it shows
+and the list of the session's boards, so a board created, renamed or deleted
+outside Delta shows in the tabs within the same few seconds. An unchanged
+board, and an unchanged list, costs almost nothing to check: the server
+answers that it has not changed and sends nothing back.

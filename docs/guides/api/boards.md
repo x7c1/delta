@@ -178,7 +178,8 @@ The `kind` of a refused board or batch is one of `invalid_id`,
 group the board does not have; the `error` says which), `dangling_lane`,
 `dangling_edge`, `group_cycle` (a group inside itself), `two_containers` (a node
 with both a lane and a group), `lane_not_sibling` (a lane put before one that is
-not its sibling), `unknown_group`, `unknown_lane`, `unknown_node`,
+not its sibling), `group_not_sibling` (a group put before one that is not its
+sibling), `unknown_group`, `unknown_lane`, `unknown_node`,
 `unknown_edge` and `mint_exhausted`.
 
 The `kind` of a refused comment is `unknown_node`, `unknown_edge`,
@@ -209,7 +210,8 @@ alone. A board in a hidden directory that Delta did not create stays
 unlisted.
 
 - **200** — `truncated` is `true` when the walk stopped at its cap. A file that
-  cannot be read is listed with why, rather than failing the list:
+  cannot be read is listed with why, rather than failing the list. `version`
+  is the listing's version ([Listing versions](#listing-versions)):
 
   ```json
   {
@@ -218,9 +220,13 @@ unlisted.
       { "state": "readable", "path": "docs/orders.board.json", "id": "b-3f9a1c2d", "title": "Orders" },
       { "state": "unreadable", "path": "new.board.json", "kind": "unsupported_version", "error": "…", "found_version": 2 }
     ],
-    "truncated": false
+    "truncated": false,
+    "version": "5c0e…"
   }
   ```
+
+Listing records the id of every readable board it lists as seen
+([What is kept by a board's id](#what-is-kept-by-a-boards-id)).
 
 ### `POST /board/boards`
 
@@ -295,7 +301,7 @@ The operations:
 
 | Operation | Does |
 |---|---|
-| `{"op": "add-group", "id"?, "label", "group"?}` | Adds a group, in the group `group` when given; with no `id`, one is minted (`g-<token>`). |
+| `{"op": "add-group", "id"?, "label", "before"?, "group"?}` | Adds a group, in the group `group` when given, in front of its sibling group `before`, or after its siblings when that is missing; with no `id`, one is minted (`g-<token>`). |
 | `{"op": "set-group", "id", "label"?, "group"?}` | Changes a group's label and/or the group it is in. A missing field is left; `"group": null` puts it in no group. |
 | `{"op": "remove-group", "id"}` | Removes a group. What was directly in it moves to the group it was in, or to no group when it was in none; the lanes go to the right end of the lanes there, in the order they had. |
 | `{"op": "add-lane", "id"?, "label", "before"?, "group"?}` | Adds a lane, in the group `group` when given, in front of its sibling `before`, or at the right end when that is missing; with no `id`, one is minted (`l-<token>`). |
@@ -325,6 +331,9 @@ group likewise with `unknown_group` and `duplicate_group`.
   is refused with `two_containers`; one of them beside a `null` is accepted.
 - **A group** put in itself, or in a group inside it, is refused with
   `group_cycle`.
+- **A group's place** is among its siblings, the groups directly in the same
+  group or in none, in the order of the board's `groups`: an `add-group`'s
+  `before` must name one of them (`group_not_sibling` otherwise).
 
 An unknown operation or field is refused (plain-text `422` from the
 framework), so a misspelled field is never silently dropped.
@@ -375,8 +384,11 @@ nothing Delta keeps by the board's id — its comment threads, the layout the
 pane kept, the [recorded changes](#recorded-changes) and each session's read
 position in them. A board with the same id may still live in another worktree
 or branch, and a file restored at a path (with git, say) brings all of them
-back, since they are found by the id in the file. A file that cannot be read
-as a board is deleted all the same, since the listing shows it too.
+back, since they are found by the id in the file. They are removed once no
+board with that id has been seen for 90 days
+([What is kept by a board's id](#what-is-kept-by-a-boards-id)). A file that
+cannot be read as a board is deleted all the same, since the listing shows it
+too.
 
 The delete holds the board file's lock as a write does, so it waits for a
 change in progress, and a change that comes after it finds no board (`404`).
@@ -603,6 +615,48 @@ carries the revision a write produced, so every reader can tell versions
 apart. `POST /board/boards` answers the new board alone; its revision arrives
 in the event.
 
+## Listing versions
+
+A listing's `version` is the lowercase hex SHA-256 of everything else the
+listing says — every entry, readable or not, with all its fields, and
+`truncated` — as the server serializes them. It changes exactly when the
+listing does: a board added, renamed, moved or removed, retitled, or turned
+readable or unreadable, by Delta or from outside it, and two listings of an
+unchanged directory answer the same one. A board's content changing without
+its title is not in the listing and leaves the version as it was. Treat it as
+opaque: compare it, never parse it.
+
+Every listing walks the directory afresh, so a board created, renamed or
+deleted shows in the next listing. What the version saves is the listing's
+body:
+[`GET /api/sessions/{id}/boards`](#get-apisessionsidboards) answers `304`
+with none when the caller holds the current version.
+
+## What is kept by a board's id
+
+The comment threads on a board, the layout the pane kept, the
+[recorded changes](#recorded-changes) and each session's read position in them
+are kept in the server's database by the board's own `id`, not by its file.
+Deleting the file removes none of them, since the same board may still exist
+on another branch or in another worktree. Instead the server records when each
+board id was last **seen**:
+
+- a listing (`GET /board/boards`, `GET /api/sessions/{id}/boards`) sees the id
+  of every readable board it lists;
+- a read (`GET /board/board`, `GET /api/sessions/{id}/board`) sees the id of
+  the board it reads, `304` answers included.
+
+A time already recorded within the last day is kept as it is, so a pane
+revalidating every few seconds writes nothing. When the server starts, it
+removes everything kept by every board id not seen for **90 days**, and logs
+how many board ids it removed. A board id that has data kept but no seen time
+— data kept before the server recorded seen times, say — counts as seen when
+the database is upgraded to record them, or else at the start that finds it,
+so nothing is removed before its id has gone unseen for the whole period. A
+board that comes back after that, on a branch checked out again, say, has lost
+its threads, its kept layout and its recorded changes; the file itself is
+never touched.
+
 ## Browser endpoints
 
 The browser reads a session's boards — to show one beside the session's
@@ -621,7 +675,15 @@ boards.
 
 ### `GET /api/sessions/{id}/boards`
 
-The same listing as [`GET /board/boards`](#get-boardboards).
+The same listing as [`GET /board/boards`](#get-boardboards), with its
+[version](#listing-versions) also in the `ETag` header as a strong entity tag
+(`"<version>"`).
+
+A request whose `If-None-Match` names the current version is answered
+**304** with no body and the same `ETag`, matched as a board's revision is
+below, so revalidating a listing that has not changed sends no listing back.
+A request with any other version, or none, gets the listing. The page sends
+the version of the listing it holds in memory.
 
 ### `GET /api/sessions/{id}/board`
 
@@ -762,7 +824,9 @@ applies; see [README.md](README.md)).
   writes a new `engine` value and ignores layouts kept under another.
 - The **last write wins**: two panes showing the same board both save, and
   the later save is kept.
-- Layouts of boards whose files are gone are left in place; they are small.
+- Layouts of boards whose files are gone are left in place until no board
+  with the id has been seen for 90 days
+  ([What is kept by a board's id](#what-is-kept-by-a-boards-id)).
 
 The shapes are `BoardLayout` and `SaveBoardLayoutRequest` in
 `@delta/wire-gen` (`delta_wire::rest`).

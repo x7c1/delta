@@ -51,8 +51,9 @@ export const KEPT_EDITS = 100;
  * - a renamed or moved lane gets its label back and goes back into the group it
  *   was in, at its place among its siblings;
  * - a node that changed lane or group goes back to the one it was in;
- * - a removed group comes back with its id, label and the group it was in, and
- *   what was directly in it goes back into it, its lanes in their order;
+ * - a removed group comes back with its id, label, the group it was in and its
+ *   place among its sibling groups, and what was directly in it goes back into
+ *   it, its lanes in their order;
  * - a removed lane comes back with its id, label, group and place, and the nodes
  *   it held go back into it;
  * - a removed edge comes back with its id, ends and label;
@@ -62,7 +63,8 @@ export const KEPT_EDITS = 100;
  *
  * Groups, lanes and what holds each node are followed through the batch rather
  * than read from `before`: a reverse operation may name only a group or lane
- * that is on the board when it runs, and only a sibling as a lane's `before`.
+ * that is on the board when it runs, and only a sibling as a lane's or a
+ * group's `before`.
  */
 export function historyEntry(
   before: Board,
@@ -105,6 +107,9 @@ export function historyEntry(
     }
     return at;
   };
+  /** The sibling group right after the group at `at`, or `null`. */
+  const nextSiblingGroup = (at: number) =>
+    groups.slice(at + 1).find((group) => group.group === groups[at].group)?.id ?? null;
   /** The sibling directly to the right of the lane at `at`, or `null`. */
   const nextSibling = (at: number) =>
     lanes.slice(at + 1).find((lane) => lane.group === lanes[at].group)?.id ?? null;
@@ -122,7 +127,11 @@ export function historyEntry(
       case 'add-group':
         forward.push({ ...op, id });
         reverse.push([{ op: 'remove-group', id }]);
-        groups.push({ id, label: op.label, group: op.group ?? null });
+        groups.splice(op.before === undefined ? groups.length : groupAt(op.before), 0, {
+          id,
+          label: op.label,
+          group: op.group ?? null,
+        });
         break;
       case 'set-group': {
         forward.push(op);
@@ -145,11 +154,21 @@ export function historyEntry(
       }
       case 'remove-group': {
         forward.push(op);
-        const { label, group } = groups[groupAt(op.id)];
+        const at = groupAt(op.id);
+        const { label, group } = groups[at];
+        // The sibling it stood in front of is still one once it is removed,
+        // so it comes back in the same place among its siblings.
+        const next = nextSiblingGroup(at);
         const left =
           done.kind === 'group-removed' ? done : { nodes: [], lanes: [], groups: [] };
         reverse.push([
-          { op: 'add-group', id: op.id, label, ...(group === null ? {} : { group }) },
+          {
+            op: 'add-group',
+            id: op.id,
+            label,
+            ...(next === null ? {} : { before: next }),
+            ...(group === null ? {} : { group }),
+          },
           ...left.nodes.map((node): BoardOp => ({ op: 'set-node', id: node, group: op.id })),
           // Each goes to the right end of those before it, so they keep their order.
           ...left.lanes.map((lane): BoardOp => ({ op: 'set-lane', id: lane, group: op.id })),
