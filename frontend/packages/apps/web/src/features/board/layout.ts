@@ -5,6 +5,7 @@ import Elk, {
   type ElkNode,
   type LayoutOptions,
 } from 'elkjs/lib/elk-api.js';
+import { cycleEntries } from './cycleEntries';
 import { LABEL_CLEARANCE, labelBoxOf } from './edgeLabels';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, GraphEdge, GraphNode, PlacedGraph } from './graph';
@@ -459,6 +460,7 @@ export async function elkLayout(
 ): Promise<BoardLayout> {
   // In the board's order: ELK's layered algorithm is deterministic for a
   // given input, so an unedited board is laid out the same way every time.
+  const nodes = board.nodes.map((node) => node.id);
   const placed = await placeGraph(
     {
       nodes: board.nodes.map((node) => ({ id: node.id, ...sizeOf(sizes, node.id) })),
@@ -470,6 +472,13 @@ export async function elkLayout(
       })),
     },
     limit,
+    {},
+    // The box a cycle starts from goes in the first layer, where ELK would put
+    // it anywhere along the cycle (see `cycleEntries`). Only here: a board with
+    // groups has its edges back turned round before ELK sees them (see
+    // `backEdges.ts`), and a board with lanes hands ELK the grid as one node
+    // after the nodes outside it, out of the board's order.
+    cycleEntries(nodes, board.edges),
   );
   return shiftedOnto(previous, { ...placed, lanes: new Map(), groups: new Map() });
 }
@@ -485,11 +494,15 @@ const NESTED_OPTIONS: LayoutOptions = {
   'elk.json.edgeCoords': 'ROOT',
 };
 
-/** Lay `graph` out with ELK, under `BASE_OPTIONS` with `overrides` over them. */
+/**
+ * Lay `graph` out with ELK, under `BASE_OPTIONS` with `overrides` over them,
+ * with the nodes in `first` in the first layer.
+ */
 async function placeGraph(
   graph: Graph,
   limit: TimeLimit | null,
   overrides: LayoutOptions = {},
+  first: ReadonlySet<string> = new Set(),
 ): Promise<PlacedGraph> {
   // ELK is not given the edges from a node to itself, only the room they need: it
   // would put them all on the left.
@@ -511,7 +524,9 @@ async function placeGraph(
   const elkNodes = new Map(
     graph.nodes.map((node) => [
       node.id,
-      holding.has(node.id) ? elkFrame(node, options) : elkNode(node, reachOf(loops.get(node.id) ?? [])),
+      holding.has(node.id)
+        ? elkFrame(node, options)
+        : elkNode(node, reachOf(loops.get(node.id) ?? []), first.has(node.id)),
     ]),
   );
   for (const { id, parent } of graph.nodes) {
@@ -604,16 +619,33 @@ function elkFrame({ id, width, height, padding }: GraphNode, options: LayoutOpti
   };
 }
 
-/** A node, with `right` px beside it that no other node and no edge goes in. */
-function elkNode({ id, width, height, ports }: GraphNode, right: number): ElkNode {
+/** The option that puts a node in the first layer; ELK turns the edges into it round. */
+const FIRST_LAYER: LayoutOptions = { 'elk.layered.layering.layerConstraint': 'FIRST' };
+
+/**
+ * A node, with `right` px beside it that no other node and no edge goes in, and
+ * in the first layer when `first`.
+ */
+function elkNode(
+  { id, width, height, ports }: GraphNode,
+  right: number,
+  first: boolean,
+): ElkNode {
+  const constraint = first ? FIRST_LAYER : {};
   if (ports === undefined) {
-    return right === 0 ? { id, width, height } : { id, width, height, ...roomBeside(right, height) };
+    return {
+      id,
+      width,
+      height,
+      ...(first ? { layoutOptions: constraint } : {}),
+      ...(right === 0 ? {} : roomBeside(right, height)),
+    };
   }
   return {
     id,
     width,
     height,
-    layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
+    layoutOptions: { 'elk.portConstraints': 'FIXED_POS', ...constraint },
     ports: ports.map((port) => ({
       id: port.id,
       x: port.x,

@@ -100,6 +100,23 @@ describe('layout', () => {
     expect(top && bottom && bottom.y > top.y + top.height).toBe(true);
   });
 
+  it('puts the box a cycle starts from in the first layer, above every other box', async () => {
+    // An edge back from NAT to the Internet closes the cycle.
+    const subject = board(
+      ['internet', 'alb', 'app', 'nat', 'db'],
+      ['internet>alb', 'alb>app', 'app>nat', 'nat>internet', 'app>db'],
+    );
+
+    const result = await layout(subject, sizes(subject), null);
+
+    const entry = result.nodes.get('internet') as Rect;
+    for (const [id, rect] of result.nodes) {
+      if (id !== 'internet') {
+        expect(rect.y, id).toBeGreaterThanOrEqual(entry.y + entry.height);
+      }
+    }
+  });
+
   it('routes edges orthogonally', async () => {
     const result = await layout(CHAIN_AND_BRANCH, sizes(CHAIN_AND_BRANCH), null);
 
