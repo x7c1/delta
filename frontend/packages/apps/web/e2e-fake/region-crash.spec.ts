@@ -5,6 +5,7 @@ import type { BoardListResponse } from '@delta/wire-gen';
 import { test, expect, type Page } from './support/fixtures';
 import { sendMessage, startNewSession } from './support/app';
 import { ARTIFACT_DIR } from './support/paths';
+import { waitForBoard, waitForBoardNotice } from '../e2e/support/board';
 
 /**
  * A crash stays in the region of the screen it happens in, and reaches the
@@ -54,7 +55,7 @@ test('a board the page cannot draw leaves the conversation usable, and is logged
   await page.getByTestId('board-toggle').click();
 
   const notice = page.getByTestId('board-column').getByTestId('region-notice');
-  await expect(notice).toContainText('This board could not be displayed.');
+  await waitForBoardNotice(notice, 'This board could not be displayed.');
 
   // The conversation goes on beside it.
   await sendMessage(page, 'and this one');
@@ -93,10 +94,11 @@ test('a board whose code did not load is loaded when tried again', async ({ page
   await startNewSession(page, 'region-crash please');
   await page.getByTestId('board-toggle').click();
   const notice = page.getByTestId('region-notice');
-  await expect(notice).toBeVisible();
+  await waitForBoardNotice(notice);
 
   offline = false;
   await notice.getByRole('button', { name: 'Try again' }).click();
 
   await expect(page.getByTestId(`board-tab-${BOARD}`)).toBeVisible();
+  await waitForBoard(page);
 });
