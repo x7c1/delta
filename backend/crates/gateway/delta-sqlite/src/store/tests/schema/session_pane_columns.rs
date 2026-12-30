@@ -5,7 +5,8 @@ use delta_model::SessionId;
 
 use super::super::super::SqliteStore;
 use super::super::new_session;
-use super::{downgrade_sql, read_user_version};
+use super::downgrade::downgrade_sql;
+use super::read_user_version;
 
 /// A database written by the generation before the remembered pane — stamped 9
 /// — is migrated forward on open: the columns arrive, the file is re-stamped,

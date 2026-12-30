@@ -7,7 +7,8 @@ use delta_usecase::RunningSubagentLaunch;
 
 use super::super::super::SqliteStore;
 use super::super::new_session;
-use super::{downgrade_sql, read_user_version};
+use super::downgrade::downgrade_sql;
+use super::read_user_version;
 
 /// An assistant line carrying one `tool_use` block, as the message cache keeps
 /// a launch line.

@@ -43,7 +43,12 @@ seconds longer on a loaded machine (about 6.4 s under `make -j4 check` beside a
 Rust build, against 1.8 s idle). `waitForBoard` waits for that one state with an
 allowance sized to the work, so a spec does not race the default 5-second
 assertion timeout, and adds that allowance to the test's own time limit, which
-would otherwise cut the wait short. Everything else keeps the suite's timeouts.
+would otherwise cut the wait short. `waitForBoardNotice`, beside it, gives the
+same allowance to a wait for the pane's notice that its board could not be
+displayed, which also appears only once the lazy chunk has loaded, or failed
+to load. The fake-mode suite imports the module too, for the specs that open
+the pane.
+Everything else keeps the suite's timeouts.
 
 `make e2e` runs isolated: it pins a dedicated mock-server port (`E2E_PORT=5199`)
 so it cannot collide with a dev server on the default 5173, and the suite starts

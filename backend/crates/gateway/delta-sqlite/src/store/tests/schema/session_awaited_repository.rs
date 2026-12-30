@@ -6,7 +6,8 @@ use delta_usecase::{PreparingSession, RepositoryRef};
 
 use super::super::super::SqliteStore;
 use super::super::{new_session, spawning_session};
-use super::{downgrade_sql, read_user_version};
+use super::downgrade::downgrade_sql;
+use super::read_user_version;
 
 /// A database stamped 19 is migrated forward without a snapshot (the step is
 /// additive): its sessions keep their statuses — a spawning one still reads

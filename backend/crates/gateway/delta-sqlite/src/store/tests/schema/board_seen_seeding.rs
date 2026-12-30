@@ -8,7 +8,8 @@ use delta_usecase::UNSEEN_BOARD_RETENTION_DAYS;
 use super::super::super::SqliteStore;
 use super::super::new_session;
 use super::super::seen_boards::{annex_rows, keep_annex_rows, seen_at};
-use super::{downgrade_sql, read_user_version};
+use super::downgrade::downgrade_sql;
+use super::read_user_version;
 
 #[tokio::test]
 async fn a_v20_databases_boards_count_as_seen_at_the_migration_and_are_kept() {
