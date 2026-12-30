@@ -125,8 +125,11 @@ joined to it: those leaving it solid, those coming into it dashed. They stay
 highlighted while the node is selected.
 
 Delta places the nodes top to bottom along the arrows, routes the arrows
-around them, and sizes each node to its text. A board is fitted to the pane
-when it is first shown: a large one is shrunk until all of it is in view, and
+around them, and sizes each node to its text. On a board with no lanes or
+groups, where arrows go round in a cycle that no other arrow leads into, such
+as Internet → ALB → app → NAT → Internet, the cycle's first node in the
+board's order goes at the top, and the arrow back to it leads up. A board is
+fitted to the pane when it is first shown: a large one is shrunk until all of it is in view, and
 a small one is shown at its own size, not enlarged to fill the pane. The fit
 button does the same. After that the pane keeps your pan and zoom, and the
 comment drawer if it was open, and its height, for each board: they are as you left them when
