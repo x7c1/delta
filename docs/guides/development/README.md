@@ -647,22 +647,34 @@ and the proxy follows it.
 
 ## Workflows and dependency audit
 
-Every `uses:` in `.github/workflows/` references an action by a full
-40-character commit SHA, with the release it was taken from in a trailing
-comment:
+Workflows name actions by full version (`actions/checkout@v7.0.1`), and
+`.github/workflows/actions.lock` pins each of them, and the actions they use in
+turn, to a commit. GitHub runs the locked commit, so moving a tag does not
+change what runs. After changing a `uses:`, regenerate the lockfile with the
+version of `gh actions-lock` that CI's `workflow-pins` job installs:
 
-```yaml
-- uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+```sh
+gh extension install github/gh-actions-lock --pin v0.5.1
+gh actions-lock
 ```
 
-A tag can be moved to different code after review; a commit SHA cannot.
+CI verifies the lockfile against GitHub in that job.
+
+The lockfile does not cover reusable workflows called from another repository.
+Those are referenced by a full 40-character commit SHA, with the release it was
+taken from in a trailing comment:
+
+```yaml
+uses: x7c1/colophon/.github/workflows/release-plan.yml@81873e669905f6c336a90b9de65b3ac8863a493d # v0.5.0
+```
+
 `make check-workflow-pins` (`scripts/check-workflow-pins.sh`) fails, naming
-each offender, on a reference that is not a SHA or lacks the comment; local
-reusable workflows (`./...`) are exempt. It and its test
+each offender, on such a reference that is not a SHA or lacks the comment;
+actions and local reusable workflows (`./...`) are exempt. It and its test
 (`make check-workflow-pins-test`) are part of `make check` and of CI's
 `workflow-pins` job. Dependabot (`.github/dependabot.yml`) proposes the new
-SHA and comment when an action releases, and weekly updates for the cargo and
-npm dependencies and for the pinned Rust toolchain (see
+version and lockfile entry when an action releases, and weekly updates for the
+cargo and npm dependencies and for the pinned Rust toolchain (see
 [Rust toolchain](#rust-toolchain)). Minor and patch updates of each ecosystem
 come as one grouped PR; a major update comes as a PR of its own, so a failure
 names the dependency that caused it. Security updates are never grouped.

@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fail when a workflow references an action by anything but a full commit SHA.
+# Fail when a workflow calls another repository's reusable workflow by anything
+# but a full commit SHA.
 #
 # Usage:
 #   check-workflow-pins.sh [<workflows dir>]   (default: .github/workflows,
 #                                               relative to the repo root)
 #
 # A tag or branch (`@v4`, `@stable`) can be moved to other code after review;
-# a 40-character commit SHA cannot. Every `uses:` in the directory's *.yml and
-# *.yaml files must therefore read
+# a 40-character commit SHA cannot. actions.lock pins actions to commits, but
+# does not cover reusable workflows of other repositories. Every such `uses:` in
+# the directory's *.yml and *.yaml files must therefore read
 #
-#   uses: owner/repo[/path]@<40 hex characters> # <version>
+#   uses: owner/repo/.github/workflows/<file>@<40 hex characters> # <version>
 #
 # with the version the SHA was taken from in the trailing comment, which
-# Dependabot keeps current when it bumps the SHA. Local reusable workflows and
-# actions (`./...`) are part of this repository and are exempt. Each offender
-# is printed as `<file>:<line>: <reference>` before the script exits 1.
+# Dependabot keeps current when it bumps the SHA. Actions, and local reusable
+# workflows (`./...`), are exempt. Each offender is printed as `<file>:<line>: <reference>` before the script exits 1.
 
 if [ $# -gt 1 ]; then
     echo "usage: check-workflow-pins.sh [<workflows dir>]" >&2
@@ -63,6 +64,8 @@ for file in "$workflows_dir"/*.yml "$workflows_dir"/*.yaml; do
 
         case "$value" in
             ./*) continue ;;
+            */.github/workflows/*) ;;
+            *) continue ;;
         esac
         checked=$((checked + 1))
 
@@ -77,10 +80,10 @@ for file in "$workflows_dir"/*.yml "$workflows_dir"/*.yaml; do
 done
 
 if [ "$status" -ne 0 ]; then
-    echo "Pin each action to the commit SHA of a release, with the release in a trailing comment:"
-    echo "  uses: owner/repo@<40-hex commit SHA> # vX.Y.Z"
+    echo "Pin each reusable workflow to the commit SHA of a release, with the release in a trailing comment:"
+    echo "  uses: owner/repo/.github/workflows/<file>@<40-hex commit SHA> # vX.Y.Z"
     echo "(gh api repos/<owner>/<repo>/commits/<tag> --jq .sha prints a tag's commit SHA.)"
     exit 1
 fi
 
-echo "check-workflow-pins: ${checked} action reference(s) in ${workflows_dir} are pinned"
+echo "check-workflow-pins: ${checked} reusable workflow reference(s) in ${workflows_dir} are pinned"

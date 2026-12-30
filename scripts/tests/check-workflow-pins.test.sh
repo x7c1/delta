@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Tests for scripts/check-workflow-pins.sh — the check that every action a
-# workflow uses is pinned to a commit SHA.
+# Tests for scripts/check-workflow-pins.sh — the check that every reusable
+# workflow called from another repository is pinned to a commit SHA.
 #
 # Usage: bash scripts/tests/check-workflow-pins.test.sh
 #
@@ -81,22 +81,21 @@ dir="$(workflows tag <<'YAML'
 name: CI
 on: push
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain
-        uses: dtolnay/rust-toolchain@stable
+  plan:
+    uses: x7c1/colophon/.github/workflows/release-plan.yml@v0.5.0
+  publish:
+    needs: plan
+    uses: x7c1/colophon/.github/workflows/release-publish.yml@main
 YAML
 )"
 run_check "$dir"
 assert_eq "a workflow with tag references fails" 1 "$STATUS"
-assert_contains "the step-item reference is named with its line" "$OUT" \
-  "$dir/ci.yml:7: actions/checkout@v4 is not pinned to a full commit SHA"
-assert_contains "the key-only reference is named with its line" "$OUT" \
-  "$dir/ci.yml:9: dtolnay/rust-toolchain@stable is not pinned to a full commit SHA"
+assert_contains "the tag reference is named with its line" "$OUT" \
+  "$dir/ci.yml:5: x7c1/colophon/.github/workflows/release-plan.yml@v0.5.0 is not pinned to a full commit SHA"
+assert_contains "the branch reference is named with its line" "$OUT" \
+  "$dir/ci.yml:8: x7c1/colophon/.github/workflows/release-publish.yml@main is not pinned to a full commit SHA"
 
-# --- SHA references pass; local reusable workflows are exempt. ---------------
+# --- SHA references pass; actions and local reusable workflows are exempt. ---
 
 dir="$(workflows sha <<YAML
 name: CI
@@ -105,39 +104,39 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@${SHA} # v4.4.0
-      - name: Restore
-        uses: "actions/cache/restore@${SHA}" # v4.3.0
+      - uses: actions/checkout@v7.0.1
+  plan:
+    uses: x7c1/colophon/.github/workflows/release-plan.yml@${SHA} # v0.5.0
+  publish:
+    uses: "x7c1/colophon/.github/workflows/release-publish.yml@${SHA}" # v0.5.0
   bundle:
     uses: ./.github/workflows/bundle.yml
 YAML
 )"
 run_check "$dir"
-assert_eq "a workflow pinning every action to a SHA passes" 0 "$STATUS"
-assert_contains "the pass counts the pinned references, not the local one" "$OUT" \
-  "2 action reference(s)"
+assert_eq "a workflow pinning every reusable workflow to a SHA passes" 0 "$STATUS"
+assert_contains "the pass counts the pinned references, not the action or the local one" "$OUT" \
+  "2 reusable workflow reference(s)"
 
 # --- A SHA without its version comment fails. -------------------------------
 
 dir="$(workflows no-comment <<YAML
 jobs:
-  build:
-    steps:
-      - uses: actions/checkout@${SHA}
+  plan:
+    uses: x7c1/colophon/.github/workflows/release-plan.yml@${SHA}
 YAML
 )"
 run_check "$dir"
 assert_eq "a SHA without a version comment fails" 1 "$STATUS"
 assert_contains "the reference lacking the comment is named" "$OUT" \
-  "$dir/ci.yml:4: actions/checkout@${SHA} carries no '# <version>' comment"
+  "$dir/ci.yml:3: x7c1/colophon/.github/workflows/release-plan.yml@${SHA} carries no '# <version>' comment"
 
 # --- A short SHA is not a pin. ------------------------------------------------
 
 dir="$(workflows short <<'YAML'
 jobs:
-  build:
-    steps:
-      - uses: actions/checkout@11d5960 # v4.4.0
+  plan:
+    uses: x7c1/colophon/.github/workflows/release-plan.yml@11d5960 # v0.5.0
 YAML
 )"
 run_check "$dir"
