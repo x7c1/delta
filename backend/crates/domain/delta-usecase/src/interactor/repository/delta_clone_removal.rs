@@ -121,20 +121,31 @@ where
     /// Every clone under Delta's home ([`Self::delta_home_clones`], the
     /// clones erasing everything considers) with what the erase would do to
     /// it once every session is gone: remove it, or keep it because it holds
-    /// work, asked of git as the erase asks ([`GitWorktree::clone_work`]). A
-    /// check that fails is reported as a kept clone with
+    /// work. A check that fails is reported as a kept clone with
     /// [`KeepReason::Failed`], as the erase would keep it. Empty without a
     /// home. Changes nothing.
     ///
-    /// Git is asked before the erase has removed any worktree, so a clone a
-    /// clean session worktree is still made from reads
-    /// [`KeepReason::WorktreeLeft`] here although the erase removes that
-    /// worktree first and may then remove the clone: the caller presents
-    /// that reason as "follows its worktrees", not as a promise to keep it.
+    /// The erase removes the clean worktrees under the worktree base before
+    /// it asks git about the clones, so git is asked here as the erase will
+    /// find each clone: without counting those worktrees
+    /// ([`Self::worktrees_removed_without_force`],
+    /// [`GitWorktree::clone_work_disregarding`]). A clone whose only
+    /// worktrees are such ones reads as removed; one with a worktree the
+    /// erase keeps (a dirty one, or one outside the worktree base) reads
+    /// [`KeepReason::WorktreeLeft`].
     pub async fn preview_delta_home_clones(&self) -> Vec<DeltaHomeClone> {
-        let mut clones = Vec::new();
-        for clone in self.delta_home_clones().await {
-            let kept = match self.git_worktree.clone_work(&clone.path).await {
+        let clones_found = self.delta_home_clones().await;
+        if clones_found.is_empty() {
+            return Vec::new();
+        }
+        let removed_worktrees = self.worktrees_removed_without_force().await;
+        let mut clones = Vec::with_capacity(clones_found.len());
+        for clone in clones_found {
+            let kept = match self
+                .git_worktree
+                .clone_work_disregarding(&clone.path, &removed_worktrees)
+                .await
+            {
                 Ok(None) => None,
                 Ok(Some(work)) => Some(keep_reason(work)),
                 Err(err) => {

@@ -194,4 +194,12 @@ impl GitWorktree for NoopGitWorktree {
         // ever shown to hold no work, so nothing is removed.
         Ok(Some(delta_usecase::CloneWork::Uncommitted))
     }
+
+    async fn clone_work_disregarding(
+        &self,
+        path: &str,
+        _disregarded: &[String],
+    ) -> delta_usecase::Result<Option<delta_usecase::CloneWork>> {
+        self.clone_work(path).await
+    }
 }

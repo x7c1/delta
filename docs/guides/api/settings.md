@@ -926,11 +926,14 @@ from it, it has uncommitted changes, commits on no remote, or a stash. Nothing
 is changed. The browser shows the answer in the Erase everything preview,
 beside the worktrees and branches that stay.
 
-The question is asked now, before any worktree is removed, so a clone a
-session's worktree is still made from answers `worktree_left` even when the
-erase would remove that worktree (a clean one) first and then the clone. The
-preview therefore lists such a clone as following its worktrees rather than
-as staying.
+The erase removes the clean worktrees under the worktree base (the sessions'
+and the leftovers') before it asks about the clones, so each clone is asked
+about with those worktrees left out of the count. A clone whose only worktrees
+are such ones is listed as the erase will find it once they are gone —
+removed, unless it holds work of its own. `kept_reason: "worktree_left"`
+therefore names a clone that a worktree the erase keeps (a dirty one, or one
+outside the worktree base) is still made from: the clone stays while that
+worktree does.
 
 - `path` — the clone's path with symlinks resolved, as the erase reports it. An
   `<owner>` or `<repo>` entry that is a symlink out of `repos/` leads to a clone
@@ -1043,6 +1046,9 @@ In order:
    removed when it holds no work, under the same checks a session's removal
    makes ([`DELETE /api/sessions/{id}`](sessions.md#delete-apisessionsid)), with
    its trust entry and an owner directory it empties; one holding work is kept.
+   A clone a session's removal kept only because a worktree was still made from
+   it is checked again here, so it goes once this step has removed that
+   worktree.
    The worktree base is then removed when it is empty, and so is Delta's home
    (`DELTA_HOME`, default `~/.delta`), with its emptied `repos/`, when it is
    empty and the base is the default `<home>/worktrees`. A home still holding a
@@ -1095,9 +1101,11 @@ In order:
   `kept` is shaped as the bulk session removal's
   ([sessions.md](sessions.md#post-apisessionsprune)): the items a removed session
   kept carry its `session_id`, a leftover under the worktree base or a clone
-  kept in step 4 carries `null`, and `reason` may also be `not_registered` (git
-  does not know the directory as a worktree). A failure on one item never fails the erase: it is
-  logged, and the item is kept with `reason: "failed"`.
+  kept in step 4 carries `null` — unless a session's removal kept that clone
+  first, in which case it still carries that session's `session_id` — and
+  `reason` may also be `not_registered` (git does not know the directory as a
+  worktree). A failure on one item never fails the erase: it is logged, and the
+  item is kept with `reason: "failed"`.
 - **409** — an erase is already running, or has run and the server is stopping
   (`code: "erase_in_progress"`); nothing is done twice.
 - **500** — the sessions or the worktree base could not be listed; nothing

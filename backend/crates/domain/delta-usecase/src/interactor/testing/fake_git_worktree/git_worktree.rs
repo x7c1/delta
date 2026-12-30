@@ -361,6 +361,30 @@ impl GitWorktree for FakeGitWorktree {
 
     async fn clone_work(&self, path: &str) -> Result<Option<CloneWork>> {
         self.clone_work_calls.lock().unwrap().push(path.to_owned());
+        if self
+            .clone_worktrees_of(path)
+            .any(|wt| !self.worktree_removed(&wt))
+        {
+            return Ok(Some(CloneWork::Worktree));
+        }
+        scripted(&self.clone_work_script, path, None).into_result("clone work")
+    }
+
+    async fn clone_work_disregarding(
+        &self,
+        path: &str,
+        disregarded: &[String],
+    ) -> Result<Option<CloneWork>> {
+        self.clone_work_disregarding_calls
+            .lock()
+            .unwrap()
+            .push((path.to_owned(), disregarded.to_vec()));
+        let worktree_left = self
+            .clone_worktrees_of(path)
+            .any(|wt| !disregarded.contains(&wt));
+        if worktree_left {
+            return Ok(Some(CloneWork::Worktree));
+        }
         scripted(&self.clone_work_script, path, None).into_result("clone work")
     }
 }

@@ -354,8 +354,6 @@ describe('EraseBlock', () => {
       'x7c1/delta, because it has commits not pushed to any remote.',
       'x7c1/broken, because checking it for work failed: git error: not a repository.',
     ]);
-    // A clone a worktree is still made from goes with that worktree when the
-    // erase removes it first, so it is promised neither way.
     const withWorktrees = screen.getByTestId('storage-erase-clones-with-worktrees');
     expect(withWorktrees).toHaveTextContent(
       'Each stays while one of those worktrees does',

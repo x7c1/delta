@@ -313,6 +313,22 @@ pub trait GitWorktree: Send + Sync {
     /// [`CloneWork::Stash`]). Changes nothing but the pruned worktree entries.
     /// Any git failure is an error.
     async fn clone_work(&self, path: &str) -> Result<Option<CloneWork>>;
+
+    /// [`Self::clone_work`] as it would answer once the linked worktrees at
+    /// `disregarded` were gone: a worktree made from the clone at one of
+    /// those paths (compared once symlinks are resolved) does not count as
+    /// [`CloneWork::Worktree`], and every other check runs as
+    /// [`Self::clone_work`] runs it. What erasing everything previews, since
+    /// it removes some worktrees before it asks about the clones.
+    ///
+    /// The disregarded worktrees are only left out of the count: they stay
+    /// registered and on disk. Changes nothing but the entries `git worktree
+    /// prune` drops. Any git failure is an error.
+    async fn clone_work_disregarding(
+        &self,
+        path: &str,
+        disregarded: &[String],
+    ) -> Result<Option<CloneWork>>;
 }
 
 #[async_trait]
@@ -453,5 +469,13 @@ impl GitWorktree for Box<dyn GitWorktree> {
 
     async fn clone_work(&self, path: &str) -> Result<Option<CloneWork>> {
         (**self).clone_work(path).await
+    }
+
+    async fn clone_work_disregarding(
+        &self,
+        path: &str,
+        disregarded: &[String],
+    ) -> Result<Option<CloneWork>> {
+        (**self).clone_work_disregarding(path, disregarded).await
     }
 }
