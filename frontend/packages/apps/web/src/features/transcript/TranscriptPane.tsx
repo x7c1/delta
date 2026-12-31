@@ -916,7 +916,10 @@ export function TranscriptPane({
             >
               <div className="rounded-lg bg-surface-elevated px-3 py-2 text-fg">
                 <div className="flex items-end">
-                  <AssistantMarkdown text={streaming.text} />
+                  <AssistantMarkdown
+                    text={streaming.text}
+                    streaming={!streaming.done}
+                  />
                   {/* The blinking caret signals "still generating", so it shows
                       only while the stream is in progress (!done). Once the final
                       chunk has arrived the bubble lingers (caret-less) until the
