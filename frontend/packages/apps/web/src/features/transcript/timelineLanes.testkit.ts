@@ -26,6 +26,7 @@ export function thread(
     title: title ?? `thread ${id}`,
     parent_thread_id: parent,
     root_message_uuid: rootUuid,
+    locator_quote: null,
     last_activity_at: null,
     created_at: createdAt,
   };

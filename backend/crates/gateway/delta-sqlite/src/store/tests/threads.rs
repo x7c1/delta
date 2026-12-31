@@ -285,3 +285,123 @@ async fn list_threads_by_session_ids_returns_each_named_sessions_threads() {
         .unwrap()
         .is_empty());
 }
+
+/// A branch opened from a selection answers the quote of the send that opened
+/// it, in the single-thread read and in both listings; the trunk, a branch made
+/// without a selection and a branch whose quote is blank answer none. A later
+/// plain send in the branch carries no semantic parent and so never replaces
+/// the opening quote.
+#[tokio::test]
+async fn branch_thread_derives_its_locator_quote_from_the_opening_send() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let (session, main) = store.register_session(new_session()).await.unwrap();
+    let root = MessageUuid::from("u-root");
+    let quoted = store
+        .create_thread(&session.id, "quoted", Some(main))
+        .await
+        .unwrap();
+    let unquoted = store
+        .create_thread(&session.id, "unquoted", Some(main))
+        .await
+        .unwrap();
+    let blank = store
+        .create_thread(&session.id, "blank", Some(main))
+        .await
+        .unwrap();
+    assert_eq!(quoted.locator_quote, None, "no opening send recorded yet");
+
+    store
+        .enqueue_send(
+            &session.id,
+            quoted.id,
+            Some(&root),
+            "about this",
+            Some("line one\nline two"),
+        )
+        .await
+        .unwrap();
+    store
+        .enqueue_queued_send(&session.id, quoted.id, None, "follow-up", Some("other"))
+        .await
+        .unwrap();
+    store
+        .enqueue_send(&session.id, unquoted.id, Some(&root), "no quote", None)
+        .await
+        .unwrap();
+    store
+        .enqueue_send(&session.id, blank.id, Some(&root), "blank", Some("  \n "))
+        .await
+        .unwrap();
+    store
+        .enqueue_send(&session.id, main, None, "trunk", Some("ignored"))
+        .await
+        .unwrap();
+
+    let quote = Some("line one\nline two".to_owned());
+    assert_eq!(
+        store
+            .thread(quoted.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .locator_quote,
+        quote
+    );
+    let quote_of = |threads: &[delta_model::Thread], id: ThreadId| {
+        threads
+            .iter()
+            .find(|t| t.id == id)
+            .unwrap()
+            .locator_quote
+            .clone()
+    };
+    for threads in [
+        store.list_threads(&session.id).await.unwrap(),
+        store
+            .list_threads_by_session_ids(std::slice::from_ref(&session.id))
+            .await
+            .unwrap(),
+    ] {
+        assert_eq!(quote_of(&threads, quoted.id), quote);
+        assert_eq!(quote_of(&threads, main), None, "the trunk has no quote");
+        assert_eq!(quote_of(&threads, unquoted.id), None);
+        assert_eq!(quote_of(&threads, blank.id), None, "a blank quote is none");
+    }
+}
+
+/// A branch recorded by a server that never read the thread's quote — its send
+/// row written straight into the `send` table, as every earlier version wrote
+/// it — still answers that quote: nothing is backfilled, the quote is read
+/// from the row on every read.
+#[tokio::test]
+async fn branch_recorded_before_the_quote_was_listed_answers_its_quote() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let (session, main) = store.register_session(new_session()).await.unwrap();
+    {
+        let conn = store.conn.lock().await;
+        conn.execute(
+            "INSERT INTO thread (session_id, title, parent_thread_id, created_at)
+             VALUES (?1, 'earlier branch', ?2, '2026-01-01T00:00:00Z')",
+            rusqlite::params![session.id.as_str(), main.value()],
+        )
+        .unwrap();
+        let thread_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO send
+             (session_id, thread_id, semantic_parent_uuid, text, locator_quote, status,
+              matched_uuid, created_at)
+             VALUES (?1, ?2, 'u-root', 'about this', 'the earlier passage', 'matched',
+                     'u-branch-1', '2026-01-01T00:00:00Z')",
+            rusqlite::params![session.id.as_str(), thread_id],
+        )
+        .unwrap();
+    }
+
+    let threads = store.list_threads(&session.id).await.unwrap();
+    let branch = threads
+        .iter()
+        .find(|t| t.title == "earlier branch")
+        .unwrap();
+    assert_eq!(branch.locator_quote.as_deref(), Some("the earlier passage"));
+    assert_eq!(branch.root_message_uuid, Some(MessageUuid::from("u-root")));
+}

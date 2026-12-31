@@ -360,6 +360,7 @@ describe('WorkspaceScreen multi-session', () => {
       title: 'the new branch',
       parent_thread_id: MAIN_THREAD_ID,
       root_message_uuid: 'uuid-u1',
+      locator_quote: null,
       created_at: '2026-01-01T00:10:00Z',
       last_activity_at: null,
     };

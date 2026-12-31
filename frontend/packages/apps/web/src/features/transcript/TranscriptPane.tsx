@@ -50,6 +50,8 @@ import { useBottomOverlayReserve } from './useBottomOverlayReserve';
 import { useTopRegionReserve } from './useTopRegionReserve';
 import { TranscriptTopRegion } from './TranscriptTopRegion';
 import { TranscriptMessageBlock } from './TranscriptMessageBlock';
+import { ThreadQuote } from './ThreadQuote';
+import { useMessageJump } from './useMessageJump';
 import { MESSAGE_BLOCK_PADDING } from './messageSpacing';
 import { TranscriptSelectionToolbar } from './TranscriptSelectionToolbar';
 import { TranscriptTailCards } from './TranscriptTailCards';
@@ -456,6 +458,9 @@ export function TranscriptPane({
     closeWorkdirDialog,
   ]);
 
+  // The thread quote's link back to the passage a branch was taken from.
+  const jumpToMessage = useMessageJump(bodyRef);
+
   const ancestry = useMemo(
     () => (activeThread ? threadAncestry(threads, activeThread.id) : []),
     [threads, activeThread],
@@ -857,6 +862,11 @@ export function TranscriptPane({
               }}
             />
           </div>
+        )}
+
+        {/* Above the first message, in the flow: it scrolls with them. */}
+        {!newSession && activeThread !== null && (
+          <ThreadQuote thread={activeThread} onJump={jumpToMessage} />
         )}
 
         {!newSession && messagesQuery.isLoading && (

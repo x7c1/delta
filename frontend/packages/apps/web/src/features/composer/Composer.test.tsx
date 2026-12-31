@@ -67,6 +67,49 @@ describe('Composer', () => {
     expect(useComposerStore.getState().branchOrigin).toBeNull();
   });
 
+  it('folds a long quote above the composer with its line count, unfolds it, and sends it whole', async () => {
+    const quote = ['one', 'two', 'three', 'four', 'five'].join('\n');
+    useComposerStore.setState({
+      branchOrigin: {
+        parentThreadId: MAIN_THREAD_ID,
+        semanticParentUuid: 'uuid-a',
+        locatorQuote: quote,
+      },
+    });
+    const bodies: unknown[] = [];
+    const record = ({ request }: { request: Request }) => {
+      if (request.method === 'POST' && new URL(request.url).pathname === '/api/sends') {
+        void request.clone().json().then((body) => bodies.push(body));
+      }
+    };
+    server.events.on('request:start', record);
+    try {
+      renderComposer();
+
+      const text = screen.getByTestId('composer-branch-quote');
+      expect(text.textContent).toBe('“one\ntwo\nthree…”');
+      fireEvent.click(screen.getByRole('button', { name: 'Show all 5 lines' }));
+      expect(text.textContent).toBe(`“${quote}”`);
+      expect(
+        screen.getByRole('button', { name: 'Show fewer lines' }),
+      ).toHaveAttribute('aria-expanded', 'true');
+
+      // Folding is display only: the quote sent is the whole selection.
+      fireEvent.change(screen.getByRole('textbox'), {
+        target: { value: 'about this' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      expect(bodies[0]).toMatchObject({
+        thread_id: MAIN_THREAD_ID,
+        semantic_parent_uuid: 'uuid-a',
+        locator_quote: quote,
+      });
+    } finally {
+      server.events.removeListener('request:start', record);
+    }
+  });
+
   it('keeps the active thread on a plain (non-branch) send', async () => {
     renderComposer();
 

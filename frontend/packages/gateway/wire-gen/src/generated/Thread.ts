@@ -15,6 +15,11 @@ export type Thread = { id: number, session_id: string, title: string, parent_thr
  */
 root_message_uuid: string | null, 
 /**
+ * The passage this thread was branched from, when it was branched from a
+ * selection; null for the trunk and for a branch made without one.
+ */
+locator_quote: string | null, 
+/**
  * ISO-8601 timestamp.
  */
 created_at: string, 

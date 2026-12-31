@@ -23,6 +23,16 @@ pub struct Thread {
     /// ingested, from the thread's recorded send), so a freshly created thread
     /// reports `None` until its branch send is recorded.
     pub root_message_uuid: Option<MessageUuid>,
+    /// The passage this thread was branched from: the locator quote of the
+    /// send that opened it, when the person branched from a selection.
+    ///
+    /// Derived, not stored: the store reads it from the thread's earliest
+    /// semantically parented send — the same send [`Self::root_message_uuid`]
+    /// falls back to — so a thread branched before this field existed answers
+    /// its quote too. `None` for the trunk, for a branch made without a
+    /// selection (or with a blank quote), and once the opening send's record
+    /// is gone.
+    pub locator_quote: Option<String>,
     /// ISO-8601 timestamp.
     pub created_at: String,
     /// The thread's most recent message timestamp (`MAX(message.created_at)`),

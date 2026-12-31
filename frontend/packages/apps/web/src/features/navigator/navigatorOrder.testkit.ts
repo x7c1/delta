@@ -49,6 +49,7 @@ export function listItem(
         title: 'main',
         parent_thread_id: null,
         root_message_uuid: null,
+        locator_quote: null,
         created_at: '2026-01-01T00:00:00Z',
         last_activity_at: null,
       },

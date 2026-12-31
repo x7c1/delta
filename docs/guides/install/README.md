@@ -198,6 +198,19 @@ While the list is collapsed, the top left of the conversation shows the
 repository and the branch of the session you are in, and the sub-thread if you
 are in one.
 
+## Branching from selected text
+
+Select text in a message and press **Thread** in the menu that appears over the
+selection: the message box then shows *Branch from selected text* with the
+quote, and what you send there starts a sub-thread about that passage. The
+agent receives the whole quote with your message. A quote of more than three
+lines is folded to its first lines; *Show all N lines* unfolds it, before the
+send and in the sub-thread alike.
+
+The sub-thread keeps the quote above its first message, scrolling with the
+conversation. *Go to the message* there takes you to the message the passage
+was selected from, in the thread you branched from.
+
 ## Keyboard shortcuts
 
 - **Ctrl-Tab** focuses the next session in the session list, and

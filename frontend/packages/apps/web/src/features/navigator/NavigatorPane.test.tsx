@@ -122,6 +122,7 @@ describe('NavigatorPane thread trees from the session list', () => {
           title,
           parent_thread_id: mainThreadId,
           root_message_uuid: `${id}-root-${index}`,
+          locator_quote: null,
           created_at: '2026-01-01T00:00:00Z',
           last_activity_at: null,
         })),

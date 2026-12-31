@@ -105,7 +105,8 @@ Request (new session in a repository):
   [hooks.md — `POST /hooks/user-prompt-submit`](hooks.md#post-hooksuser-prompt-submit)
   for the framing). Ignored for a `new_session` send: a brand-new session has no
   earlier passage to anchor, so the quote is dropped rather than carried onto the
-  first prompt.
+  first prompt. On a branch send, the child thread it opens carries the quote
+  as its own `locator_quote` (see [`Thread`](shapes.md#thread)).
 - `semantic_parent_uuid` (optional) — when set, makes this a branch send (only
   valid with `thread_id`).
 
