@@ -5,6 +5,7 @@ import {
   markAutolinkBoundaries,
   remarkStripAutolinkBoundaries,
 } from './autolinkBoundary';
+import { remarkMarkBoldFirstColumn } from './boldFirstColumn';
 import { CodeCopyArea } from './CodeCopyArea';
 
 /**
@@ -42,6 +43,9 @@ const components: Components = {
  * emphasis delimiter closing right after the URL, as in
  * `**https://…/pull/1**（…）`, still closes. `remarkStripAutolinkBoundaries`
  * removes those marks from the parsed tree again.
+ * `remarkMarkBoldFirstColumn` marks a table whose first column is bold in
+ * every row, the one case where bold in a table is de-bolded. `streaming`
+ * is set by the live bubble alone, for a reply still being written.
  *
  * Every link opens in a new tab, matching the session card's pull-request
  * link, so that following one never navigates the conversation away and costs
@@ -58,15 +62,21 @@ const components: Components = {
 export function AssistantMarkdown({
   text,
   cwd = null,
+  streaming = false,
 }: {
   text: string;
   cwd?: string | null;
+  streaming?: boolean;
 }) {
   return (
     <CodeCopyArea cwd={cwd}>
       <div className="markdown-body text-fg">
         <ReactMarkdown
-          remarkPlugins={[remarkGfm, remarkStripAutolinkBoundaries]}
+          remarkPlugins={[
+            remarkGfm,
+            remarkStripAutolinkBoundaries,
+            [remarkMarkBoldFirstColumn, { streaming }],
+          ]}
           components={components}
         >
           {markAutolinkBoundaries(text)}
