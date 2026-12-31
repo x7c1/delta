@@ -32,7 +32,14 @@ async function addAgentReply(page: Page, id: string): Promise<void> {
             written_at: at,
             body: `Comment ${index + 1}`,
           }));
-          return Response.json({ id: 't-1', target, started_at: at, awaiting_reply: false, comments });
+          return Response.json({
+            id: 't-1',
+            target,
+            started_at: at,
+            awaiting_reply: false,
+            resolved: false,
+            comments,
+          });
         }
         if (/\/board\/threads(\?|$)/.test(url)) {
           const entry = {
@@ -41,6 +48,7 @@ async function addAgentReply(page: Page, id: string): Promise<void> {
             comments: 30,
             unread: false,
             awaiting_reply: false,
+            resolved: false,
             last_author: 'agent',
             last_written_at: at,
           };

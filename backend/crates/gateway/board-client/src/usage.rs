@@ -91,7 +91,7 @@ delta-board list                                                                
 delta-board create <board> --title <text>                                                                                                             create an empty board
 delta-board show <board> [<node-id>]                                                                                                                  print a board, or one node and the edges touching it
 delta-board changes <board> [--all]                                                                                                                   print what the user changed on a board since you last looked (--all: yours too)
-delta-board comments <board>                                                                                                                          list the comment threads on a board's nodes, edges, lanes and groups, those awaiting your reply first
+delta-board comments <board> [--all]                                                                                                                  list the comment threads on a board's nodes, edges, lanes and groups, those awaiting your reply first (--all: those the user resolved too)
 delta-board comment <board> <node-edge-lane-or-group-id> --body <text> [--node | --edge | --lane | --group]                                           start a comment thread on a node, edge, lane or group
 delta-board thread <board> <thread-id> [--all]                                                                                                        print a comment thread from your last comment on (--all: from the start)
 delta-board reply <board> <thread-id> --body <text>                                                                                                   reply in a comment thread
@@ -126,7 +126,7 @@ delta-board help                                                                
        delta-board create <board> --title <text>
        delta-board show <board> [<node-id>]
        delta-board changes <board> [--all]
-       delta-board comments <board>
+       delta-board comments <board> [--all]
        delta-board comment <board> <node-edge-lane-or-group-id> --body <text> [--node | --edge | --lane | --group]
        delta-board thread <board> <thread-id> [--all]
        delta-board reply <board> <thread-id> --body <text>
@@ -158,7 +158,7 @@ delta-board help                                                                
                 ("create", "create an empty board"),
                 ("show", "print a board, or one node and the edges touching it"),
                 ("changes", "print what the user changed on a board since you last looked (--all: yours too)"),
-                ("comments", "list the comment threads on a board's nodes, edges, lanes and groups, those awaiting your reply first"),
+                ("comments", "list the comment threads on a board's nodes, edges, lanes and groups, those awaiting your reply first (--all: those the user resolved too)"),
                 ("comment", "start a comment thread on a node, edge, lane or group"),
                 ("thread", "print a comment thread from your last comment on (--all: from the start)"),
                 ("reply", "reply in a comment thread"),

@@ -2,7 +2,8 @@
 //! shown, one thread read, and the list, start, read, reply and mark-read
 //! that the agent's `/board/board/threads…` and the browser's
 //! `/api/sessions/{id}/board/threads…` both run, differing only in how they
-//! find the session and who writes.
+//! find the session and who writes; and the resolve and reopen that only the
+//! browser's run.
 //!
 //! A thread is not deleted when its target leaves the board, since the
 //! same board can differ between worktrees and branches; so every read checks
@@ -152,11 +153,13 @@ impl CommentThreads {
     }
 
     /// Add this caller's reply to the end of the thread `thread_id` of the
-    /// board at `raw_path`, answering the thread.
+    /// board at `raw_path`, answering the thread. The agent's reply reopens
+    /// a resolved thread.
     ///
     /// Refused as reading the thread is (`404`) when the board has no such
-    /// thread or its target is not on the board now, and as starting
-    /// one is (`422`) when the body is empty or too long.
+    /// thread or its target is not on the board now, as starting
+    /// one is (`422`) when the body is empty or too long, and with `409`
+    /// (`thread_resolved`) when the person replies in a thread they resolved.
     pub(super) async fn reply(
         &self,
         state: &AppState,
@@ -169,7 +172,10 @@ impl CommentThreads {
         let board = &read.board;
         let thread_id = CommentThreadId::from(thread_id);
         // Checks the thread is there and its target still on the board.
-        read_thread(state, board, thread_id.clone()).await?;
+        let (thread, _) = find_thread(state, board, thread_id.clone()).await?;
+        if thread.resolved && self.author == CommentAuthor::Person {
+            return Err(BoardApiError::ThreadResolved(thread_id));
+        }
         let added = state
             .interactor()
             .store()
@@ -206,6 +212,34 @@ impl CommentThreads {
         }
         self.announce(state, &read.path, &thread_id);
         Ok(())
+    }
+
+    /// Resolve the thread `thread_id` of the board at `raw_path`
+    /// (`resolved`), or reopen it, answering the thread; `404` as reading the
+    /// thread is. Only the person's routes run it: the agent cannot put a
+    /// thread away before the person has read its answer.
+    pub(super) async fn set_resolved(
+        &self,
+        state: &AppState,
+        raw_path: &str,
+        thread_id: String,
+        resolved: bool,
+    ) -> Result<WireCommentThread, BoardApiError> {
+        let read = self.read_board(raw_path).await?;
+        let board = &read.board;
+        let thread_id = CommentThreadId::from(thread_id);
+        read_thread(state, board, thread_id.clone()).await?;
+        let changed = state
+            .interactor()
+            .store()
+            .set_comment_thread_resolved(&board.id, &thread_id, resolved)
+            .await
+            .map_err(|source| comment_store(board, source))?;
+        if !changed {
+            return Err(no_such_thread(thread_id));
+        }
+        self.announce(state, &read.path, &thread_id);
+        read_thread(state, board, thread_id).await
     }
 
     /// The board at `raw_path` below the working directory.

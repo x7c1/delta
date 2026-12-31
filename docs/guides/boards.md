@@ -13,8 +13,8 @@ beside the conversation.
   pane beside the conversation, where you can also add, rename, annotate and
   remove its nodes, connect, label and remove its arrows, add, rename, reorder
   and remove its lanes, and add, rename, nest and remove its groups, yourself;
-  comment on any of them to ask the agent about it; and delete a board you no
-  longer need from its tab.
+  comment on any of them to ask the agent about it, and resolve a thread once
+  it is answered; and delete a board you no longer need from its tab.
 - A board can group its nodes into lanes, drawn as columns side by side: who
   does each step, say, or which system.
 - A board can also have groups, drawn as frames around what they hold, one
@@ -404,8 +404,9 @@ when it has none. The badge's tooltip says how many comments there are, and
 pointing at it marks what it belongs to, as pointing at that does. The
 badge is filled in the accent colour when a thread holds a reply from the agent
 you have not read, and outlined in the accent colour when a thread awaits the
-agent's reply. New comments, the agent's or those written in another window,
-appear while you watch, without a reload.
+agent's reply. Threads you resolved count toward no badge: when every thread
+on an item is resolved, its badge goes away. New comments, the agent's or
+those written in another window, appear while you watch, without a reload.
 
 To read or write comments, click the node or the arrow, or the name of the lane or
 the group. That selects it and opens a drawer at the bottom of the
@@ -446,7 +447,9 @@ on an item with several, their list. Each row of the list shows the start of
 the thread's first comment, how many comments it has and when the last one
 was written, with a dot in the accent colour when it holds a reply from the
 agent you have not read; threads that await the agent's reply come first.
-Click a row to open its thread.
+Click a row to open its thread. Threads you resolved (below) are left out of
+all of this: they are not in the list, and an item with one thread besides
+them opens that thread.
 
 An open thread shows its comments oldest first, each marked as yours or the
 agent's, and under them the input that replies in it. The agent's comments are
@@ -466,6 +469,20 @@ the agent could not be notified, the drawer says so, and why. Escape, in the dra
 closes the drawer, and so does a second click on the badge; each clears the
 selection too. The keys you type in the drawer stay there: Ctrl+Z undoes your typing, not an edit of the board, and
 Delete never removes what is selected on the drawing.
+
+Once a thread's question is answered, **Resolve**, beside the name of an open
+thread, puts it away: it is hidden, not deleted, and the drawer shows what it
+shows first without it. The list ends in **Show N resolved**, which lists the
+resolved threads under it (**Hide resolved** folds them again); when every
+thread on the item is resolved, the drawer shows the input that starts a
+thread, with **Show N resolved** under it. A resolved thread opens as any
+other, to be read, but takes no reply: **Reopen** stands in place of its
+input, and puts it back among the others. A resolved thread does not await
+the agent's reply. The agent sees resolved threads only when it asks for them
+([`comments --all`](board-cli.md#comments-comment-thread-reply)), and cannot
+resolve or reopen one; when it replies in a resolved thread, the thread is
+reopened, so its answer is never left where you do not look. Resolving is
+kept by Delta with the thread, so every session showing the board sees it.
 
 When you start a thread or reply in one, Delta tells the agent at once, so
 you do not have to send a message as well. It sends the session a one-line

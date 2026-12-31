@@ -13,7 +13,7 @@ export type MockBoardFile =
  * One comment thread on a board, as the server's store keeps it: the node,
  * edge, lane or group it is about by kind and id, its comments oldest first, and
  * how many of them the person has read. A thread is unread for the person while it holds
- * an agent's comment past `personRead`.
+ * an agent's comment past `personRead`. It is unresolved unless `resolved` says so.
  */
 export interface MockCommentThread {
   id: string;
@@ -21,6 +21,8 @@ export interface MockCommentThread {
   started_at: string;
   comments: Comment[];
   personRead: number;
+  /** Whether the person resolved it; unresolved when left out. */
+  resolved?: boolean;
 }
 
 /**

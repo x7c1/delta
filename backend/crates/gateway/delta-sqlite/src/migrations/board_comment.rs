@@ -33,6 +33,11 @@
 //!   thread is unread for them while it holds an agent's comment above it;
 //!   writing a comment, or marking the thread read, moves it to the thread's
 //!   newest comment.
+//! - `board_thread.resolved_at` (v23) is when the person resolved the thread,
+//!   as ISO-8601 UTC text; `NULL` while it is unresolved. Only the person
+//!   resolves and reopens a thread; an agent's comment in a resolved thread
+//!   sets it back to `NULL`, so an answer is never left where the person
+//!   does not look.
 
 use super::Step;
 
@@ -43,6 +48,9 @@ use super::Step;
 /// threads, and the old comments dropped before the old threads. Renaming the
 /// new threads takes the reference along. The comments keep their `seq`, and the
 /// highest one ever handed out is carried over.
+///
+/// It names the columns `board_thread` had up to v22, for the steps at v18
+/// and v19; a rebuild above v23 has to carry `resolved_at` too.
 macro_rules! rebuild_with_target_kind {
     ($target_kind:literal) => {
         concat!(
@@ -83,8 +91,8 @@ CREATE INDEX ix_board_comment_thread ON board_comment (thread_id, seq);"
 }
 
 /// The comment tables' history: created at v15, what the person has read of
-/// each thread at v16, threads about a lane at v18, and no fixed set of kinds
-/// from v19.
+/// each thread at v16, threads about a lane at v18, no fixed set of kinds
+/// from v19, and resolved threads at v23.
 pub(super) const STEPS: &[Step] = &[
     Step::additive(
         15,
@@ -128,4 +136,8 @@ CREATE INDEX IF NOT EXISTS ix_board_comment_thread ON board_comment (thread_id, 
         19,
         rebuild_with_target_kind!("target_kind TEXT NOT NULL CHECK (length(target_kind) > 0)"),
     ),
+    // v23: when the person resolved a thread. Nullable with no default, so
+    // every existing thread reads unresolved, as no earlier version could
+    // resolve one.
+    Step::additive(23, "ALTER TABLE board_thread ADD COLUMN resolved_at TEXT;"),
 ];

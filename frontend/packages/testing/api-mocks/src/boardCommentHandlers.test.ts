@@ -143,4 +143,48 @@ describe('the comment-thread mock handlers', () => {
     expect(((await missing.json()) as BoardErrorBody).code).toBe('thread_not_found');
     expect(events).toEqual([]);
   });
+
+  it('resolves and reopens a thread, refusing a reply while it is resolved', async () => {
+    const { api, handlers, events, list } = setUp();
+    api.setBoardComments(mockArchitectureBoard.id, [
+      {
+        id: 't-1',
+        target: { kind: 'node', id: 'store' },
+        started_at: '2026-12-20T00:00:00Z',
+        comments: [{ author: 'person', written_at: '2026-12-20T00:00:00Z', body: 'WAL?' }],
+        personRead: 1,
+      },
+    ]);
+    expect((await list()).threads[0]).toMatchObject({ resolved: false, awaiting_reply: true });
+
+    const resolved = await runPost(
+      handlers,
+      '/threads/:threadId/resolve',
+      `${BASE}/t-1/resolve${QUERY}`,
+    );
+    expect(resolved.status).toBe(200);
+    expect((await resolved.json()) as CommentThread).toMatchObject({
+      resolved: true,
+      awaiting_reply: false,
+    });
+    expect((await list()).threads[0]).toMatchObject({ resolved: true, awaiting_reply: false });
+
+    const refused = await runPost(
+      handlers,
+      '/threads/:threadId/comments',
+      `${BASE}/t-1/comments${QUERY}`,
+      { body: 'More.' },
+    );
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as BoardErrorBody).code).toBe('thread_resolved');
+
+    const reopened = await runPost(
+      handlers,
+      '/threads/:threadId/reopen',
+      `${BASE}/t-1/reopen${QUERY}`,
+    );
+    expect(((await reopened.json()) as CommentThread).resolved).toBe(false);
+    expect((await list()).threads[0]).toMatchObject({ resolved: false, awaiting_reply: true });
+    expect(events).toEqual([changed('t-1'), changed('t-1')]);
+  });
 });

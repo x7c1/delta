@@ -167,7 +167,8 @@ export class BoardEndpoints extends SendEndpoints {
   /**
    * `POST /api/sessions/{id}/board/threads/{thread_id}/comments?path=` — add
    * the person's reply to the end of the thread; answers the thread and
-   * whether the session's agent was told of the comment.
+   * whether the session's agent was told of the comment. A resolved thread
+   * takes no reply: an {@link ApiError} (`409`, `thread_resolved`).
    */
   replyToSessionCommentThread(
     sessionId: SessionId,
@@ -192,6 +193,37 @@ export class BoardEndpoints extends SendEndpoints {
   ): Promise<void> {
     return this.requestNoContent(
       sessionBoardRoute(sessionId, threadRoute(threadId, '/read'), path),
+      { method: 'POST' },
+    );
+  }
+
+  /**
+   * `POST /api/sessions/{id}/board/threads/{thread_id}/resolve?path=` —
+   * resolve the thread for the person, which hides it from the agent's
+   * listing without deleting it; answers the thread.
+   */
+  resolveSessionCommentThread(
+    sessionId: SessionId,
+    path: string,
+    threadId: string,
+  ): Promise<CommentThread> {
+    return this.request<CommentThread>(
+      sessionBoardRoute(sessionId, threadRoute(threadId, '/resolve'), path),
+      { method: 'POST' },
+    );
+  }
+
+  /**
+   * `POST /api/sessions/{id}/board/threads/{thread_id}/reopen?path=` —
+   * reopen a resolved thread; answers the thread.
+   */
+  reopenSessionCommentThread(
+    sessionId: SessionId,
+    path: string,
+    threadId: string,
+  ): Promise<CommentThread> {
+    return this.request<CommentThread>(
+      sessionBoardRoute(sessionId, threadRoute(threadId, '/reopen'), path),
       { method: 'POST' },
     );
   }

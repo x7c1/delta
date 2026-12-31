@@ -219,6 +219,17 @@ declare_endpoints! {
     /// newest comment, and answers `204`.
     MarkSessionCommentThreadRead: POST "/api/sessions/{id}/board/threads/{thread_id}/read";
 
+    /// Resolves a thread of the board at `?path=` for the person, hiding it
+    /// from the agent's listing without deleting it; answers the thread. The
+    /// agent's board API has no such route.
+    ResolveSessionCommentThread: POST "/api/sessions/{id}/board/threads/{thread_id}/resolve",
+        response = WireCommentThread;
+
+    /// Reopens a resolved thread of the board at `?path=`; answers the
+    /// thread.
+    ReopenSessionCommentThread: POST "/api/sessions/{id}/board/threads/{thread_id}/reopen",
+        response = WireCommentThread;
+
     /// The layout the board pane last saved for the board with this id
     /// (the `id` in its file, not a path), so a reload draws the same
     /// picture. `404` when none is kept. Not tied to a session: every session

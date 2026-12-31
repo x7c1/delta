@@ -109,14 +109,17 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     },
     CommandUsage {
         name: "comments",
-        args: "<board>",
+        args: "<board> [--all]",
         summary: "list the comment threads on a board's nodes, edges, lanes and groups, those \
-                  awaiting your reply first",
+                  awaiting your reply first (--all: those the user resolved too)",
         values: &[],
-        flags: &[],
+        flags: &["--all"],
         build: |given, usage| {
             let [board] = given.exactly(usage)?;
-            Ok(Command::Comments { board })
+            Ok(Command::Comments {
+                board,
+                all: given.flags.contains("--all"),
+            })
         },
     },
     CommandUsage {

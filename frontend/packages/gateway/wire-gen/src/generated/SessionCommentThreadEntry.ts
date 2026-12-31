@@ -10,4 +10,4 @@ export type SessionCommentThreadEntry = { unread: boolean, id: string, target: C
 /**
  * When the newest comment was written, ISO-8601 UTC.
  */
-last_written_at: string, awaiting_reply: boolean, };
+last_written_at: string, awaiting_reply: boolean, resolved: boolean, };

@@ -13,15 +13,20 @@ pub struct CommentThreadRead {
     pub started_at: String,
     /// Its comments, oldest first; at least one.
     pub comments: Vec<StoredComment>,
+    /// Whether the person resolved it: put away without being deleted, until
+    /// they reopen it or the agent writes in it.
+    pub resolved: bool,
 }
 
 impl CommentThreadRead {
-    /// Whether the thread awaits the agent's reply: its newest comment is a
-    /// person's.
+    /// Whether the thread awaits the agent's reply: it is not resolved, and
+    /// its newest comment is a person's.
     pub fn awaits_reply(&self) -> bool {
-        self.comments
-            .last()
-            .is_some_and(|comment| comment.author == CommentAuthor::Person)
+        !self.resolved
+            && self
+                .comments
+                .last()
+                .is_some_and(|comment| comment.author == CommentAuthor::Person)
     }
 
     /// How many comments come before the newest one the agent of `session`

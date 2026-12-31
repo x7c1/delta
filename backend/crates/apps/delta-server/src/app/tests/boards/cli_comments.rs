@@ -316,3 +316,69 @@ async fn the_command_starts_a_thread_on_a_group_and_asks_which_when_a_node_has_i
         "{started}"
     );
 }
+
+/// `comments` leaves out the threads the person resolved, and `--all` lists
+/// them, marked; `thread` says a thread is resolved.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_leaves_out_resolved_threads_unless_asked_for_all() {
+    let served = Served::start().await;
+    board_file_at(served.workdir(), "a.board.json", "b-a", "Plan");
+    let workdir = served.workdir().to_owned();
+    let (code, _, stderr) = served
+        .run(
+            &workdir,
+            &["add-node", "a.board.json", "--id", "api", "--label", "API"],
+            "",
+        )
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    let store = served.state.interactor().store();
+    let person = "sess-person".into();
+    for thread in ["t-open", "t-done"] {
+        let started = store
+            .start_comment_thread(
+                &"b-a".into(),
+                &CommentThreadId::from(thread),
+                &CommentTarget::Node("api".into()),
+                NewComment {
+                    author: CommentAuthor::Person,
+                    session_id: &person,
+                    body: &CommentBody::parse("Why?".to_owned()).unwrap(),
+                },
+            )
+            .await
+            .unwrap();
+        assert!(started);
+    }
+    // Resolved as the browser's endpoint resolves it.
+    assert!(store
+        .set_comment_thread_resolved(&"b-a".into(), &CommentThreadId::from("t-done"), true)
+        .await
+        .unwrap());
+
+    let (code, listed, stderr) = served
+        .run(&workdir, &["comments", "a.board.json"], "")
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    let lines: Vec<&str> = listed.lines().collect();
+    assert_eq!(lines.len(), 1, "{listed}");
+    assert!(lines[0].starts_with("t-open  "), "{listed}");
+    assert!(lines[0].ends_with(", awaiting your reply"), "{listed}");
+
+    let (code, listed, stderr) = served
+        .run(&workdir, &["comments", "a.board.json", "--all"], "")
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    let lines: Vec<&str> = listed.lines().collect();
+    assert_eq!(lines.len(), 2, "{listed}");
+    assert!(lines[0].starts_with("t-open  "), "{listed}");
+    assert!(lines[1].starts_with("t-done  "), "{listed}");
+    assert!(lines[1].ends_with(", resolved by the user"), "{listed}");
+    assert!(!lines[1].contains("awaiting"), "{listed}");
+
+    let (code, read, stderr) = served
+        .run(&workdir, &["thread", "a.board.json", "t-done"], "")
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(read.ends_with("    Why?\nresolved by the user\n"), "{read}");
+}

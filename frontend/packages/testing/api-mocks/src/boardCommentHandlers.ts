@@ -52,9 +52,14 @@ function mention(board: Board, target: CommentTargetRef): CommentTarget | null {
   };
 }
 
-/** Whether the thread's newest comment is a person's. */
+/** Whether the thread is resolved. */
+function isResolved(thread: MockCommentThread): boolean {
+  return thread.resolved === true;
+}
+
+/** Whether the thread is not resolved and its newest comment is a person's. */
 function awaitsReply(thread: MockCommentThread): boolean {
-  return thread.comments.at(-1)?.author === 'person';
+  return !isResolved(thread) && thread.comments.at(-1)?.author === 'person';
 }
 
 /** Whether the thread holds an agent's comment the person has not read. */
@@ -81,8 +86,10 @@ function refusedBody(body: string): 'empty_body' | 'body_too_long' | null {
  * empty or too long body are refused with `422 comment_refused`. A comment is
  * written as `person`, leaving the thread read; the list says which threads
  * hold an agent's comment the person has not read, and marking a thread read
- * answers `204`. Every comment and every mark-read is announced as
- * `board_comments_changed`.
+ * answers `204`. The person resolves and reopens a thread, answered with
+ * the thread; a reply in a resolved thread is refused with
+ * `409 thread_resolved`. Every comment, mark-read, resolve and reopen is
+ * announced as `board_comments_changed`.
  */
 export function boardCommentHandlers({
   store,
@@ -137,6 +144,7 @@ export function boardCommentHandlers({
     target,
     started_at: thread.started_at,
     awaiting_reply: awaitsReply(thread),
+    resolved: isResolved(thread),
     comments: structuredClone(thread.comments),
   });
 
@@ -193,6 +201,7 @@ export function boardCommentHandlers({
             last_author: last.author,
             last_written_at: last.written_at,
             awaiting_reply: awaitsReply(thread),
+            resolved: isResolved(thread),
             unread: unread(thread),
           },
         ];
@@ -262,6 +271,12 @@ export function boardCommentHandlers({
           return read;
         }
         const { thread } = read;
+        if (isResolved(thread)) {
+          return boardError(409, {
+            error: `thread ${thread.id} is resolved: reopen it to reply`,
+            code: 'thread_resolved',
+          });
+        }
         thread.comments.push({
           author: 'person',
           written_at: new Date().toISOString(),
@@ -288,5 +303,22 @@ export function boardCommentHandlers({
       announce(id, found.path, read.thread.id);
       return new HttpResponse(null, { status: 204 });
     }),
+
+    ...(['resolve', 'reopen'] as const).map((action) =>
+      http.post(`*/api/sessions/:id/board/threads/:threadId/${action}`, ({ params, request }) => {
+        const id = String(params.id);
+        const found = boardOf(id, request);
+        if (found instanceof Response) {
+          return found;
+        }
+        const read = shown(found.board, String(params.threadId));
+        if (read instanceof Response) {
+          return read;
+        }
+        read.thread.resolved = action === 'resolve';
+        announce(id, found.path, read.thread.id);
+        return answer(read.thread, read.target);
+      }),
+    ),
   ];
 }

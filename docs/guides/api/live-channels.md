@@ -646,12 +646,14 @@ which frames arrive, and a client must handle each event whenever it lands.
 
 - `board_comments_changed` — a comment thread on the board at `path` was
   written to through Delta: the agent or a person added a comment (a new
-  thread or a reply), or the person marked the thread read. It carries none
+  thread or a reply), or the person marked the thread read, resolved it or
+  reopened it. It carries none
   of the thread: a client refetches the board's comments it shows
   ([boards.md](boards.md#the-board_comments_changed-event)). A missed event
   leaves nothing to rebuild: a refetch of
   [`GET /api/sessions/{id}/board/threads`](boards.md#browser-comment-threads)
-  reads every thread and what the person has read of it.
+  reads every thread, what the person has read of it and whether it is
+  resolved.
 
 ### Repository clones
 

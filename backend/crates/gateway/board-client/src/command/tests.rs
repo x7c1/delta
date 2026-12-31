@@ -766,6 +766,14 @@ fn comments_and_thread() {
         parse(&["comments", "a.board.json"]).unwrap(),
         Command::Comments {
             board: "a.board.json".into(),
+            all: false,
+        }
+    );
+    assert_eq!(
+        parse(&["comments", "a.board.json", "--all"]).unwrap(),
+        Command::Comments {
+            board: "a.board.json".into(),
+            all: true,
         }
     );
     assert_usage_error(&["comments"], Some("comments"));

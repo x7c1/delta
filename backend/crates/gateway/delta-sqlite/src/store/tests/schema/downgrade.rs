@@ -13,6 +13,10 @@ use crate::migrations::UNDO_HELD_AT_RENAME;
 /// duplicate column, a table that already exists).
 pub(super) fn downgrade_sql(version: u32) -> String {
     let mut sql = String::new();
+    // v23 added when the person resolved each comment thread.
+    if version < 23 {
+        sql.push_str("ALTER TABLE board_thread DROP COLUMN resolved_at;\n");
+    }
     // v22 added when each session was last opened.
     if version < 22 {
         sql.push_str("ALTER TABLE session DROP COLUMN opened_at;\n");

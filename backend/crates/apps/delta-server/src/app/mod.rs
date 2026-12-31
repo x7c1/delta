@@ -108,6 +108,14 @@ fn api_router(state: AppState) -> Router {
             endpoint::MarkSessionCommentThreadRead,
             board_api::mark_session_comment_thread_read,
         )
+        .bind(
+            endpoint::ResolveSessionCommentThread,
+            board_api::resolve_session_comment_thread,
+        )
+        .bind(
+            endpoint::ReopenSessionCommentThread,
+            board_api::reopen_session_comment_thread,
+        )
         .bind(endpoint::GetBoardLayout, api::get_board_layout)
         .bind(endpoint::SaveBoardLayout, api::save_board_layout)
         .bind(endpoint::ListThreadMessages, api::thread_messages)

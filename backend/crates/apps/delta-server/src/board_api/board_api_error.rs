@@ -27,6 +27,7 @@ const INTERNAL_CODE: &str = "board_internal";
 const SESSION_NOT_FOUND_CODE: &str = "session_not_found";
 const COMMENT_REFUSED_CODE: &str = "comment_refused";
 const THREAD_NOT_FOUND_CODE: &str = "thread_not_found";
+const THREAD_RESOLVED_CODE: &str = "thread_resolved";
 
 /// Why a board request failed. The single place the board API maps its
 /// failures onto status codes and error bodies.
@@ -84,6 +85,9 @@ pub(crate) enum BoardApiError {
         thread: CommentThreadId,
         detail: &'static str,
     },
+    /// The person replied in a thread they resolved (`409`); nothing was
+    /// written. To reply, they reopen it first.
+    ThreadResolved(CommentThreadId),
     /// The board's comment threads could not be read or written (`500`,
     /// logged).
     CommentStore {
@@ -259,6 +263,13 @@ impl IntoResponse for BoardApiError {
                 body(
                     format!("no thread {thread}: {detail}"),
                     THREAD_NOT_FOUND_CODE,
+                ),
+            ),
+            BoardApiError::ThreadResolved(thread) => (
+                StatusCode::CONFLICT,
+                body(
+                    format!("thread {thread} is resolved: reopen it to reply"),
+                    THREAD_RESOLVED_CODE,
                 ),
             ),
             BoardApiError::CommentStore { board, source } => {

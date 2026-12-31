@@ -21,6 +21,10 @@ use crate::error::Result;
 /// a Delta server, so there is one such mark per thread. A comment the person
 /// writes moves the mark to it, so their own comments never leave a thread
 /// unread.
+///
+/// And it keeps whether the person resolved each thread. An agent's comment
+/// in a resolved thread reopens it, so its answer is never left where the
+/// person does not look.
 #[async_trait]
 pub trait CommentThreadStore: Send + Sync {
     /// Start the thread `thread_id` on `target` of `board_id` with its first
@@ -38,7 +42,7 @@ pub trait CommentThreadStore: Send + Sync {
     /// Add `comment` to the end of the thread `thread_id` of `board_id`,
     /// stamped with the current time. `false`, writing nothing, when the
     /// board has no such thread. A person's comment marks the thread read by
-    /// them up to it.
+    /// them up to it; an agent's reopens the thread if it is resolved.
     async fn add_comment(
         &self,
         board_id: &BoardId,
@@ -64,6 +68,17 @@ pub trait CommentThreadStore: Send + Sync {
         &self,
         board_id: &BoardId,
         thread_id: &CommentThreadId,
+    ) -> Result<bool>;
+
+    /// Resolve the thread `thread_id` of `board_id` (`resolved`), or reopen
+    /// it. `false`, writing nothing, when the board has no such thread.
+    /// Resolving a resolved thread, or reopening an unresolved one, changes
+    /// nothing and answers `true`.
+    async fn set_comment_thread_resolved(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+        resolved: bool,
     ) -> Result<bool>;
 }
 
@@ -108,5 +123,16 @@ impl CommentThreadStore for Box<dyn SessionStore> {
         thread_id: &CommentThreadId,
     ) -> Result<bool> {
         (**self).mark_comment_thread_read(board_id, thread_id).await
+    }
+
+    async fn set_comment_thread_resolved(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+        resolved: bool,
+    ) -> Result<bool> {
+        (**self)
+            .set_comment_thread_resolved(board_id, thread_id, resolved)
+            .await
     }
 }

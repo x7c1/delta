@@ -34,8 +34,8 @@ Delta — the agent's or a person's — as a
 [`board_changed` event](#the-board_changed-event) on `/ws` that says who made
 it, a [`board_deleted` event](#the-board_deleted-event) for a board file
 deleted, or a [`board_comments_changed` event](#the-board_comments_changed-event)
-for a comment or a thread marked read. A change made outside Delta is not
-announced; the pane showing a board
+for a comment, or a thread marked read, resolved or reopened. A change made
+outside Delta is not announced; the pane showing a board
 ([boards.md](../boards.md)) revalidates it by its revision, and keeps the
 layout it drew each board with through two more `/api/*` endpoints
 ([Kept layouts](#kept-layouts)).
@@ -160,6 +160,7 @@ A failure carries the server's error shape — a readable `error` and a stable
 | `404` | `session_not_found` | A [browser endpoint](#browser-endpoints) named a session that does not exist. |
 | `404` | `thread_not_found` | The board has no such [comment thread](#comment-threads), or the thread's target is not on the board now. |
 | `409` | `board_exists` | A board is created where a file already is. |
+| `409` | `thread_resolved` | A person replied in a [resolved](#comment-threads) thread. Nothing is written. |
 | `422` | `board_unreadable` | The file is not a board this server reads. Never written. |
 | `422` | `board_invalid` | A new board breaks a rule of the model (an empty title). |
 | `422` | `board_ops_refused` | A batch was refused. Nothing is written. |
@@ -471,8 +472,17 @@ in the board file:
   target against the board as read now: a thread whose target is not on
   the board is left out of the listing and answered `404` (`thread_not_found`)
   when read or replied to, and shows again once the board has that id again.
-- A thread **awaits the agent's reply** when its newest comment is a
-  person's.
+- A thread **awaits the agent's reply** when it is not resolved and its
+  newest comment is a person's.
+- A thread is **resolved** (`resolved`) once the person resolved it, and until
+  they reopen it or the agent replies in it: put away, not deleted. Only the
+  person resolves and reopens a thread, through the
+  [browser's endpoints](#browser-comment-threads); `/board/*` has no route for
+  it, so that an agent cannot hide its answer before the person has read it.
+  The agent's reply in a resolved thread reopens it, so an answer is never left
+  where the person does not look; the person's reply to a resolved thread is
+  refused (`409`, `thread_resolved`). The state is kept on the thread, shared
+  by every session of the board.
 - What the person has read is kept per thread (one person uses a Delta
   server): a thread is **unread** while it holds a comment by the agent newer
   than the last time the person marked it read or wrote in it. A comment the
@@ -481,7 +491,8 @@ in the board file:
 Through `/board/*` the agent starts threads and replies, always as
 `agent`. The browser does the same as `person`
 ([Browser comment threads](#browser-comment-threads)), and marks threads
-read. Every comment written and every thread marked read is announced as
+read, resolves and reopens them. Every comment written and every thread
+marked read, resolved or reopened is announced as
 [`board_comments_changed`](#the-board_comments_changed-event). A person's
 comment is also told to the agent
 ([Telling the agent](#telling-the-agent)); the agent's never is.
@@ -489,12 +500,13 @@ comment is also told to the agent
 ### `GET /board/board/threads`
 
 The threads of the board at `?path=<board path>` whose target the board has
-now: those awaiting the agent's reply first, then the others, each part with the
-thread written in most recently first.
+now and that are not resolved: those awaiting the agent's reply first, then the
+others, each part with the thread written in most recently first. With
+`&all=true` the resolved threads are listed too, among the others.
 
 - **200** — each thread with its target as the board names it now (a node's, a lane's
   or a group's `label`; an edge's ends with their labels, and its own label), how many
-  comments it has, and who wrote last and when:
+  comments it has, who wrote last and when, and whether it is resolved:
 
   ```json
   {
@@ -502,7 +514,8 @@ thread written in most recently first.
       { "id": "t-9c0d1e2f",
         "target": { "kind": "node", "node": { "id": "n-1a2b", "label": "API" } },
         "comments": 2, "last_author": "person",
-        "last_written_at": "2026-12-20T03:00:00Z", "awaiting_reply": true },
+        "last_written_at": "2026-12-20T03:00:00Z", "awaiting_reply": true,
+        "resolved": false },
       { "id": "t-3e4f5a6b",
         "target": { "kind": "edge",
                     "edge": { "id": "e-7a8b",
@@ -510,15 +523,18 @@ thread written in most recently first.
                               "to": { "id": "n-q", "label": "Queue" },
                               "label": "enqueues" } },
         "comments": 1, "last_author": "agent",
-        "last_written_at": "2026-12-20T02:00:00Z", "awaiting_reply": false },
+        "last_written_at": "2026-12-20T02:00:00Z", "awaiting_reply": false,
+        "resolved": false },
       { "id": "t-5a6b7c8d",
         "target": { "kind": "lane", "lane": { "id": "l-3c4d", "label": "Backend" } },
         "comments": 1, "last_author": "agent",
-        "last_written_at": "2026-12-20T01:00:00Z", "awaiting_reply": false },
+        "last_written_at": "2026-12-20T01:00:00Z", "awaiting_reply": false,
+        "resolved": false },
       { "id": "t-7c8d9e0f",
         "target": { "kind": "group", "group": { "id": "g-5e6f", "label": "VPC" } },
         "comments": 1, "last_author": "agent",
-        "last_written_at": "2026-12-20T00:00:00Z", "awaiting_reply": false }
+        "last_written_at": "2026-12-20T00:00:00Z", "awaiting_reply": false,
+        "resolved": false }
     ]
   }
   ```
@@ -556,6 +572,7 @@ answers the same.
   "target": { "kind": "node", "node": { "id": "n-1a2b", "label": "API" } },
   "started_at": "2026-12-20T02:00:00Z",
   "awaiting_reply": true,
+  "resolved": false,
   "comments": [
     { "author": "agent", "written_at": "2026-12-20T02:00:00Z", "body": "Is this\nthe only entry?" },
     { "author": "person", "written_at": "2026-12-20T03:00:00Z", "body": "Yes." }
@@ -569,7 +586,8 @@ answers the same.
 
 ### `POST /board/board/threads/{thread_id}/comments`
 
-Adds the agent's reply to the end of the thread: `{ "body": "…" }`.
+Adds the agent's reply to the end of the thread: `{ "body": "…" }`. A
+resolved thread is reopened by it.
 
 - **200** — the thread with the reply and every other comment, as
   [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
@@ -663,14 +681,15 @@ never touched.
 
 The browser reads a session's boards — to show one beside the session's
 conversation — and changes and deletes them as a person through four endpoints under
-`/api/`, and holds the comment threads on them through five more
+`/api/`, and holds the comment threads on them through seven more
 ([Browser comment threads](#browser-comment-threads)). They take the per-run
 bearer token like every `/api/*` route (a board token opens none, `401`),
 name the session in the path, and act in that session's working directory
 with exactly the [path rules](#board-paths) and [errors](#errors) above: the
 server runs the same code as for the agent's `/board/*` and differs only in
 how it finds the session, in the `author` of what it writes, and in what the
-comment threads add for the person (`unread`, and marking a thread read). A
+comment threads add for the person (`unread`, marking a thread read, and
+resolving and reopening it). A
 session that does not exist is `404` with `code` `session_not_found`, as the
 other `/api/sessions/{id}/…` routes answer. The browser does not create
 boards.
@@ -728,9 +747,9 @@ them — the same code, the same bodies and the same refusals — but written as
 whose target is not on the board is `404` (`thread_not_found`).
 
 - `GET /api/sessions/{id}/board/threads` — the listing of
-  [`GET /board/board/threads`](#get-boardboardthreads), in the same order,
-  each thread also with `unread`: whether it holds a comment by the agent the
-  person has not read.
+  [`GET /board/board/threads`](#get-boardboardthreads) with `all=true`, in the
+  same order, resolved threads included, each thread also with `unread`:
+  whether it holds a comment by the agent the person has not read.
 
   ```json
   { "threads": [
@@ -738,7 +757,7 @@ whose target is not on the board is `404` (`thread_not_found`).
         "target": { "kind": "node", "node": { "id": "n-1a2b", "label": "API" } },
         "comments": 2, "last_author": "agent",
         "last_written_at": "2026-12-20T03:00:00Z", "awaiting_reply": false,
-        "unread": true } ] }
+        "resolved": false, "unread": true } ] }
   ```
 
 - `POST /api/sessions/{id}/board/threads` — starts a thread with the
@@ -754,10 +773,17 @@ whose target is not on the board is `404` (`thread_not_found`).
   person's reply, as
   [`POST /board/board/threads/{thread_id}/comments`](#post-boardboardthreadsthread_idcomments)
   adds the agent's, and tells the agent of it, answering as starting a thread
-  does.
+  does. A resolved thread takes no reply: **409** `thread_resolved`, nothing
+  written.
 - `POST /api/sessions/{id}/board/threads/{thread_id}/read` — marks the thread
   read by the person up to its newest comment: **204** with no body, or
   **404** / **422** as reading the thread.
+- `POST /api/sessions/{id}/board/threads/{thread_id}/resolve` — resolves the
+  thread, and `POST /api/sessions/{id}/board/threads/{thread_id}/reopen`
+  reopens it: **200** answers the thread as reading it
+  does, with `resolved` as it now is; resolving a resolved thread, or reopening
+  an open one, changes nothing. **404** / **422** as reading the thread. The
+  agent's `/board/*` has no such route.
 
 #### Telling the agent
 
@@ -796,6 +822,7 @@ The answer to the comment is the thread, as reading it answers it, with
   "target": { "kind": "node", "node": { "id": "n-1a2b", "label": "API" } },
   "started_at": "2026-12-20T02:00:00Z",
   "awaiting_reply": true,
+  "resolved": false,
   "comments": [
     { "author": "person", "written_at": "2026-12-20T02:00:00Z", "body": "Which queue?" }
   ],
@@ -933,7 +960,7 @@ the server sends a `board_deleted` event on the
 
 After every comment written through Delta — a thread started or a reply, by
 the agent through `/board/*` or by a person through `/api/*` — and every
-thread the person marks read, the server sends a `board_comments_changed`
+thread the person marks read, resolves or reopens, the server sends a `board_comments_changed`
 event on the [`/ws` stream](live-channels.md#boards):
 
 ```json

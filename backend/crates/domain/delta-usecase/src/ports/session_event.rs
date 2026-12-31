@@ -572,7 +572,8 @@ pub enum SessionEvent {
     /// A comment thread on a board was written to through Delta: a comment
     /// was added (a thread started, or a reply) by the agent through the board
     /// API (`/board/*`) or by a person through the browser's endpoints
-    /// (`/api/*`), or the person marked the thread read.
+    /// (`/api/*`), or the person marked the thread read, resolved it or
+    /// reopened it.
     ///
     /// Sent after the store took the write, for the session the request acted
     /// for (the one its board token was minted for, or the one the browser

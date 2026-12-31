@@ -149,8 +149,8 @@ fn execute(
                 Some(id) => output::node_text(&shown.board, &id, notices),
             }
         }
-        Command::Comments { board } => {
-            let threads = server.threads(&workspace.board_path(&board)?)?;
+        Command::Comments { board, all } => {
+            let threads = server.threads(&workspace.board_path(&board)?, all)?;
             Ok(output::comment_threads_text(&threads))
         }
         Command::Comment {

@@ -52,14 +52,18 @@ export function isAbout(entry: SessionCommentThreadEntry, item: BoardItem): bool
 }
 
 /**
- * The badge of each item that has threads, by {@link itemKey}: the
- * comments of all its threads, in the strongest state any of them is in.
+ * The badge of each item that has threads the person has not resolved, by
+ * {@link itemKey}: the comments of all those threads, in the strongest state
+ * any of them is in. A resolved thread counts toward no badge.
  */
 export function commentBadges(
   threads: readonly SessionCommentThreadEntry[],
 ): Map<string, CommentBadge> {
   const badges = new Map<string, CommentBadge>();
   for (const entry of threads) {
+    if (entry.resolved) {
+      continue;
+    }
     const key = itemKey(targetItem(entry.target));
     const state: CommentBadgeState = entry.unread
       ? 'unread'
