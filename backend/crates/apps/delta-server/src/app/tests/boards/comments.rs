@@ -2,7 +2,8 @@
 //! lists, starts, reads and replies to them (`/board/board/threads…`), and the count
 //! of threads awaiting a reply on `GET /board/board`.
 
-use delta_model::MAX_COMMENT_BODY_CHARS;
+use delta_model::{AgentProvider, MAX_COMMENT_BODY_CHARS};
+use delta_usecase::{SessionRecordStore, SpawningSession};
 
 use super::*;
 
@@ -19,6 +20,35 @@ impl Commented {
         let state = test_state().await;
         let cwd = tempfile::tempdir().unwrap();
         let token = session_in(&state, "sess-a", cwd.path()).await;
+        Commented::drawn(state, cwd, token).await
+    }
+
+    /// [`Self::new`], with `sess-a` a Codex session rather than a Claude one.
+    pub(super) async fn codex() -> Commented {
+        let state = test_state().await;
+        let cwd = tempfile::tempdir().unwrap();
+        let id = SessionId::from("sess-a");
+        state
+            .interactor()
+            .store()
+            .insert_spawning_session(SpawningSession {
+                id: &id,
+                cwd: &cwd.path().to_string_lossy(),
+                branch_at_launch: None,
+                repo_root: None,
+                requested_workdir: None,
+                repository_display_name: None,
+                provider: AgentProvider::Codex,
+                pull_request_number: None,
+            })
+            .await
+            .unwrap();
+        let token = state.board_tokens().mint(&id);
+        Commented::drawn(state, cwd, token).await
+    }
+
+    /// The session working in `cwd`, with `a.board.json` drawn there.
+    async fn drawn(state: AppState, cwd: tempfile::TempDir, token: String) -> Commented {
         board_file_at(cwd.path(), "a.board.json", "b-a", "A");
         let commented = Commented { state, cwd, token };
         let (status, body) = commented

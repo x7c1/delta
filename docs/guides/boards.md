@@ -468,8 +468,10 @@ in them.
 
 If the message cannot be sent — the session cannot be resumed, say — your
 comment is still kept, and Delta answers that the agent was not told, and
-why ([Telling the agent](api/boards.md#telling-the-agent)). The agent's own
-comments are not announced.
+why ([Telling the agent](api/boards.md#telling-the-agent)). A Codex session
+is never sent the message: its agent has no `delta-board` command, so it
+cannot read board comments. Your comment is still kept, and the drawer says
+why the agent was not notified. The agent's own comments are not announced.
 
 Each comment the agent writes on a board appears in the conversation as a link
 with the thread icon and the start of the comment, under the command that
