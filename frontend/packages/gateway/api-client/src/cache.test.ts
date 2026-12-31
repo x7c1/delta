@@ -414,6 +414,7 @@ describe('seedSessionThreads', () => {
       title: id === 1 ? 'main' : `branch ${id}`,
       parent_thread_id: id === 1 ? null : 1,
       root_message_uuid: null,
+      locator_quote: null,
       created_at: '2026-01-01T00:00:00Z',
       last_activity_at: null,
     };

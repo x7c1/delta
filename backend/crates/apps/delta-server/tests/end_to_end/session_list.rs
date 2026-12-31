@@ -2,9 +2,9 @@
 
 use axum::http::StatusCode;
 
-use delta_model::SessionId;
+use delta_model::{MessageUuid, SessionId};
 use delta_sqlite::SqliteStore;
-use delta_usecase::{NewSession, SessionRecordStore, ThreadStore};
+use delta_usecase::{NewSession, SendStore, SessionRecordStore, ThreadStore};
 
 use crate::support::{build_app_with_store, get};
 
@@ -76,5 +76,68 @@ async fn session_list_items_carry_their_sessions_threads() {
         );
         assert!(threads.iter().all(|t| t["session_id"] == id));
         assert_eq!(threads[0]["id"], item["main_thread_id"], "the trunk leads");
+    }
+}
+
+/// A branch opened from a selection carries the quote of the send that opened
+/// it in both `GET /api/sessions/{id}/threads` and `GET /api/sessions`; the
+/// trunk and a branch made without a selection carry `null`.
+#[tokio::test]
+async fn threads_carry_the_quote_their_branch_was_opened_from() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let session_id = SessionId::from("sess-quoted");
+    let (_, main) = store
+        .register_session(NewSession {
+            id: session_id.clone(),
+            cwd: "/work/delta".into(),
+            transcript_path: "/tmp/sess-quoted.jsonl".into(),
+            branch_at_launch: None,
+            repo_root: None,
+            repository_display_name: None,
+        })
+        .await
+        .unwrap();
+    let root = MessageUuid::from("u-root");
+    let quoted = store
+        .create_thread(&session_id, "quoted", Some(main))
+        .await
+        .unwrap();
+    let unquoted = store
+        .create_thread(&session_id, "unquoted", Some(main))
+        .await
+        .unwrap();
+    store
+        .enqueue_send(
+            &session_id,
+            quoted.id,
+            Some(&root),
+            "about this",
+            Some("the selected passage"),
+        )
+        .await
+        .unwrap();
+    store
+        .enqueue_send(&session_id, unquoted.id, Some(&root), "no quote", None)
+        .await
+        .unwrap();
+    let (app, _, _, _) = build_app_with_store(store);
+
+    let (status, body) = get(&app, "/api/sessions/sess-quoted/threads").await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, list) = get(&app, "/api/sessions").await;
+    assert_eq!(status, StatusCode::OK);
+    for threads in [&body["threads"], &list["sessions"][0]["threads"]] {
+        let quote_of = |id: i64| {
+            threads
+                .as_array()
+                .expect("threads array")
+                .iter()
+                .find(|t| t["id"] == id)
+                .expect("thread listed")["locator_quote"]
+                .clone()
+        };
+        assert_eq!(quote_of(quoted.id.value()), "the selected passage");
+        assert!(quote_of(main.value()).is_null(), "the trunk has no quote");
+        assert!(quote_of(unquoted.id.value()).is_null());
     }
 }

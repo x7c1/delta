@@ -123,6 +123,7 @@ impl FakeStore {
             title: Thread::MAIN_TITLE.into(),
             parent_thread_id: None,
             root_message_uuid: None,
+            locator_quote: None,
             created_at: "2026-01-01T00:00:00Z".into(),
             last_activity_at: None,
         });
@@ -176,6 +177,7 @@ impl FakeStore {
             title: Thread::MAIN_TITLE.into(),
             parent_thread_id: None,
             root_message_uuid: None,
+            locator_quote: None,
             created_at: "2026-01-01T00:00:00Z".into(),
             last_activity_at: None,
         });

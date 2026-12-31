@@ -16,8 +16,11 @@ fn thread_from_row(row: &Row<'_>) -> Result<Thread> {
         title: row.get(2)?,
         parent_thread_id: row.get::<_, Option<i64>>(3)?.map(ThreadId),
         root_message_uuid: row.get::<_, Option<String>>(4)?.map(MessageUuid::from),
-        created_at: row.get(5)?,
-        last_activity_at: row.get(6)?,
+        locator_quote: row
+            .get::<_, Option<String>>(5)?
+            .filter(|quote| !quote.trim().is_empty()),
+        created_at: row.get(6)?,
+        last_activity_at: row.get(7)?,
     })
 }
 
@@ -25,8 +28,11 @@ fn thread_from_row(row: &Row<'_>) -> Result<Thread> {
 /// canonical home is `message.semantic_parent_uuid`, so the root is computed
 /// from the thread's first semantically parented message — falling back to the
 /// thread's earliest semantically parented send for the window between the
-/// branch send being recorded and its user line being ingested. Requires the
-/// query to select `FROM thread` (every thread query does).
+/// branch send being recorded and its user line being ingested — plus the
+/// derived `locator_quote`, read from that same earliest semantically parented
+/// send (the send that opened the branch; a later plain send in the thread has
+/// no semantic parent). Requires the query to select `FROM thread` (every
+/// thread query does).
 const THREAD_COLS: &str = "id, session_id, title, parent_thread_id, \
      COALESCE( \
        (SELECT m.semantic_parent_uuid FROM message m \
@@ -35,7 +41,11 @@ const THREAD_COLS: &str = "id, session_id, title, parent_thread_id, \
        (SELECT s.semantic_parent_uuid FROM send s \
          WHERE s.thread_id = thread.id AND s.semantic_parent_uuid IS NOT NULL \
          ORDER BY s.id LIMIT 1) \
-     ) AS root_message_uuid, created_at, last_activity_at";
+     ) AS root_message_uuid, \
+     (SELECT s.locator_quote FROM send s \
+       WHERE s.thread_id = thread.id AND s.semantic_parent_uuid IS NOT NULL \
+       ORDER BY s.id LIMIT 1) AS locator_quote, \
+     created_at, last_activity_at";
 
 impl SqliteStore {
     pub(super) async fn main_thread_id(
@@ -155,6 +165,8 @@ impl SqliteStore {
             // Derived from the thread's branch send/message, neither of which
             // exists yet at creation time.
             root_message_uuid: None,
+            // Likewise derived from the branch send, not recorded yet.
+            locator_quote: None,
             created_at: now,
             // Maintained by `upsert_messages`; a thread with no messages yet
             // has no activity to report.
