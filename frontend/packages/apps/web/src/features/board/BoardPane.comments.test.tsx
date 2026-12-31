@@ -24,6 +24,7 @@ import {
   flowNode,
   node,
   recordBoardOps,
+  recordThreadRequests,
   renderPane,
   settle,
   stubBoardBrowser,
@@ -52,31 +53,8 @@ const server = setupServer(...mockApi.handlers);
 /** The board batches the pane posted, in order. */
 const posted = recordBoardOps(server);
 
-/** A comment-thread request the pane made: its method, the route's tail, its body. */
-interface ThreadRequest {
-  method: string;
-  route: string;
-  body: unknown;
-}
-const threadRequests: ThreadRequest[] = [];
-server.events.on('request:start', ({ request }) => {
-  const { pathname } = new URL(request.url);
-  const at = pathname.indexOf('/board/threads');
-  if (at === -1 || request.method !== 'POST') {
-    return;
-  }
-  const route = pathname.slice(at + '/board/'.length);
-  void request
-    .clone()
-    .text()
-    .then((text) =>
-      threadRequests.push({
-        method: request.method,
-        route,
-        body: text === '' ? null : JSON.parse(text),
-      }),
-    );
-});
+/** The thread requests the pane made, in order. */
+const threadRequests = recordThreadRequests(server);
 
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' });

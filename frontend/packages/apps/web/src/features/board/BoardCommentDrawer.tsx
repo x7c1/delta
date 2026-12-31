@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { CrossIcon } from '@delta/ui-kit';
 import { ResizeHandle } from '../workspace/ResizeHandle';
 import { ThreadIcon } from './BoardIcons';
 import { CommentReply } from './CommentReply';
+import { CommentThreadList } from './CommentThreadList';
 import { CommentThreadView, type Notified } from './CommentThreadView';
 import { isAbout, itemKey, itemName } from './comments';
 import { KIND_NAMES, type BoardItem } from './items';
+import { keptReplyPlaces } from './keptReplies';
 import type { CommentReveal } from './useBoardComments';
 
 /**
@@ -24,14 +26,23 @@ export const MIN_DRAWING_HEIGHT = 96;
  * view above it and moves when the agent changes the board. It names what it
  * is about beside the threads' icon — whether that is a node, an arrow, a lane or a
  * group is said to assistive technology only, since an arrow's name already reads
- * `A → B` — shows the threads on it in the server's order (those awaiting the
- * agent's reply first), each with its comments oldest first, and ends in an
- * input that replies in a thread or, when there is none, starts one (see
- * `CommentReply`). With several threads, the input writes in the first until
- * another is chosen.
+ * `A → B` — and shows either the list of the threads on it or one thread, open:
  *
- * A comment asked for from outside (`reveal`) is scrolled to and marked for a
- * moment once it is read in, and the input then writes in its thread.
+ * - With no thread on the item, the input that starts one (see `CommentReply`).
+ * - With one, that thread, open; with two or more, their list (see
+ *   `CommentThreadList`), in the server's order (those awaiting the agent's
+ *   reply first). A row opens its thread.
+ * - An open thread shows its comments oldest first and, under them, the input
+ *   that replies in it. While the item has more than one thread, "All threads"
+ *   goes back to the list.
+ * - "New thread", in the list and in an open thread, shows the input that
+ *   starts another thread on the item; once its first comment is sent, the
+ *   drawer opens the new thread.
+ *
+ * Only the open thread is marked read. A comment asked for from outside
+ * (`reveal`) opens its thread, and is scrolled to and marked for a moment once
+ * it is read in. Moved to another item, the drawer starts over with what it
+ * shows first.
  *
  * It is as tall as its comments, up to half the column, until its top edge is
  * dragged: it then has that height (`height`) whatever it shows. A double-click
@@ -74,14 +85,17 @@ export function BoardCommentDrawer({
   onResize: (height: number | null) => void;
 }) {
   const about = threads.filter((entry) => isAbout(entry, item));
-  const [chosen, setChosen] = useState<{ key: string; id: string } | null>(null);
   // The comment each thread last told the agent of from here, by thread id.
   const [notified, setNotified] = useState<ReadonlyMap<string, Notified>>(new Map());
   const key = itemKey(item);
-  const chosenId =
-    chosen !== null && chosen.key === key && about.some((entry) => entry.id === chosen.id)
-      ? chosen.id
-      : (about[0]?.id ?? null);
+  const { shown, openThread, showList, startNew, onStarted, ask } = useDrawerView(
+    key,
+    about,
+    gone ? keptReplyPlaces(sessionId, path, item) : null,
+    reveal,
+    focus,
+  );
+  const threadId = shown.kind === 'thread' ? shown.id : null;
   // The name it last had on the board, for once it is gone.
   const named = itemName(board, item);
   const [lastName, setLastName] = useState<{ key: string; name: string } | null>(null);
@@ -89,17 +103,21 @@ export function BoardCommentDrawer({
     setLastName({ key, name: named });
   }
   const name = named ?? (lastName?.key === key ? lastName.name : item.id);
-  const { scroller, content, onScroll, scrollTo } = useStickToBottom();
-  const revealed = reveal?.comment?.threadId;
-  const onReveal = useCallback(
-    (comment: HTMLElement) => {
-      scrollTo(comment);
-      if (revealed !== undefined) {
-        setChosen({ key, id: revealed });
-      }
-    },
-    [scrollTo, key, revealed],
-  );
+  const { scroller, content, onScroll, scrollTo, follow } = useStickToBottom();
+  // The list is read from its top, a thread from its newest comment.
+  const viewed = viewName(shown);
+  useLayoutEffect(() => {
+    follow(viewed !== 'list');
+  }, [follow, viewed]);
+  const back: { label: string; go: () => void } | null =
+    shown.kind === 'list'
+      ? null
+      : about.length > 1
+        ? { label: 'All threads', go: showList }
+        : shown.kind === 'new' && about.length === 1
+          ? { label: 'Back to the thread', go: () => openThread(about[0].id) }
+          : null;
+  const offersNew = shown.kind !== 'new' && !gone;
 
   const drawer = useRef<HTMLElement>(null);
   const resizeTo = useCallback(
@@ -149,6 +167,14 @@ export function BoardCommentDrawer({
             </span>
           </span>
         </h3>
+        {/* Beside the name rather than on a row of their own, which would take
+            the room of a comment from a drawer at its least height. */}
+        {back !== null && (
+          <NavButton onClick={back.go}>
+            <span aria-hidden>‹</span> {back.label}
+          </NavButton>
+        )}
+        {offersNew && <NavButton onClick={startNew}>New thread</NavButton>}
         <button
           type="button"
           onClick={onClose}
@@ -167,22 +193,29 @@ export function BoardCommentDrawer({
         className="relative min-h-0 flex-1 overflow-y-auto px-1.5 py-1"
       >
         <div ref={content} className="flex flex-col gap-2">
-          {about.length === 0 ? (
-            <p className="px-1.5 text-caption text-fg-subtle">No comments yet.</p>
+          {shown.kind === 'list' ? (
+            <CommentThreadList
+              sessionId={sessionId}
+              path={path}
+              threads={about}
+              focus={ask}
+              onOpen={openThread}
+            />
+          ) : shown.kind === 'thread' ? (
+            <CommentThreadView
+              key={shown.id}
+              sessionId={sessionId}
+              path={path}
+              threadId={shown.id}
+              entry={about.find((entry) => entry.id === shown.id)}
+              reveal={shown.reveal}
+              onReveal={scrollTo}
+              notified={notified.get(shown.id) ?? null}
+            />
           ) : (
-            about.map((entry) => (
-              <CommentThreadView
-                key={entry.id}
-                sessionId={sessionId}
-                path={path}
-                entry={entry}
-                chosen={entry.id === chosenId}
-                reveal={reveal?.comment?.threadId === entry.id ? reveal : null}
-                onReveal={onReveal}
-                notified={notified.get(entry.id) ?? null}
-                onChoose={about.length > 1 ? () => setChosen({ key, id: entry.id }) : null}
-              />
-            ))
+            <p className="px-1.5 text-caption text-fg-subtle">
+              {about.length === 0 ? 'No comments yet.' : 'A new thread.'}
+            </p>
           )}
         </div>
       </div>
@@ -196,21 +229,171 @@ export function BoardCommentDrawer({
           cannot be sent. Copy the text to keep it.
         </p>
       )}
-      <CommentReply
-        key={key}
-        sessionId={sessionId}
-        path={path}
-        item={item}
-        gone={gone}
-        threadId={chosenId}
-        focus={focus}
-        onNotified={(threadId, index, notice) =>
-          setNotified((map) => new Map(map).set(threadId, { index, notice }))
-        }
-        onEscape={onClose}
-      />
+      {shown.kind !== 'list' && (
+        <CommentReply
+          key={key}
+          sessionId={sessionId}
+          path={path}
+          item={item}
+          gone={gone}
+          threadId={threadId}
+          focus={ask}
+          onStarted={onStarted}
+          onNotified={(thread, index, notice) =>
+            setNotified((map) => new Map(map).set(thread, { index, notice }))
+          }
+          onEscape={onClose}
+        />
+      )}
     </section>
   );
+}
+
+function NavButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="shrink-0 rounded-sm px-1.5 py-0.5 text-caption text-fg-muted transition-colors hover:bg-surface-elevated-hover hover:text-fg"
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * What the drawer shows: the list of the item's threads, one thread open (with
+ * the comment asked for from outside to reveal in it, if that is what opened
+ * it), or the input that starts a new thread.
+ */
+type DrawerView =
+  { kind: 'list' } | { kind: 'new' } | { kind: 'thread'; id: string; reveal: CommentReveal | null };
+
+/** A view the person or a request chose, for the item `key`. */
+interface Chosen {
+  key: string;
+  view: DrawerView;
+  /** A thread just started here, which the board's list may not name yet. */
+  started?: boolean;
+}
+
+/** Which view `view` is, to tell two apart. */
+function viewName(view: DrawerView): string {
+  return view.kind === 'thread' ? `thread\u0000${view.id}` : view.kind;
+}
+
+/** What the drawer shows first on an item with `about` threads. */
+function firstView(about: readonly SessionCommentThreadEntry[]): DrawerView {
+  if (about.length === 0) {
+    return { kind: 'new' };
+  }
+  return about.length === 1 ? { kind: 'thread', id: about[0].id, reveal: null } : { kind: 'list' };
+}
+
+/**
+ * What the drawer shows once its item is gone, given the view it showed last
+ * (`last`) and where text is typed and not sent on the item (`kept`): that
+ * view while text is typed there, otherwise one where text is; `null` when
+ * neither is a thread or a new thread.
+ */
+function goneView(last: DrawerView | null, kept: readonly (string | null)[]): DrawerView | null {
+  const writes = last !== null && last.kind !== 'list' ? last : null;
+  if (writes !== null && kept.includes(writes.kind === 'thread' ? writes.id : null)) {
+    return writes;
+  }
+  const place = kept[0];
+  if (place === undefined) {
+    return writes;
+  }
+  return place === null ? { kind: 'new' } : { kind: 'thread', id: place, reveal: null };
+}
+
+/**
+ * Which view the drawer on the item `key` shows, and the ways to move between
+ * them. A view chosen stays while it still makes sense: a thread while the
+ * item has it (or it was just started here), the list while there are two or
+ * more threads; otherwise the drawer shows what it shows first. Once the item
+ * is gone (`kept` names where text is typed and not sent on it, see
+ * `keptReplyPlaces`), it keeps the thread or the new thread it showed last
+ * while text is typed there, and otherwise shows one where text is, so that
+ * the text it stays open for is in view. A new `reveal` naming a comment
+ * opens that comment's thread.
+ *
+ * `ask` is the focus to put in what is shown: `focus` as given, and a new
+ * object each time the person moves, so the input or the list takes it.
+ */
+function useDrawerView(
+  key: string,
+  about: readonly SessionCommentThreadEntry[],
+  kept: readonly (string | null)[] | null,
+  reveal: CommentReveal | null,
+  focus: object | null,
+) {
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [seenReveal, setSeenReveal] = useState<CommentReveal | null>(null);
+  if (reveal !== seenReveal) {
+    setSeenReveal(reveal);
+    if (reveal !== null && reveal.comment !== null) {
+      setChosen({
+        key,
+        view: { kind: 'thread', id: reveal.comment.threadId, reveal },
+      });
+    }
+  } else if (chosen !== null && chosen.key !== key) {
+    setChosen(null);
+  }
+  const [ask, setAsk] = useState(focus);
+  const [seenFocus, setSeenFocus] = useState(focus);
+  if (focus !== seenFocus) {
+    setSeenFocus(focus);
+    setAsk(focus);
+  }
+
+  const view = chosen !== null && chosen.key === key ? chosen.view : null;
+  const holds =
+    view !== null &&
+    (view.kind === 'new' ||
+      (view.kind === 'list' && about.length > 1) ||
+      (view.kind === 'thread' &&
+        (chosen?.started === true || about.some((entry) => entry.id === view.id))));
+  const now = holds ? view : firstView(about);
+  // What was shown while the item was on the board: once it is gone, its
+  // threads are no longer listed, and the drawer stays where the text was typed.
+  const [held, setHeld] = useState<{ key: string; view: DrawerView } | null>(null);
+  if (
+    kept === null &&
+    (held === null || held.key !== key || viewName(held.view) !== viewName(now))
+  ) {
+    setHeld({ key, view: now });
+  }
+  const shown =
+    kept === null
+      ? now
+      : (goneView(held !== null && held.key === key ? held.view : null, kept) ?? now);
+
+  const move = useCallback(
+    (next: DrawerView) => {
+      setChosen({ key, view: next });
+      setAsk({});
+    },
+    [key],
+  );
+  const openThread = useCallback(
+    (id: string) => move({ kind: 'thread', id, reveal: null }),
+    [move],
+  );
+  const showList = useCallback(() => move({ kind: 'list' }), [move]);
+  const startNew = useCallback(() => move({ kind: 'new' }), [move]);
+  const onStarted = useCallback(
+    (id: string) =>
+      setChosen({
+        key,
+        view: { kind: 'thread', id, reveal: null },
+        started: true,
+      }),
+    [key],
+  );
+  return { shown, openThread, showList, startNew, onStarted, ask };
 }
 
 /** How near the bottom the threads may be scrolled and still follow it, px. */
@@ -221,6 +404,9 @@ const STICK_DISTANCE = 24;
  * arrives, a comment sent, a thread read in — and as the drawer is resized, while the reader is at the
  * bottom, as a chat does; scrolled up to read, they stay where they are. They
  * open at the bottom, the newest comment in view.
+ *
+ * `follow` starts over at the bottom, following it, or at the top, staying
+ * there, for a view of the drawer just shown.
  *
  * `scrollTo` brings one comment to the middle, or to the top when it is taller
  * than the drawer, which counts as the reader scrolling there.
@@ -265,5 +451,12 @@ function useStickToBottom() {
     },
     [onScroll],
   );
-  return { scroller, content, onScroll, scrollTo };
+  const follow = useCallback((bottom: boolean) => {
+    stuck.current = bottom;
+    const box = scroller.current;
+    if (box !== null) {
+      box.scrollTop = bottom ? box.scrollHeight : 0;
+    }
+  }, []);
+  return { scroller, content, onScroll, scrollTo, follow };
 }

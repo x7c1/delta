@@ -5,7 +5,7 @@ import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { commentBadges, itemName, type CommentBadge } from './comments';
 import type { BoardItem } from './items';
-import { keptReply } from './keptReplies';
+import { keepsReplyAbout } from './keptReplies';
 import { keepView, keptView } from './keptViews';
 import { useCommentsRequestStore, type CommentPlace } from './openBoardComments';
 
@@ -138,7 +138,7 @@ export function useBoardComments(
     item !== null &&
     board !== undefined &&
     path !== null &&
-    keptReply(sessionId, path, item).trim() !== ''
+    keepsReplyAbout(sessionId, path, item)
       ? item
       : null;
   const reveal = shown === null ? null : drawer.reveal;
