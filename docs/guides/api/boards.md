@@ -781,6 +781,12 @@ through the same send queue the composer's sends take
   second one is added: the comments written during one turn are announced
   once. A send held for the person to release does not count, since it is
   never typed on its own.
+- A session whose agent has no `delta-board` command — a Codex session, whose
+  agent is started without the board command and its credential
+  ([the board command](../board-cli.md)) — is sent nothing, since its agent
+  could not run the command the prompt names. The answer is `not_sent`, with
+  a `reason` naming the agent: `this session's agent, Codex, cannot read
+  board comments`.
 
 The answer to the comment is the thread, as reading it answers it, with
 `agent_notice` saying what became of the prompt:
@@ -799,9 +805,11 @@ The answer to the comment is the thread, as reading it answers it, with
 
 - `sent` — the prompt was sent, or waits in the queue.
 - `already_waiting` — the same prompt already waits, so none was added.
-- `not_sent` — the prompt could not be sent (the session cannot be resumed,
-  its agent cannot reach the server), with the `reason`. The comment is kept
-  all the same, and the failure is logged.
+- `not_sent` — the prompt was not sent, with the `reason`: the session's
+  agent cannot read board comments (a Codex session, above), or the prompt
+  could not be sent (the session cannot be resumed, its agent cannot reach
+  the server). The comment is kept all the same. A failure to send is
+  logged as a warning; a Codex session's answer, which is expected, is not.
 
 ## Kept layouts
 

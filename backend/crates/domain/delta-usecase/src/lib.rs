@@ -10,6 +10,7 @@
 
 mod agent;
 mod agent_settings_confirmation;
+mod board_command;
 mod clone;
 mod delta_clone;
 mod delta_home_clone;
@@ -58,6 +59,7 @@ pub use agent::{
     TranscriptCapability, TurnStatus,
 };
 pub use agent_settings_confirmation::AgentSettingsConfirmation;
+pub use board_command::gets_board_command;
 pub use clone::Clone;
 pub use delta_clone::DeltaClone;
 pub use delta_home_clone::DeltaHomeClone;
