@@ -3,9 +3,10 @@ import {
   useReplyToSessionCommentThreadMutation,
   useStartSessionCommentThreadMutation,
 } from '@delta/api-client';
-import type { SessionId } from '@delta/model';
+import type { SessionId, ThreadId } from '@delta/model';
 import type { AgentNotice } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
+import { useNavStore } from '../../store/navStore';
 import { SendButton } from '../composer/SendButton';
 import { FLOATING_CARD_CLASS } from '../transcript/floatingCard';
 import { noticeText, refusalText } from './comments';
@@ -45,6 +46,11 @@ const OUTCOME_LOOK: Record<Outcome['kind'], string> = {
  * (see `keptReplies`), and is there again when the input comes back to it. A
  * send goes to the thread the input writes in when it is made, whatever the
  * input is moved to before the answer comes.
+ *
+ * A send names the conversation thread open in the transcript when it is
+ * made, so the agent's notice of the comment lands where the person is
+ * working, as a composer send does; with no thread open for the session, it
+ * names none and the notice goes to the session's main thread.
  *
  * With `gone`, `item` is no longer on the board: the text stays in view, to
  * be selected and copied, but cannot be changed or sent.
@@ -106,6 +112,7 @@ export function CommentReply({
       return;
     }
     const sentTo = threadId;
+    const conversationThreadId = openConversationThread(sessionId);
     setOutcome(null);
     // Not kept while it is sent: the drawer may be elsewhere when the answer comes.
     keepReply(sessionId, path, item, sentTo, '');
@@ -137,9 +144,12 @@ export function CommentReply({
       },
     };
     if (sentTo === null) {
-      start.mutate({ path, target: { kind: item.kind, id: item.id }, body }, handlers);
+      start.mutate(
+        { path, target: { kind: item.kind, id: item.id }, body, conversationThreadId },
+        handlers,
+      );
     } else {
-      reply.mutate({ path, threadId: sentTo, body }, handlers);
+      reply.mutate({ path, threadId: sentTo, body, conversationThreadId }, handlers);
     }
   };
 
@@ -203,4 +213,13 @@ export function CommentReply({
       </div>
     </div>
   );
+}
+
+/**
+ * The conversation thread open in the transcript now, when it is a thread of
+ * `sessionId`'s: read as the comment is sent, not when the input rendered.
+ */
+function openConversationThread(sessionId: SessionId): ThreadId | null {
+  const { focusedSessionId, activeThreadId } = useNavStore.getState();
+  return focusedSessionId === sessionId ? activeThreadId : null;
 }

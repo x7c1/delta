@@ -489,9 +489,13 @@ you do not have to send a message as well. It sends the session a one-line
 notice naming the board ([its text](api/boards.md#telling-the-agent)), which
 the conversation shows as a folded **board** line rather than as a message of
 yours, through the same queue
-a message from the composer takes: it waits while the agent is in a turn,
-and a closed session is resumed to receive it. Comments you write while that
-message is still waiting are announced by it, not by another one. The
+a message from the composer takes: it goes to the conversation thread you
+have open when you send the comment, so the notice and the agent's answer
+appear where you are working; it waits while the agent is in a turn, and a
+closed session is resumed to receive it.
+Comments you write while that message is still waiting are announced by it,
+not by another one, even from another thread: the agent then answers in the
+thread of the first. The
 message does not carry your comment; the agent reads the threads and answers
 in them.
 

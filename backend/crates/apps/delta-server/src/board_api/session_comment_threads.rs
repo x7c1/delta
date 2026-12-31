@@ -8,7 +8,8 @@
 //! are the person's alone, and have no route under `/board/`. Every write —
 //! a comment, marking a thread read, resolving or reopening one — is
 //! announced as `board_comments_changed`, and every comment is also told to
-//! the session's agent ([`tell_the_agent`]), which the answer reports.
+//! the session's agent ([`tell_the_agent`]), on the conversation thread the
+//! request names ([`NoticeThread`]), which the answer reports.
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -16,14 +17,15 @@ use axum::Json;
 
 use delta_usecase::SessionId;
 use delta_wire::board_api::{
-    WireCommentRequest, WireCommentThread, WireSessionCommentThread, WireSessionCommentThreadEntry,
-    WireSessionCommentThreadsResponse, WireStartCommentThreadRequest,
+    WireCommentThread, WireSessionCommentRequest, WireSessionCommentThread,
+    WireSessionCommentThreadEntry, WireSessionCommentThreadsResponse,
+    WireSessionStartCommentThreadRequest,
 };
 
 use crate::state::AppState;
 
 use super::board_query::BoardQuery;
-use super::comment_notice::tell_the_agent;
+use super::comment_notice::{tell_the_agent, NoticeThread};
 use super::comment_threads::CommentThreads;
 use super::BoardApiError;
 
@@ -47,17 +49,23 @@ pub(crate) async fn list_session_comment_threads(
 
 /// `POST /api/sessions/{id}/board/threads?path=…` — start a thread with a
 /// person's first comment, as `POST /board/board/threads` does for the agent,
-/// and tell the session's agent of it.
+/// and tell the session's agent of it on the conversation thread the body
+/// names. `422` (`comment_refused`, `conversation_thread_not_found`) when the
+/// session has no such conversation thread, with nothing written.
 pub(crate) async fn start_session_comment_thread(
     State(state): State<AppState>,
     Path(id): Path<String>,
     Query(query): Query<BoardQuery>,
-    Json(request): Json<WireStartCommentThreadRequest>,
+    Json(request): Json<WireSessionStartCommentThreadRequest>,
 ) -> Result<Json<WireSessionCommentThread>, BoardApiError> {
     let session = SessionId::from(id);
     let threads = CommentThreads::for_person(&state, session.clone()).await?;
+    let (request, conversation_thread) = request.split();
+    let notice_thread = NoticeThread::of(&state, &session, conversation_thread).await?;
     let thread = threads.start(&state, &query.path, request).await?;
-    Ok(Json(told(&state, &session, &query.path, thread).await))
+    Ok(Json(
+        told(&state, &session, notice_thread, &query.path, thread).await,
+    ))
 }
 
 /// `GET /api/sessions/{id}/board/threads/{thread_id}?path=…` — one thread
@@ -74,20 +82,26 @@ pub(crate) async fn get_session_comment_thread(
 
 /// `POST /api/sessions/{id}/board/threads/{thread_id}/comments?path=…` — add
 /// a person's reply to the end of the thread, as the agent's reply is added,
-/// and tell the session's agent of it. `409` (`thread_resolved`) when the
-/// thread is resolved.
+/// and tell the session's agent of it on the conversation thread the body
+/// names. `409` (`thread_resolved`) when the thread is resolved, and `422`
+/// (`comment_refused`, `conversation_thread_not_found`) when the session has no
+/// such conversation thread, with nothing written.
 pub(crate) async fn reply_to_session_comment_thread(
     State(state): State<AppState>,
     Path((id, thread_id)): Path<(String, String)>,
     Query(query): Query<BoardQuery>,
-    Json(request): Json<WireCommentRequest>,
+    Json(request): Json<WireSessionCommentRequest>,
 ) -> Result<Json<WireSessionCommentThread>, BoardApiError> {
     let session = SessionId::from(id);
     let threads = CommentThreads::for_person(&state, session.clone()).await?;
+    let (request, conversation_thread) = request.split();
+    let notice_thread = NoticeThread::of(&state, &session, conversation_thread).await?;
     let thread = threads
         .reply(&state, &query.path, thread_id, request)
         .await?;
-    Ok(Json(told(&state, &session, &query.path, thread).await))
+    Ok(Json(
+        told(&state, &session, notice_thread, &query.path, thread).await,
+    ))
 }
 
 /// `POST /api/sessions/{id}/board/threads/{thread_id}/read?path=…` — mark
@@ -135,15 +149,17 @@ pub(crate) async fn reopen_session_comment_thread(
 }
 
 /// `thread`, just written to by the person on the board at `path`, answered
-/// once the agent of `session` has been told of the comment.
+/// once the agent of `session` has been told of the comment on
+/// `notice_thread`.
 async fn told(
     state: &AppState,
     session: &SessionId,
+    notice_thread: NoticeThread,
     path: &str,
     thread: WireCommentThread,
 ) -> WireSessionCommentThread {
     WireSessionCommentThread {
         thread,
-        agent_notice: tell_the_agent(state, session, path).await,
+        agent_notice: tell_the_agent(state, session, notice_thread, path).await,
     }
 }

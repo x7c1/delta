@@ -1,13 +1,13 @@
 import { http, HttpResponse, type RequestHandler } from 'msw';
 import type {
   Board,
-  CommentRequest,
   CommentTarget,
   CommentTargetRef,
   CommentThread,
+  SessionCommentRequest,
   SessionCommentThread,
   SessionCommentThreadsResponse,
-  StartCommentThreadRequest,
+  SessionStartCommentThreadRequest,
 } from '@delta/wire-gen';
 import type { MockCommentThread } from './boardFixtures';
 import { boardError } from './boardHandlers';
@@ -218,7 +218,7 @@ export function boardCommentHandlers({
       if (found instanceof Response) {
         return found;
       }
-      const { target, body } = (await request.json()) as StartCommentThreadRequest;
+      const { target, body } = (await request.json()) as SessionStartCommentThreadRequest;
       const bodyRefused = refusedBody(body);
       if (bodyRefused !== null) {
         return refuse(bodyRefused, `the comment is refused: ${bodyRefused}`);
@@ -261,7 +261,7 @@ export function boardCommentHandlers({
         if (found instanceof Response) {
           return found;
         }
-        const { body } = (await request.json()) as CommentRequest;
+        const { body } = (await request.json()) as SessionCommentRequest;
         const bodyRefused = refusedBody(body);
         if (bodyRefused !== null) {
           return refuse(bodyRefused, `the comment is refused: ${bodyRefused}`);

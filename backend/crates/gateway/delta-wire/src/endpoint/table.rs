@@ -8,8 +8,9 @@ use super::{Endpoint, EndpointSpec, Method};
 use crate::board_api::{
     WireBoard, WireBoardChangesResponse, WireBoardListResponse, WireBoardOpsRequest,
     WireBoardOpsResponse, WireBoardResponse, WireCommentRequest, WireCommentThread,
-    WireCommentThreadsResponse, WireCreateBoardRequest, WireSessionCommentThread,
-    WireSessionCommentThreadsResponse, WireStartCommentThreadRequest,
+    WireCommentThreadsResponse, WireCreateBoardRequest, WireSessionCommentRequest,
+    WireSessionCommentThread, WireSessionCommentThreadsResponse,
+    WireSessionStartCommentThreadRequest, WireStartCommentThreadRequest,
 };
 use crate::hooks::{
     MessageDisplayPayload, PermissionRequestPayload, PermissionRequestResponse, PostToolUsePayload,
@@ -197,10 +198,12 @@ declare_endpoints! {
         response = WireSessionCommentThreadsResponse;
 
     /// Starts a thread on a node, edge, lane or group of the board at `?path=`
-    /// with a person's first comment, as `StartCommentThread` does for the agent;
-    /// answers the thread and whether the agent was told of the comment.
+    /// with a person's first comment, as `StartCommentThread` does for the agent,
+    /// from the conversation thread the body names (the main thread when it
+    /// names none); answers the thread and whether the agent was told of the
+    /// comment.
     StartSessionCommentThread: POST "/api/sessions/{id}/board/threads",
-        request = WireStartCommentThreadRequest,
+        request = WireSessionStartCommentThreadRequest,
         response = WireSessionCommentThread;
 
     /// One thread of the board at `?path=` with all its comments, as
@@ -209,10 +212,11 @@ declare_endpoints! {
         response = WireCommentThread;
 
     /// Adds a person's reply to the end of a thread of the board at
-    /// `?path=`; answers the thread and whether the agent was told of the
-    /// comment.
+    /// `?path=`, from the conversation thread the body names (the main thread
+    /// when it names none); answers the thread and whether the agent was told
+    /// of the comment.
     ReplyToSessionCommentThread: POST "/api/sessions/{id}/board/threads/{thread_id}/comments",
-        request = WireCommentRequest,
+        request = WireSessionCommentRequest,
         response = WireSessionCommentThread;
 
     /// Marks a thread of the board at `?path=` read by the person up to its

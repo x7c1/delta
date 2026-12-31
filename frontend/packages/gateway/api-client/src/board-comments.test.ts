@@ -173,6 +173,38 @@ describe('writing a session’s board comments', () => {
     expect(isInvalidated(queryClient, threadsKey)).toBe(true);
   });
 
+  it('names the conversation thread a comment was written from, and none when it has none', async () => {
+    const { client, fetchFn } = clientAnswering(jsonResponse(ANSWER));
+    const queryClient = seeded();
+    const start = new MutationObserver(
+      queryClient,
+      startSessionCommentThreadOptions(client, queryClient, 'sess-1'),
+    );
+    const reply = new MutationObserver(
+      queryClient,
+      replyToSessionCommentThreadOptions(client, queryClient, 'sess-1'),
+    );
+    const sentBodies = () =>
+      fetchFn.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
+
+    await start.mutate({
+      path: PATH,
+      target: { kind: 'node', id: 'api' },
+      body: 'Why?',
+      conversationThreadId: 4,
+    });
+    fetchFn.mockResolvedValue(jsonResponse(ANSWER));
+    await reply.mutate({ path: PATH, threadId: 't-1', body: 'So?', conversationThreadId: 6 });
+    fetchFn.mockResolvedValue(jsonResponse(ANSWER));
+    await reply.mutate({ path: PATH, threadId: 't-1', body: 'Main.', conversationThreadId: null });
+
+    expect(sentBodies()).toEqual([
+      { target: { kind: 'node', id: 'api' }, body: 'Why?', conversation_thread_id: 4 },
+      { body: 'So?', conversation_thread_id: 6 },
+      { body: 'Main.' },
+    ]);
+  });
+
   it('marks the thread list stale once a thread is marked read', async () => {
     const { client } = clientAnswering(new Response(null, { status: 204 }));
     const queryClient = seeded();
