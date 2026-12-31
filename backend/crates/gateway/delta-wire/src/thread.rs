@@ -20,6 +20,9 @@ pub struct WireThread {
     pub parent_thread_id: Option<i64>,
     /// The message this thread branches from, if any.
     pub root_message_uuid: Option<String>,
+    /// The passage this thread was branched from, when it was branched from a
+    /// selection; null for the trunk and for a branch made without one.
+    pub locator_quote: Option<String>,
     /// ISO-8601 timestamp.
     pub created_at: String,
     /// The thread's most recent message timestamp, ISO-8601; null while the
@@ -35,6 +38,7 @@ impl From<Thread> for WireThread {
             title: thread.title,
             parent_thread_id: thread.parent_thread_id.map(|id| id.0),
             root_message_uuid: thread.root_message_uuid.map(|uuid| uuid.0),
+            locator_quote: thread.locator_quote,
             created_at: thread.created_at,
             last_activity_at: thread.last_activity_at,
         }
@@ -56,6 +60,7 @@ mod tests {
             title: "branch".into(),
             parent_thread_id: Some(ThreadId(1)),
             root_message_uuid: Some(MessageUuid::from("uuid-root")),
+            locator_quote: Some("the quoted passage".into()),
             last_activity_at: Some("2026-01-02T03:04:05Z".into()),
             ..testing::main_thread()
         };
@@ -67,6 +72,7 @@ mod tests {
                 "title": "branch",
                 "parent_thread_id": 1,
                 "root_message_uuid": "uuid-root",
+                "locator_quote": "the quoted passage",
                 "created_at": "2026-01-01T00:00:00Z",
                 "last_activity_at": "2026-01-02T03:04:05Z",
             }),

@@ -18,6 +18,7 @@ import {
 } from '../launch-trust/confirmLaunchTrust';
 import { useOptionalComposerDraftTarget } from './composerDraftTarget';
 import { newSessionSendBody } from './newSessionRequest';
+import { FoldableQuote } from '../transcript/FoldableQuote';
 import { SendButton } from './SendButton';
 import { useSubmitSend } from './useSubmitSend';
 
@@ -376,12 +377,18 @@ export function Composer({ mode }: ComposerProps) {
     <form onSubmit={submit} className="space-y-2">
       {branching && (
         <div className="flex items-start justify-between gap-2 rounded-sm border border-accent/30 bg-accent/10 px-2 py-1 text-caption">
-          <span className="flex flex-col gap-0.5">
+          <span className="flex min-w-0 flex-col gap-0.5">
             <span className="font-medium text-accent">
               Branch from selected text
             </span>
-            <span className="line-clamp-2 italic text-fg-muted">
-              “{branchOrigin?.locatorQuote}”
+            {/* Scrolls once unfolded, so a long quote cannot push the
+                composer off screen. */}
+            <span className="max-h-40 overflow-y-auto">
+              <FoldableQuote
+                quote={branchOrigin?.locatorQuote ?? ''}
+                className="italic text-fg-muted"
+                data-testid="composer-branch-quote"
+              />
             </span>
           </span>
           <Button

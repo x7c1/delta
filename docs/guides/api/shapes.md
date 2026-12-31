@@ -107,6 +107,7 @@ name. Conventions (timestamps, id types, error bodies) are in
   "title": "main",
   "parent_thread_id": null,
   "root_message_uuid": null,
+  "locator_quote": null,
   "created_at": "2026-01-01T00:00:00Z",
   "last_activity_at": "2026-01-01T00:04:00Z"
 }
@@ -114,6 +115,14 @@ name. Conventions (timestamps, id types, error bodies) are in
 
 The trunk thread has the title `main`, no parent, and no root message. Child
 threads carry `parent_thread_id` and the `root_message_uuid` they branch from.
+`locator_quote` is the passage a child thread was branched from: the
+`locator_quote` of the branch send that opened it
+([`POST /api/sends`](sends.md#post-apisends)), exactly as it was sent, read
+from that send's record on every read, so a thread branched before the field
+existed carries its quote too. It is `null` for the trunk, for a branch whose
+send carried no quote or a blank one, and for a branch whose send record is
+gone. The quote is shown above the thread's first message; it does not change
+what the agent received, nor the thread's title.
 `last_activity_at` is the thread's newest message timestamp, `null` while the
 thread has no timestamped message; the navigator ranks a session's threads by it
 to mark the most recently active one.

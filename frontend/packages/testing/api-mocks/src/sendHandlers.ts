@@ -139,6 +139,7 @@ export function sendHandlers({
           title: 'main',
           parent_thread_id: null,
           root_message_uuid: null,
+          locator_quote: null,
           last_activity_at: null,
           created_at: createdAt,
         };
@@ -250,6 +251,9 @@ export function sendHandlers({
           title: 'new branch',
           parent_thread_id: target.thread_id,
           root_message_uuid: target.semantic_parent_uuid,
+          // The real server reads it from the send that opened the thread,
+          // and answers none for a blank one.
+          locator_quote: target.locator_quote?.trim() ? target.locator_quote : null,
           last_activity_at: null,
           created_at: new Date().toISOString(),
         };

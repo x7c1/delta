@@ -1,4 +1,5 @@
-//! Thread rows, with the root message and last activity derived on read.
+//! Thread rows, with the root message, locator quote and last activity derived
+//! on read.
 
 use delta_model::{MessageUuid, Role, SessionId, Thread, ThreadId};
 
@@ -24,6 +25,17 @@ fn derive_root_message_uuid(g: &FakeStoreInner, thread_id: ThreadId) -> Option<M
         })
 }
 
+/// Derive a thread's `locator_quote` the way the SQL store does: the quote of
+/// its earliest semantically parented send, `None` when that quote is blank.
+fn derive_locator_quote(g: &FakeStoreInner, thread_id: ThreadId) -> Option<String> {
+    g.sends
+        .iter()
+        .filter(|s| s.thread_id == thread_id && s.semantic_parent_uuid.is_some())
+        .min_by_key(|s| s.id)
+        .and_then(|s| s.locator_quote.clone())
+        .filter(|quote| !quote.trim().is_empty())
+}
+
 /// Derive a thread's `last_activity_at` the way the SQL store maintains it:
 /// `MAX(message.created_at)` over the thread's own messages, `None` when none of
 /// them carries a timestamp. The real store denormalizes this onto the thread
@@ -47,6 +59,7 @@ fn threads_of(g: &FakeStoreInner, wanted: impl Fn(&SessionId) -> bool) -> Vec<Th
         .cloned()
         .map(|mut t| {
             t.root_message_uuid = derive_root_message_uuid(g, t.id);
+            t.locator_quote = derive_locator_quote(g, t.id);
             t.last_activity_at = derive_last_activity_at(g, t.id);
             t
         })
@@ -70,6 +83,7 @@ impl FakeStore {
         let g = self.inner.lock().unwrap();
         Ok(g.threads.iter().find(|t| t.id == id).cloned().map(|mut t| {
             t.root_message_uuid = derive_root_message_uuid(&g, t.id);
+            t.locator_quote = derive_locator_quote(&g, t.id);
             t.last_activity_at = derive_last_activity_at(&g, t.id);
             t
         }))
@@ -106,6 +120,7 @@ impl FakeStore {
             // Derived on read (from the thread's branch send/message), mirroring
             // the real store; see `derive_root_message_uuid`.
             root_message_uuid: None,
+            locator_quote: None,
             created_at: "2026-01-01T00:00:00Z".into(),
             // Likewise derived on read; a thread with no messages has none.
             last_activity_at: None,

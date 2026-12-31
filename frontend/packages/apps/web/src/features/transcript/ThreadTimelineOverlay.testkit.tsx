@@ -57,6 +57,7 @@ export function makeThread(
     title: `thread ${id}`,
     parent_thread_id: null,
     root_message_uuid: null,
+    locator_quote: null,
     last_activity_at: null,
     created_at: '2026-01-01T00:00:00Z',
     ...overrides,

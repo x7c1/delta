@@ -281,6 +281,7 @@ function buildFillerSessions(): MockStore['sessions'] {
           title: 'main',
           parent_thread_id: null,
           root_message_uuid: null,
+          locator_quote: null,
           last_activity_at: null,
           created_at: createdAt,
         },

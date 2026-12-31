@@ -46,6 +46,7 @@ pub(crate) fn main_thread() -> Thread {
         title: "main".into(),
         parent_thread_id: None,
         root_message_uuid: None,
+        locator_quote: None,
         created_at: CREATED_AT.into(),
         last_activity_at: None,
     }
