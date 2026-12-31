@@ -325,7 +325,9 @@ together with, on Linux, the WebKitGTK development files
 missing: the install command above, or `scripts/setup-system.sh`, which
 installs the desktop shell's libraries on Debian/Ubuntu. Without the check the
 build would find out only after the web app and the licence list, minutes
-later. `make desktop-preflight-test` runs the check against stub `cargo`,
+later. On Linux it then links and runs a small WebKitGTK program through cargo,
+and stops if that does not start, which catches the compiler problem described
+next. `make desktop-preflight-test` runs the check against stub `cargo`,
 `pkg-config` and `uname`, and is part of `make check`.
 
 On Linux, every build of `delta-desktop` links with whatever `cc` is first on
@@ -334,7 +336,8 @@ wrapper — the binary gets that toolchain's dynamic loader as its interpreter,
 which does not read the system library cache, so it fails to start with
 `error while loading shared libraries: libpango-1.0.so.0` (while `ldd` still
 looks fine). That hits both the installed `.deb` (`make desktop`) and
-`make desktop-dev`. Point the builds at the system compiler in that case, best
+`make desktop-dev`. `make desktop` stops before building in that case;
+`make desktop-dev` does not check. Point the builds at the system compiler, best
 in the gitignored `local.mk` (see `local.mk.example`). Export it for every
 target, not only the desktop ones: `make check` builds the same debug
 `delta-desktop` as `make desktop-dev`, and a compiler that differs between the

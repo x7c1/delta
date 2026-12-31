@@ -110,7 +110,7 @@ desktop:
 	fi
 	@echo "Installed. If Delta is running, quit it and start it again to use the new build."
 
-## desktop-build: check for the Tauri CLI (and on Linux webkit2gtk-4.1) first, then build the SPA and bundle the installed app under backend/target/release/bundle/ without installing it (macOS: Delta.app and a .dmg, which needs Xcode 26 or later; Linux: the delta-desktop .deb) (one-time: `cargo install tauri-cli --version '^2.12.6' --locked`)
+## desktop-build: check for the Tauri CLI (and on Linux webkit2gtk-4.1, and that a program cargo links starts) first, then build the SPA and bundle the installed app under backend/target/release/bundle/ without installing it (macOS: Delta.app and a .dmg, which needs Xcode 26 or later; Linux: the delta-desktop .deb) (one-time: `cargo install tauri-cli --version '^2.12.6' --locked`)
 .PHONY: desktop-build
 # TAURI_CONFIG is unset so an exported value (the dev identifier override, say)
 # cannot leak into the bundle: releases carry tauri.conf.json's identifier.
@@ -123,8 +123,9 @@ desktop:
 # icons/icon.icon, which tauri.macos.conf.json lists.
 # The pre-flight check runs before the web app is built (hence web-dist is a
 # sub-make rather than a prerequisite, which `-j` could start alongside it), so
-# a missing Tauri CLI or, on Linux, webkit2gtk-4.1 stops the build at once with
-# the way to get it instead of minutes later (scripts/desktop-preflight.sh).
+# a missing Tauri CLI or, on Linux, a missing webkit2gtk-4.1 or a compiler whose
+# programs do not start stops the build at once with the way to fix it instead
+# of minutes later (scripts/desktop-preflight.sh).
 desktop-build:
 	scripts/desktop-preflight.sh
 	$(MAKE) --no-print-directory web-dist
