@@ -7,6 +7,7 @@
  */
 export type AgentNotice = { "status": "sent" } | { "status": "already_waiting" } | { "status": "not_sent", 
 /**
- * Why, as the server's error says it.
+ * Why: the agent that cannot read board comments, or the server's
+ * error.
  */
 reason: string, };

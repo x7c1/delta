@@ -2,8 +2,9 @@
 //! board credential, then the launch's own arguments — and the credential
 //! issued again to a Claude pane that outlived the server which launched it.
 
-use delta_model::{AgentProvider, Session, SessionId};
+use delta_model::{Session, SessionId};
 
+use crate::board_command::gets_board_command;
 use crate::error::Result;
 use crate::interactor::InteractorCore;
 use crate::ports::BoardCredential;
@@ -72,14 +73,14 @@ impl<T, X, S, W, G> InteractorCore<T, X, S, W, G> {
     /// still calls the old port.
     ///
     /// Only a session Delta gives a credential at launch gets one here (see
-    /// [`issues_board_credential`]); for any other session, and when no issuer
-    /// is wired, this does nothing. A failure to issue is returned.
+    /// [`gets_board_command`]); for any other session, and when no issuer is
+    /// wired, this does nothing. A failure to issue is returned.
     pub(in crate::interactor) fn reissue_board_credential(
         &self,
         session: &Session,
         pane_token: &PaneToken,
     ) -> Result<()> {
-        if !issues_board_credential(session.provider) {
+        if !gets_board_command(session.provider) {
             return Ok(());
         }
         if let Some(issuer) = &self.board_credentials {
@@ -87,14 +88,6 @@ impl<T, X, S, W, G> InteractorCore<T, X, S, W, G> {
         }
         Ok(())
     }
-}
-
-/// Whether Delta issues a board credential to `provider`'s sessions: those it
-/// launches in a pane through [`InteractorCore::claude_command`], which the
-/// launch dispatch reserves for [`AgentProvider::Claude`]. Every other
-/// provider is adapter-backed and is started without one.
-fn issues_board_credential(provider: AgentProvider) -> bool {
-    provider == AgentProvider::Claude
 }
 
 /// Lay out the `claude` argv; see [`InteractorCore::claude_command`].

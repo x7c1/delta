@@ -15,10 +15,12 @@ pub enum WireAgentNotice {
     /// The same prompt already waits in the queue, not yet typed, so no
     /// second one was added: it announces this comment too.
     AlreadyWaiting,
-    /// The prompt could not be sent — the session cannot be resumed, or its
+    /// The prompt was not sent — the session's agent cannot read board
+    /// comments (a Codex session), the session cannot be resumed, or its
     /// agent cannot reach Delta. The comment is kept all the same.
     NotSent {
-        /// Why, as the server's error says it.
+        /// Why: the agent that cannot read board comments, or the server's
+        /// error.
         reason: String,
     },
 }

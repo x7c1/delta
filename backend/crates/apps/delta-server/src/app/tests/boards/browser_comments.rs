@@ -289,3 +289,64 @@ async fn a_comment_the_agent_cannot_be_told_of_is_kept_and_the_answer_says_why()
         .unwrap();
     assert!(sends.is_empty(), "no send was written: {sends:?}");
 }
+
+/// The `agent_notice` of a comment on a Codex session: not sent, saying that
+/// its agent cannot read board comments.
+fn assert_codex_not_told(answer: &serde_json::Value) {
+    assert_eq!(answer["agent_notice"]["status"], "not_sent", "{answer}");
+    let reason = answer["agent_notice"]["reason"].as_str().unwrap();
+    assert!(reason.contains("Codex"), "{reason}");
+    assert!(reason.contains("cannot read board comments"), "{reason}");
+}
+
+#[tokio::test]
+async fn a_codex_sessions_agent_is_not_told_of_a_new_thread() {
+    let board = Commented::codex().await;
+    let started = board.person_starts("node", "api", "Why here?").await;
+    assert_codex_not_told(&started);
+
+    let id = started["id"].as_str().unwrap();
+    let stored = board
+        .state
+        .interactor()
+        .store()
+        .comment_thread(&"b-a".into(), &id.into())
+        .await
+        .unwrap()
+        .expect("the comment is kept");
+    assert_eq!(stored.comments.len(), 1);
+    let sends = board
+        .state
+        .interactor()
+        .open_sends_for(&SessionId::from("sess-a"))
+        .await
+        .unwrap();
+    assert!(sends.is_empty(), "no send was enqueued: {sends:?}");
+}
+
+#[tokio::test]
+async fn a_codex_sessions_agent_is_not_told_of_a_reply() {
+    let board = Commented::codex().await;
+    let (status, started) = board.start("node", "api", "Is this the entry?").await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let id = started["id"].as_str().unwrap().to_owned();
+
+    let uri = format!("/api/sessions/sess-a/board/threads/{id}/comments?path=a.board.json");
+    let (status, replied) = board
+        .browser("POST", &uri, Some(serde_json::json!({ "body": "Yes." })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{replied}");
+    assert_codex_not_told(&replied);
+    assert_eq!(
+        replied["comments"].as_array().unwrap().len(),
+        2,
+        "{replied}"
+    );
+    let sends = board
+        .state
+        .interactor()
+        .open_sends_for(&SessionId::from("sess-a"))
+        .await
+        .unwrap();
+    assert!(sends.is_empty(), "no send was enqueued: {sends:?}");
+}
