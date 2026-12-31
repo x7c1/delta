@@ -30,13 +30,15 @@
 //!
 //! Beyond that flow, the tests cover new-session sends, the create-session
 //! endpoint, the async event seam, what the session list carries, and the
-//! send a person's comment on a board makes to tell the agent. They are
+//! send a person's comment on a board makes to tell the agent, and the
+//! conversation thread it lands on. They are
 //! grouped by subject, one module each; [`support`] holds the fake gateways,
 //! the app assembly, and the request helpers they share.
 
 mod support;
 
 mod async_events;
+mod board_comment_notice_threads;
 mod board_comment_notices;
 mod new_session_sends;
 mod send_and_turn_correlation;

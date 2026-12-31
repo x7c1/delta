@@ -4,24 +4,72 @@
 //! or replies through the browser, the session the comment was written from
 //! is sent a one-line prompt naming the board, through the same send queue
 //! the composer's sends take: it waits while the agent is in a turn, and
-//! resumes a closed session. The prompt does not carry the comment: the agent
-//! reads the threads, so the transcript does not pile up comment bodies.
-//! While one such prompt still waits in the queue, untyped, no second one is
-//! added, so the comments written during one turn are announced once.
+//! resumes a closed session. The prompt goes to the conversation thread the
+//! browser had open when the comment was sent ([`NoticeThread`]), as a
+//! composer send does, or to the session's main thread when the browser named
+//! none. The prompt does not carry the comment: the agent reads the threads,
+//! so the transcript does not pile up comment bodies. While one such prompt
+//! still waits in the queue, untyped, anywhere in the session, no second one
+//! is added — whichever conversation thread the later comment was written
+//! from — so the comments written during one turn are announced once, on the
+//! thread of the first.
 //!
 //! A session whose agent has no `delta-board` command (see
 //! [`gets_board_command`]), a Codex session, is sent nothing: its agent could
 //! not run the command the prompt names. The answer says so instead.
 
 use delta_usecase::{
-    gets_board_command, AgentProvider, SessionEvent, SessionId, SessionRecordStore, ThreadStore,
+    gets_board_command, AgentProvider, SessionEvent, SessionId, SessionRecordStore, ThreadId,
+    ThreadStore,
 };
 use delta_wire::board_api::WireAgentNotice;
 
 use crate::state::AppState;
 
-/// Send `session` the prompt that the board at `path` has new comments,
-/// answering whether it was sent.
+use super::BoardApiError;
+
+/// The conversation thread of a session that the notice of a person's comment
+/// goes to: the one the browser named, checked to be the session's before the
+/// comment is written, or the session's main thread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NoticeThread {
+    /// The browser named no conversation thread: the session's main thread.
+    Main,
+    /// A thread of the session, as the browser named it.
+    Named(ThreadId),
+}
+
+impl NoticeThread {
+    /// The conversation thread `named` by the browser for a comment on
+    /// `session`, checked to be one of that session's threads: a thread that
+    /// does not exist, or belongs to another session, is refused, so the
+    /// comment is not written.
+    pub(super) async fn of(
+        state: &AppState,
+        session: &SessionId,
+        named: Option<i64>,
+    ) -> Result<Self, BoardApiError> {
+        let Some(thread) = named.map(ThreadId) else {
+            return Ok(NoticeThread::Main);
+        };
+        let found = state
+            .interactor()
+            .store()
+            .thread(thread)
+            .await
+            .map_err(|source| BoardApiError::ConversationThreadLookup { thread, source })?;
+        match found {
+            Some(found) if &found.session_id == session => Ok(NoticeThread::Named(thread)),
+            _ => Err(BoardApiError::UnknownConversationThread {
+                session: session.clone(),
+                thread,
+            }),
+        }
+    }
+}
+
+/// Send `session` the prompt that the board at `path` has new comments, on
+/// `thread`, answering whether it was sent.
 ///
 /// A session whose agent cannot read board comments is sent nothing, and the
 /// answer names its agent: the expected answer for such a session, not a
@@ -31,9 +79,10 @@ use crate::state::AppState;
 pub(super) async fn tell_the_agent(
     state: &AppState,
     session: &SessionId,
+    thread: NoticeThread,
     path: &str,
 ) -> WireAgentNotice {
-    match notice(state, session, path).await {
+    match notice(state, session, thread, path).await {
         Ok(Notice::Enqueued(events)) => {
             // The enqueue may have dispatched an earlier queued send; the
             // browser hears of it as it does after a composer send.
@@ -68,11 +117,12 @@ enum Notice {
     Unreadable(AgentProvider),
 }
 
-/// Enqueue the notice for the board at `path` to `session`, unless its agent
-/// cannot read board comments.
+/// Enqueue the notice for the board at `path` to `thread` of `session`,
+/// unless its agent cannot read board comments.
 async fn notice(
     state: &AppState,
     session: &SessionId,
+    thread: NoticeThread,
     path: &str,
 ) -> delta_usecase::Result<Notice> {
     // A session that no longer exists is left to the enqueue, which reports it.
@@ -86,7 +136,7 @@ async fn notice(
         return Ok(Notice::Unreadable(provider));
     }
     Ok(
-        match enqueue_notice(state, session, &notice_text(path)).await? {
+        match enqueue_notice(state, session, thread, &notice_text(path)).await? {
             Some(events) => Notice::Enqueued(events),
             None => Notice::AlreadyWaiting,
         },
@@ -123,16 +173,21 @@ fn notice_text(path: &str) -> String {
     )
 }
 
-/// Enqueue `text` to the main thread of `session` unless it already waits
-/// there: the events the enqueue produced, or `None` when it was waiting.
+/// Enqueue `text` to `thread` of `session` unless it already waits anywhere
+/// in the session: the events the enqueue produced, or `None` when it was
+/// waiting.
 async fn enqueue_notice(
     state: &AppState,
     session: &SessionId,
+    thread: NoticeThread,
     text: &str,
 ) -> delta_usecase::Result<Option<Vec<SessionEvent>>> {
     let interactor = state.interactor();
-    let main = interactor.store().main_thread_id(session).await?;
-    let sent = interactor.enqueue_send_unless_waiting(main, text).await?;
+    let thread = match thread {
+        NoticeThread::Main => interactor.store().main_thread_id(session).await?,
+        NoticeThread::Named(thread) => thread,
+    };
+    let sent = interactor.enqueue_send_unless_waiting(thread, text).await?;
     Ok(sent.map(|(_, events)| events))
 }
 

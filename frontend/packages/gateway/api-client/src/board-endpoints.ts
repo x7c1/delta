@@ -5,12 +5,12 @@ import type {
   BoardOpsRequest,
   BoardOpsResponse,
   BoardResponse,
-  CommentRequest,
   CommentThread,
   SaveBoardLayoutRequest,
+  SessionCommentRequest,
   SessionCommentThread,
   SessionCommentThreadsResponse,
-  StartCommentThreadRequest,
+  SessionStartCommentThreadRequest,
 } from '@delta/wire-gen';
 import { ApiError } from './errors';
 import { SendEndpoints } from './send-endpoints';
@@ -135,14 +135,16 @@ export class BoardEndpoints extends SendEndpoints {
   /**
    * `POST /api/sessions/{id}/board/threads?path=` — start a thread on a node,
    * edge, lane or group of the board with the person's first comment; answers the thread
-   * and whether the session's agent was told of the comment. A target the
-   * board does not have, or an empty or too long body, is an
+   * and whether the session's agent was told of the comment, on the
+   * conversation thread `conversation_thread_id` names (the session's main
+   * thread when it is omitted). A target the board does not have, an empty or
+   * too long body, or a conversation thread the session does not have, is an
    * {@link ApiError} (`422`, `comment_refused`).
    */
   startSessionCommentThread(
     sessionId: SessionId,
     path: string,
-    body: StartCommentThreadRequest,
+    body: SessionStartCommentThreadRequest,
   ): Promise<SessionCommentThread> {
     return this.request<SessionCommentThread>(
       sessionBoardRoute(sessionId, 'board/threads', path),
@@ -167,14 +169,16 @@ export class BoardEndpoints extends SendEndpoints {
   /**
    * `POST /api/sessions/{id}/board/threads/{thread_id}/comments?path=` — add
    * the person's reply to the end of the thread; answers the thread and
-   * whether the session's agent was told of the comment. A resolved thread
-   * takes no reply: an {@link ApiError} (`409`, `thread_resolved`).
+   * whether the session's agent was told of the comment, on the conversation
+   * thread `conversation_thread_id` names, as starting a thread does. A
+   * resolved thread takes no reply: an {@link ApiError} (`409`,
+   * `thread_resolved`).
    */
   replyToSessionCommentThread(
     sessionId: SessionId,
     path: string,
     threadId: string,
-    body: CommentRequest,
+    body: SessionCommentRequest,
   ): Promise<SessionCommentThread> {
     return this.request<SessionCommentThread>(
       sessionBoardRoute(sessionId, threadRoute(threadId, '/comments'), path),

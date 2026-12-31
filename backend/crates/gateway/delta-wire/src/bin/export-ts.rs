@@ -26,7 +26,8 @@ use delta_wire::board_api::{
     WireBoard, WireBoardChangesResponse, WireBoardErrorBody, WireBoardListResponse,
     WireBoardOpsRequest, WireBoardOpsResponse, WireBoardResponse, WireCommentRequest,
     WireCommentThread, WireCommentThreadsResponse, WireCreateBoardRequest,
-    WireSessionCommentThread, WireSessionCommentThreadsResponse, WireStartCommentThreadRequest,
+    WireSessionCommentRequest, WireSessionCommentThread, WireSessionCommentThreadsResponse,
+    WireSessionStartCommentThreadRequest, WireStartCommentThreadRequest,
 };
 use delta_wire::rest::{
     WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse, WireBoardLayout,
@@ -152,6 +153,9 @@ fn main() {
     WireSessionCommentThreadsResponse::export_all(&config)
         .expect("export SessionCommentThreadsResponse.ts");
     WireSessionCommentThread::export_all(&config).expect("export SessionCommentThread.ts");
+    WireSessionStartCommentThreadRequest::export_all(&config)
+        .expect("export SessionStartCommentThreadRequest.ts");
+    WireSessionCommentRequest::export_all(&config).expect("export SessionCommentRequest.ts");
     // The board pane's kept layouts, on the browser's `/api/*`.
     WireBoardLayout::export_all(&config).expect("export BoardLayout.ts");
     WireSaveBoardLayoutRequest::export_all(&config).expect("export SaveBoardLayoutRequest.ts");

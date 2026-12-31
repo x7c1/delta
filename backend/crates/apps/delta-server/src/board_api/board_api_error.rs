@@ -7,7 +7,8 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use board_file::{ReadError, WriteError};
 use delta_model::{
-    BoardError, BoardId, CommentBodyError, CommentThreadId, SessionId, MAX_COMMENT_BODY_CHARS,
+    BoardError, BoardId, CommentBodyError, CommentThreadId, SessionId, ThreadId,
+    MAX_COMMENT_BODY_CHARS,
 };
 use delta_wire::board_api::WireBoardErrorBody;
 
@@ -79,6 +80,19 @@ pub(crate) enum BoardApiError {
     CommentTarget(BoardError),
     /// A comment's body is empty or too long (`422`); nothing was written.
     CommentBody(CommentBodyError),
+    /// A person's comment named, as the conversation thread it was written
+    /// from, a thread the session does not have — no such thread, or one of
+    /// another session (`422`); nothing was written.
+    UnknownConversationThread {
+        session: SessionId,
+        thread: ThreadId,
+    },
+    /// The conversation thread a person's comment named could not be looked
+    /// up (`500`, logged); nothing was written.
+    ConversationThreadLookup {
+        thread: ThreadId,
+        source: delta_usecase::Error,
+    },
     /// The board has no such comment thread, or the thread's target is
     /// not on the board now (`404`).
     ThreadNotFound {
@@ -256,6 +270,27 @@ impl IntoResponse for BoardApiError {
                             COMMENT_REFUSED_CODE,
                         )
                     },
+                )
+            }
+            BoardApiError::UnknownConversationThread { session, thread } => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                WireBoardErrorBody {
+                    kind: Some("conversation_thread_not_found".to_owned()),
+                    ..body(
+                        format!("session {session} has no conversation thread {thread}"),
+                        COMMENT_REFUSED_CODE,
+                    )
+                },
+            ),
+            BoardApiError::ConversationThreadLookup { thread, source } => {
+                let cause = delta_usecase::with_causes(&source);
+                tracing::error!(thread = %thread, error = %cause, "conversation thread lookup failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    body(
+                        format!("cannot look up conversation thread {thread}: {cause}"),
+                        INTERNAL_CODE,
+                    ),
                 )
             }
             BoardApiError::ThreadNotFound { thread, detail } => (

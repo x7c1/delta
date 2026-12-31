@@ -164,7 +164,7 @@ A failure carries the server's error shape — a readable `error` and a stable
 | `422` | `board_unreadable` | The file is not a board this server reads. Never written. |
 | `422` | `board_invalid` | A new board breaks a rule of the model (an empty title). |
 | `422` | `board_ops_refused` | A batch was refused. Nothing is written. |
-| `422` | `comment_refused` | A comment, or a thread to be started, was refused. Nothing is written. |
+| `422` | `comment_refused` | A comment, or a thread to be started, was refused — including a person's comment naming a conversation thread its session does not have. Nothing is written. |
 | `500` | `board_io` | A file or the working directory could not be read or written; logged with the path. |
 | `500` | `board_internal` | Another server fault, such as a failed session lookup; logged. |
 
@@ -188,7 +188,10 @@ sibling), `unknown_group`, `unknown_lane`, `unknown_node`,
 The `kind` of a refused comment is `unknown_node`, `unknown_edge`,
 `unknown_lane` or `unknown_group` (a thread started on something the board does
 not have), `empty_body` or
-`body_too_long` (over 4000 characters; the `error` states the bound).
+`body_too_long` (over 4000 characters; the `error` states the bound), or
+`conversation_thread_not_found` (a person's comment, through a
+[browser endpoint](#browser-comment-threads), named a
+`conversation_thread_id` that is no thread of the session the path names).
 
 ## Endpoints
 
@@ -743,7 +746,9 @@ undo history: Ctrl+Z does not bring a deleted board back.
 The [comment threads](#comment-threads) of the board at
 `?path=<board path>`, as the agent's `/board/board/threads…` endpoints hold
 them — the same code, the same bodies and the same refusals — but written as
-`person`, recorded with the session the path names. A request with a thread
+`person`, recorded with the session the path names. The two that write a
+comment also take the optional `conversation_thread_id` described below, and
+refuse one that is no thread of the session. A request with a thread
 whose target is not on the board is `404` (`thread_not_found`).
 
 - `GET /api/sessions/{id}/board/threads` — the listing of
@@ -763,8 +768,21 @@ whose target is not on the board is `404` (`thread_not_found`).
 - `POST /api/sessions/{id}/board/threads` — starts a thread with the
   person's first comment, as
   [`POST /board/board/threads`](#post-boardboardthreads) does, and tells the
-  agent of it. **200** answers the thread with `agent_notice` added (see
-  [Telling the agent](#telling-the-agent)).
+  agent of it. The body may also carry `conversation_thread_id`: the
+  conversation thread open in the browser when the comment was sent (an id
+  from the session's `threads`, as a [send](sends.md#post-apisends) names
+  one), which the notice goes to.
+
+  ```json
+  { "target": { "kind": "node", "id": "n-1a2b" }, "body": "Which queue?",
+    "conversation_thread_id": 4 }
+  ```
+
+  **200** answers the thread with `agent_notice` added (see
+  [Telling the agent](#telling-the-agent)). A `conversation_thread_id` that is
+  no thread of the session — no such thread, or one of another session — is
+  **422** `comment_refused` with `kind` `conversation_thread_not_found`, and
+  nothing is written: it is checked before the comment is kept.
 - `GET /api/sessions/{id}/board/threads/{thread_id}` — the thread with every
   comment, as
   [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
@@ -773,8 +791,9 @@ whose target is not on the board is `404` (`thread_not_found`).
   person's reply, as
   [`POST /board/board/threads/{thread_id}/comments`](#post-boardboardthreadsthread_idcomments)
   adds the agent's, and tells the agent of it, answering as starting a thread
-  does. A resolved thread takes no reply: **409** `thread_resolved`, nothing
-  written.
+  does. Its body is `{ "body": "…" }`, with the same optional
+  `conversation_thread_id`, checked and refused as starting a thread does. A
+  resolved thread takes no reply: **409** `thread_resolved`, nothing written.
 - `POST /api/sessions/{id}/board/threads/{thread_id}/read` — marks the thread
   read by the person up to its newest comment: **204** with no body, or
   **404** / **422** as reading the thread.
@@ -788,9 +807,14 @@ whose target is not on the board is `404` (`thread_not_found`).
 #### Telling the agent
 
 A comment is written to get an answer, so once a person's comment is kept,
-the session the path names is sent a one-line prompt on its main thread,
-through the same send queue the composer's sends take
-([`POST /api/sends`](sends.md#post-apisends)):
+the session the path names is sent a one-line prompt, through the same send
+queue the composer's sends take
+([`POST /api/sends`](sends.md#post-apisends)). It goes to the conversation
+thread the request's `conversation_thread_id` names — the one open in the
+browser when the comment was sent, as a composer send goes to the thread open
+when it is sent — so the notice, and the agent's reply to it, appear where the
+person is working. A request without `conversation_thread_id` sends it to the
+session's main thread.
 
 ```text
 <delta-board-notice>New comments on the board docs/orders.board.json. Read them with `delta-board comments docs/orders.board.json` and reply in their threads, not in this conversation.</delta-board-notice>
@@ -805,8 +829,11 @@ through the same send queue the composer's sends take
   does, and a closed session is resumed to take it.
 - While that session already has the same prompt waiting, not yet typed, no
   second one is added: the comments written during one turn are announced
-  once. A send held for the person to release does not count, since it is
-  never typed on its own.
+  once. This holds across the session's conversation threads: a comment
+  written from another conversation thread while the prompt waits adds none
+  (`already_waiting`), and the agent's reply appears in the thread of the
+  prompt that was queued first. A send held for the person to release does
+  not count, since it is never typed on its own.
 - A session whose agent has no `delta-board` command — a Codex session, whose
   agent is started without the board command and its credential
   ([the board command](../board-cli.md)) — is sent nothing, since its agent

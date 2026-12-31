@@ -8,7 +8,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import type { SessionId } from '@delta/model';
+import type { SessionId, ThreadId } from '@delta/model';
 import type {
   BoardListResponse,
   BoardOp,
@@ -282,6 +282,12 @@ export interface StartSessionCommentThread {
   path: string;
   target: CommentTargetRef;
   body: string;
+  /**
+   * The session's conversation thread the comment was written from, which
+   * the agent's notice goes to; `null` or absent for the session's main
+   * thread.
+   */
+  conversationThreadId?: ThreadId | null;
 }
 
 /** A person's reply in one thread of one of a session's boards. */
@@ -289,6 +295,17 @@ export interface ReplyToSessionCommentThread {
   path: string;
   threadId: string;
   body: string;
+  /** As {@link StartSessionCommentThread.conversationThreadId}. */
+  conversationThreadId?: ThreadId | null;
+}
+
+/** The request field naming `conversationThreadId`, left out when there is none. */
+function conversationThread(
+  conversationThreadId: ThreadId | null | undefined,
+): { conversation_thread_id?: number } {
+  return conversationThreadId === null || conversationThreadId === undefined
+    ? {}
+    : { conversation_thread_id: conversationThreadId };
 }
 
 /** One thread of one of a session's boards, to be marked read. */
@@ -342,8 +359,12 @@ export function startSessionCommentThreadOptions(
   sessionId: SessionId,
 ): UseMutationOptions<SessionCommentThread, Error, StartSessionCommentThread> {
   return {
-    mutationFn: ({ path, target, body }) =>
-      client.startSessionCommentThread(sessionId, path, { target, body }),
+    mutationFn: ({ path, target, body, conversationThreadId }) =>
+      client.startSessionCommentThread(sessionId, path, {
+        target,
+        body,
+        ...conversationThread(conversationThreadId),
+      }),
     onSuccess: (thread, { path }) => {
       holdAnsweredThread(queryClient, sessionId, path, thread);
     },
@@ -373,8 +394,11 @@ export function replyToSessionCommentThreadOptions(
   sessionId: SessionId,
 ): UseMutationOptions<SessionCommentThread, Error, ReplyToSessionCommentThread> {
   return {
-    mutationFn: ({ path, threadId, body }) =>
-      client.replyToSessionCommentThread(sessionId, path, threadId, { body }),
+    mutationFn: ({ path, threadId, body, conversationThreadId }) =>
+      client.replyToSessionCommentThread(sessionId, path, threadId, {
+        body,
+        ...conversationThread(conversationThreadId),
+      }),
     onSuccess: (thread, { path }) => {
       holdAnsweredThread(queryClient, sessionId, path, thread);
     },
