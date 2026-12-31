@@ -20,7 +20,7 @@
   "dependencies": {
     "@delta/model": "workspace:*",
     "@delta/wire-gen": "workspace:*",
-    "@tanstack/react-query": "^5.108.11"
+    "@tanstack/react-query": "^5.109.0"
   },
   "peerDependencies": {
     "react": "^19.0.0"
