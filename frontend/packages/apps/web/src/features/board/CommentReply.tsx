@@ -16,9 +16,11 @@ import { keepReply, keptReply } from './keptReplies';
  * What the input says over itself after a send that went wrong: that the
  * agent was not notified, or why the comment was refused. A send that told
  * the agent says nothing here; the comment is marked instead (see
- * `onNotified`).
+ * `onNotified`). It belongs to the thread the send was in (`threadId`; `null`
+ * for a new thread that was refused), and is shown only while the input
+ * writes there.
  */
-type Outcome = { kind: 'not-notified' | 'refused'; text: string };
+type Outcome = { threadId: string | null; kind: 'not-notified' | 'refused'; text: string };
 
 const OUTCOME_LOOK: Record<Outcome['kind'], string> = {
   'not-notified': 'text-warning',
@@ -27,7 +29,8 @@ const OUTCOME_LOOK: Record<Outcome['kind'], string> = {
 
 /**
  * The comment drawer's input: replies in the thread `threadId`, or, with
- * `null`, starts a thread on `item` (and replies in that one after).
+ * `null`, starts a new thread on `item`, and then calls `onStarted` with it,
+ * unless the input has been moved to another thread meanwhile.
  * The button or Ctrl+Enter (Cmd+Enter on a Mac) sends and Enter adds a line,
  * as in the composer; no key sends while an input method is composing. Escape closes the drawer (`onEscape`). No key typed here reaches
  * the board, so Ctrl+Z undoes the typing, not an edit of the board, and
@@ -38,8 +41,10 @@ const OUTCOME_LOOK: Record<Outcome['kind'], string> = {
  * notice says; one that did not says so over the input, as a refused comment
  * says why (and keeps the text).
  *
- * Text not sent is kept for `item` (see `keptReplies`), and is there again when
- * the drawer comes back to it.
+ * Text not sent is kept for each thread of `item`, and for a new thread on it
+ * (see `keptReplies`), and is there again when the input comes back to it. A
+ * send goes to the thread the input writes in when it is made, whatever the
+ * input is moved to before the answer comes.
  *
  * With `gone`, `item` is no longer on the board: the text stays in view, to
  * be selected and copied, but cannot be changed or sent.
@@ -51,6 +56,7 @@ export function CommentReply({
   gone = false,
   threadId,
   focus,
+  onStarted,
   onNotified,
   onEscape,
 }: {
@@ -58,9 +64,11 @@ export function CommentReply({
   path: string;
   item: BoardItem;
   gone?: boolean;
+  /** The thread it replies in, or `null` to start one. */
   threadId: string | null;
   /** Each new object puts the focus in the input; `null` leaves it where it is. */
   focus: object | null;
+  onStarted: (threadId: string) => void;
   onNotified: (threadId: string, index: number, notice: string) => void;
   onEscape: () => void;
 }) {
@@ -68,10 +76,21 @@ export function CommentReply({
   const start = useStartSessionCommentThreadMutation(client, sessionId);
   const reply = useReplyToSessionCommentThreadMutation(client, sessionId);
   const input = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState(() => keptReply(sessionId, path, item));
+  const [text, setText] = useState(() => keptReply(sessionId, path, item, threadId));
+  // The thread the text is of: moved to another, the input shows what is kept there.
+  const [place, setPlace] = useState(threadId);
+  if (place !== threadId) {
+    setPlace(threadId);
+    setText(keptReply(sessionId, path, item, threadId));
+  }
+  // Where the input writes now, for an answer that comes after it has moved.
+  const current = useRef(threadId);
+  useEffect(() => {
+    current.current = threadId;
+  }, [threadId]);
   const write = (typed: string) => {
     setText(typed);
-    keepReply(sessionId, path, item, typed);
+    keepReply(sessionId, path, item, threadId, typed);
   };
   useEffect(() => {
     if (focus !== null) {
@@ -79,9 +98,6 @@ export function CommentReply({
     }
   }, [focus]);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  // The thread this input started, until the list read again names it.
-  const [started, setStarted] = useState<string | null>(null);
-  const target = threadId ?? started;
   const sending = start.isPending || reply.isPending;
 
   const send = () => {
@@ -89,9 +105,10 @@ export function CommentReply({
     if (body === '' || sending || gone) {
       return;
     }
+    const sentTo = threadId;
     setOutcome(null);
     // Not kept while it is sent: the drawer may be elsewhere when the answer comes.
-    keepReply(sessionId, path, item, '');
+    keepReply(sessionId, path, item, sentTo, '');
     const handlers = {
       onSuccess: ({
         id,
@@ -102,23 +119,27 @@ export function CommentReply({
         agent_notice: AgentNotice;
         comments: readonly unknown[];
       }) => {
-        write('');
-        setStarted(id);
+        if (current.current === sentTo) {
+          setText('');
+        }
         if (agent_notice.status === 'not_sent') {
-          setOutcome({ kind: 'not-notified', text: noticeText(agent_notice) });
+          setOutcome({ threadId: id, kind: 'not-notified', text: noticeText(agent_notice) });
         } else {
           onNotified(id, comments.length - 1, noticeText(agent_notice));
         }
+        if (sentTo === null && current.current === null) {
+          onStarted(id);
+        }
       },
       onError: (error: Error) => {
-        keepReply(sessionId, path, item, text);
-        setOutcome({ kind: 'refused', text: refusalText(error, item) });
+        keepReply(sessionId, path, item, sentTo, text);
+        setOutcome({ threadId: sentTo, kind: 'refused', text: refusalText(error, item) });
       },
     };
-    if (target === null) {
+    if (sentTo === null) {
       start.mutate({ path, target: { kind: item.kind, id: item.id }, body }, handlers);
     } else {
-      reply.mutate({ path, threadId: target, body }, handlers);
+      reply.mutate({ path, threadId: sentTo, body }, handlers);
     }
   };
 
@@ -138,7 +159,7 @@ export function CommentReply({
 
   return (
     <div className="flex shrink-0 flex-col gap-1 px-3 pt-1 pb-overlay-inset">
-      {outcome !== null && (
+      {outcome !== null && outcome.threadId === threadId && (
         <p
           role={outcome.kind === 'refused' ? 'alert' : 'status'}
           data-testid="board-comment-outcome"
@@ -156,8 +177,8 @@ export function CommentReply({
           <textarea
             ref={input}
             data-testid="board-comment-input"
-            aria-label={target === null ? 'New comment' : 'Reply'}
-            placeholder={target === null ? 'Start a thread…' : 'Reply…'}
+            aria-label={threadId === null ? 'New comment' : 'Reply'}
+            placeholder={threadId === null ? 'Start a thread…' : 'Reply…'}
             rows={2}
             value={text}
             readOnly={sending || gone}
@@ -168,7 +189,7 @@ export function CommentReply({
           {!gone && (
             <SendButton
               type="button"
-              aria-label={target === null ? 'Post comment' : 'Post reply'}
+              aria-label={threadId === null ? 'Post comment' : 'Post reply'}
               disabled={text.trim() === '' || sending}
               onClick={() => {
                 send();

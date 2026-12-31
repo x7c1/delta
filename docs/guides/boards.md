@@ -424,11 +424,12 @@ The drawer is always about what is selected. Clicking something else moves it
 there, and clicking empty space closes it with the selection. A click leaves the keys
 with the drawing, so Delete removes what you clicked; to write at once, click the
 badge or the thread icon in the toolbar instead, which puts the focus in the
-input. The badge is for the comments only: pointing at it hides the toolbar, and after a
+input, or on the first thread of a list. The badge is for the comments only: pointing at it hides the toolbar, and after a
 click on it the toolbar stays away until you click the item itself. A double-click on what is not selected yet does
 the same as a click; on what is selected, it opens the name to edit, or the
 note when you double-clicked that. What you have typed and
-not sent is kept for each item until you reload the page.
+not sent is kept until you reload the page: for each thread, and for a new
+thread on each item.
 
 When what the drawer is about leaves the board — the agent removes it, or you
 undo its addition — the drawer closes, unless you have typed something there
@@ -438,15 +439,26 @@ has no send button, and Ctrl+Enter sends nothing. Close it when you are done,
 as any other drawer: with its close button, Escape or a click on empty space; or
 click something else.
 
-The drawer names what it is about beside the thread icon and shows its threads,
-each comment oldest first and marked as yours or the agent's. The agent's
-comments are formatted from their Markdown, as its messages are in the
-conversation; yours are shown as you typed them. Opening a
-thread marks it read. Write in the input at the bottom: its send
+The drawer names what it is about beside the thread icon and shows either the
+list of the threads on it or one thread, open. On an item with no thread yet
+it shows the input that starts one; on an item with one thread, that thread;
+on an item with several, their list. Each row of the list shows the start of
+the thread's first comment, how many comments it has and when the last one
+was written, with a dot in the accent colour when it holds a reply from the
+agent you have not read; threads that await the agent's reply come first.
+Click a row to open its thread.
+
+An open thread shows its comments oldest first, each marked as yours or the
+agent's, and under them the input that replies in it. The agent's comments are
+formatted from their Markdown, as its messages are in the conversation; yours
+are shown as you typed them. Opening a thread marks it read; the list marks
+nothing read. When the item has more than one thread, **All threads** beside
+the name goes back to the list. **New thread**, in the list and in an open
+thread, shows the input that starts another thread on the item, and once its
+first comment is sent the drawer shows the new thread; on an item with one
+thread, **Back to the thread** goes from that input back to the thread. The input's send
 button or Ctrl+Enter (Cmd+Enter on a Mac) sends and Enter starts a new line,
-as in the composer.
-Where there is no thread yet, it starts one; otherwise it replies
-in the thread, and when there are several, **Reply here** chooses which.
+as in the composer; what you send always goes to the thread that is open.
 While your last comment awaits the agent's reply, a mark stands beside its
 time: a check once the agent was notified of it, or a clock when this page
 cannot tell, as after a reload; point at the mark to read what it says. When
@@ -476,7 +488,8 @@ why the agent was not notified. The agent's own comments are not announced.
 Each comment the agent writes on a board appears in the conversation as a link
 with the thread icon and the start of the comment, under the command that
 wrote it. Click it to open the board on what it is about, brought into view
-with its threads in the drawer, scrolled to that comment, which is marked in
+with the comment's thread open in the drawer, even when the item has several,
+scrolled to that comment, which is marked in
 the accent colour for about a second. If that is no longer on the
 board, only the board opens.
 

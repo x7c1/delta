@@ -206,6 +206,41 @@ export function recordBoardOps(server: SetupServer): BoardOp[][] {
   return posted;
 }
 
+/** A comment-thread request the pane made: its method, the route's tail, its body. */
+export interface ThreadRequest {
+  method: string;
+  route: string;
+  body: unknown;
+}
+
+/**
+ * The posts the pane makes to the board's threads through `server` (a start,
+ * a reply, a read), in order, as they are made. Call once, before the server
+ * listens; empty the array between tests.
+ */
+export function recordThreadRequests(server: SetupServer): ThreadRequest[] {
+  const requests: ThreadRequest[] = [];
+  server.events.on('request:start', ({ request }) => {
+    const { pathname } = new URL(request.url);
+    const at = pathname.indexOf('/board/threads');
+    if (at === -1 || request.method !== 'POST') {
+      return;
+    }
+    const route = pathname.slice(at + '/board/'.length);
+    void request
+      .clone()
+      .text()
+      .then((text) =>
+        requests.push({
+          method: request.method,
+          route,
+          body: text === '' ? null : JSON.parse(text),
+        }),
+      );
+  });
+  return requests;
+}
+
 /** The drawn node whose label is `label`. */
 export function node(label: string): HTMLElement {
   const found = screen

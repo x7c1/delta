@@ -133,69 +133,55 @@ function MarkIcon({ mark }: { mark: CommentMark }) {
 }
 
 /**
- * One thread in the comment drawer, its comments oldest first, read through
- * TanStack Query (and so refetched on `board_comments_changed`). Shown, it
- * marks itself read whenever it holds an agent's comment the person has not
- * read, so a reply that arrives while it is open counts as read too.
+ * The thread open in the comment drawer, its comments oldest first, read
+ * through TanStack Query (and so refetched on `board_comments_changed`). Shown,
+ * it marks itself read whenever its entry in the board's list (`entry`) says
+ * it holds an agent's comment the person has not read, so a reply that arrives
+ * while it is open counts as read too. A thread just started may not be in
+ * the list yet (`entry` is `undefined`): it holds the person's comment alone.
  *
  * While it awaits the agent's reply, its last comment is marked (see
  * `CommentView`): as told to the agent when `notified` names that comment.
- *
- * With `onChoose`, the thread is one of several on its item, and the
- * reply input writes in the `chosen` one: it says which, and choosing another
- * is a button in its header.
  */
 export function CommentThreadView({
   sessionId,
   path,
+  threadId,
   entry,
-  chosen,
   notified = null,
   reveal = null,
   onReveal,
-  onChoose,
 }: {
   sessionId: SessionId;
   path: string;
-  entry: SessionCommentThreadEntry;
-  chosen: boolean;
+  threadId: string;
+  /** The thread's entry in the board's list, once the list names it. */
+  entry: SessionCommentThreadEntry | undefined;
   /** The comment the agent was last told of from the drawer, if any. */
   notified?: Notified | null;
   /** What asked for one of its comments from outside the pane, or `null`. */
   reveal?: CommentReveal | null;
   /** Scrolls to the comment asked for. */
   onReveal?: (comment: HTMLElement) => void;
-  onChoose: (() => void) | null;
 }) {
   const client = useApiClient();
-  const thread = useSessionCommentThreadQuery(client, sessionId, path, entry.id);
+  const thread = useSessionCommentThreadQuery(client, sessionId, path, threadId);
   const { mutate: markRead } = useMarkSessionCommentThreadReadMutation(client, sessionId);
-  const { unread, id, comments } = entry;
+  const unread = entry?.unread ?? false;
+  const count = entry?.comments;
   useEffect(() => {
     if (unread) {
-      markRead({ path, threadId: id });
+      markRead({ path, threadId });
     }
-  }, [unread, comments, path, id, markRead]);
+  }, [unread, count, path, threadId, markRead]);
+  const awaiting = entry?.awaiting_reply ?? thread.data?.awaiting_reply ?? false;
 
   return (
     <section
       data-testid="board-comment-thread"
-      data-thread={entry.id}
-      data-chosen={(onChoose !== null && chosen) || undefined}
-      className={`flex flex-col gap-1 rounded-md p-1.5 ${onChoose !== null && chosen ? 'bg-surface-sunken' : ''}`}
+      data-thread={threadId}
+      className="flex flex-col gap-1 p-1.5"
     >
-      {onChoose !== null && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            aria-pressed={chosen}
-            onClick={onChoose}
-            className="rounded-sm px-1.5 py-0.5 text-caption text-fg-muted transition-colors hover:bg-surface-elevated-hover hover:text-fg aria-pressed:text-accent"
-          >
-            {chosen ? 'Replying here' : 'Reply here'}
-          </button>
-        </div>
-      )}
       {thread.isError ? (
         <p className="text-caption text-danger">{thread.error.message}</p>
       ) : thread.data === undefined ? (
@@ -209,7 +195,7 @@ export function CommentThreadView({
               reveal={reveal?.comment?.index === index ? reveal : null}
               onReveal={onReveal}
               mark={
-                entry.awaiting_reply && index === all.length - 1 && comment.author === 'person'
+                awaiting && index === all.length - 1 && comment.author === 'person'
                   ? notified?.index === index
                     ? { kind: 'notified', notice: notified.notice }
                     : { kind: 'awaiting' }
