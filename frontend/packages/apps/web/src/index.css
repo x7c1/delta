@@ -822,13 +822,17 @@ article[data-message-uuid] {
   background: rgb(var(--delta-color-surface-elevated));
   font-weight: normal;
 }
-/* Claude tends to bold the first column of every table with `**…**`; that
-   emphasis reads as noise in a dense grid. Neutralize bold *inside tables only*
-   — body-text emphasis is left untouched. */
+/* The header row is already set apart by its background, so bold in it is
+   neutralized to match its normal weight. */
 .markdown-body th strong,
-.markdown-body td strong,
-.markdown-body th b,
-.markdown-body td b {
+.markdown-body th b {
+  font-weight: normal;
+}
+/* Only a first column bold in every body row is de-bolded; which tables that
+   is, and why, is decided by `remarkMarkBoldFirstColumn`. A descendant
+   selector, since `.markdown-body strong` sets an absolute weight that a
+   nested strong would otherwise keep. */
+.markdown-body table.bold-first-column td:first-child strong {
   font-weight: normal;
 }
 
