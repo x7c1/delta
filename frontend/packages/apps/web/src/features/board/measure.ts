@@ -1,5 +1,6 @@
 import type { BoardNode } from '@delta/wire-gen';
 import type { Size } from './geometry';
+import { breakUnits } from './lineBreaks';
 
 /**
  * How a board node is sized: from its text as it renders in the pane's font,
@@ -80,9 +81,11 @@ export function createTextMeasurer(fontFamily: string): TextMeasurer {
 }
 
 /**
- * Break `text` into lines no wider than {@link MAX_TEXT_WIDTH}: at spaces
- * where it can, and inside a word only when the word alone is wider. A line
- * break in `text` counts as a space (see {@link wrapNote}).
+ * Break `text` into lines no wider than {@link MAX_TEXT_WIDTH}, at the break
+ * opportunities {@link breakUnits} finds. A space at a break is dropped, and
+ * none is added where a line breaks between Japanese characters. A unit (an
+ * English word, a URL) is broken by characters only when it alone is wider
+ * than a line. A line break in `text` counts as a space (see {@link wrapNote}).
  */
 export function wrapText(
   text: string,
@@ -91,8 +94,9 @@ export function wrapText(
 ): string[] {
   const lines: string[] = [];
   let line = '';
-  for (const word of text.split(/\s+/).filter((part) => part.length > 0)) {
-    const candidate = line === '' ? word : `${line} ${word}`;
+  for (const unit of breakUnits(text)) {
+    const candidate =
+      line === '' ? unit.text : `${line}${unit.spaceBefore ? ' ' : ''}${unit.text}`;
     if (measure(candidate, font) <= MAX_TEXT_WIDTH) {
       line = candidate;
       continue;
@@ -101,8 +105,8 @@ export function wrapText(
       lines.push(line);
     }
     line = '';
-    // A word wider than a line on its own is broken by characters.
-    for (const char of word) {
+    // A unit wider than a line on its own is broken by characters.
+    for (const char of unit.text) {
       if (line !== '' && measure(line + char, font) > MAX_TEXT_WIDTH) {
         lines.push(line);
         line = '';
