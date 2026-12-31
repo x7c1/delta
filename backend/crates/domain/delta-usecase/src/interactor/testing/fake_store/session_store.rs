@@ -602,6 +602,16 @@ impl CommentThreadStore for FakeStore {
     ) -> Result<bool> {
         self.mark_comment_thread_read(board_id, thread_id).await
     }
+
+    async fn set_comment_thread_resolved(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+        resolved: bool,
+    ) -> Result<bool> {
+        self.set_comment_thread_resolved(board_id, thread_id, resolved)
+            .await
+    }
 }
 
 #[async_trait]

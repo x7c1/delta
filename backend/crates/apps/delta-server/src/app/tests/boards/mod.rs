@@ -8,6 +8,7 @@
 mod browser;
 mod browser_changes;
 mod browser_comments;
+mod browser_resolution;
 mod changes;
 mod cli;
 mod cli_comments;

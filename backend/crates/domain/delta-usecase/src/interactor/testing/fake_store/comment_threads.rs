@@ -24,10 +24,14 @@ pub(crate) struct FakeCommentThread {
 
 impl FakeCommentThread {
     /// Note the comment numbered `seq`, by `author`, as the thread's newest.
+    /// An agent's comment reopens the thread.
     fn wrote(&mut self, seq: i64, author: CommentAuthor) {
         self.last_seq = seq;
         match author {
-            CommentAuthor::Agent => self.last_agent_seq = seq,
+            CommentAuthor::Agent => {
+                self.last_agent_seq = seq;
+                self.thread.resolved = false;
+            }
             CommentAuthor::Person => self.person_read_seq = seq,
         }
     }
@@ -66,6 +70,7 @@ impl FakeStore {
                 target: target.clone(),
                 started_at: FAKE_CREATED_AT.to_owned(),
                 comments: vec![stored(first)],
+                resolved: false,
             },
             last_seq: 0,
             last_agent_seq: 0,
@@ -121,6 +126,7 @@ impl FakeStore {
                     last_author: last.author,
                     last_written_at: last.written_at.clone(),
                     unread_by_person: row.last_agent_seq > row.person_read_seq,
+                    resolved: thread.resolved,
                 }
             })
             .collect())
@@ -152,6 +158,24 @@ impl FakeStore {
             return Ok(false);
         };
         row.person_read_seq = row.last_seq;
+        Ok(true)
+    }
+
+    pub(super) async fn set_comment_thread_resolved(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+        resolved: bool,
+    ) -> Result<bool> {
+        let mut g = self.inner.lock().unwrap();
+        let Some(row) = g
+            .comment_threads
+            .iter_mut()
+            .find(|row| &row.board_id == board_id && &row.thread.id == thread_id)
+        else {
+            return Ok(false);
+        };
+        row.thread.resolved = resolved;
         Ok(true)
     }
 }

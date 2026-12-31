@@ -297,6 +297,14 @@ export interface SessionCommentThreadRef {
   threadId: string;
 }
 
+/** One thread of one of a session's boards, to be resolved or reopened. */
+export interface ResolveSessionCommentThread {
+  path: string;
+  threadId: string;
+  /** `true` to resolve it, `false` to reopen it. */
+  resolved: boolean;
+}
+
 /**
  * Put the thread a person's comment was answered with into its cached query
  * (as reading the thread answers it, without whether the agent was told),
@@ -309,12 +317,13 @@ function holdAnsweredThread(
   path: string,
   answer: SessionCommentThread,
 ): void {
-  const { id, target, started_at, awaiting_reply, comments } = answer;
+  const { id, target, started_at, awaiting_reply, resolved, comments } = answer;
   queryClient.setQueryData<CommentThread>(queryKeys.sessionBoardThread(sessionId, path, id), {
     id,
     target,
     started_at,
     awaiting_reply,
+    resolved,
     comments,
   });
   void queryClient.invalidateQueries({
@@ -416,4 +425,56 @@ export function useMarkSessionCommentThreadReadMutation(
 ): UseMutationResult<void, Error, SessionCommentThreadRef> {
   const queryClient = useQueryClient();
   return useMutation(markSessionCommentThreadReadOptions(client, queryClient, sessionId));
+}
+
+/**
+ * The mutation behind {@link useResolveSessionCommentThreadMutation}, apart
+ * from the hook so it can run without React. On success the answered thread
+ * is put into its cached query, and its entry in the board's cached thread
+ * list takes its new state at once, before the list is fetched again: a pane
+ * moves the thread in or out of its resolved threads without waiting.
+ */
+export function resolveSessionCommentThreadOptions(
+  client: ApiClient,
+  queryClient: QueryClient,
+  sessionId: SessionId,
+): UseMutationOptions<CommentThread, Error, ResolveSessionCommentThread> {
+  return {
+    mutationFn: ({ path, threadId, resolved }) =>
+      resolved
+        ? client.resolveSessionCommentThread(sessionId, path, threadId)
+        : client.reopenSessionCommentThread(sessionId, path, threadId),
+    onSuccess: async (thread, { path }) => {
+      queryClient.setQueryData<CommentThread>(
+        queryKeys.sessionBoardThread(sessionId, path, thread.id),
+        thread,
+      );
+      const listKey = queryKeys.sessionBoardThreads(sessionId, path);
+      queryClient.setQueryData<SessionCommentThreadsResponse>(listKey, (held) =>
+        held === undefined
+          ? held
+          : {
+              threads: held.threads.map((entry) =>
+                entry.id === thread.id
+                  ? { ...entry, resolved: thread.resolved, awaiting_reply: thread.awaiting_reply }
+                  : entry,
+              ),
+            },
+      );
+      await queryClient.invalidateQueries({ queryKey: listKey, exact: true });
+    },
+  };
+}
+
+/**
+ * Resolve a thread of one of a session's boards for the person, or reopen it
+ * (`POST /api/sessions/{id}/board/threads/{thread_id}/resolve?path=` or
+ * `…/reopen?path=`).
+ */
+export function useResolveSessionCommentThreadMutation(
+  client: ApiClient,
+  sessionId: SessionId,
+): UseMutationResult<CommentThread, Error, ResolveSessionCommentThread> {
+  const queryClient = useQueryClient();
+  return useMutation(resolveSessionCommentThreadOptions(client, queryClient, sessionId));
 }

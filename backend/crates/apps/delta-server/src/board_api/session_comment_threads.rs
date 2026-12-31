@@ -4,10 +4,11 @@
 //! Each runs what the agent's `/board/board/threads…` runs
 //! ([`CommentThreads`]), finding the session by the id in the path, behind
 //! the per-run bearer token, rather than by a board token, and writing as
-//! `person` with that session recorded. Every write — a comment, or marking
-//! a thread read — is announced as `board_comments_changed`, and every
-//! comment is also told to the session's agent ([`tell_the_agent`]), which
-//! the answer reports.
+//! `person` with that session recorded. Resolving and reopening a thread
+//! are the person's alone, and have no route under `/board/`. Every write —
+//! a comment, marking a thread read, resolving or reopening one — is
+//! announced as `board_comments_changed`, and every comment is also told to
+//! the session's agent ([`tell_the_agent`]), which the answer reports.
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -73,7 +74,8 @@ pub(crate) async fn get_session_comment_thread(
 
 /// `POST /api/sessions/{id}/board/threads/{thread_id}/comments?path=…` — add
 /// a person's reply to the end of the thread, as the agent's reply is added,
-/// and tell the session's agent of it.
+/// and tell the session's agent of it. `409` (`thread_resolved`) when the
+/// thread is resolved.
 pub(crate) async fn reply_to_session_comment_thread(
     State(state): State<AppState>,
     Path((id, thread_id)): Path<(String, String)>,
@@ -99,6 +101,37 @@ pub(crate) async fn mark_session_comment_thread_read(
     let threads = CommentThreads::for_person(&state, SessionId::from(id)).await?;
     threads.mark_read(&state, &query.path, thread_id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/sessions/{id}/board/threads/{thread_id}/resolve?path=…` —
+/// resolve the thread for the person, answering it. `404` as reading the
+/// thread is.
+pub(crate) async fn resolve_session_comment_thread(
+    State(state): State<AppState>,
+    Path((id, thread_id)): Path<(String, String)>,
+    Query(query): Query<BoardQuery>,
+) -> Result<Json<WireCommentThread>, BoardApiError> {
+    let threads = CommentThreads::for_person(&state, SessionId::from(id)).await?;
+    Ok(Json(
+        threads
+            .set_resolved(&state, &query.path, thread_id, true)
+            .await?,
+    ))
+}
+
+/// `POST /api/sessions/{id}/board/threads/{thread_id}/reopen?path=…` —
+/// reopen a resolved thread, answering it. `404` as reading the thread is.
+pub(crate) async fn reopen_session_comment_thread(
+    State(state): State<AppState>,
+    Path((id, thread_id)): Path<(String, String)>,
+    Query(query): Query<BoardQuery>,
+) -> Result<Json<WireCommentThread>, BoardApiError> {
+    let threads = CommentThreads::for_person(&state, SessionId::from(id)).await?;
+    Ok(Json(
+        threads
+            .set_resolved(&state, &query.path, thread_id, false)
+            .await?,
+    ))
 }
 
 /// `thread`, just written to by the person on the board at `path`, answered

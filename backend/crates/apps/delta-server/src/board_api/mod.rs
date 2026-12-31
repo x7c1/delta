@@ -45,8 +45,10 @@
 //! board with a person (`/board/board/threads…`, and the browser's
 //! `/api/sessions/{id}/board/threads…`): kept in the store by the board's
 //! id, and shown only while their target is on the board as read now.
-//! Every comment written, and every thread the person marks read, is
-//! announced on `/ws` as `board_comments_changed`.
+//! Only the person resolves a thread, which leaves it out of the agent's
+//! listing until it is reopened (by the person, or by the agent's reply).
+//! Every comment written, and every thread the person marks read, resolves
+//! or reopens, is announced on `/ws` as `board_comments_changed`.
 //!
 //! Filesystem work runs on the blocking pool. Failures are rendered by
 //! [`BoardApiError`], in the server's error shape with board-specific details.
@@ -96,7 +98,8 @@ pub(crate) use reply_to_comment_thread::reply_to_comment_thread;
 mod session_comment_threads;
 pub(crate) use session_comment_threads::{
     get_session_comment_thread, list_session_comment_threads, mark_session_comment_thread_read,
-    reply_to_session_comment_thread, start_session_comment_thread,
+    reopen_session_comment_thread, reply_to_session_comment_thread, resolve_session_comment_thread,
+    start_session_comment_thread,
 };
 mod seen_boards;
 mod session_root;

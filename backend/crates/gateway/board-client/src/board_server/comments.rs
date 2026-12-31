@@ -16,9 +16,17 @@ fn thread_endpoint(template: &str, thread: &str) -> String {
 }
 
 impl BoardServer {
-    /// `GET /board/board/threads?path=`.
-    pub fn threads(&self, path: &str) -> Result<WireCommentThreadsResponse, BoardCliError> {
-        self.call("GET", &with_path(ListCommentThreads::PATH, path), None)
+    /// `GET /board/board/threads?path=`, with `&all=true` when `all`.
+    pub fn threads(
+        &self,
+        path: &str,
+        all: bool,
+    ) -> Result<WireCommentThreadsResponse, BoardCliError> {
+        let mut target = with_path(ListCommentThreads::PATH, path);
+        if all {
+            target.push_str("&all=true");
+        }
+        self.call("GET", &target, None)
     }
 
     /// `POST /board/board/threads?path=`.

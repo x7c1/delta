@@ -60,7 +60,9 @@ fn target_of(kind: &str, id: String) -> Option<CommentTarget> {
 
 /// Write `comment` at the end of the thread `thread_id`. A person's comment
 /// also marks the thread read by them up to it: what they wrote they have
-/// read, and they wrote it after reading what came before.
+/// read, and they wrote it after reading what came before. An agent's
+/// comment reopens the thread if it is resolved, so that its answer is not
+/// left where the person does not look.
 fn insert_comment(
     tx: &Transaction<'_>,
     thread_id: &CommentThreadId,
@@ -78,11 +80,19 @@ fn insert_comment(
             written_at
         ],
     )?;
-    if comment.author == CommentAuthor::Person {
-        tx.execute(
-            "UPDATE board_thread SET person_read_seq = ?2 WHERE id = ?1",
-            params![thread_id.as_str(), tx.last_insert_rowid()],
-        )?;
+    match comment.author {
+        CommentAuthor::Person => {
+            tx.execute(
+                "UPDATE board_thread SET person_read_seq = ?2 WHERE id = ?1",
+                params![thread_id.as_str(), tx.last_insert_rowid()],
+            )?;
+        }
+        CommentAuthor::Agent => {
+            tx.execute(
+                "UPDATE board_thread SET resolved_at = NULL WHERE id = ?1",
+                params![thread_id.as_str()],
+            )?;
+        }
     }
     Ok(())
 }
@@ -158,7 +168,8 @@ impl SqliteStore {
                         last.author, last.written_at,
                         EXISTS (SELECT 1 FROM board_comment c
                                 WHERE c.thread_id = t.id AND c.author = 'agent'
-                                  AND c.seq > COALESCE(t.person_read_seq, 0))
+                                  AND c.seq > COALESCE(t.person_read_seq, 0)),
+                        t.resolved_at IS NOT NULL
                  FROM board_thread t
                  JOIN board_comment last
                    ON last.seq = (SELECT MAX(seq) FROM board_comment c WHERE c.thread_id = t.id)
@@ -177,14 +188,24 @@ impl SqliteStore {
                     row.get::<_, String>(5)?,
                     row.get::<_, String>(6)?,
                     row.get::<_, bool>(7)?,
+                    row.get::<_, bool>(8)?,
                 ))
             })
             .map_err(Error::from)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(Error::from)?;
         let mut threads = Vec::with_capacity(rows.len());
-        for (id, kind, target_id, started_at, comments, last_author, last_written_at, unread) in
-            rows
+        for (
+            id,
+            kind,
+            target_id,
+            started_at,
+            comments,
+            last_author,
+            last_written_at,
+            unread,
+            resolved,
+        ) in rows
         {
             let Some(target) = target_of(&kind, target_id) else {
                 continue;
@@ -197,6 +218,7 @@ impl SqliteStore {
                 last_author: author_of(&last_author)?,
                 last_written_at,
                 unread_by_person: unread,
+                resolved,
             });
         }
         Ok(threads)
@@ -210,7 +232,8 @@ impl SqliteStore {
         let conn = self.conn.lock().await;
         let thread = conn
             .query_row(
-                "SELECT target_kind, target_id, started_at FROM board_thread
+                "SELECT target_kind, target_id, started_at, resolved_at IS NOT NULL
+                 FROM board_thread
                  WHERE id = ?1 AND board_id = ?2",
                 params![thread_id.as_str(), board_id.as_str()],
                 |row| {
@@ -218,12 +241,13 @@ impl SqliteStore {
                         row.get::<_, String>(0)?,
                         row.get::<_, String>(1)?,
                         row.get::<_, String>(2)?,
+                        row.get::<_, bool>(3)?,
                     ))
                 },
             )
             .optional()
             .map_err(Error::from)?;
-        let Some((kind, target_id, started_at)) = thread else {
+        let Some((kind, target_id, started_at, resolved)) = thread else {
             return Ok(None);
         };
         let Some(target) = target_of(&kind, target_id) else {
@@ -261,6 +285,7 @@ impl SqliteStore {
             target,
             started_at,
             comments,
+            resolved,
         }))
     }
 
@@ -277,6 +302,27 @@ impl SqliteStore {
                    (SELECT MAX(seq) FROM board_comment c WHERE c.thread_id = board_thread.id)
                  WHERE id = ?1 AND board_id = ?2",
                 params![thread_id.as_str(), board_id.as_str()],
+            )
+            .map_err(Error::from)?;
+        Ok(updated > 0)
+    }
+
+    pub(super) async fn set_comment_thread_resolved(
+        &self,
+        board_id: &BoardId,
+        thread_id: &CommentThreadId,
+        resolved: bool,
+    ) -> std::result::Result<bool, delta_usecase::Error> {
+        // Resolving again keeps the time it was first resolved.
+        let resolved_at = resolved.then(now_iso8601);
+        let conn = self.conn.lock().await;
+        let updated = conn
+            .execute(
+                "UPDATE board_thread
+                 SET resolved_at = CASE WHEN ?3 IS NULL THEN NULL
+                                        ELSE COALESCE(resolved_at, ?3) END
+                 WHERE id = ?1 AND board_id = ?2",
+                params![thread_id.as_str(), board_id.as_str(), resolved_at],
             )
             .map_err(Error::from)?;
         Ok(updated > 0)

@@ -770,6 +770,7 @@ describe('BoardPane comments', () => {
           },
           started_at: AT,
           awaiting_reply: true,
+          resolved: false,
           comments: [
             { author: 'person', written_at: AT, body: 'Is this arrow right?' },
             { author: 'person', written_at: AT, body },

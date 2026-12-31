@@ -101,7 +101,7 @@ delta-board list
 delta-board create <board> --title <text>
 delta-board show <board> [<node-id>]
 delta-board changes <board> [--all]
-delta-board comments <board>
+delta-board comments <board> [--all]
 delta-board comment <board> <node-edge-lane-or-group-id> --body <text> [--node | --edge | --lane | --group]
 delta-board thread <board> <thread-id> [--all]
 delta-board reply <board> <thread-id> --body <text>
@@ -350,11 +350,15 @@ comment 1: Sync or async?
   ` "<label>"` when it has one), how many comments it has and who wrote last
   (`person` or `you`) and when. Threads awaiting the agent's reply — the
   user wrote last — come first and end with `, awaiting your reply`. A thread
-  whose target is no longer on the board is not listed. With none it
-  prints `no comment threads on this board`.
+  whose target is no longer on the board is not listed, and neither is one the
+  user resolved in the board pane ([Commenting on the
+  board](boards.md#commenting-on-the-board)); `--all` lists those too, each
+  ending with `, resolved by the user`. A resolved thread awaits no reply.
+  With none it prints `no comment threads on this board`.
 - `thread` prints the thread's id and target, then each comment, oldest
   first: who wrote it and when, then its text indented, line by line; then
-  `awaiting your reply` when the user wrote last. It starts at the last
+  `awaiting your reply` when the user wrote last, or `resolved by the user`
+  when the user resolved it. It starts at the last
   comment the agent wrote in this session, which it had read the older ones
   to write, so a long thread is not read again for each reply. A line such as
   `6 earlier comments not shown; add --all to read from the start` follows the
@@ -366,7 +370,9 @@ comment 1: Sync or async?
   `--node`, `--edge`, `--lane` or `--group` says which, and is needed when more
   than one has it. An id the board does not have is refused by the server
   (`no node has id …`).
-- `reply` adds a comment to the end of a thread.
+- `reply` adds a comment to the end of a thread. A reply in a thread the
+  user resolved reopens it. Otherwise only the user resolves and reopens a
+  thread, from the board pane ([why](api/boards.md#comment-threads)).
 - Both `comment` and `reply` print the thread, then the board's path from the
   session's working directory, and the comment's place in the thread, counted
   from 1, with its start on one line. The

@@ -9,6 +9,7 @@ import { ApiClient } from './http';
 import {
   markSessionCommentThreadReadOptions,
   replyToSessionCommentThreadOptions,
+  resolveSessionCommentThreadOptions,
   startSessionCommentThreadOptions,
 } from './board-queries';
 import { queryKeys } from './query-keys';
@@ -18,6 +19,7 @@ const THREAD: CommentThread = {
   target: { kind: 'node', node: { id: 'api', label: 'API' } },
   started_at: '2026-12-20T00:00:00Z',
   awaiting_reply: true,
+  resolved: false,
   comments: [{ author: 'person', written_at: '2026-12-20T00:00:00Z', body: 'Why?' }],
 };
 
@@ -32,6 +34,7 @@ const LISTING: SessionCommentThreadsResponse = {
       last_author: 'agent',
       last_written_at: '2026-12-20T00:00:00Z',
       awaiting_reply: false,
+      resolved: false,
       unread: true,
     },
   ],
@@ -107,6 +110,25 @@ describe('ApiClient board comments', () => {
     expect(url).toBe(`${BASE}/t-1/read${QUERY}`);
     expect(init.method).toBe('POST');
   });
+
+  it('resolves a thread and reopens it', async () => {
+    const { client, fetchFn } = clientAnswering(jsonResponse({ ...THREAD, resolved: true }));
+
+    const resolved = await client.resolveSessionCommentThread(
+      'sess 1',
+      'docs/a b.board.json',
+      't-1',
+    );
+    expect(resolved.resolved).toBe(true);
+    fetchFn.mockResolvedValue(jsonResponse(THREAD));
+    await client.reopenSessionCommentThread('sess 1', 'docs/a b.board.json', 't-1');
+
+    const urls = fetchFn.mock.calls.map(([url, init]) => [url, (init as RequestInit).method]);
+    expect(urls).toEqual([
+      [`${BASE}/t-1/resolve${QUERY}`, 'POST'],
+      [`${BASE}/t-1/reopen${QUERY}`, 'POST'],
+    ]);
+  });
 });
 
 describe('writing a session’s board comments', () => {
@@ -161,6 +183,23 @@ describe('writing a session’s board comments', () => {
 
     await mutation.mutate({ path: PATH, threadId: 't-1' });
 
+    expect(isInvalidated(queryClient, threadsKey)).toBe(true);
+  });
+
+  it('holds a resolved thread, marks its entry resolved at once and the list stale', async () => {
+    const resolved: CommentThread = { ...THREAD, awaiting_reply: false, resolved: true };
+    const { client } = clientAnswering(jsonResponse(resolved));
+    const queryClient = seeded();
+    const mutation = new MutationObserver(
+      queryClient,
+      resolveSessionCommentThreadOptions(client, queryClient, 'sess-1'),
+    );
+
+    await mutation.mutate({ path: PATH, threadId: 't-1', resolved: true });
+
+    expect(queryClient.getQueryData(threadKey)).toEqual(resolved);
+    const listing = queryClient.getQueryData<SessionCommentThreadsResponse>(threadsKey);
+    expect(listing?.threads[0]).toMatchObject({ id: 't-1', resolved: true });
     expect(isInvalidated(queryClient, threadsKey)).toBe(true);
   });
 });

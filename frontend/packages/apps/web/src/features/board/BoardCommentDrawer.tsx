@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useResolveSessionCommentThreadMutation } from '@delta/api-client';
 import type { SessionId } from '@delta/model';
 import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
 import { CrossIcon } from '@delta/ui-kit';
+import { useApiClient } from '../../data/apiContext';
 import { ResizeHandle } from '../workspace/ResizeHandle';
 import { ThreadIcon } from './BoardIcons';
 import { CommentReply } from './CommentReply';
-import { CommentThreadList } from './CommentThreadList';
+import { CommentThreadList, ShowResolvedButton } from './CommentThreadList';
 import { CommentThreadView, type Notified } from './CommentThreadView';
 import { isAbout, itemKey, itemName } from './comments';
 import { KIND_NAMES, type BoardItem } from './items';
@@ -38,6 +40,13 @@ export const MIN_DRAWING_HEIGHT = 96;
  * - "New thread", in the list and in an open thread, shows the input that
  *   starts another thread on the item; once its first comment is sent, the
  *   drawer opens the new thread.
+ * - An open thread offers "Resolve", which hides it without deleting it: the
+ *   drawer then shows what it shows first without it. The threads the person
+ *   resolved count toward none of the above — not the list, not whether the
+ *   drawer opens the only thread — and the list ends in "Show N resolved",
+ *   which lists them; with every thread on the item resolved, the input that
+ *   starts one shows it instead. A resolved thread, open, offers "Reopen" in
+ *   place of its reply input.
  *
  * Only the open thread is marked read. A comment asked for from outside
  * (`reveal`) opens its thread, and is scrolled to and marked for a moment once
@@ -84,18 +93,31 @@ export function BoardCommentDrawer({
   height: number | null;
   onResize: (height: number | null) => void;
 }) {
-  const about = threads.filter((entry) => isAbout(entry, item));
+  const onItem = threads.filter((entry) => isAbout(entry, item));
+  const about = onItem.filter((entry) => !entry.resolved);
+  const resolved = onItem.filter((entry) => entry.resolved);
   // The comment each thread last told the agent of from here, by thread id.
   const [notified, setNotified] = useState<ReadonlyMap<string, Notified>>(new Map());
   const key = itemKey(item);
-  const { shown, openThread, showList, startNew, onStarted, ask } = useDrawerView(
+  const { shown, openThread, showList, startNew, onStarted, startOver, ask } = useDrawerView(
     key,
     about,
+    resolved,
     gone ? keptReplyPlaces(sessionId, path, item) : null,
     reveal,
     focus,
   );
   const threadId = shown.kind === 'thread' ? shown.id : null;
+  const openResolved = threadId !== null && resolved.some((entry) => entry.id === threadId);
+  const resolution = useResolveSessionCommentThreadMutation(useApiClient(), sessionId);
+  const setResolved = (id: string, to: boolean) =>
+    resolution.mutate(
+      { path, threadId: id, resolved: to },
+      // Resolved, it is put away; reopened, it stays open, to be replied in.
+      { onSuccess: () => (to ? startOver() : openThread(id)) },
+    );
+  const resolutionError =
+    resolution.isError && resolution.variables.threadId === threadId ? resolution.error : null;
   // The name it last had on the board, for once it is gone.
   const named = itemName(board, item);
   const [lastName, setLastName] = useState<{ key: string; name: string } | null>(null);
@@ -109,15 +131,17 @@ export function BoardCommentDrawer({
   useLayoutEffect(() => {
     follow(viewed !== 'list');
   }, [follow, viewed]);
+  const total = about.length + resolved.length;
   const back: { label: string; go: () => void } | null =
     shown.kind === 'list'
       ? null
-      : about.length > 1
-        ? { label: 'All threads', go: showList }
+      : total > 1 && (about.length > 0 || openResolved)
+        ? { label: 'All threads', go: () => showList(openResolved) }
         : shown.kind === 'new' && about.length === 1
           ? { label: 'Back to the thread', go: () => openThread(about[0].id) }
           : null;
   const offersNew = shown.kind !== 'new' && !gone;
+  const offersResolve = !openResolved && !gone;
 
   const drawer = useRef<HTMLElement>(null);
   const resizeTo = useCallback(
@@ -174,6 +198,11 @@ export function BoardCommentDrawer({
             <span aria-hidden>‹</span> {back.label}
           </NavButton>
         )}
+        {offersResolve && threadId !== null && (
+          <NavButton onClick={() => setResolved(threadId, true)} disabled={resolution.isPending}>
+            Resolve
+          </NavButton>
+        )}
         {offersNew && <NavButton onClick={startNew}>New thread</NavButton>}
         <button
           type="button"
@@ -198,8 +227,11 @@ export function BoardCommentDrawer({
               sessionId={sessionId}
               path={path}
               threads={about}
+              resolved={resolved}
+              showResolved={shown.resolved}
               focus={ask}
               onOpen={openThread}
+              onShowResolved={showList}
             />
           ) : shown.kind === 'thread' ? (
             <CommentThreadView
@@ -207,15 +239,24 @@ export function BoardCommentDrawer({
               sessionId={sessionId}
               path={path}
               threadId={shown.id}
-              entry={about.find((entry) => entry.id === shown.id)}
+              entry={onItem.find((entry) => entry.id === shown.id)}
               reveal={shown.reveal}
               onReveal={scrollTo}
               notified={notified.get(shown.id) ?? null}
             />
           ) : (
-            <p className="px-1.5 text-caption text-fg-subtle">
-              {about.length === 0 ? 'No comments yet.' : 'A new thread.'}
-            </p>
+            <>
+              <p className="px-1.5 text-caption text-fg-subtle">
+                {about.length > 0
+                  ? 'A new thread.'
+                  : resolved.length > 0
+                    ? 'Every thread here is resolved.'
+                    : 'No comments yet.'}
+              </p>
+              {about.length === 0 && resolved.length > 0 && (
+                <ShowResolvedButton count={resolved.length} onClick={() => showList(true)} />
+              )}
+            </>
           )}
         </div>
       </div>
@@ -229,35 +270,98 @@ export function BoardCommentDrawer({
           cannot be sent. Copy the text to keep it.
         </p>
       )}
-      {shown.kind !== 'list' && (
-        <CommentReply
-          key={key}
-          sessionId={sessionId}
-          path={path}
-          item={item}
-          gone={gone}
-          threadId={threadId}
+      {resolutionError !== null && (
+        <p role="alert" className="shrink-0 px-3 pt-1 text-caption text-danger">
+          {resolutionError.message}
+        </p>
+      )}
+      {openResolved && threadId !== null && !gone ? (
+        <ReopenBar
           focus={ask}
-          onStarted={onStarted}
-          onNotified={(thread, index, notice) =>
-            setNotified((map) => new Map(map).set(thread, { index, notice }))
-          }
-          onEscape={onClose}
+          disabled={resolution.isPending}
+          onReopen={() => setResolved(threadId, false)}
         />
+      ) : (
+        shown.kind !== 'list' && (
+          <CommentReply
+            key={key}
+            sessionId={sessionId}
+            path={path}
+            item={item}
+            gone={gone}
+            threadId={threadId}
+            focus={ask}
+            onStarted={onStarted}
+            onNotified={(thread, index, notice) =>
+              setNotified((map) => new Map(map).set(thread, { index, notice }))
+            }
+            onEscape={onClose}
+          />
+        )
       )}
     </section>
   );
 }
 
-function NavButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+function NavButton({
+  onClick,
+  disabled = false,
+  children,
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="shrink-0 rounded-sm px-1.5 py-0.5 text-caption text-fg-muted transition-colors hover:bg-surface-elevated-hover hover:text-fg"
+      disabled={disabled}
+      className="shrink-0 rounded-sm px-1.5 py-0.5 text-caption text-fg-muted transition-colors hover:bg-surface-elevated-hover hover:text-fg disabled:opacity-50"
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * What stands in place of the reply input under a resolved thread: it takes
+ * no reply until it is reopened. Each new `focus` object puts the focus on
+ * "Reopen".
+ */
+function ReopenBar({
+  focus,
+  disabled,
+  onReopen,
+}: {
+  focus: object | null;
+  disabled: boolean;
+  onReopen: () => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focus !== null) {
+      button.current?.focus();
+    }
+  }, [focus]);
+  return (
+    <div
+      data-testid="board-comment-resolved"
+      className="flex shrink-0 items-center gap-2 px-3 pt-1 pb-overlay-inset"
+    >
+      <p className="min-w-0 flex-1 text-caption text-fg-subtle">
+        Resolved. Reopen it to reply.
+      </p>
+      <button
+        ref={button}
+        type="button"
+        onClick={onReopen}
+        disabled={disabled}
+        className="shrink-0 rounded-md border border-border-strong px-2.5 py-1 text-caption text-fg transition-colors hover:bg-surface-elevated-hover disabled:opacity-50"
+      >
+        Reopen
+      </button>
+    </div>
   );
 }
 
@@ -267,7 +371,9 @@ function NavButton({ onClick, children }: { onClick: () => void; children: React
  * it), or the input that starts a new thread.
  */
 type DrawerView =
-  { kind: 'list' } | { kind: 'new' } | { kind: 'thread'; id: string; reveal: CommentReveal | null };
+  | { kind: 'list'; resolved: boolean }
+  | { kind: 'new' }
+  | { kind: 'thread'; id: string; reveal: CommentReveal | null };
 
 /** A view the person or a request chose, for the item `key`. */
 interface Chosen {
@@ -282,12 +388,14 @@ function viewName(view: DrawerView): string {
   return view.kind === 'thread' ? `thread\u0000${view.id}` : view.kind;
 }
 
-/** What the drawer shows first on an item with `about` threads. */
+/** What the drawer shows first on an item with `about` threads not resolved. */
 function firstView(about: readonly SessionCommentThreadEntry[]): DrawerView {
   if (about.length === 0) {
     return { kind: 'new' };
   }
-  return about.length === 1 ? { kind: 'thread', id: about[0].id, reveal: null } : { kind: 'list' };
+  return about.length === 1
+    ? { kind: 'thread', id: about[0].id, reveal: null }
+    : { kind: 'list', resolved: false };
 }
 
 /**
@@ -311,8 +419,11 @@ function goneView(last: DrawerView | null, kept: readonly (string | null)[]): Dr
 /**
  * Which view the drawer on the item `key` shows, and the ways to move between
  * them. A view chosen stays while it still makes sense: a thread while the
- * item has it (or it was just started here), the list while there are two or
- * more threads; otherwise the drawer shows what it shows first. Once the item
+ * item has it, resolved or not (or it was just started here), the list while
+ * there are two or more threads and one is not resolved, or while it shows
+ * the resolved ones and there are some; otherwise the drawer shows what it
+ * shows first, from the threads not resolved (`about`), and `startOver`
+ * goes back to that. Once the item
  * is gone (`kept` names where text is typed and not sent on it, see
  * `keptReplyPlaces`), it keeps the thread or the new thread it showed last
  * while text is typed there, and otherwise shows one where text is, so that
@@ -325,6 +436,7 @@ function goneView(last: DrawerView | null, kept: readonly (string | null)[]): Dr
 function useDrawerView(
   key: string,
   about: readonly SessionCommentThreadEntry[],
+  resolved: readonly SessionCommentThreadEntry[],
   kept: readonly (string | null)[] | null,
   reveal: CommentReveal | null,
   focus: object | null,
@@ -353,9 +465,13 @@ function useDrawerView(
   const holds =
     view !== null &&
     (view.kind === 'new' ||
-      (view.kind === 'list' && about.length > 1) ||
+      (view.kind === 'list' &&
+        (about.length > 1 ||
+          (resolved.length > 0 && (about.length > 0 || view.resolved)))) ||
       (view.kind === 'thread' &&
-        (chosen?.started === true || about.some((entry) => entry.id === view.id))));
+        (chosen?.started === true ||
+          about.some((entry) => entry.id === view.id) ||
+          resolved.some((entry) => entry.id === view.id))));
   const now = holds ? view : firstView(about);
   // What was shown while the item was on the board: once it is gone, its
   // threads are no longer listed, and the drawer stays where the text was typed.
@@ -382,7 +498,10 @@ function useDrawerView(
     (id: string) => move({ kind: 'thread', id, reveal: null }),
     [move],
   );
-  const showList = useCallback(() => move({ kind: 'list' }), [move]);
+  const showList = useCallback(
+    (showResolved = false) => move({ kind: 'list', resolved: showResolved }),
+    [move],
+  );
   const startNew = useCallback(() => move({ kind: 'new' }), [move]);
   const onStarted = useCallback(
     (id: string) =>
@@ -393,7 +512,11 @@ function useDrawerView(
       }),
     [key],
   );
-  return { shown, openThread, showList, startNew, onStarted, ask };
+  const startOver = useCallback(() => {
+    setChosen(null);
+    setAsk({});
+  }, []);
+  return { shown, openThread, showList, startNew, onStarted, startOver, ask };
 }
 
 /** How near the bottom the threads may be scrolled and still follow it, px. */

@@ -34,9 +34,11 @@ pub(crate) enum Command {
         board: String,
         all: bool,
     },
-    /// `comments`: the comment threads of the board.
+    /// `comments`: the comment threads of the board the user has not
+    /// resolved, and with `all` the resolved ones too.
     Comments {
         board: String,
+        all: bool,
     },
     /// `comment`: start a thread on the node, edge, lane or group `target`, of
     /// the kind given, or of the kind the board has with that id when `kind`

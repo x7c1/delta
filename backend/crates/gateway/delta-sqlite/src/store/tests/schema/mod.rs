@@ -17,6 +17,7 @@
 //! ladder still carries, in the submodules grouped by what they check.
 
 mod board_seen_seeding;
+mod board_thread_resolution;
 mod downgrade;
 mod later_step;
 mod launch_option_registry;

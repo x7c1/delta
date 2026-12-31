@@ -59,8 +59,9 @@ or absolute, inside the session's working directory.
   `[group <group-id>]`.
 - `delta-board changes <board> [--all]` — print what the user changed on the
   board since you last ran it; `--all` adds your own changes.
-- `delta-board comments <board>` — list the comment threads on the board's
-  nodes, edges, lanes and groups, those awaiting your reply first.
+- `delta-board comments <board> [--all]` — list the comment threads on the
+  board's nodes, edges, lanes and groups, those awaiting your reply first;
+  `--all` adds the threads the user resolved.
 - `delta-board comment <board> <node-edge-lane-or-group-id> --body <text> [--node | --edge | --lane | --group]`
   — start a comment thread on a node, edge, lane or group; the flag tells them
   apart when more than one has the id.
@@ -289,7 +290,8 @@ t-9c0d1e2f  node n-1a2b "API"  2 comments, last by person at 2026-12-20T03:00:00
 t-3e4f5a6b  edge e-7a8b "API" -> "Queue" "enqueues"  1 comment, last by you at 2026-12-20T02:00:00Z
 ```
 
-- A thread awaits your reply when its last comment is the user's. Read it
+- A thread awaits your reply when its last comment is the user's and the
+  user has not resolved it. Read it
   with `delta-board thread <board> <thread-id>`, and answer in the thread with
   `delta-board reply`, not again in this conversation: delta shows each
   comment you write there as a link to its thread, so do not repeat or
@@ -312,6 +314,11 @@ t-3e4f5a6b  edge e-7a8b "API" -> "Queue" "enqueues"  1 comment, last by you at 2
 - A thread is not where a conclusion lives. When a thread settles something
   that should last, write it into the board itself — a node's note, a label —
   and do not leave it only in the thread.
+- The user resolves a thread once it is done with, and may reopen it; you
+  cannot do either. `comments` leaves resolved threads out, and `--all`
+  lists them, marked `resolved by the user`. Resolving does not delete a
+  thread, and a reply you write in a resolved thread reopens it, so reply
+  there only when you have something the user needs to read.
 - A thread stays with its node, edge, lane or group as long as the board
   has that id. Once that is removed, its threads are no longer listed.
 - A comment is not blank, at most 4000 characters, and may span lines; pass

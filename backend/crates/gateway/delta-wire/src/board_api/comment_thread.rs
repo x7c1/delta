@@ -10,8 +10,9 @@ use super::{WireComment, WireCommentTarget};
 /// Response for `POST /board/board/threads`, `GET /board/board/threads/{id}`
 /// and `POST /board/board/threads/{id}/comments`, and for the browser's
 /// same routes under `/api/sessions/{id}/board/threads`: the thread with all
-/// its comments, oldest first. `awaiting_reply` is `true` when its newest
-/// comment is a person's.
+/// its comments, oldest first. `awaiting_reply` is `true` when it is not
+/// resolved and its newest comment is a person's; `resolved` is `true` while
+/// the person has it resolved.
 ///
 /// `earlier_comments` is answered to the agent's `GET` only: how many older
 /// comments `comments` leaves out, absent when it holds them all.
@@ -23,6 +24,7 @@ pub struct WireCommentThread {
     /// When it was started, ISO-8601 UTC.
     pub started_at: String,
     pub awaiting_reply: bool,
+    pub resolved: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub earlier_comments: Option<u32>,
@@ -37,6 +39,7 @@ impl WireCommentThread {
             target: target.into(),
             started_at: thread.started_at.clone(),
             awaiting_reply: thread.awaits_reply(),
+            resolved: thread.resolved,
             earlier_comments: None,
             comments: thread.comments.iter().map(WireComment::from).collect(),
         }

@@ -5,7 +5,7 @@ use super::NOTE_INDENT;
 
 /// `thread <board> <thread-id>`: the thread's id and what it is about, how
 /// many earlier comments the server left out, if any, then each comment, oldest first, with who wrote it and when above its text,
-/// then whether the thread awaits the agent's reply.
+/// then whether the thread awaits the agent's reply or the user resolved it.
 pub(crate) fn comment_thread_text(thread: &WireCommentThread) -> String {
     let mut text = format!("thread {}  {}\n", thread.id, target_text(&thread.target));
     if let Some(earlier) = thread.earlier_comments {
@@ -28,6 +28,9 @@ pub(crate) fn comment_thread_text(thread: &WireCommentThread) -> String {
     }
     if thread.awaiting_reply {
         text.push_str("awaiting your reply\n");
+    }
+    if thread.resolved {
+        text.push_str("resolved by the user\n");
     }
     text
 }
@@ -131,6 +134,7 @@ mod tests {
             },
             started_at: "2026-12-20T01:00:00Z".into(),
             awaiting_reply,
+            resolved: false,
             earlier_comments: None,
             comments: vec![
                 comment(
@@ -156,6 +160,18 @@ mod tests {
              awaiting your reply\n"
         );
         assert!(!comment_thread_text(&thread(false)).contains("awaiting"));
+        assert!(!comment_thread_text(&thread(false)).contains("resolved"));
+    }
+
+    #[test]
+    fn a_resolved_thread_says_so() {
+        let mut resolved = thread(false);
+        resolved.resolved = true;
+        assert!(
+            comment_thread_text(&resolved).ends_with("    Async.\nresolved by the user\n"),
+            "{}",
+            comment_thread_text(&resolved)
+        );
     }
 
     #[test]
