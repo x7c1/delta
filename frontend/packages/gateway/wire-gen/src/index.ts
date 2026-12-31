@@ -152,10 +152,12 @@ export type { NodeMention } from './generated/NodeMention';
 export type { EdgeMention } from './generated/EdgeMention';
 export type { CommentThread } from './generated/CommentThread';
 export type { CommentThreadEntry } from './generated/CommentThreadEntry';
+export type { SessionCommentRequest } from './generated/SessionCommentRequest';
 export type { SessionCommentThread } from './generated/SessionCommentThread';
 export type { AgentNotice } from './generated/AgentNotice';
 export type { SessionCommentThreadEntry } from './generated/SessionCommentThreadEntry';
 export type { SessionCommentThreadsResponse } from './generated/SessionCommentThreadsResponse';
+export type { SessionStartCommentThreadRequest } from './generated/SessionStartCommentThreadRequest';
 export type { StartCommentThreadRequest } from './generated/StartCommentThreadRequest';
 
 // The board pane's kept layout of a board, by board id
