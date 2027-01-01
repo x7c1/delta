@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { QueryClient } from '@tanstack/react-query';
+import { getResponse, http, HttpResponse, type RequestHandler } from 'msw';
 import { setupServer } from 'msw/node';
 import {
   SESSION_ID,
@@ -9,6 +10,7 @@ import {
   mockBoardRevision,
   type MockDiscussion,
 } from '@delta/api-mocks';
+import { applySessionEvent } from '../../data/applySessionEvent';
 import { useNavStore } from '../../store/navStore';
 import { formatLocalDateTime } from '../../utils/formatLocalDateTime';
 import {
@@ -369,6 +371,75 @@ describe('BoardPane discussions', () => {
     expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Start');
     expect(input()).toHaveValue('About the entry');
     expect(input()).toHaveAccessibleName('Reply');
+    // The discussion, read again, is not found: the drawer says why, not the
+    // server's error.
+    expect(await within(drawer()).findByTestId('board-discussion-gone')).toHaveTextContent(
+      'This node is no longer on the board, so its comments cannot be shown.',
+    );
+    expect(within(drawer()).queryByText(/no discussion/)).toBeNull();
+    expect(input()).toHaveValue('About the entry');
+  });
+
+  it('says the item is gone when its open discussion, with no draft, is read again after the item left, before the pane hears of it', async () => {
+    const queryClient = await showBoard();
+    await openOn('Middle');
+    await waitFor(() => expect(openDiscussions()).toEqual(['t-middle']));
+    await within(drawer()).findByText('Done.');
+
+    // Middle left the board on the server; the pane hears of a comment first,
+    // and the discussion is read again before the list is.
+    let listed: () => void = () => {};
+    server.use(
+      http.get('*/api/sessions/:id/board/discussions', async ({ request }) => {
+        const response = await getResponse(mockApi.handlers as RequestHandler[], request);
+        await new Promise<void>((resolve) => {
+          listed = resolve;
+        });
+        return response;
+      }),
+    );
+    const full = board(BOARD_ID, 'Flow', ['Start', 'Middle', 'End']);
+    mockApi.setBoardFiles(SESSION_ID, [
+      {
+        path: PATH,
+        board: {
+          ...full,
+          nodes: full.nodes.filter((entry) => entry.id !== 'n1'),
+          edges: full.edges.filter((edge) => edge.from !== 'n1' && edge.to !== 'n1'),
+        },
+      },
+    ]);
+    act(() =>
+      applySessionEvent(
+        {
+          kind: 'board_comments_changed',
+          session_id: SESSION_ID,
+          path: PATH,
+          discussion_id: 't-split',
+        },
+        queryClient,
+        null,
+        SESSION_ID,
+      ),
+    );
+    expect(await within(drawer()).findByTestId('board-discussion-gone')).toHaveTextContent(
+      'This node is no longer on the board, so its comments cannot be shown.',
+    );
+    expect(within(drawer()).queryByText(/no discussion/)).toBeNull();
+    expect(input()).toHaveValue('');
+    act(() => listed());
+  });
+
+  it('shows any other error reading a discussion as the server gives it', async () => {
+    await showBoard();
+    server.use(
+      http.get('*/api/sessions/:id/board/discussions/:discussionId', () =>
+        HttpResponse.json({ error: 'the store is unreadable' }, { status: 500 }),
+      ),
+    );
+    await openOn('Middle');
+    expect(await within(drawer()).findByText('the store is unreadable')).toBeVisible();
+    expect(within(drawer()).queryByTestId('board-discussion-gone')).toBeNull();
   });
 
   it('opens the discussion of a comment linked from the conversation directly, on an item with several discussions', async () => {

@@ -4,26 +4,28 @@ import {
   useStartSessionDiscussionMutation,
 } from '@delta/api-client';
 import type { SessionId, ThreadId } from '@delta/model';
-import type { AgentNotice } from '@delta/wire-gen';
+import type { SessionDiscussion } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { useNavStore } from '../../store/navStore';
 import { SendButton } from '../composer/SendButton';
 import { FLOATING_CARD_CLASS } from '../transcript/floatingCard';
 import { noticeText, refusalText } from './comments';
 import type { BoardItem } from './items';
-import { keepReply, keptReply } from './keptReplies';
+import {
+  beginReplySend,
+  enterReplyInput,
+  keepReply,
+  keptReply,
+  leaveReplyInput,
+  replyInFlight,
+  replyOutcome,
+  setReplyOutcome,
+  staysAtReplyInput,
+  useKeptReplies,
+  type ReplyOutcome,
+} from './keptReplies';
 
-/**
- * What the input says over itself after a send that went wrong: that the
- * agent was not notified, or why the comment was refused. A send that told
- * the agent says nothing here; the comment is marked instead (see
- * `onNotified`). It belongs to the discussion the send was in (`discussionId`;
- * `null` for a new discussion that was refused), and is shown only while the
- * input writes there.
- */
-type Outcome = { discussionId: string | null; kind: 'not-notified' | 'refused'; text: string };
-
-const OUTCOME_LOOK: Record<Outcome['kind'], string> = {
+const OUTCOME_LOOK: Record<ReplyOutcome['kind'], string> = {
   'not-notified': 'text-warning',
   refused: 'text-danger',
 };
@@ -31,7 +33,8 @@ const OUTCOME_LOOK: Record<Outcome['kind'], string> = {
 /**
  * The comment drawer's input: replies in the discussion `discussionId`, or,
  * with `null`, starts a new discussion on `item`, and then calls `onStarted`
- * with it, unless the input has been moved to another discussion meanwhile.
+ * with it, unless the input has moved meanwhile, even away and back to "New
+ * discussion", which is then another discussion to start.
  * The button or Ctrl+Enter (Cmd+Enter on a Mac) sends and Enter adds a line,
  * as in the composer; no key sends while an input method is composing. Escape closes the drawer (`onEscape`). No key typed here reaches
  * the board, so Ctrl+Z undoes the typing, not an edit of the board, and
@@ -45,7 +48,13 @@ const OUTCOME_LOOK: Record<Outcome['kind'], string> = {
  * Text not sent is kept for each discussion of `item`, and for a new discussion
  * on it (see `keptReplies`), and is there again when the input comes back to
  * it. A send goes to the discussion the input writes in when it is made,
- * whatever the input is moved to before the answer comes.
+ * whatever the input is moved to before the answer comes. Until the answer
+ * comes, the input of that discussion shows the text sent and takes no more;
+ * the input of any other discussion, or of a new discussion once moved to
+ * afresh, stays writable. Each answer acts on its own discussion alone,
+ * whatever order the answers come in: it clears the input only when the input
+ * has not moved since the send, and a refused text goes back to its own
+ * discussion (unless a new discussion has taken new text since).
  *
  * A send names the conversation thread open in the transcript when it is
  * made, so the agent's notice of the comment lands where the person is
@@ -82,30 +91,29 @@ export function CommentReply({
   const start = useStartSessionDiscussionMutation(client, sessionId);
   const reply = useReplyToSessionDiscussionMutation(client, sessionId);
   const input = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState(() => keptReply(sessionId, path, item, discussionId));
-  // The discussion the text is of: moved to another, the input shows what is
-  // kept there.
-  const [place, setPlace] = useState(discussionId);
-  if (place !== discussionId) {
-    setPlace(discussionId);
-    setText(keptReply(sessionId, path, item, discussionId));
+  useKeptReplies();
+  // The input's visit (see `enterReplyInput`): a new object each time it
+  // moves, so that an answer can tell whether the input is still there.
+  const [place, setPlace] = useState(() => ({ discussionId, visit: {} }));
+  const visit = place.discussionId === discussionId ? place.visit : {};
+  if (place.discussionId !== discussionId) {
+    setPlace({ discussionId, visit });
   }
-  // Where the input writes now, for an answer that comes after it has moved.
-  const current = useRef(discussionId);
   useEffect(() => {
-    current.current = discussionId;
-  }, [discussionId]);
-  const write = (typed: string) => {
-    setText(typed);
-    keepReply(sessionId, path, item, discussionId, typed);
-  };
+    enterReplyInput(sessionId, path, item, visit);
+    return () => leaveReplyInput(sessionId, path, item, visit);
+  }, [sessionId, path, item, visit]);
   useEffect(() => {
     if (focus !== null) {
       input.current?.focus();
     }
   }, [focus]);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const sending = start.isPending || reply.isPending;
+  const text = keptReply(sessionId, path, item, discussionId);
+  const write = (typed: string) => keepReply(sessionId, path, item, discussionId, typed);
+  const outcome = replyOutcome(sessionId, path, item, discussionId);
+  const waiting = replyInFlight(sessionId, path, item, discussionId, visit);
+  const sending = waiting !== null;
+  const shown = waiting?.text ?? text;
 
   const send = () => {
     const body = text.trim();
@@ -114,44 +122,49 @@ export function CommentReply({
     }
     const sentTo = discussionId;
     const conversationThreadId = openConversationThread(sessionId);
-    setOutcome(null);
+    setReplyOutcome(sessionId, path, item, sentTo, null);
+    const settle = beginReplySend(sessionId, path, item, sentTo, { text, visit });
     // Not kept while it is sent: the drawer may be elsewhere when the answer comes.
     keepReply(sessionId, path, item, sentTo, '');
-    const handlers = {
-      onSuccess: ({
-        id,
-        agent_notice,
-        comments,
-      }: {
-        id: string;
-        agent_notice: AgentNotice;
-        comments: readonly unknown[];
-      }) => {
-        if (current.current === sentTo) {
-          setText('');
-        }
-        if (agent_notice.status === 'not_sent') {
-          setOutcome({ discussionId: id, kind: 'not-notified', text: noticeText(agent_notice) });
-        } else {
-          onNotified(id, comments.length - 1, noticeText(agent_notice));
-        }
-        if (sentTo === null && current.current === null) {
-          onStarted(id);
-        }
-      },
-      onError: (error: Error) => {
-        keepReply(sessionId, path, item, sentTo, text);
-        setOutcome({ discussionId: sentTo, kind: 'refused', text: refusalText(error, item) });
-      },
+    const stayed = () => staysAtReplyInput(sessionId, path, item, visit);
+    const answered = ({ id, agent_notice, comments }: SessionDiscussion) => {
+      settle();
+      if (sentTo === null && stayed()) {
+        onStarted(id);
+      }
+      if (agent_notice.status === 'not_sent') {
+        setReplyOutcome(sessionId, path, item, id, {
+          kind: 'not-notified',
+          text: noticeText(agent_notice),
+        });
+      } else {
+        onNotified(id, comments.length - 1, noticeText(agent_notice));
+      }
     };
-    if (sentTo === null) {
-      start.mutate(
-        { path, target: { kind: item.kind, id: item.id }, body, conversationThreadId },
-        handlers,
-      );
-    } else {
-      reply.mutate({ path, discussionId: sentTo, body, conversationThreadId }, handlers);
-    }
+    const refused = (error: Error) => {
+      settle();
+      setReplyOutcome(sessionId, path, item, sentTo, {
+        kind: 'refused',
+        text: refusalText(error, item),
+      });
+      // The text goes back to its discussion, unless that input has taken new
+      // text since (a new discussion left and started afresh).
+      if (keptReply(sessionId, path, item, sentTo) === '') {
+        keepReply(sessionId, path, item, sentTo, text);
+      }
+    };
+    // `mutateAsync`, not `mutate`: `mutate`'s own callbacks are called for
+    // the latest call alone, and sends in two discussions may overlap.
+    const answer =
+      sentTo === null
+        ? start.mutateAsync({
+            path,
+            target: { kind: item.kind, id: item.id },
+            body,
+            conversationThreadId,
+          })
+        : reply.mutateAsync({ path, discussionId: sentTo, body, conversationThreadId });
+    answer.then(answered, refused);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -170,7 +183,7 @@ export function CommentReply({
 
   return (
     <div className="flex shrink-0 flex-col gap-1 px-3 pt-1 pb-overlay-inset">
-      {outcome !== null && outcome.discussionId === discussionId && (
+      {outcome !== null && (
         <p
           role={outcome.kind === 'refused' ? 'alert' : 'status'}
           data-testid="board-comment-outcome"
@@ -191,7 +204,7 @@ export function CommentReply({
             aria-label={discussionId === null ? 'New comment' : 'Reply'}
             placeholder={discussionId === null ? 'Start a discussion…' : 'Reply…'}
             rows={2}
-            value={text}
+            value={shown}
             readOnly={sending || gone}
             onChange={(event) => write(event.target.value)}
             onKeyDown={onKeyDown}
@@ -201,7 +214,7 @@ export function CommentReply({
             <SendButton
               type="button"
               aria-label={discussionId === null ? 'Post comment' : 'Post reply'}
-              disabled={text.trim() === '' || sending}
+              disabled={shown.trim() === '' || sending}
               onClick={() => {
                 send();
                 // The button is disabled once the text is sent, which would

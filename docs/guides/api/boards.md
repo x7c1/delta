@@ -1009,4 +1009,7 @@ discussion the person marks read, resolves or reopens, the server sends a
   and the discussion it shows.
 - A refused request sends nothing, and neither does a read.
 - Discussions are kept by the board's id, so another session showing the same
-  board reads the change, but is not told of it.
+  board — possibly under another path — holds the same discussions, though the
+  event names only the session that acted. The web app therefore takes the
+  event as news of every board it shows: each board pane open, in whichever
+  session, refetches its discussions and the discussion it shows.

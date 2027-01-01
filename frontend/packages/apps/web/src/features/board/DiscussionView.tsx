@@ -13,6 +13,8 @@ import { AssistantMarkdown } from '../transcript/AssistantMarkdown';
 import { MessageTimestamp } from '../transcript/MessageTimestamp';
 import { MESSAGE_BLOCK_PADDING } from '../transcript/messageSpacing';
 import { ClockIcon } from './BoardIcons';
+import { isDiscussionGone } from './comments';
+import { KIND_NAMES, type BoardItem } from './items';
 import type { CommentReveal } from './useBoardComments';
 
 /**
@@ -142,10 +144,16 @@ function MarkIcon({ mark }: { mark: CommentMark }) {
  *
  * While it awaits the agent's reply, its last comment is marked (see
  * `CommentView`): as told to the agent when `notified` names that comment.
+ *
+ * Read when what it is about (`item`) is no longer on the board, the server
+ * answers `404 discussion_not_found`: it then says so in place of its
+ * comments rather than showing the server's error. Any other error is shown
+ * as the server gives it.
  */
 export function DiscussionView({
   sessionId,
   path,
+  item,
   discussionId,
   entry,
   notified = null,
@@ -154,6 +162,8 @@ export function DiscussionView({
 }: {
   sessionId: SessionId;
   path: string;
+  /** What the discussion is about. */
+  item: BoardItem;
   discussionId: string;
   /** The discussion's entry in the board's list, once the list names it. */
   entry: SessionDiscussionEntry | undefined;
@@ -182,7 +192,12 @@ export function DiscussionView({
       data-discussion={discussionId}
       className="flex flex-col gap-1 p-1.5"
     >
-      {discussion.isError ? (
+      {discussion.isError && isDiscussionGone(discussion.error) ? (
+        <p data-testid="board-discussion-gone" className="text-caption text-fg-subtle">
+          This {KIND_NAMES[item.kind].toLowerCase()} is no longer on the board, so its comments
+          cannot be shown.
+        </p>
+      ) : discussion.isError ? (
         <p className="text-caption text-danger">{discussion.error.message}</p>
       ) : discussion.data === undefined ? (
         <p className="text-caption text-fg-subtle">Loading the comments…</p>

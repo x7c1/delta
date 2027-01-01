@@ -172,7 +172,12 @@ export class BoardEndpoints extends SendEndpoints {
    * discussion and whether the session's agent was told of the comment, on the
    * conversation thread `conversation_thread_id` names, as starting a
    * discussion does. A resolved discussion takes no reply: an {@link ApiError}
-   * (`409`, `discussion_resolved`).
+   * (`409`, `discussion_resolved`). An empty or too long body, or a
+   * conversation thread the session does not have, is an {@link ApiError}
+   * (`422`, `comment_refused`, with `kind` `empty_body`, `body_too_long` or
+   * `conversation_thread_not_found`), and nothing is written. A discussion the
+   * board does not have, or whose target is not on it now, is `404`
+   * (`discussion_not_found`), as reading it is.
    */
   replyToSessionDiscussion(
     sessionId: SessionId,
