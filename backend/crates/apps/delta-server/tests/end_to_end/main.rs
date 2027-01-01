@@ -29,9 +29,10 @@
 //!    or still starting.
 //!
 //! Beyond that flow, the tests cover new-session sends, the create-session
-//! endpoint, the async event seam, what the session list carries, and the
-//! send a person's comment on a board makes to tell the agent, and the
-//! conversation thread it lands on. They are
+//! endpoint, the async event seam, what the session list carries, the send a
+//! person's comment on a board makes to tell the agent and the conversation
+//! thread it lands on, and the sessions Settings → Storage names as keeping
+//! one of Delta's clones. They are
 //! grouped by subject, one module each; [`support`] holds the fake gateways,
 //! the app assembly, and the request helpers they share.
 
@@ -44,3 +45,4 @@ mod new_session_sends;
 mod send_and_turn_correlation;
 mod session_list;
 mod session_removal;
+mod storage_delta_clones;

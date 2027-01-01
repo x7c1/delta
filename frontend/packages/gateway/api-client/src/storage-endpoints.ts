@@ -43,10 +43,12 @@ export class StorageEndpoints extends ReleaseEndpoints {
   /**
    * `GET /api/storage/delta-clones` — every clone under Delta's home, sorted
    * by path, with its repository, why removing it now would keep it
-   * (`removal_blocked_reason`, `null` when it can be removed), whether it
-   * holds files git ignores, and what erasing everything would do to it
-   * (`erase_kept_reason`, `null` for a clone erasing removes). A reason of
-   * `failed` carries the error in its detail field.
+   * (`removal_blocked_reason`, `null` when it can be removed) and the
+   * sessions that use it (`sessions`, non-empty exactly when that reason is
+   * `in_use_by_another_session`), whether it holds files git ignores, and
+   * what erasing everything would do to it (`erase_kept_reason`, `null` for a
+   * clone erasing removes). A reason of `failed` carries the error in its
+   * detail field.
    */
   getStorageDeltaClones(): Promise<StorageDeltaClonesResponse> {
     return this.request<StorageDeltaClonesResponse>('/api/storage/delta-clones');

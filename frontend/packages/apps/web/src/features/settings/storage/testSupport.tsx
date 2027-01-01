@@ -39,6 +39,7 @@ export function deltaClone(
     repository: path.split('/').filter(Boolean).slice(-2).join('/'),
     removal_blocked_reason: null,
     removal_blocked_detail: null,
+    sessions: [],
     has_ignored_files: false,
     erase_kept_reason: null,
     erase_detail: null,

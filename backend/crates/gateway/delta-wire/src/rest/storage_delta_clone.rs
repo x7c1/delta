@@ -4,7 +4,7 @@ use delta_usecase::{DeltaHomeClone, KeepReason};
 use serde::Serialize;
 use ts_rs::TS;
 
-use super::WireKeepReason;
+use super::{WireKeepReason, WireStorageDeltaCloneSession};
 
 /// One of Delta's clones under its home: whether Settings → Storage can
 /// remove it now, and what erasing everything would do to it. Its size comes
@@ -25,6 +25,11 @@ pub struct WireStorageDeltaClone {
     pub removal_blocked_reason: Option<WireKeepReason>,
     /// The error, for `removal_blocked_reason: "failed"`; `null` otherwise.
     pub removal_blocked_detail: Option<String>,
+    /// The sessions that use it — those with it as their `repo_root` or
+    /// `cwd`, then those only waiting for it, each most recently active
+    /// first: exactly the ones that make `removal_blocked_reason`
+    /// `in_use_by_another_session`, so the list is non-empty exactly then.
+    pub sessions: Vec<WireStorageDeltaCloneSession>,
     /// Whether it holds files git ignores, which removing it deletes too.
     pub has_ignored_files: bool,
     /// Why erasing everything would keep the clone (it holds work once the
@@ -45,6 +50,11 @@ impl From<DeltaHomeClone> for WireStorageDeltaClone {
             repository: clone.repository,
             removal_blocked_reason,
             removal_blocked_detail,
+            sessions: clone
+                .sessions
+                .into_iter()
+                .map(WireStorageDeltaCloneSession::from)
+                .collect(),
             has_ignored_files: clone.has_ignored_files,
             erase_kept_reason,
             erase_detail,
@@ -67,6 +77,7 @@ pub(super) fn reason_and_detail(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use delta_usecase::{DeltaHomeCloneSession, DeltaHomeCloneSessionState};
 
     #[test]
     fn a_clone_serializes_with_both_of_its_reasons() {
@@ -74,6 +85,7 @@ mod tests {
             path: "/h/repos/x7c1/delta".into(),
             repository: "x7c1/delta".into(),
             removal_blocked: Some(KeepReason::Failed("git missing".into())),
+            sessions: Vec::new(),
             has_ignored_files: true,
             erase_kept: Some(KeepReason::Dirty),
         };
@@ -87,10 +99,45 @@ mod tests {
                 "repository": "x7c1/delta",
                 "removal_blocked_reason": "failed",
                 "removal_blocked_detail": "git missing",
+                "sessions": [],
                 "has_ignored_files": true,
                 "erase_kept_reason": "dirty",
                 "erase_detail": null,
             })
+        );
+    }
+
+    #[test]
+    fn a_clone_in_use_serializes_the_sessions_that_use_it() {
+        let session = |id: &str, state| DeltaHomeCloneSession {
+            id: id.into(),
+            title: Some(format!("{id} title")),
+            branch_at_launch: None,
+            state,
+        };
+        let clone = DeltaHomeClone {
+            path: "/h/repos/x7c1/delta".into(),
+            repository: "x7c1/delta".into(),
+            removal_blocked: Some(KeepReason::InUseByAnotherSession),
+            sessions: vec![
+                session("a", DeltaHomeCloneSessionState::Open),
+                session("b", DeltaHomeCloneSessionState::Closed),
+                session("c", DeltaHomeCloneSessionState::Waiting),
+            ],
+            has_ignored_files: false,
+            erase_kept: None,
+        };
+
+        let value = serde_json::to_value(WireStorageDeltaClone::from(clone)).unwrap();
+
+        assert_eq!(value["removal_blocked_reason"], "in_use_by_another_session");
+        assert_eq!(
+            value["sessions"],
+            serde_json::json!([
+                { "id": "a", "title": "a title", "branch_at_launch": null, "state": "open" },
+                { "id": "b", "title": "b title", "branch_at_launch": null, "state": "closed" },
+                { "id": "c", "title": "c title", "branch_at_launch": null, "state": "waiting" },
+            ])
         );
     }
 }

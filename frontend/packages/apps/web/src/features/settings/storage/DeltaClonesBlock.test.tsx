@@ -6,9 +6,10 @@ import { createHandlers } from '@delta/api-mocks';
 import type {
   RemoveDeltaCloneResponse,
   StorageDeltaClone,
+  StorageDeltaCloneSession,
   StorageDeltaCloneSizesResponse,
 } from '@delta/wire-gen';
-import { DeltaClonesBlock } from './DeltaClonesBlock';
+import { DeltaClonesBlock, SHOWN_CLONE_SESSIONS } from './DeltaClonesBlock';
 import { deltaClone, renderWithApi } from './testSupport';
 
 const server = setupServer(...createHandlers());
@@ -22,8 +23,16 @@ afterAll(() => server.close());
 
 const REPOS = '/home/u/.delta/repos';
 const free = deltaClone(`${REPOS}/x7c1/dotfiles`, { has_ignored_files: true });
+/** A session that uses a clone, named by its branch. */
+function usingSession(
+  branch: string,
+  state: StorageDeltaCloneSession['state'],
+): StorageDeltaCloneSession {
+  return { id: `sess-${branch}`, title: null, branch_at_launch: branch, state };
+}
 const used = deltaClone(`${REPOS}/x7c1/delta`, {
   removal_blocked_reason: 'in_use_by_another_session',
+  sessions: [usingSession('fix-login', 'open')],
 });
 const broken = deltaClone(`${REPOS}/x7c1/broken`, {
   removal_blocked_reason: 'failed',
@@ -117,6 +126,61 @@ describe('DeltaClonesBlock', () => {
     expect(within(freeRow).queryByTestId('storage-delta-clone-blocked')).toBeNull();
   });
 
+  it('names the sessions that use a clone, marking closed and waiting ones', async () => {
+    const shared = deltaClone(`${REPOS}/x7c1/coffret`, {
+      removal_blocked_reason: 'in_use_by_another_session',
+      sessions: [
+        usingSession('fix-login', 'open'),
+        usingSession('old-idea', 'closed'),
+        { id: 'sess-waiting-123456', title: 'Port the parser', branch_at_launch: null, state: 'waiting' },
+      ],
+    });
+    answering([shared, free]);
+    renderWithApi(<DeltaClonesBlock active />);
+
+    const row = await rowOf('x7c1/coffret');
+    const list = within(row).getByRole('list', {
+      name: 'Sessions that use the clone of x7c1/coffret',
+    });
+    expect(
+      within(list)
+        .getAllByTestId('storage-delta-clone-session')
+        .map((item) => item.textContent),
+    ).toEqual(['fix-login', 'old-idea (closed)', 'Port the parser (waiting for the clone)']);
+    expect(within(row).queryByTestId('storage-delta-clone-sessions-rest')).toBeNull();
+    expect(row).toHaveTextContent(
+      'A closed session counts too: it can be resumed in this clone until it is removed.',
+    );
+    expect(
+      within(await rowOf('x7c1/dotfiles')).queryByTestId('storage-delta-clone-sessions'),
+    ).toBeNull();
+  });
+
+  it('names the first few sessions of a long list and counts the rest', async () => {
+    const sessions = Array.from({ length: SHOWN_CLONE_SESSIONS + 2 }, (_, n) =>
+      usingSession(`topic-${n}`, 'closed'),
+    );
+    answering([
+      deltaClone(`${REPOS}/x7c1/delta`, {
+        removal_blocked_reason: 'in_use_by_another_session',
+        sessions,
+      }),
+    ]);
+    renderWithApi(<DeltaClonesBlock active />);
+
+    const row = await rowOf('x7c1/delta');
+    expect(
+      within(row)
+        .getAllByTestId('storage-delta-clone-session')
+        .map((item) => item.textContent),
+    ).toEqual(
+      sessions.slice(0, SHOWN_CLONE_SESSIONS).map((s) => `${s.branch_at_launch} (closed)`),
+    );
+    expect(within(row).getByTestId('storage-delta-clone-sessions-rest')).toHaveTextContent(
+      'and 2 more sessions',
+    );
+  });
+
   it('confirms first, naming the breakage of outside references and the ignored files there are', async () => {
     answering([free]);
     const removals = recordRemovals();
@@ -184,7 +248,13 @@ describe('DeltaClonesBlock', () => {
     server.use(
       http.get('*/api/storage/delta-clones', () => HttpResponse.json({ clones })),
       http.delete('*/api/storage/delta-clones', () => {
-        clones = [{ ...free, removal_blocked_reason: 'in_use_by_another_session' }];
+        clones = [
+          {
+            ...free,
+            removal_blocked_reason: 'in_use_by_another_session',
+            sessions: [usingSession('late-start', 'open')],
+          },
+        ];
         const body: RemoveDeltaCloneResponse = {
           removed: false,
           kept_reason: 'in_use_by_another_session',

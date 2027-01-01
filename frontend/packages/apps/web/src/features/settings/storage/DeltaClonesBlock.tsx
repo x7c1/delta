@@ -8,10 +8,12 @@ import {
 import type {
   RemoveDeltaCloneResponse,
   StorageDeltaClone,
+  StorageDeltaCloneSession,
   StorageDeltaCloneSize,
 } from '@delta/wire-gen';
 import { Button, Spinner } from '@delta/ui-kit';
 import { useApiClient } from '../../../data/apiContext';
+import { nameOfSession } from '../../navigator/sessionNames';
 import { cloneKeepReasonText } from './cloneRemovalText';
 import { ConfirmPanel } from './ConfirmPanel';
 import { CopyButton, errorMessage, PathText, Size } from './StorageParts';
@@ -20,7 +22,7 @@ import { CopyButton, errorMessage, PathText, Size } from './StorageParts';
  * Storage block: the repositories Delta cloned into its home
  * (`<home>/repos/<owner>/<repo>`), each with its path, its size on disk, and
  * a Remove control — or, for a clone that cannot be removed now, the control
- * held back with why.
+ * held back with why, naming the sessions that use it when that is why.
  *
  * Removing a session never removes its clone, because something outside
  * Delta (a symlink, a setting, a script) may refer to it, and nothing can find
@@ -150,6 +152,59 @@ function blockedText(clone: StorageDeltaClone): string | null {
   return cloneKeepReasonText(reason, clone.removal_blocked_detail);
 }
 
+/** How many of the sessions that use a clone its row names before "and N more". */
+export const SHOWN_CLONE_SESSIONS = 3;
+
+/** How a session that uses a clone is marked after its name; open ones are not. */
+const CLONE_SESSION_MARK: Record<StorageDeltaCloneSession['state'], string | null> = {
+  open: null,
+  closed: 'closed',
+  waiting: 'waiting for the clone',
+};
+
+/**
+ * The sessions that keep a clone, as the server found them in the same check
+ * that blocks the removal: the first {@link SHOWN_CLONE_SESSIONS} by name,
+ * closed and waiting ones marked, then how many more there are.
+ */
+function CloneSessions({
+  repository,
+  sessions,
+}: {
+  repository: string;
+  sessions: StorageDeltaCloneSession[];
+}) {
+  const shown = sessions.slice(0, SHOWN_CLONE_SESSIONS);
+  const rest = sessions.length - shown.length;
+  return (
+    <div className="flex flex-col gap-0.5 text-caption text-fg-muted">
+      <ul
+        aria-label={`Sessions that use the clone of ${repository}`}
+        className="flex flex-col gap-0.5"
+        data-testid="storage-delta-clone-sessions"
+      >
+        {shown.map((session) => {
+          const mark = CLONE_SESSION_MARK[session.state];
+          return (
+            <li key={session.id} data-testid="storage-delta-clone-session">
+              <span className="font-mono text-code text-fg">{nameOfSession(session)}</span>
+              {mark !== null && <span> ({mark})</span>}
+            </li>
+          );
+        })}
+        {rest > 0 && (
+          <li data-testid="storage-delta-clone-sessions-rest">
+            and {rest} more {rest === 1 ? 'session' : 'sessions'}
+          </li>
+        )}
+      </ul>
+      {sessions.some((session) => session.state === 'closed') && (
+        <p>A closed session counts too: it can be resumed in this clone until it is removed.</p>
+      )}
+    </div>
+  );
+}
+
 /** The server's refusal of a path that is not one of Delta's clones any more. */
 function isNotADeltaClone(error: unknown): boolean {
   return error instanceof ApiError && error.code === 'not_a_delta_clone';
@@ -264,6 +319,9 @@ function CloneRow({
         >
           Cannot be removed: {blocked}.
         </p>
+      )}
+      {clone.sessions.length > 0 && (
+        <CloneSessions repository={clone.repository} sessions={clone.sessions} />
       )}
       {confirming && (
         <ConfirmPanel

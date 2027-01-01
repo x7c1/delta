@@ -14,8 +14,9 @@ where
     G: GitWorktree,
 {
     /// The size on disk of every clone under Delta's home, sorted by path —
-    /// read separately from [`Self::list_delta_home_clones`] because it walks
-    /// every file, which takes a while for a large clone. A clone whose size
+    /// read separately from
+    /// [`Interactor::list_delta_home_clones`](crate::Interactor::list_delta_home_clones)
+    /// because it walks every file, which takes a while for a large clone. A clone whose size
     /// cannot be read carries the reason instead. Empty without a home.
     pub async fn delta_home_clone_sizes(&self) -> Vec<DeltaCloneSize> {
         let mut found = self.delta_home_clones().await;

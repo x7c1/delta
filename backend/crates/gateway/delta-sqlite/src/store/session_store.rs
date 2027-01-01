@@ -185,19 +185,19 @@ impl SessionHistoryStore for SqliteStore {
         self.cwd_exists(path).await
     }
 
-    async fn dir_used_by_session(
+    async fn sessions_using_dir(
         &self,
         path: &str,
-    ) -> std::result::Result<bool, delta_usecase::Error> {
-        self.dir_used_by_session(path).await
+    ) -> std::result::Result<Vec<Session>, delta_usecase::Error> {
+        self.sessions_using_dir(path).await
     }
 
-    async fn repository_awaited_by_session(
+    async fn sessions_awaiting_repository(
         &self,
         owner: &str,
         repo: &str,
-    ) -> std::result::Result<bool, delta_usecase::Error> {
-        self.repository_awaited_by_session(owner, repo).await
+    ) -> std::result::Result<Vec<Session>, delta_usecase::Error> {
+        self.sessions_awaiting_repository(owner, repo).await
     }
 
     async fn repository_clone_rows(

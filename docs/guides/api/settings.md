@@ -956,6 +956,24 @@ stays here until the user removes it.
   removed until that branch is deleted.
 - `removal_blocked_detail` — the error, for `removal_blocked_reason:
   "failed"`; `null` otherwise.
+- `sessions` — the sessions that use the clone: those with it as their
+  `repo_root` or `cwd`, most recently active first, then those that only wait
+  for it, most recently active first too. Exactly the ones the
+  `in_use_by_another_session` check above finds, so the list is non-empty
+  exactly when `removal_blocked_reason` is `in_use_by_another_session`, and
+  empty otherwise (a failed check included). A session that has the clone as
+  its `repo_root` or `cwd` and also waits for it is listed once. Each carries:
+  - `id` — the session's id.
+  - `title` and `branch_at_launch` — as
+    [`GET /api/sessions`](sessions.md#get-apisessions) carries them; with `id`,
+    what the browser names the session by, as the session list does (its
+    branch, else its title, else the start of its id). Either may be `null`.
+  - `state` — `waiting` for a `preparing` session waiting for the clone (or
+    for its launch in the clone just made); otherwise `open` for a session
+    with a live pane or a launch in flight, and `closed` for one without,
+    which still keeps the clone since it can be resumed there.
+
+  The Storage row names the first few and says how many more there are.
 - `has_ignored_files` — whether the clone holds files git ignores (`git
   ls-files --others --ignored --exclude-standard --directory` lists anything):
   build output, dependencies, local settings. None of the checks above counts
@@ -985,6 +1003,14 @@ Without a home, or with no clone in it, the list is empty.
         "repository": "x7c1/delta",
         "removal_blocked_reason": "in_use_by_another_session",
         "removal_blocked_detail": null,
+        "sessions": [
+          {
+            "id": "0198c0df-6b1e-7c2a-9f3d-2a1b4c5d6e7f",
+            "title": "Fix the login redirect",
+            "branch_at_launch": "delta-0198c0df",
+            "state": "closed"
+          }
+        ],
         "has_ignored_files": true,
         "erase_kept_reason": null,
         "erase_detail": null
@@ -994,6 +1020,7 @@ Without a home, or with no clone in it, the list is empty.
         "repository": "x7c1/frieze",
         "removal_blocked_reason": "unpushed_commits",
         "removal_blocked_detail": null,
+        "sessions": [],
         "has_ignored_files": false,
         "erase_kept_reason": "unpushed_commits",
         "erase_detail": null
@@ -1203,11 +1230,19 @@ In order:
   `kept` is shaped as the bulk session removal's
   ([sessions.md](sessions.md#post-apisessionsprune)): the items a removed session
   kept carry its `session_id`, a leftover under the worktree base or a clone
-  kept in step 4 carries `null`, a kept clone's `reason` is one of the
-  `erase_kept_reason` values, and
-  `reason` may also be `not_registered` (git does not know the directory as a
-  worktree). A failure on one item never fails the erase: it is logged, and the
-  item is kept with `reason: "failed"`.
+  kept in step 4 carries `null`, and `reason` may also be `not_registered`
+  (git does not know the directory as a worktree). A failure on one item never
+  fails the erase: it is logged, and the item is kept with `reason: "failed"`.
+
+  A kept clone's `reason` is one of these, which are not the same set as the
+  list's [`erase_kept_reason`](#get-apistoragedelta-clones) values:
+
+  - the `erase_kept_reason` values — `worktree_left`, `dirty`,
+    `unpushed_commits`, `stash`, `failed`;
+  - `in_use_by_another_session` — a session that still uses the clone is
+    left behind, because removing it in step 3 failed (its own item is kept
+    with `reason: "failed"`). The list's `erase_kept_reason` never gives this
+    reason: it assumes every session is removed first.
 - **409** — an erase is already running, or has run and the server is stopping
   (`code: "erase_in_progress"`); nothing is done twice.
 - **500** — the sessions or the worktree base could not be listed; nothing

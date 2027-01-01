@@ -19,7 +19,8 @@ where
     /// Remove Delta's clone at `path`, which the user confirmed in Settings
     /// → Storage, unless something keeps it.
     ///
-    /// `path` must be one of the paths [`Self::list_delta_home_clones`]
+    /// `path` must be one of the paths
+    /// [`Interactor::list_delta_home_clones`](crate::Interactor::list_delta_home_clones)
     /// lists, byte for byte; anything else — a clone of the user's, a path
     /// outside `<home>/repos/`, one through a symlink or with `..`, one that
     /// does not exist — is refused with [`Error::NotADeltaClone`] and nothing

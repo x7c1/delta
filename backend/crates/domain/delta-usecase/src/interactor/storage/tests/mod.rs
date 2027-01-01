@@ -1,6 +1,7 @@
 //! Settings → Storage use-case tests: the worktrees under the worktree base,
 //! and Delta's clones under its home.
 
+mod list_delta_home_clones_names_the_sessions_that_use_each;
 mod list_delta_home_clones_tells_which_can_be_removed;
 mod list_worktree_dirs_marks_the_ones_a_session_works_in;
 mod list_worktree_dirs_reports_when_each_was_last_modified;

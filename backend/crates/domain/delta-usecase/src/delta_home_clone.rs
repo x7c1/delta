@@ -1,5 +1,6 @@
 //! One of Delta's clones under its home, as Settings → Storage lists it.
 
+use crate::delta_home_clone_session::DeltaHomeCloneSession;
 use crate::session_removal::KeepReason;
 
 /// One of Delta's clones under its home (`<home>/repos/<owner>/<repo>`): what
@@ -17,6 +18,13 @@ pub struct DeltaHomeClone {
     /// Why removing it now would keep it — a listed session uses it, it
     /// holds work, or checking it failed — or `None` when it can be removed.
     pub removal_blocked: Option<KeepReason>,
+    /// The sessions that use it — those with it as their `repo_root` or
+    /// `cwd`, then those only waiting for it, each most recently active
+    /// first: exactly the ones the in-use check found, so it is non-empty
+    /// exactly when `removal_blocked` is
+    /// [`KeepReason::InUseByAnotherSession`]. Empty when no session uses it,
+    /// and when that check failed.
+    pub sessions: Vec<DeltaHomeCloneSession>,
     /// Whether it holds files git ignores, which a removal deletes with it.
     /// `false` when git could not be asked (logged).
     pub has_ignored_files: bool,

@@ -9,6 +9,7 @@ import type {
   RemoveWorktreeRequest,
   DeleteSnapshotRequest,
   EraseResponse,
+  StorageDeltaCloneSession,
   StorageDeltaCloneSizesResponse,
   StorageDeltaClonesResponse,
   StorageWorktreesResponse,
@@ -38,16 +39,33 @@ export function storageHandlers({
 }: HandlerContext): RequestHandler[] {
   /** Where the mock's clone `owner/repo` lives under Delta's home. */
   const clonePath = (key: string) => `${MOCK_DELTA_HOME}/repos/${key}`;
+  /**
+   * The listed sessions that work in the clone `key`, or wait for it — the
+   * one check both the list's names and the removal's refusal come from, as
+   * on the server.
+   */
+  const cloneSessions = (key: string): StorageDeltaCloneSession[] =>
+    store.sessions.flatMap((entry) => {
+      const waiting =
+        entry.awaitedRepository !== undefined &&
+        `${entry.awaitedRepository.owner}/${entry.awaitedRepository.name}`.toLowerCase() ===
+          key;
+      const worksInIt =
+        entry.session.cwd === clonePath(key) || entry.session.repo_root === clonePath(key);
+      if (!waiting && !worksInIt) {
+        return [];
+      }
+      return [
+        {
+          id: entry.session.id,
+          title: entry.session.title,
+          branch_at_launch: entry.session.branch_at_launch,
+          state: waiting ? 'waiting' : isLive(entry) ? 'open' : 'closed',
+        },
+      ];
+    });
   /** Whether a listed session works in the clone `key`, or waits for it. */
-  const cloneInUse = (key: string) =>
-    store.sessions.some(
-      (entry) =>
-        entry.session.cwd === clonePath(key) ||
-        entry.session.repo_root === clonePath(key) ||
-        (entry.awaitedRepository !== undefined &&
-          `${entry.awaitedRepository.owner}/${entry.awaitedRepository.name}`.toLowerCase() ===
-            key),
-    );
+  const cloneInUse = (key: string) => cloneSessions(key).length > 0;
   return [
     http.get('*/api/storage', () =>
       HttpResponse.json({ ...mockStorage, snapshots: store.snapshots }),
@@ -62,18 +80,22 @@ export function storageHandlers({
     }),
     // Delta's clones under its home. The mock's clones hold no work, so each
     // can be removed unless a listed session uses it (works in it, or waits
-    // for it), and erasing would remove every one.
+    // for it), which the row then names, and erasing would remove every one.
     http.get('*/api/storage/delta-clones', () => {
       const body: StorageDeltaClonesResponse = {
-        clones: [...store.deltaClones].sort().map((key) => ({
-          path: clonePath(key),
-          repository: key,
-          removal_blocked_reason: cloneInUse(key) ? 'in_use_by_another_session' : null,
-          removal_blocked_detail: null,
-          has_ignored_files: false,
-          erase_kept_reason: null,
-          erase_detail: null,
-        })),
+        clones: [...store.deltaClones].sort().map((key) => {
+          const sessions = cloneSessions(key);
+          return {
+            path: clonePath(key),
+            repository: key,
+            removal_blocked_reason: sessions.length > 0 ? 'in_use_by_another_session' : null,
+            removal_blocked_detail: null,
+            sessions,
+            has_ignored_files: false,
+            erase_kept_reason: null,
+            erase_detail: null,
+          };
+        }),
       };
       return HttpResponse.json(body);
     }),

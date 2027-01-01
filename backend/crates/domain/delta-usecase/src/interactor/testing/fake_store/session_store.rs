@@ -146,12 +146,16 @@ impl SessionHistoryStore for FakeStore {
         self.cwd_exists(path).await
     }
 
-    async fn dir_used_by_session(&self, path: &str) -> Result<bool> {
-        self.dir_used_by_session(path).await
+    async fn sessions_using_dir(&self, path: &str) -> Result<Vec<delta_model::Session>> {
+        self.sessions_using_dir(path).await
     }
 
-    async fn repository_awaited_by_session(&self, owner: &str, repo: &str) -> Result<bool> {
-        self.repository_awaited_by_session(owner, repo).await
+    async fn sessions_awaiting_repository(
+        &self,
+        owner: &str,
+        repo: &str,
+    ) -> Result<Vec<delta_model::Session>> {
+        self.sessions_awaiting_repository(owner, repo).await
     }
 
     async fn repository_clone_rows(

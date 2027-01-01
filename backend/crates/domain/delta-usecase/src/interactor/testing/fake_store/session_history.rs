@@ -2,7 +2,7 @@
 //! "has this cwd ever been seen" check, and the repository clone rows. Each
 //! mirrors its `SqliteStore` twin in `session_history`.
 
-use delta_model::SessionStatus;
+use delta_model::{Session, SessionStatus};
 
 use crate::error::Result;
 use crate::ports::RepositoryCloneRow;
@@ -64,31 +64,54 @@ impl FakeStore {
         Ok(hit_in_messages)
     }
 
-    pub(super) async fn dir_used_by_session(&self, path: &str) -> Result<bool> {
-        // Mirror the SQLite query: any session whose repo_root or cwd is
-        // `path` (byte-for-byte).
-        let g = self.inner.lock().unwrap();
-        Ok(g.sessions
-            .iter()
-            .any(|s| s.cwd == path || s.repo_root.as_deref() == Some(path)))
+    pub(super) async fn sessions_using_dir(&self, path: &str) -> Result<Vec<Session>> {
+        // Mirror the SQLite query: every session whose repo_root or cwd is
+        // `path` (byte-for-byte), most recently active first.
+        Ok(self.sessions_by_recency(|s| s.cwd == path || s.repo_root.as_deref() == Some(path)))
     }
 
-    pub(super) async fn repository_awaited_by_session(
+    pub(super) async fn sessions_awaiting_repository(
         &self,
         owner: &str,
         repo: &str,
-    ) -> Result<bool> {
-        // Mirror the SQLite query: a preparing row whose awaited repository
-        // is `owner/repo`, ignoring ASCII case. The fake keeps no awaited
-        // column; a preparing row's display name is the slug it awaits.
+    ) -> Result<Vec<Session>> {
+        // Mirror the SQLite query: every preparing row whose awaited
+        // repository is `owner/repo`, ignoring ASCII case. The fake keeps no
+        // awaited column; a preparing row's display name is the slug it
+        // awaits.
         let slug = format!("{owner}/{repo}");
-        let g = self.inner.lock().unwrap();
-        Ok(g.sessions.iter().any(|s| {
+        Ok(self.sessions_by_recency(|s| {
             s.status == SessionStatus::Preparing
                 && s.repository_display_name
                     .as_deref()
                     .is_some_and(|name| name.eq_ignore_ascii_case(&slug))
         }))
+    }
+
+    /// The sessions `matches` picks, most recently active first (the latest
+    /// message, else `created_at`), then by id — the SQLite queries' order.
+    fn sessions_by_recency(&self, matches: impl Fn(&Session) -> bool) -> Vec<Session> {
+        let g = self.inner.lock().unwrap();
+        let mut found: Vec<(String, Session)> = g
+            .sessions
+            .iter()
+            .filter(|s| matches(s))
+            .map(|s| {
+                let recency = g
+                    .messages
+                    .iter()
+                    .filter(|m| m.session_id == s.id)
+                    .filter_map(|m| m.created_at.clone())
+                    .max()
+                    .unwrap_or_else(|| s.created_at.clone());
+                (recency, s.clone())
+            })
+            .collect();
+        found.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| a.1.id.as_str().cmp(b.1.id.as_str()))
+        });
+        found.into_iter().map(|(_, s)| s).collect()
     }
 
     pub(super) async fn repository_clone_rows(

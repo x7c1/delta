@@ -198,18 +198,25 @@ async fn a_repository_is_awaited_only_while_a_session_prepares_its_clone() {
         let store = &store;
         async move {
             store
-                .repository_awaited_by_session(owner, repo)
+                .sessions_awaiting_repository(owner, repo)
                 .await
                 .unwrap()
+                .into_iter()
+                .map(|session| session.id)
+                .collect::<Vec<_>>()
         }
     };
-    assert!(!awaited("x7c1", "delta").await, "no session yet");
+    assert!(awaited("x7c1", "delta").await.is_empty(), "no session yet");
 
     let preparing = SessionId::from("prep-1");
     insert_preparing(&store, &preparing).await;
-    assert!(awaited("x7c1", "delta").await);
-    assert!(awaited("X7C1", "Delta").await, "GitHub names ignore case");
-    assert!(!awaited("x7c1", "coffret").await);
+    assert_eq!(awaited("x7c1", "delta").await, vec![preparing.clone()]);
+    assert_eq!(
+        awaited("X7C1", "Delta").await,
+        vec![preparing.clone()],
+        "GitHub names ignore case"
+    );
+    assert!(awaited("x7c1", "coffret").await.is_empty());
 
     // Launched: the row names the clone as its `repo_root` from here on.
     store
@@ -225,7 +232,7 @@ async fn a_repository_is_awaited_only_while_a_session_prepares_its_clone() {
         })
         .await
         .unwrap();
-    assert!(!awaited("x7c1", "delta").await);
+    assert!(awaited("x7c1", "delta").await.is_empty());
 
     // Failed: the awaited repository stays on the row as a record only.
     let failed = SessionId::from("prep-2");
@@ -234,5 +241,5 @@ async fn a_repository_is_awaited_only_while_a_session_prepares_its_clone() {
         .mark_session_failed(&failed, Some("could not clone x7c1/delta"))
         .await
         .unwrap();
-    assert!(!awaited("x7c1", "delta").await);
+    assert!(awaited("x7c1", "delta").await.is_empty());
 }
