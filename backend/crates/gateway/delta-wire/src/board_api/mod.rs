@@ -19,11 +19,12 @@
 //! and writes responses, and the agent's command (`board-client`) does the
 //! reverse with the same types, so the two cannot drift.
 //!
-//! The comment threads on a board's nodes, edges, lanes and groups are read and
-//! written through the same surface (`/board/board/threads…`), and by the browser
-//! under `/api/sessions/{id}/board/threads…` with the same shapes, besides
-//! its listing, which also says what the person has not read, and the answer
-//! to a person's comment, which also says whether the agent was told of it.
+//! The discussions on a board's nodes, edges, lanes and groups are read and
+//! written through the same surface (`/board/board/discussions…`), and by the
+//! browser under `/api/sessions/{id}/board/discussions…` with the same shapes,
+//! besides its listing, which also says what the person has not read, and the
+//! answer to a person's comment, which also says whether the agent was told of
+//! it.
 //!
 //! The wire spells an operation and its result in kebab case (`add-node`,
 //! `node-added`), the way the agent's command line names them.
@@ -78,12 +79,12 @@ mod comment_target_kind;
 pub use comment_target_kind::WireCommentTargetKind;
 mod comment_target_ref;
 pub use comment_target_ref::WireCommentTargetRef;
-mod comment_thread;
-pub use comment_thread::WireCommentThread;
-mod comment_thread_entry;
-pub use comment_thread_entry::WireCommentThreadEntry;
-mod comment_threads_response;
-pub use comment_threads_response::WireCommentThreadsResponse;
+mod discussion;
+pub use discussion::WireDiscussion;
+mod discussion_entry;
+pub use discussion_entry::WireDiscussionEntry;
+mod discussions_response;
+pub use discussions_response::WireDiscussionsResponse;
 mod create_board_request;
 pub use create_board_request::WireCreateBoardRequest;
 mod edge_mention;
@@ -104,13 +105,13 @@ mod note_change;
 pub use note_change::WireNoteChange;
 mod session_comment_request;
 pub use session_comment_request::WireSessionCommentRequest;
-mod session_comment_thread;
-pub use session_comment_thread::WireSessionCommentThread;
-mod session_comment_thread_entry;
-pub use session_comment_thread_entry::WireSessionCommentThreadEntry;
-mod session_comment_threads_response;
-pub use session_comment_threads_response::WireSessionCommentThreadsResponse;
-mod session_start_comment_thread_request;
-pub use session_start_comment_thread_request::WireSessionStartCommentThreadRequest;
-mod start_comment_thread_request;
-pub use start_comment_thread_request::WireStartCommentThreadRequest;
+mod session_discussion;
+pub use session_discussion::WireSessionDiscussion;
+mod session_discussion_entry;
+pub use session_discussion_entry::WireSessionDiscussionEntry;
+mod session_discussions_response;
+pub use session_discussions_response::WireSessionDiscussionsResponse;
+mod session_start_discussion_request;
+pub use session_start_discussion_request::WireSessionStartDiscussionRequest;
+mod start_discussion_request;
+pub use start_discussion_request::WireStartDiscussionRequest;

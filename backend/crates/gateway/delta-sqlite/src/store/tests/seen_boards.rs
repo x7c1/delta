@@ -2,23 +2,23 @@
 //! the store keeps by the ids not seen for the retention period.
 
 use delta_model::{BoardId, CommentAuthor, CommentBody, CommentTarget, NodeMention, OpDescription};
-use delta_model::{CommentThreadId, SessionId};
+use delta_model::{DiscussionId, SessionId};
 use delta_time::Instant;
 use delta_usecase::{BoardChangeAuthor, NewComment, UNSEEN_BOARD_RETENTION_DAYS};
 
 use super::super::SqliteStore;
 use super::new_session_with;
 
-/// The annex tables' rows of `board`: `[board_thread, board_comment,
+/// The annex tables' rows of `board`: `[board_discussion, board_comment,
 /// board_layout, board_change, board_change_cursor]`.
 pub(super) async fn annex_rows(store: &SqliteStore, board: &str) -> [i64; 5] {
     let conn = store.conn.lock().await;
     let count = |sql: &str| -> i64 { conn.query_row(sql, [board], |row| row.get(0)).unwrap() };
     [
-        count("SELECT COUNT(*) FROM board_thread WHERE board_id = ?1"),
+        count("SELECT COUNT(*) FROM board_discussion WHERE board_id = ?1"),
         count(
-            "SELECT COUNT(*) FROM board_comment WHERE thread_id IN
-               (SELECT id FROM board_thread WHERE board_id = ?1)",
+            "SELECT COUNT(*) FROM board_comment WHERE discussion_id IN
+               (SELECT id FROM board_discussion WHERE board_id = ?1)",
         ),
         count("SELECT COUNT(*) FROM board_layout WHERE board_id = ?1"),
         count("SELECT COUNT(*) FROM board_change WHERE board_id = ?1"),
@@ -32,9 +32,9 @@ pub(super) async fn keep_annex_rows(store: &SqliteStore, board: &str) {
     let board_id = BoardId::from(board);
     let session = SessionId::from("sess-1");
     store
-        .start_comment_thread(
+        .start_discussion(
             &board_id,
-            &CommentThreadId::from(format!("t-{board}").as_str()),
+            &DiscussionId::from(format!("t-{board}").as_str()),
             &CommentTarget::Node("n".into()),
             NewComment {
                 author: CommentAuthor::Person,

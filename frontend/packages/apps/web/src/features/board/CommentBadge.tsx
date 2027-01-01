@@ -1,6 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { useViewportStore } from '@xyflow/react';
-import { ThreadIcon } from './BoardIcons';
+import { DiscussionIcon } from './BoardIcons';
 import { badgeLabel, type CommentBadge } from './comments';
 
 /** Where on the badge each `origin` lies, as a CSS `transform-origin`. */
@@ -16,12 +16,12 @@ const ORIGINS = {
 export const BADGE_SIZE = 24;
 
 /**
- * The small thread icon of a node's, edge's, lane's or group's comments, drawn on
- * the drawing with no frame around it: the icon's bubble is the badge. Clicking it opens
- * the comment drawer on what it belongs to, or closes it when it is open
- * there. Its colours say the strongest
- * state of its threads (see `CommentBadgeState` and board.css); its name and
- * tooltip say how many comments there are, which it does not show.
+ * The small discussion icon of a node's, edge's, lane's or group's comments,
+ * drawn on the drawing with no frame around it: the icon's bubble is the badge.
+ * Clicking it opens the comment drawer on what it belongs to, or closes it when
+ * it is open there. Its colours say the strongest
+ * state of its discussions (see `CommentBadgeState` and board.css); its name
+ * and tooltip say how many comments there are, which it does not show.
  *
  * It is drawn at {@link BADGE_SIZE} screen pixels whatever the zoom, like the
  * selected item's toolbar, so it stays easy to see on a zoomed-out board: it
@@ -67,8 +67,8 @@ export function CommentBadgeButton({
 }) {
   const zoom = useViewportStore((state) => state.transform[2]);
   const label = badgeLabel(badge);
-  // One with no thread goes when a click on it closes the drawer, and then gets no
-  // mouseleave.
+  // One with no discussion goes when a click on it closes the drawer, and then
+  // gets no mouseleave.
   const pointedAt = useRef(false);
   const latestOnHover = useRef(onHover);
   useEffect(() => {
@@ -118,9 +118,9 @@ export function CommentBadgeButton({
       }}
       onDoubleClick={(event) => event.stopPropagation()}
     >
-      <ThreadIcon
+      <DiscussionIcon
         size={BADGE_SIZE}
-        className={`delta-board-thread-icon${open ? ' delta-board-thread-open' : ''}`}
+        className={`delta-board-discussion-icon${open ? ' delta-board-discussion-open' : ''}`}
       />
     </button>
   );

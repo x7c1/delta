@@ -9,10 +9,9 @@ use super::super::{new_session, spawning_session};
 use super::downgrade::downgrade_sql;
 use super::read_user_version;
 
-/// A database stamped 19 is migrated forward without a snapshot (the step is
-/// additive): its sessions keep their statuses — a spawning one still reads
-/// spawning, since it waits for no clone — and a preparing session can be
-/// written right after.
+/// A database stamped 19 is migrated forward: its sessions keep their statuses
+/// — a spawning one still reads spawning, since it waits for no clone — and a
+/// preparing session can be written right after.
 #[tokio::test]
 async fn a_v19_database_gains_the_awaited_repository_and_keeps_its_sessions() {
     let dir = tempfile::tempdir().unwrap();
@@ -34,12 +33,6 @@ async fn a_v19_database_gains_the_awaited_repository_and_keeps_its_sessions() {
 
     let store = SqliteStore::open(path_str).unwrap();
     assert_eq!(read_user_version(path_str), crate::SCHEMA_VERSION);
-    let backups: Vec<_> = std::fs::read_dir(dir.path())
-        .unwrap()
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| entry.file_name().to_string_lossy().contains(".bak-"))
-        .collect();
-    assert!(backups.is_empty(), "an additive step takes no snapshot");
 
     assert_eq!(
         store

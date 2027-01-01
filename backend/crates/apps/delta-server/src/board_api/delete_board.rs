@@ -70,7 +70,7 @@ pub(crate) async fn delete_session_board(
 /// same, since the listing shows it too.
 ///
 /// Only that one file is removed. Nothing kept by the board's id is touched —
-/// its comment threads, layout, change log and read positions — because a
+/// its discussions, layout, change log and read positions — because a
 /// board with the same id can live on in another worktree or branch, and a
 /// file restored (with git, say) brings them back.
 async fn delete_board_file(

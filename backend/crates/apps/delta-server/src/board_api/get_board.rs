@@ -14,14 +14,14 @@ use crate::state::AppState;
 
 use super::board_query::BoardQuery;
 use super::board_target::read_existing;
-use super::comment_threads::shown_threads;
+use super::discussions::shown_discussions;
 use super::seen_boards::note_seen;
 use super::session_root::token_session_root;
 use super::{run_blocking, BoardApiError, BoardPath};
 
 /// `GET /board/board?path=…` — the board at `path`, with its revision, how
 /// many operations a person made on it since the session last read its
-/// changes (`GET /board/board/changes`), and how many of its comment threads
+/// changes (`GET /board/board/changes`), and how many of its discussions
 /// await the agent's reply. Counting does not move the session's cursor.
 /// The board's id is recorded as seen.
 pub(crate) async fn get_board(
@@ -42,10 +42,10 @@ pub(crate) async fn get_board(
             board: board_id,
             source,
         })?;
-    let awaiting = shown_threads(&state, &board)
+    let awaiting = shown_discussions(&state, &board)
         .await?
         .iter()
-        .filter(|(thread, _)| thread.awaits_reply())
+        .filter(|(discussion, _)| discussion.awaits_reply())
         .count();
     Ok(Json(WireBoardResponse {
         board: WireBoard::from(&board),
@@ -57,7 +57,7 @@ pub(crate) async fn get_board(
 
 /// The board at `raw_path` below the working directory `root` as the model
 /// has it, with its revision, shared by the agent's and the browser's read;
-/// also what finds a board's id for its history and its comment threads.
+/// also what finds a board's id for its history and its discussions.
 ///
 /// Takes no lock: a write replaces the file atomically, so this reads the
 /// board before or after a concurrent change, never half of one.

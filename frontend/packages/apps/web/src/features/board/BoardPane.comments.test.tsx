@@ -8,9 +8,9 @@ import {
   SESSION_ID,
   createMockApi,
   mockBoardRevision,
-  type MockCommentThread,
+  type MockDiscussion,
 } from '@delta/api-mocks';
-import type { SessionCommentThread } from '@delta/wire-gen';
+import type { SessionDiscussion } from '@delta/wire-gen';
 import { applySessionEvent } from '../../data/applySessionEvent';
 import { useNavStore } from '../../store/navStore';
 import {
@@ -24,7 +24,7 @@ import {
   flowNode,
   node,
   recordBoardOps,
-  recordThreadRequests,
+  recordDiscussionRequests,
   renderPane,
   settle,
   stubBoardBrowser,
@@ -42,8 +42,8 @@ import { forgetBoardChoices } from './useSessionBoard';
 /**
  * Commenting on a board's nodes, edges and lanes in the pane, against the mock
  * backend: the badges and their states, opening and closing the comment
- * drawer, writing in it, marking threads read, the keys that stay in it, and
- * comments arriving on `board_comments_changed`.
+ * drawer, writing in it, marking discussions read, the keys that stay in it,
+ * and comments arriving on `board_comments_changed`.
  */
 
 const PATH = 'flow.board.json';
@@ -53,8 +53,8 @@ const server = setupServer(...mockApi.handlers);
 /** The board batches the pane posted, in order. */
 const posted = recordBoardOps(server);
 
-/** The thread requests the pane made, in order. */
-const threadRequests = recordThreadRequests(server);
+/** The discussion requests the pane made, in order. */
+const discussionRequests = recordDiscussionRequests(server);
 
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' });
@@ -72,7 +72,7 @@ afterAll(() => server.close());
 
 beforeEach(() => {
   posted.length = 0;
-  threadRequests.length = 0;
+  discussionRequests.length = 0;
   forgetBoardLayouts();
   forgetBoardChoices();
   forgetPersonRevisions();
@@ -86,11 +86,11 @@ beforeEach(() => {
 const AT = '2026-12-20T02:00:00Z';
 
 /**
- * The threads the board starts with: one on Start with an agent's reply the
+ * The discussions the board starts with: one on Start with an agent's reply the
  * person has not read, one on Middle read through, and one on the arrow from
  * Middle to End awaiting the agent's reply.
  */
-function threads(): MockCommentThread[] {
+function discussions(): MockDiscussion[] {
   return [
     {
       id: 't-start',
@@ -122,12 +122,12 @@ function threads(): MockCommentThread[] {
   ];
 }
 
-/** Show Start → Middle → End with {@link threads} and wait for it to be drawn. */
+/** Show Start → Middle → End with {@link discussions} and wait for it to be drawn. */
 async function showBoard(): Promise<QueryClient> {
   mockApi.setBoardFiles(SESSION_ID, [
     { path: PATH, board: board(BOARD_ID, 'Flow', ['Start', 'Middle', 'End']) },
   ]);
-  mockApi.setBoardComments(BOARD_ID, threads());
+  mockApi.setBoardComments(BOARD_ID, discussions());
   const queryClient = renderPane();
   await screen.findByText('Start');
   await drawingReady();
@@ -207,7 +207,7 @@ describe('BoardPane comments', () => {
           SESSION_ID,
           PATH,
           { kind: 'node', id: 'n0' },
-          { threadId: 't-start', index: 0 },
+          { discussionId: 't-start', index: 0 },
         ),
       );
     const marked = () =>
@@ -280,7 +280,7 @@ describe('BoardPane comments', () => {
       { path: PATH, board: board(BOARD_ID, 'Flow', ['Start', 'Middle', 'End']) },
       { path: 'other.board.json', board: board('b-other', 'Other', ['Elsewhere']) },
     ]);
-    mockApi.setBoardComments(BOARD_ID, threads());
+    mockApi.setBoardComments(BOARD_ID, discussions());
     renderPane();
     await screen.findByText('Start');
     act(() =>
@@ -288,7 +288,7 @@ describe('BoardPane comments', () => {
         SESSION_ID,
         PATH,
         { kind: 'node', id: 'n0' },
-        { threadId: 't-start', index: 1 },
+        { discussionId: 't-start', index: 1 },
       ),
     );
     await waitFor(() =>
@@ -312,7 +312,7 @@ describe('BoardPane comments', () => {
     expect(screen.queryByTestId('board-comment-drawer')).toBeNull();
   });
 
-  it('badges nodes and edges with a thread icon in the state of their threads, the count in its name', async () => {
+  it('badges nodes and edges with a discussion icon in the state of their discussions, the count in its name', async () => {
     await showBoard();
 
     const start = nodeBadge('Start') as HTMLElement;
@@ -332,7 +332,7 @@ describe('BoardPane comments', () => {
     // An icon, not a number; none is open while the drawer is closed.
     for (const badge of [start, middle, arrow]) {
       expect(badge).toHaveTextContent(/^$/);
-      expect(badge.querySelector('svg[data-icon="thread"]')).not.toBeNull();
+      expect(badge.querySelector('svg[data-icon="discussion"]')).not.toBeNull();
       expect(badge).not.toHaveAttribute('data-open');
     }
   });
@@ -345,7 +345,7 @@ describe('BoardPane comments', () => {
     expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Start');
     expect(nodeBadge('Start')).toHaveAttribute('data-open', 'true');
     expect(node('Start')).toHaveAttribute('data-selected', 'true');
-    expect(screen.getByRole('button', { name: 'Threads' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Discussions' })).toBeInTheDocument();
 
     click(flowNode(node('Middle')));
 
@@ -377,7 +377,7 @@ describe('BoardPane comments', () => {
     // The keys still act on the drawing.
     expect(screen.getByTestId('board-view')).toHaveFocus();
 
-    // An arrow by its label, one with no thread yet.
+    // An arrow by its label, one with no discussion yet.
     click(screen.getByTestId('board-edge-label'));
     await waitFor(() => expect(target()).toHaveTextContent('Start → Middle'));
 
@@ -456,12 +456,12 @@ describe('BoardPane comments', () => {
     expect(commentInput()).toHaveValue('');
   });
 
-  it('shows an open badge on a node or an arrow with no thread while the drawer is open on it', async () => {
+  it('shows an open badge on a node or an arrow with no discussion while the drawer is open on it', async () => {
     await showBoard();
     const user = userEvent.setup();
 
     click(flowNode(node('End')));
-    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    await user.click(screen.getByRole('button', { name: 'Discussions' }));
     const nodeOpen = nodeBadge('End') as HTMLElement;
     expect(nodeOpen).toHaveAttribute('data-open', 'true');
     expect(nodeOpen).toHaveAccessibleName('No comments yet');
@@ -473,7 +473,7 @@ describe('BoardPane comments', () => {
     expect(screen.getAllByTestId('board-comment-badge')).toHaveLength(3);
 
     click(screen.getByTestId('board-edge-label'));
-    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    await user.click(screen.getByRole('button', { name: 'Discussions' }));
     expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('Start → Middle');
     expect(edgeBadge('e0')).toHaveAttribute('data-open', 'true');
     expect(edgeBadge('e0')).toHaveAccessibleName('No comments yet');
@@ -484,14 +484,14 @@ describe('BoardPane comments', () => {
     expect(screen.getAllByTestId('board-comment-badge')).toHaveLength(3);
   });
 
-  it('names what the drawer is about beside the thread icon, saying node or arrow to assistive technology only', async () => {
+  it('names what the drawer is about beside the discussion icon, saying node or arrow to assistive technology only', async () => {
     await showBoard();
     const user = userEvent.setup();
 
     await user.click(nodeBadge('Start') as HTMLElement);
     let heading = within(drawer()).getByRole('heading');
     expect(heading).toHaveAccessibleName('Node Start');
-    expect(heading.querySelector('svg[data-icon="thread"]')).not.toBeNull();
+    expect(heading.querySelector('svg[data-icon="discussion"]')).not.toBeNull();
     expect(within(heading).getByText('Node')).toHaveClass('sr-only');
 
     await user.click(edgeBadge('e1') as HTMLElement);
@@ -517,9 +517,10 @@ describe('BoardPane comments', () => {
     expect(drawerShown()).not.toBeInTheDocument();
     expect(lane()).not.toHaveAttribute('data-selected');
 
-    // Threads puts the focus in the input, and Escape there does as the `×`.
+    // Discussions puts the focus in the input, and Escape there does as the
+    // `×`.
     click(header());
-    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    await user.click(screen.getByRole('button', { name: 'Discussions' }));
     expect(target()).toHaveTextContent('Backend');
     expect(commentInput()).toHaveFocus();
     await user.keyboard('{Escape}');
@@ -534,7 +535,7 @@ describe('BoardPane comments', () => {
     expect(lane()).not.toHaveAttribute('data-selected');
   });
 
-  it('starts a thread on a lane, whose badge then opens and closes the drawer', async () => {
+  it('starts a discussion on a lane, whose badge then opens and closes the drawer', async () => {
     await showLanes();
     const user = userEvent.setup();
     const lane = () => screen.getByRole('group', { name: 'Backend' });
@@ -542,15 +543,15 @@ describe('BoardPane comments', () => {
     const badge = () => within(lane()).queryByTestId('board-comment-badge');
 
     click(header());
-    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    await user.click(screen.getByRole('button', { name: 'Discussions' }));
     expect(within(drawer()).getByRole('heading')).toHaveAccessibleName('Lane Backend');
     // The band is marked, as a group's frame is.
-    expect(lane()).toHaveAttribute('data-threads-open', 'true');
+    expect(lane()).toHaveAttribute('data-discussions-open', 'true');
     expect(lane()).toHaveAttribute('data-selected', 'true');
     expect(badge()).toHaveAccessibleName('No comments yet');
     // Pointed at, it keeps the darker mark rather than the light one.
     fireEvent.mouseEnter(header());
-    expect(lane()).toHaveClass('delta-board-threads-open');
+    expect(lane()).toHaveClass('delta-board-discussions-open');
     expect(lane()).not.toHaveClass('delta-board-hovered');
     expect(lane()).not.toHaveAttribute('data-hovered');
     fireEvent.mouseLeave(header());
@@ -558,9 +559,9 @@ describe('BoardPane comments', () => {
     await user.type(commentInput(), 'Who owns this?{Control>}{Enter}{/Control}');
     await waitFor(() => expect(shownComments()).toEqual(['person: Who owns this?']));
     await waitFor(() =>
-      expect(threadRequests[0]).toEqual({
+      expect(discussionRequests[0]).toEqual({
         method: 'POST',
-        route: 'threads',
+        route: 'discussions',
         body: { target: { kind: 'lane', id: 'back' }, body: 'Who owns this?' },
       }),
     );
@@ -602,7 +603,8 @@ describe('BoardPane comments', () => {
     const lane = () => screen.getByRole('group', { name: 'Backend' });
     const badge = () => within(lane()).queryByTestId('board-comment-badge');
     click(within(lane()).getByTestId('board-lane-header'));
-    // Its badge has no thread: it goes with the drawer, from under the pointer.
+    // Its badge has no discussion: it goes with the drawer, from under the
+    // pointer.
     await user.click(badge() as HTMLElement);
     expect(badge()).not.toBeInTheDocument();
     expect(lane()).not.toHaveAttribute('data-hovered');
@@ -628,17 +630,17 @@ describe('BoardPane comments', () => {
     expect(toolbar('node')).not.toHaveAttribute('data-away');
   });
 
-  it('opens the drawer on the selected node with Threads, and on a badge; Esc closes it', async () => {
+  it('opens the drawer on the selected node with Discussions, and on a badge; Esc closes it', async () => {
     await showBoard();
     const user = userEvent.setup();
 
     click(flowNode(node('End')));
-    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    await user.click(screen.getByRole('button', { name: 'Discussions' }));
 
     expect(within(drawer()).getByTestId('board-comment-target')).toHaveTextContent('End');
     expect(commentInput()).toHaveFocus();
     expect(node('End')).toHaveAttribute('data-selected', 'true');
-    expect(node('End')).toHaveAttribute('data-threads-open', 'true');
+    expect(node('End')).toHaveAttribute('data-discussions-open', 'true');
     // The drawing stays in view above the drawer.
     expect(screen.getByTestId('board-view')).toBeInTheDocument();
 
@@ -679,25 +681,25 @@ describe('BoardPane comments', () => {
     expect(screen.getByTestId('board-view')).toContainElement(document.activeElement as HTMLElement);
   });
 
-  it('starts a thread on a target with none, then replies in it; Ctrl+Enter sends, Enter adds a line', async () => {
+  it('starts a discussion on a target with none, then replies in it; Ctrl+Enter sends, Enter adds a line', async () => {
     await showBoard();
     const user = userEvent.setup();
     click(flowNode(node('End')));
-    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    await user.click(screen.getByRole('button', { name: 'Discussions' }));
     expect(within(drawer()).getByText(/No comments yet/)).toBeInTheDocument();
 
     await user.keyboard('Is this the end?{Enter}Or a pause?');
     expect(commentInput()).toHaveValue('Is this the end?\nOr a pause?');
-    expect(threadRequests).toEqual([]);
+    expect(discussionRequests).toEqual([]);
     // Ctrl+Enter while an input method is composing does not send.
     fireEvent.keyDown(commentInput(), { key: 'Enter', ctrlKey: true, isComposing: true });
-    expect(threadRequests).toEqual([]);
+    expect(discussionRequests).toEqual([]);
     await user.keyboard('{Control>}{Enter}{/Control}');
 
-    await waitFor(() => expect(threadRequests).toHaveLength(1));
-    expect(threadRequests[0]).toEqual({
+    await waitFor(() => expect(discussionRequests).toHaveLength(1));
+    expect(discussionRequests[0]).toEqual({
       method: 'POST',
-      route: 'threads',
+      route: 'discussions',
       body: { target: { kind: 'node', id: 'n2' }, body: 'Is this the end?\nOr a pause?' },
     });
     await waitFor(() => expect(shownComments()).toEqual(['person: Is this the end?\nOr a pause?']));
@@ -714,9 +716,9 @@ describe('BoardPane comments', () => {
     expect(nodeBadge('End')).toHaveAttribute('data-state', 'awaiting');
 
     await user.keyboard('Never mind.{Meta>}{Enter}{/Meta}');
-    await waitFor(() => expect(threadRequests).toHaveLength(2));
-    expect(threadRequests[1].route).toMatch(/^threads\/t-mock[0-9a-f]+\/comments$/);
-    expect(threadRequests[1].body).toEqual({ body: 'Never mind.' });
+    await waitFor(() => expect(discussionRequests).toHaveLength(2));
+    expect(discussionRequests[1].route).toMatch(/^discussions\/t-mock[0-9a-f]+\/comments$/);
+    expect(discussionRequests[1].body).toEqual({ body: 'Never mind.' });
     await waitFor(() =>
       expect(shownComments()).toEqual([
         'person: Is this the end?\nOr a pause?',
@@ -737,7 +739,7 @@ describe('BoardPane comments', () => {
     await showBoard();
     const user = userEvent.setup();
     click(flowNode(node('End')));
-    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    await user.click(screen.getByRole('button', { name: 'Discussions' }));
     expect(within(drawer()).getByRole('button', { name: 'Post comment' })).toBeDisabled();
     await user.keyboard(' ');
     expect(within(drawer()).getByRole('button', { name: 'Post comment' })).toBeDisabled();
@@ -745,19 +747,19 @@ describe('BoardPane comments', () => {
     await user.keyboard('Is this the end?');
     await user.click(within(drawer()).getByRole('button', { name: 'Post comment' }));
     await waitFor(() => expect(shownComments()).toEqual(['person: Is this the end?']));
-    expect(threadRequests).toHaveLength(1);
+    expect(discussionRequests).toHaveLength(1);
     expect(commentInput()).toHaveValue('');
     expect(commentInput()).toHaveFocus();
     expect(within(drawer()).getByRole('button', { name: 'Post reply' })).toBeDisabled();
   });
 
-  it('replies in the open thread, and says when the agent was not notified and why', async () => {
+  it('replies in the open discussion, and says when the agent was not notified and why', async () => {
     await showBoard();
     const user = userEvent.setup();
     server.use(
-      http.post('*/api/sessions/:id/board/threads/:threadId/comments', async ({ request }) => {
+      http.post('*/api/sessions/:id/board/discussions/:discussionId/comments', async ({ request }) => {
         const { body } = (await request.json()) as { body: string };
-        const answer: SessionCommentThread = {
+        const answer: SessionDiscussion = {
           id: 't-arrow',
           target: {
             kind: 'edge',
@@ -785,9 +787,9 @@ describe('BoardPane comments', () => {
 
     await user.type(commentInput(), 'Anyone?{Control>}{Enter}{/Control}');
 
-    await waitFor(() => expect(threadRequests).toHaveLength(1));
-    expect(threadRequests[0]).toMatchObject({
-      route: 'threads/t-arrow/comments',
+    await waitFor(() => expect(discussionRequests).toHaveLength(1));
+    expect(discussionRequests[0]).toMatchObject({
+      route: 'discussions/t-arrow/comments',
       body: { body: 'Anyone?' },
     });
     const outcome = await screen.findByTestId('board-comment-outcome');
@@ -799,7 +801,7 @@ describe('BoardPane comments', () => {
     await showBoard();
     const user = userEvent.setup();
     click(flowNode(node('End')));
-    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    await user.click(screen.getByRole('button', { name: 'Discussions' }));
     // Removed on the server; the pane has not heard of it yet.
     mockApi.setBoardFiles(SESSION_ID, [
       { path: PATH, board: board(BOARD_ID, 'Flow', ['Start', 'Middle']) },
@@ -821,7 +823,7 @@ describe('BoardPane comments', () => {
       deliverBoardChanged(queryClient, PATH, mockBoardRevision(left));
     };
     click(flowNode(node('End')));
-    await user.click(screen.getByRole('button', { name: 'Threads' }));
+    await user.click(screen.getByRole('button', { name: 'Discussions' }));
     await user.type(commentInput(), 'Is this the end?');
 
     remove(['Start', 'Middle']);
@@ -835,7 +837,7 @@ describe('BoardPane comments', () => {
     await user.click(commentInput());
     await user.keyboard('{Control>}{Enter}{/Control}');
     await settle();
-    expect(threadRequests).toEqual([]);
+    expect(discussionRequests).toEqual([]);
 
     // A click on empty space closes it, as it does any drawer.
     click(emptySpace());
@@ -852,7 +854,7 @@ describe('BoardPane comments', () => {
     );
   });
 
-  it('marks a thread read when it is opened', async () => {
+  it('marks a discussion read when it is opened', async () => {
     await showBoard();
     const user = userEvent.setup();
 
@@ -861,14 +863,14 @@ describe('BoardPane comments', () => {
     await within(drawer()).findByText('It is the entry point.');
     expect(shownComments()).toEqual(['person: Why start here?', 'agent: It is the entry point.']);
     await waitFor(() =>
-      expect(threadRequests).toEqual([{ method: 'POST', route: 'threads/t-start/read', body: null }]),
+      expect(discussionRequests).toEqual([{ method: 'POST', route: 'discussions/t-start/read', body: null }]),
     );
     await waitFor(() => expect(nodeBadge('Start')).toHaveAttribute('data-state', 'read'));
-    // A thread already read is not marked again.
+    // A discussion already read is not marked again.
     await user.click(nodeBadge('Middle') as HTMLElement);
     await within(drawer()).findByText('Done.');
     await settle();
-    expect(threadRequests).toHaveLength(1);
+    expect(discussionRequests).toHaveLength(1);
   });
 
   it('keeps Ctrl+Z and Delete typed in the drawer from the board', async () => {
@@ -904,7 +906,7 @@ describe('BoardPane comments', () => {
     await screen.findByText('Finish');
 
     click(flowNode(node('Middle')));
-    await user.click(await screen.findByRole('button', { name: 'Threads' }));
+    await user.click(await screen.findByRole('button', { name: 'Discussions' }));
     const close = within(drawer()).getByRole('button', { name: 'Close comments' });
     close.focus();
     expect(close).toHaveFocus();
@@ -930,7 +932,7 @@ describe('BoardPane comments', () => {
     await user.click(edgeBadge('e1') as HTMLElement);
     await within(drawer()).findByText('Is this arrow right?');
 
-    const next = threads();
+    const next = discussions();
     next[2].comments.push({ author: 'agent', written_at: AT, body: 'Yes, it is.' });
     next[0].comments.push({ author: 'agent', written_at: AT, body: 'And it stays so.' });
     mockApi.setBoardComments(BOARD_ID, next);
@@ -940,7 +942,7 @@ describe('BoardPane comments', () => {
           kind: 'board_comments_changed',
           session_id: SESSION_ID,
           path: PATH,
-          thread_id: 't-arrow',
+          discussion_id: 't-arrow',
         },
         queryClient,
         null,
@@ -957,11 +959,11 @@ describe('BoardPane comments', () => {
       ),
     );
     expect(nodeBadge('Start')).toHaveAttribute('data-state', 'unread');
-    // The open thread's new reply is read where it is shown.
+    // The open discussion's new reply is read where it is shown.
     await waitFor(() =>
-      expect(threadRequests).toContainEqual({
+      expect(discussionRequests).toContainEqual({
         method: 'POST',
-        route: 'threads/t-arrow/read',
+        route: 'discussions/t-arrow/read',
         body: null,
       }),
     );

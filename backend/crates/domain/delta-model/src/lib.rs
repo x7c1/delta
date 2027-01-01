@@ -26,7 +26,7 @@ pub use board::{
 mod board_comment;
 pub use board_comment::{
     CommentAuthor, CommentBody, CommentBodyError, CommentTarget, CommentTargetMention,
-    CommentThreadId, MAX_COMMENT_BODY_CHARS,
+    DiscussionId, MAX_COMMENT_BODY_CHARS,
 };
 mod board_layout;
 pub use board_layout::BoardLayout;

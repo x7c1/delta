@@ -2,14 +2,14 @@
 //! store keeps by a board's id can be removed once no board with that id has
 //! been seen for a long time.
 //!
-//! `board_thread` (and its `board_comment` rows), `board_layout`,
-//! `board_change` and `board_change_cursor` are keyed by the board's own id
-//! alone, and deleting a board's file removes none of them: the same board
-//! may still exist on another branch or in another worktree. A board id is
-//! seen when a listing finds a readable board with it, and when the board is
-//! opened. At the server's start every board id not seen for the use case's
-//! `UNSEEN_BOARD_RETENTION_DAYS` loses its rows in those tables and its row
-//! here.
+//! `board_discussion` (and its `board_comment` rows; `board_thread` when v21
+//! ran), `board_layout`, `board_change` and `board_change_cursor` are keyed by
+//! the board's own id alone, and deleting a board's file removes none of them:
+//! the same board may still exist on another branch or in another worktree. A
+//! board id is seen when a listing finds a readable board with it, and when the
+//! board is opened. At the server's start every board id not seen for the use
+//! case's `UNSEEN_BOARD_RETENTION_DAYS` loses its rows in those tables and its
+//! row here.
 //!
 //! Like `board_layout` it is not tied to a session (no foreign key).
 //!

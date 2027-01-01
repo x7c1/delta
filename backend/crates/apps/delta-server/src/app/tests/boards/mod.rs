@@ -2,7 +2,7 @@
 //! changes it makes to board files and the events they send, deleting a
 //! board file, its listing, the agent's board command (`board_client`) run
 //! against it, and the browser's reads and changes of the same boards and
-//! their comment threads (`/api/sessions/{id}/…`). Each submodule covers one
+//! their discussions (`/api/sessions/{id}/…`). Each submodule covers one
 //! of these; this module holds the helpers they share.
 
 mod browser;

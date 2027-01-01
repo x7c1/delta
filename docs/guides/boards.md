@@ -13,8 +13,8 @@ beside the conversation.
   pane beside the conversation, where you can also add, rename, annotate and
   remove its nodes, connect, label and remove its arrows, add, rename, reorder
   and remove its lanes, and add, rename, nest and remove its groups, yourself;
-  comment on any of them to ask the agent about it, and resolve a thread once
-  it is answered; and delete a board you no longer need from its tab.
+  comment on any of them to ask the agent about it, and resolve a discussion
+  once it is answered; and delete a board you no longer need from its tab.
 - A board can group its nodes into lanes, drawn as columns side by side: who
   does each step, say, or which system.
 - A board can also have groups, drawn as frames around what they hold, one
@@ -100,11 +100,11 @@ agent deletes a board with `delta-board rm-board`, which its skill tells it to
 run only when you ask for that.
 
 Only the file goes. What Delta keeps of the board in its own database, by the
-board's id — its comment threads, its layout, the changes recorded for the
+board's id — its discussions, its layout, the changes recorded for the
 agent and what the agent has read of them — stays, because the same board can
 still live in another worktree or branch. Restoring the file, with git say,
-brings its threads and layout back. Delta removes them only once no board with
-that id has been listed or opened for 90 days, when it next starts
+brings its discussions and layout back. Delta removes them only once no board
+with that id has been listed or opened for 90 days, when it next starts
 ([What is kept by a board's id](api/boards.md#what-is-kept-by-a-boards-id)).
 A deletion is not one of your edits, so it is not in the undo history.
 
@@ -223,13 +223,13 @@ You can change a board's nodes right on the drawing.
   appears just above it (below it when there is no room above) with **+**
   (Add after), **Note**, on a board with lanes or groups the button for
   what the node is in (Lane, Group, or Lane or group, see
-  [Moving a node](#moving-a-node-to-a-lane-or-a-group)), the thread icon (Threads) and **×** (Remove), each
-  icon named by its tooltip. The toolbar goes a moment after the pointer has left
-  both it and the node, so it does not cover the drawing; point at the node again to
-  bring it back. Hidden, it is still there for the keyboard: Tab reaches its
-  buttons, and it shows again as soon as one of them has the focus. The toolbars
-  of arrows, lanes and groups do the same. Selecting
-  the node also opens its comments under the drawing
+  [Moving a node](#moving-a-node-to-a-lane-or-a-group)), the discussion icon
+  (Discussions) and **×** (Remove), each icon named by its tooltip. The toolbar
+  goes a moment after the pointer has left both it and the node, so it does not
+  cover the drawing; point at the node again to bring it back. Hidden, it is
+  still there for the keyboard: Tab reaches its buttons, and it shows again as
+  soon as one of them has the focus. The toolbars of arrows, lanes and groups do
+  the same. Selecting the node also opens its comments under the drawing
   (see [Commenting on the board](#commenting-on-the-board)). Click empty space or
   press Escape to clear the selection, which closes them too. A node the pane cuts off, or one under
   the buttons at the drawing's left, is brought into view when you select or edit
@@ -279,8 +279,8 @@ Arrows are edited on the drawing the same way, with the same keys.
   way is allowed.
 - **Select** an arrow by clicking it — anywhere along a band a little wider
   than the line — or its label. It is drawn heavier in the accent colour, and
-  a toolbar with the thread icon (Threads) and **×** (Remove) appears just
-  above its label (above the middle of the arrow when it has none; below
+  a toolbar with the discussion icon (Discussions) and **×** (Remove) appears
+  just above its label (above the middle of the arrow when it has none; below
   when there is no room above). Selecting a node, a lane or a group clears it, and
   the other way round; click empty space or press Escape to clear it.
 - **Label** the selected arrow by a double-click on it or its label, or
@@ -301,12 +301,12 @@ Lanes are edited on the drawing too, with the same keys.
   Escape, or an empty name, drops it.
 - **Select** a lane by clicking its header, the strip at the top of the column
   with the name. The column is outlined, and a toolbar appears by the name with **←** (Move left), **→** (Move
-  right), on a board with groups the group button (Group), the thread icon (Threads) and **×** (Remove). Selecting a lane clears
-  a selected node, arrow or group, and the other way round.
-  Pointing at the header outlines the column at once, as lightly as a selected
-  one, so you see what a click would select; pointing at the rest of the column
-  marks nothing. A column being added, or the one whose comments are open,
-  keeps its own outline.
+  right), on a board with groups the group button (Group), the discussion icon
+  (Discussions) and **×** (Remove). Selecting a lane clears a selected node,
+  arrow or group, and the other way round. Pointing at the header outlines the
+  column at once, as lightly as a selected one, so you see what a click would
+  select; pointing at the rest of the column marks nothing. A column being
+  added, or the one whose comments are open, keeps its own outline.
 - **Rename** the selected lane by a double-click on its header, or
   Enter; the input works as a node's name does.
 - **Move left** and **Move right** swap the lane with its neighbour among the
@@ -329,9 +329,9 @@ Groups are edited on the drawing too, by their names, with the same keys.
   or an empty name, drops it.
 - **Select** a group by clicking its name; the rest of the frame is empty space.
   The frame is marked, and a toolbar appears by the name with the add-lane icon
-  (Add a lane inside), the group button (Group), the thread icon (Threads) and
-  **×** (Remove). Selecting a group clears a selected node, arrow or lane, and
-  the other way round.
+  (Add a lane inside), the group button (Group), the discussion icon
+  (Discussions) and **×** (Remove). Selecting a group clears a selected node,
+  arrow or lane, and the other way round.
   Pointing at the name marks the frame at once, as lightly as a selected one;
   pointing at the rest of the frame marks nothing. A group being added, or the
   one whose comments are open, keeps its own mark.
@@ -394,19 +394,20 @@ typing instead.
 
 ## Commenting on the board
 
-A comment thread is a conversation between you and the agent about one
+A discussion is a conversation between you and the agent about one
 node, arrow, lane or group of a board, kept by Delta beside the board rather than in
 the conversation, so the question stays attached to what it is about.
 
-A node with comment threads shows a small badge with a thread icon at its top
+A node with discussions shows a small badge with a discussion icon at its top
 right, and so do a lane and the frame of a group; an arrow shows it beside its label, or at its middle
 when it has none. The badge's tooltip says how many comments there are, and
 pointing at it marks what it belongs to, as pointing at that does. The
-badge is filled in the accent colour when a thread holds a reply from the agent
-you have not read, and outlined in the accent colour when a thread awaits the
-agent's reply. Threads you resolved count toward no badge: when every thread
-on an item is resolved, its badge goes away. New comments, the agent's or
-those written in another window, appear while you watch, without a reload.
+badge is filled in the accent colour when a discussion holds a reply from the
+agent you have not read, and outlined in the accent colour when a discussion
+awaits the agent's reply. Discussions you resolved count toward no badge: when
+every discussion on an item is resolved, its badge goes away. New comments, the
+agent's or those written in another window, appear while you watch, without a
+reload.
 
 To read or write comments, click the node or the arrow, or the name of the lane or
 the group. That selects it and opens a drawer at the bottom of the
@@ -418,19 +419,19 @@ the drawer's top edge to give it another height, to leave more room for the
 drawing on a small screen, say: the board keeps that height whatever the drawer
 is open on. Double-click the edge to have the drawer fit its comments again.
 The badge of what the drawer is open on is filled in the colour of the text; one with no
-thread yet shows that badge while the drawer is open on it, so you can see what
-you are writing about.
+discussion yet shows that badge while the drawer is open on it, so you can see
+what you are writing about.
 
 The drawer is always about what is selected. Clicking something else moves it
 there, and clicking empty space closes it with the selection. A click leaves the keys
 with the drawing, so Delete removes what you clicked; to write at once, click the
-badge or the thread icon in the toolbar instead, which puts the focus in the
-input, or on the first thread of a list. The badge is for the comments only: pointing at it hides the toolbar, and after a
-click on it the toolbar stays away until you click the item itself. A double-click on what is not selected yet does
-the same as a click; on what is selected, it opens the name to edit, or the
-note when you double-clicked that. What you have typed and
-not sent is kept until you reload the page: for each thread, and for a new
-thread on each item.
+badge or the discussion icon in the toolbar instead, which puts the focus in the
+input, or on the first discussion of a list. The badge is for the comments only:
+pointing at it hides the toolbar, and after a click on it the toolbar stays away
+until you click the item itself. A double-click on what is not selected yet does
+the same as a click; on what is selected, it opens the name to edit, or the note
+when you double-clicked that. What you have typed and not sent is kept until you
+reload the page: for each discussion, and for a new discussion on each item.
 
 When what the drawer is about leaves the board — the agent removes it, or you
 undo its addition — the drawer closes, unless you have typed something there
@@ -440,51 +441,53 @@ has no send button, and Ctrl+Enter sends nothing. Close it when you are done,
 as any other drawer: with its close button, Escape or a click on empty space; or
 click something else.
 
-The drawer names what it is about beside the thread icon and shows either the
-list of the threads on it or one thread, open. On an item with no thread yet
-it shows the input that starts one; on an item with one thread, that thread;
-on an item with several, their list. Each row of the list shows the start of
-the thread's first comment, how many comments it has and when the last one
-was written, with a dot in the accent colour when it holds a reply from the
-agent you have not read; threads that await the agent's reply come first.
-Click a row to open its thread. Threads you resolved (below) are left out of
-all of this: they are not in the list, and an item with one thread besides
-them opens that thread.
+The drawer names what it is about beside the discussion icon and shows either
+the list of the discussions on it or one discussion, open. On an item with no
+discussion yet it shows the input that starts one; on an item with one
+discussion, that discussion; on an item with several, their list. Each row of
+the list shows the start of the discussion's first comment, how many comments it
+has and when the last one was written, with a dot in the accent colour when it
+holds a reply from the agent you have not read; discussions that await the
+agent's reply come first. Click a row to open its discussion. Discussions you
+resolved (below) are left out of all of this: they are not in the list, and an
+item with one discussion besides them opens that discussion.
 
-An open thread shows its comments oldest first, each marked as yours or the
+An open discussion shows its comments oldest first, each marked as yours or the
 agent's, and under them the input that replies in it. The agent's comments are
 formatted from their Markdown, as its messages are in the conversation; yours
-are shown as you typed them. Opening a thread marks it read; the list marks
-nothing read. When the item has more than one thread, **All threads** beside
-the name goes back to the list. **New thread**, in the list and in an open
-thread, shows the input that starts another thread on the item, and once its
-first comment is sent the drawer shows the new thread; on an item with one
-thread, **Back to the thread** goes from that input back to the thread. The input's send
-button or Ctrl+Enter (Cmd+Enter on a Mac) sends and Enter starts a new line,
-as in the composer; what you send always goes to the thread that is open.
-While your last comment awaits the agent's reply, a mark stands beside its
-time: a check once the agent was notified of it, or a clock when this page
-cannot tell, as after a reload; point at the mark to read what it says. When
-the agent could not be notified, the drawer says so, and why. Escape, in the drawer or on the drawing, or its `×` button
-closes the drawer, and so does a second click on the badge; each clears the
-selection too. The keys you type in the drawer stay there: Ctrl+Z undoes your typing, not an edit of the board, and
-Delete never removes what is selected on the drawing.
+are shown as you typed them. Opening a discussion marks it read; the list marks
+nothing read. When the item has more than one discussion, **All discussions**
+beside the name goes back to the list. **New discussion**, in the list and in an
+open discussion, shows the input that starts another discussion on the item, and
+once its first comment is sent the drawer shows the new discussion; on an item
+with one discussion, **Back to the discussion** goes from that input back to the
+discussion. The input's send button or Ctrl+Enter (Cmd+Enter on a Mac) sends and
+Enter starts a new line, as in the composer; what you send always goes to the
+discussion that is open. While your last comment awaits the agent's reply, a
+mark stands beside its time: a check once the agent was notified of it, or a
+clock when this page cannot tell, as after a reload; point at the mark to read
+what it says. When the agent could not be notified, the drawer says so, and why.
+Escape, in the drawer or on the drawing, or its `×` button closes the drawer,
+and so does a second click on the badge; each clears the selection too. The keys
+you type in the drawer stay there: Ctrl+Z undoes your typing, not an edit of the
+board, and Delete never removes what is selected on the drawing.
 
-Once a thread's question is answered, **Resolve**, beside the name of an open
-thread, puts it away: it is hidden, not deleted, and the drawer shows what it
-shows first without it. The list ends in **Show N resolved**, which lists the
-resolved threads under it (**Hide resolved** folds them again); when every
-thread on the item is resolved, the drawer shows the input that starts a
-thread, with **Show N resolved** under it. A resolved thread opens as any
-other, to be read, but takes no reply: **Reopen** stands in place of its
-input, and puts it back among the others. A resolved thread does not await
-the agent's reply. The agent sees resolved threads only when it asks for them
-([`comments --all`](board-cli.md#comments-comment-thread-reply)), and cannot
-resolve or reopen one; when it replies in a resolved thread, the thread is
-reopened, so its answer is never left where you do not look. Resolving is
-kept by Delta with the thread, so every session showing the board sees it.
+Once a discussion's question is answered, **Resolve**, beside the name of an
+open discussion, puts it away: it is hidden, not deleted, and the drawer shows
+what it shows first without it. The list ends in **Show N resolved**, which
+lists the resolved discussions under it (**Hide resolved** folds them again);
+when every discussion on the item is resolved, the drawer shows the input that
+starts a discussion, with **Show N resolved** under it. A resolved discussion
+opens as any other, to be read, but takes no reply: **Reopen** stands in place
+of its input, and puts it back among the others. A resolved discussion does not
+await the agent's reply. The agent sees resolved discussions only when it asks
+for them ([`comments --all`](board-cli.md#comments-comment-discussion-reply)),
+and cannot resolve or reopen one; when it replies in a resolved discussion, the
+discussion is reopened, so its answer is never left where you do not look.
+Resolving is kept by Delta with the discussion, so every session showing the
+board sees it.
 
-When you start a thread or reply in one, Delta tells the agent at once, so
+When you start a discussion or reply in one, Delta tells the agent at once, so
 you do not have to send a message as well. It sends the session a one-line
 notice naming the board ([its text](api/boards.md#telling-the-agent)), which
 the conversation shows as a folded **board** line rather than as a message of
@@ -494,9 +497,9 @@ have open when you send the comment, so the notice and the agent's answer
 appear where you are working; it waits while the agent is in a turn, and a
 closed session is resumed to receive it.
 Comments you write while that message is still waiting are announced by it,
-not by another one, even from another thread: the agent then answers in the
-thread of the first. The
-message does not carry your comment; the agent reads the threads and answers
+not by another one, even from another conversation thread: the agent then
+answers in the conversation thread of the first. The
+message does not carry your comment; the agent reads the discussions and answers
 in them.
 
 If the message cannot be sent — the session cannot be resumed, say — your
@@ -507,10 +510,10 @@ cannot read board comments. Your comment is still kept, and the drawer says
 why the agent was not notified. The agent's own comments are not announced.
 
 Each comment the agent writes on a board appears in the conversation as a link
-with the thread icon and the start of the comment, under the command that
+with the discussion icon and the start of the comment, under the command that
 wrote it. Click it to open the board on what it is about, brought into view
-with the comment's thread open in the drawer, even when the item has several,
-scrolled to that comment, which is marked in
+with the comment's discussion open in the drawer, even when the item has
+several, scrolled to that comment, which is marked in
 the accent colour for about a second. If that is no longer on the
 board, only the board opens.
 

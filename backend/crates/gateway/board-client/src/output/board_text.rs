@@ -8,7 +8,7 @@ use super::{push_group, push_label, push_node, Notices};
 const GROUP_INDENT: &str = "    ";
 
 /// `show <board>`: the id and title, then how many changes the user made
-/// that the agent has not read and how many comment threads await its reply
+/// that the agent has not read and how many discussions await its reply
 /// (when there are any), then the groups, each after the one it is in (when
 /// there are any), then the lanes with the groups they are in, siblings from
 /// left to right (when there are any), then the nodes with the lane or group
@@ -190,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn threads_awaiting_a_reply_are_counted_after_unread_changes() {
+    fn discussions_awaiting_a_reply_are_counted_after_unread_changes() {
         let notices = |awaiting_replies| Notices {
             unread_changes: 2,
             awaiting_replies,
@@ -198,11 +198,11 @@ mod tests {
         assert!(board_text(&board(), notices(1)).starts_with(
             "board b-1  Orders\n\
              2 changes by the user since you last looked; run delta-board changes\n\
-             1 comment thread awaits your reply; run delta-board comments\n\
+             1 discussion awaits your reply; run delta-board comments\n\
              nodes:\n"
         ));
         assert!(board_text(&board(), notices(3))
-            .contains("\n3 comment threads await your reply; run delta-board comments\n"));
+            .contains("\n3 discussions await your reply; run delta-board comments\n"));
     }
 
     fn unread(unread_changes: u32) -> Notices {

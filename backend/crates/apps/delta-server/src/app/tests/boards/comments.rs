@@ -1,6 +1,6 @@
-//! The comment threads on a board's nodes, edges, lanes and groups, as the agent
-//! lists, starts, reads and replies to them (`/board/board/threads…`), and the count
-//! of threads awaiting a reply on `GET /board/board`.
+//! The discussions on a board's nodes, edges, lanes and groups, as the agent
+//! lists, starts, reads and replies to them (`/board/board/discussions…`), and
+//! the count of discussions awaiting a reply on `GET /board/board`.
 
 use delta_model::{AgentProvider, MAX_COMMENT_BODY_CHARS};
 use delta_usecase::{SessionRecordStore, SpawningSession};
@@ -80,7 +80,7 @@ impl Commented {
         board(&self.state, &self.token, method, uri, body).await
     }
 
-    /// Start a thread on `kind` `id` with `text`, as the agent.
+    /// Start a discussion on `kind` `id` with `text`, as the agent.
     pub(super) async fn start(
         &self,
         kind: &str,
@@ -89,30 +89,36 @@ impl Commented {
     ) -> (StatusCode, serde_json::Value) {
         self.request(
             "POST",
-            "/board/board/threads?path=a.board.json",
+            "/board/board/discussions?path=a.board.json",
             Some(serde_json::json!({ "target": { "kind": kind, "id": id }, "body": text })),
         )
         .await
     }
 
-    pub(super) async fn reply(&self, thread: &str, text: &str) -> (StatusCode, serde_json::Value) {
-        let uri = format!("/board/board/threads/{thread}/comments?path=a.board.json");
+    pub(super) async fn reply(
+        &self,
+        discussion: &str,
+        text: &str,
+    ) -> (StatusCode, serde_json::Value) {
+        let uri = format!("/board/board/discussions/{discussion}/comments?path=a.board.json");
         self.request("POST", &uri, Some(serde_json::json!({ "body": text })))
             .await
     }
 
     async fn list(&self) -> serde_json::Value {
         let (status, body) = self
-            .request("GET", "/board/board/threads?path=a.board.json", None)
+            .request("GET", "/board/board/discussions?path=a.board.json", None)
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         body
     }
 
-    /// A person's comment `text` added to `thread`, through the browser's
+    /// A person's comment `text` added to `discussion`, through the browser's
     /// endpoint.
-    pub(super) async fn person_replies(&self, thread: &str, text: &str) {
-        let uri = format!("/api/sessions/sess-a/board/threads/{thread}/comments?path=a.board.json");
+    pub(super) async fn person_replies(&self, discussion: &str, text: &str) {
+        let uri = format!(
+            "/api/sessions/sess-a/board/discussions/{discussion}/comments?path=a.board.json"
+        );
         let (status, body) = send(
             &self.state,
             Some(&bearer()),
@@ -126,16 +132,16 @@ impl Commented {
 }
 
 pub(super) fn listed_ids(listing: &serde_json::Value) -> Vec<&str> {
-    listing["threads"]
+    listing["discussions"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|thread| thread["id"].as_str().unwrap())
+        .map(|discussion| discussion["id"].as_str().unwrap())
         .collect()
 }
 
 #[tokio::test]
-async fn the_agent_starts_reads_and_replies_to_a_thread() {
+async fn the_agent_starts_reads_and_replies_to_a_discussion() {
     let board = Commented::new().await;
     let (status, started) = board.start("node", "api", "Is this\nthe only entry?").await;
     assert_eq!(status, StatusCode::OK, "{started}");
@@ -159,7 +165,7 @@ async fn the_agent_starts_reads_and_replies_to_a_thread() {
         ("", whole[1..].to_vec(), serde_json::json!(1)),
         ("&all=true", whole.clone(), serde_json::Value::Null),
     ] {
-        let uri = format!("/board/board/threads/{id}?path=a.board.json{query}");
+        let uri = format!("/board/board/discussions/{id}?path=a.board.json{query}");
         let (status, read) = board.request("GET", &uri, None).await;
         assert_eq!(status, StatusCode::OK, "{read}");
         let read_bodies: Vec<&str> = read["comments"]
@@ -179,8 +185,8 @@ async fn the_agent_starts_reads_and_replies_to_a_thread() {
     assert_eq!(on_edge["target"]["edge"]["label"], "enqueues");
 
     let listing = board.list().await;
-    assert_eq!(listing["threads"].as_array().unwrap().len(), 2);
-    let first = &listing["threads"][1];
+    assert_eq!(listing["discussions"].as_array().unwrap().len(), 2);
+    let first = &listing["discussions"][1];
     assert_eq!(first["id"], id.as_str());
     assert_eq!(first["comments"], 2);
     assert_eq!(first["last_author"], "agent");
@@ -188,7 +194,7 @@ async fn the_agent_starts_reads_and_replies_to_a_thread() {
 }
 
 #[tokio::test]
-async fn a_thread_awaiting_a_reply_is_flagged_listed_first_and_counted() {
+async fn a_discussion_awaiting_a_reply_is_flagged_listed_first_and_counted() {
     let board = Commented::new().await;
     let (_, older) = board.start("node", "api", "first").await;
     let (_, newer) = board.start("node", "q", "second").await;
@@ -199,8 +205,8 @@ async fn a_thread_awaiting_a_reply_is_flagged_listed_first_and_counted() {
     board.person_replies(older, "a person answers").await;
     let listing = board.list().await;
     assert_eq!(listed_ids(&listing), vec![older, newer]);
-    assert_eq!(listing["threads"][0]["awaiting_reply"], true);
-    assert_eq!(listing["threads"][0]["last_author"], "person");
+    assert_eq!(listing["discussions"][0]["awaiting_reply"], true);
+    assert_eq!(listing["discussions"][0]["last_author"], "person");
 
     let (status, shown) = board
         .request("GET", "/board/board?path=a.board.json", None)
@@ -211,7 +217,7 @@ async fn a_thread_awaiting_a_reply_is_flagged_listed_first_and_counted() {
     let (status, read) = board
         .request(
             "GET",
-            &format!("/board/board/threads/{older}?path=a.board.json"),
+            &format!("/board/board/discussions/{older}?path=a.board.json"),
             None,
         )
         .await;
@@ -220,7 +226,7 @@ async fn a_thread_awaiting_a_reply_is_flagged_listed_first_and_counted() {
 }
 
 #[tokio::test]
-async fn a_thread_whose_target_left_the_board_is_left_out() {
+async fn a_discussion_whose_target_left_the_board_is_left_out() {
     let board = Commented::new().await;
     let (_, gone) = board.start("edge", "e-1", "on the edge").await;
     let (_, kept) = board.start("node", "api", "on the node").await;
@@ -245,18 +251,18 @@ async fn a_thread_whose_target_left_the_board_is_left_out() {
     let (status, body) = board
         .request(
             "GET",
-            &format!("/board/board/threads/{gone}?path=a.board.json"),
+            &format!("/board/board/discussions/{gone}?path=a.board.json"),
             None,
         )
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
-    assert_eq!(body["code"], "thread_not_found");
+    assert_eq!(body["code"], "discussion_not_found");
     let (status, _) = board.reply(gone, "still there?").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
-async fn a_thread_about_a_lane_or_a_group_goes_and_comes_back_with_it() {
+async fn a_discussion_about_a_lane_or_a_group_goes_and_comes_back_with_it() {
     let board = Commented::new().await;
     let ops = |op: serde_json::Value| {
         let body = serde_json::json!({ "ops": [op] });
@@ -283,16 +289,16 @@ async fn a_thread_about_a_lane_or_a_group_goes_and_comes_back_with_it() {
         board.person_replies(id, "The API team.").await;
         let listing = board.list().await;
         assert_eq!(listed_ids(&listing), vec![id]);
-        assert_eq!(listing["threads"][0]["target"], target);
-        assert_eq!(listing["threads"][0]["comments"], 2);
+        assert_eq!(listing["discussions"][0]["target"], target);
+        assert_eq!(listing["discussions"][0]["comments"], 2);
 
         // The browser starts one with the same target.
-        let threads = "/api/sessions/sess-a/board/threads?path=a.board.json";
+        let discussions = "/api/sessions/sess-a/board/discussions?path=a.board.json";
         let (status, by_person) = send(
             &board.state,
             Some(&bearer()),
             "POST",
-            threads,
+            discussions,
             Some(serde_json::json!({
                 "target": { "kind": kind, "id": "backend" }, "body": "And the budget?",
             })),

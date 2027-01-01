@@ -9,12 +9,11 @@ use super::super::{new_session_with, spawning_session};
 use super::downgrade::downgrade_sql;
 use super::read_user_version;
 
-/// A database stamped 21 is migrated forward without a snapshot (the step is
-/// additive): `opened_at` arrives on every session, filled in from its
-/// `created_at` in the column's millisecond form, so the sessions are opened
-/// in the order they were created — whatever order they were inserted or
-/// last active in — and a session resumed after the upgrade is listed after
-/// all of them.
+/// A database stamped 21 is migrated forward: `opened_at` arrives on every
+/// session, filled in from its `created_at` in the column's millisecond form,
+/// so the sessions are opened in the order they were created — whatever order
+/// they were inserted or last active in — and a session resumed after the
+/// upgrade is listed after all of them.
 #[tokio::test]
 async fn a_v21_database_gains_the_opening_time_backfilled_from_creation() {
     let dir = tempfile::tempdir().unwrap();
@@ -53,12 +52,6 @@ async fn a_v21_database_gains_the_opening_time_backfilled_from_creation() {
 
     let store = SqliteStore::open(path_str).unwrap();
     assert_eq!(read_user_version(path_str), crate::SCHEMA_VERSION);
-    let backups: Vec<_> = std::fs::read_dir(dir.path())
-        .unwrap()
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| entry.file_name().to_string_lossy().contains(".bak-"))
-        .collect();
-    assert!(backups.is_empty(), "an additive step takes no snapshot");
 
     let rows = store.list_sessions_by_ids(&ids).await.unwrap();
     let opened: Vec<(&str, &str)> = rows

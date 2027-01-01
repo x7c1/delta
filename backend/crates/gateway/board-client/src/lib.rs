@@ -44,7 +44,7 @@ use std::path::Path;
 
 use delta_wire::board_api::{
     WireBoard, WireBoardOpsRequest, WireCommentRequest, WireCommentTargetKind,
-    WireCommentTargetRef, WireCreateBoardRequest, WireStartCommentThreadRequest,
+    WireCommentTargetRef, WireCreateBoardRequest, WireStartDiscussionRequest,
 };
 
 use board_server::BoardServer;
@@ -150,8 +150,8 @@ fn execute(
             }
         }
         Command::Comments { board, all } => {
-            let threads = server.threads(&workspace.board_path(&board)?, all)?;
-            Ok(output::comment_threads_text(&threads))
+            let discussions = server.discussions(&workspace.board_path(&board)?, all)?;
+            Ok(output::discussions_text(&discussions))
         }
         Command::Comment {
             board,
@@ -164,26 +164,30 @@ fn execute(
                 Some(kind) => kind,
                 None => target_kind(&server.board(&path)?.board, &target)?,
             };
-            let request = WireStartCommentThreadRequest {
+            let request = WireStartDiscussionRequest {
                 target: WireCommentTargetRef { kind, id: target },
                 body,
             };
-            let started = server.start_thread(&path, &request)?;
+            let started = server.start_discussion(&path, &request)?;
             Ok(output::started_text(&started, &path, &request.body))
         }
-        Command::Thread { board, thread, all } => {
+        Command::Discussion {
+            board,
+            discussion,
+            all,
+        } => {
             let path = workspace.board_path(&board)?;
-            let thread = server.thread(&path, &thread, all)?;
-            Ok(output::comment_thread_text(&thread))
+            let discussion = server.discussion(&path, &discussion, all)?;
+            Ok(output::discussion_text(&discussion))
         }
         Command::Reply {
             board,
-            thread,
+            discussion,
             body,
         } => {
             let path = workspace.board_path(&board)?;
             let request = WireCommentRequest { body };
-            let replied = server.reply(&path, &thread, &request)?;
+            let replied = server.reply(&path, &discussion, &request)?;
             Ok(output::replied_text(&replied, &path, &request.body))
         }
         Command::Changes { board, all } => {

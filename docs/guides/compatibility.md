@@ -94,10 +94,10 @@ who changed a board or how. A reset loses it, and with it what a person
 changed that the agent has not yet read; the boards themselves are files
 and are untouched.
 
-The comment threads on boards (`board_thread` and its `board_comment` rows,
+The discussions on boards (`board_discussion` and its `board_comment` rows,
 what a person and the agent wrote about one node, edge, lane or group, and
-`board_thread.person_read_seq`, how far the person has read each thread)
-exist only in the overlay as well: a reset loses them, including any thread
+`board_discussion.person_read_seq`, how far the person has read each discussion)
+exist only in the overlay as well: a reset loses them, including any discussion
 still awaiting the agent's reply; the boards themselves are untouched.
 
 The record of the boards Delta created (`created_board`, one row per working

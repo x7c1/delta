@@ -16,6 +16,7 @@
 //! must come out current with its overlay intact — one test per generation the
 //! ladder still carries, in the submodules grouped by what they check.
 
+mod board_discussion_rename;
 mod board_seen_seeding;
 mod board_thread_resolution;
 mod downgrade;

@@ -10,7 +10,7 @@ import {
   drawingReady,
   flowNode,
   node,
-  recordThreadRequests,
+  recordDiscussionRequests,
   renderPane,
   stubBoardBrowser,
   warmUpLayout,
@@ -32,8 +32,8 @@ const PATH = 'flow.board.json';
 const BOARD_ID = 'b-1';
 const mockApi = createMockApi();
 const server = setupServer(...mockApi.handlers);
-/** The thread requests the pane made, in order. */
-const threadRequests = recordThreadRequests(server);
+/** The discussion requests the pane made, in order. */
+const discussionRequests = recordDiscussionRequests(server);
 
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' });
@@ -50,7 +50,7 @@ afterEach(() => {
 afterAll(() => server.close());
 
 beforeEach(() => {
-  threadRequests.length = 0;
+  discussionRequests.length = 0;
   forgetBoardLayouts();
   forgetBoardChoices();
   forgetPersonRevisions();
@@ -62,7 +62,7 @@ beforeEach(() => {
   });
 });
 
-/** Show Start → End with no threads, and open the drawer on End. */
+/** Show Start → End with no discussions, and open the drawer on End. */
 async function openDrawerOnEnd(): Promise<void> {
   mockApi.setBoardFiles(SESSION_ID, [
     { path: PATH, board: board(BOARD_ID, 'Flow', ['Start', 'End']) },
@@ -72,7 +72,7 @@ async function openDrawerOnEnd(): Promise<void> {
   await screen.findByText('Start');
   await drawingReady();
   click(flowNode(node('End')));
-  await userEvent.setup().click(screen.getByRole('button', { name: 'Threads' }));
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Discussions' }));
 }
 
 function commentInput(): HTMLTextAreaElement {
@@ -82,7 +82,7 @@ function commentInput(): HTMLTextAreaElement {
 /** Type `text` into the drawer and send it, waiting for the `count`th request. */
 async function send(text: string, count: number): Promise<void> {
   await userEvent.setup().type(commentInput(), `${text}{Control>}{Enter}{/Control}`);
-  await waitFor(() => expect(threadRequests).toHaveLength(count));
+  await waitFor(() => expect(discussionRequests).toHaveLength(count));
   await waitFor(() => expect(commentInput()).toHaveValue(''));
 }
 
@@ -92,9 +92,9 @@ describe('BoardPane comments and the conversation thread', () => {
     // The thread opened after the drawer rendered is the one named.
     act(() => useNavStore.setState({ activeThreadId: 7 }));
     await send('Is this the end?', 1);
-    expect(threadRequests[0]).toEqual({
+    expect(discussionRequests[0]).toEqual({
       method: 'POST',
-      route: 'threads',
+      route: 'discussions',
       body: {
         target: { kind: 'node', id: 'n1' },
         body: 'Is this the end?',
@@ -105,14 +105,14 @@ describe('BoardPane comments and the conversation thread', () => {
 
     act(() => useNavStore.setState({ activeThreadId: 9 }));
     await send('Never mind.', 2);
-    expect(threadRequests[1].route).toMatch(/^threads\/t-mock[0-9a-f]+\/comments$/);
-    expect(threadRequests[1].body).toEqual({ body: 'Never mind.', conversation_thread_id: 9 });
+    expect(discussionRequests[1].route).toMatch(/^discussions\/t-mock[0-9a-f]+\/comments$/);
+    expect(discussionRequests[1].body).toEqual({ body: 'Never mind.', conversation_thread_id: 9 });
   });
 
   it('names no conversation thread when none of the session is open', async () => {
     await openDrawerOnEnd();
     await send('No thread open.', 1);
-    expect(threadRequests[0].body).toEqual({
+    expect(discussionRequests[0].body).toEqual({
       target: { kind: 'node', id: 'n1' },
       body: 'No thread open.',
     });
@@ -120,6 +120,6 @@ describe('BoardPane comments and the conversation thread', () => {
     // Another session focused: its thread is not this session's.
     act(() => useNavStore.setState({ focusedSessionId: 'sess-other', activeThreadId: 3 }));
     await send('Still none.', 2);
-    expect(threadRequests[1].body).toEqual({ body: 'Still none.' });
+    expect(discussionRequests[1].body).toEqual({ body: 'Still none.' });
   });
 });

@@ -98,10 +98,10 @@ describe('BoardPane editing', () => {
 
     expect(node('Start')).toHaveAttribute('data-selected', 'true');
     const toolbar = screen.getByTestId('board-node-toolbar');
-    expect(toolbarButtonNames(toolbar)).toEqual(['Add after', 'Note', 'Threads', 'Remove']);
+    expect(toolbarButtonNames(toolbar)).toEqual(['Add after', 'Note', 'Discussions', 'Remove']);
     expect(within(toolbar).queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
     // Every action is an icon, named by its label and tooltip.
-    for (const name of ['Add after', 'Note', 'Threads', 'Remove']) {
+    for (const name of ['Add after', 'Note', 'Discussions', 'Remove']) {
       const button = within(toolbar).getByRole('button', { name });
       expect(button).toHaveAttribute('title', name);
       expect(button).toHaveTextContent(/^$/);

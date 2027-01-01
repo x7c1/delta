@@ -1,12 +1,14 @@
-//! Request body for `POST /api/sessions/{id}/board/threads/{thread_id}/comments`.
+//! Request body for
+//! `POST /api/sessions/{id}/board/discussions/{discussion_id}/comments`.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::WireCommentRequest;
 
-/// Request body for `POST /api/sessions/{id}/board/threads/{thread_id}/comments`:
-/// a person's reply, as [`WireCommentRequest`] is the agent's, from the
+/// Request body for
+/// `POST /api/sessions/{id}/board/discussions/{discussion_id}/comments`: a
+/// person's reply, as [`WireCommentRequest`] is the agent's, from the
 /// conversation thread open in the browser. Unknown fields are refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]

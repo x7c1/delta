@@ -42,7 +42,7 @@ export function DeleteBoardDialog({
             back.
           </p>
           <p className="text-caption text-fg-muted">
-            Its comment threads are kept, and come back if the file is restored.
+            Its discussions are kept, and come back if the file is restored.
           </p>
         </div>
       )}

@@ -4,7 +4,7 @@ use super::{push_label, push_node, Notices};
 use crate::BoardCliError;
 
 /// `show <board> <node-id>`: how many changes the user made that the agent
-/// has not read and how many comment threads await its reply (when there are
+/// has not read and how many discussions await its reply (when there are
 /// any), then the node with its lane (`[lane <id> (<label>)]`), its group
 /// (`[group <id> (<label>)]`, its lane's when it is in a lane) and its note,
 /// then each edge touching it, with the id and label of the node at its other

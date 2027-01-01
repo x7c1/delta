@@ -1,4 +1,4 @@
-//! One comment of a thread on a board, to be written and as read back.
+//! One comment of a discussion on a board, to be written and as read back.
 
 use delta_model::{CommentAuthor, CommentBody, SessionId};
 
@@ -10,7 +10,7 @@ pub struct NewComment<'a> {
     pub body: &'a CommentBody,
 }
 
-/// A comment as read back from a thread.
+/// A comment as read back from a discussion.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredComment {
     pub author: CommentAuthor,

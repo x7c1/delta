@@ -8,12 +8,12 @@ describe('refusalText', () => {
     ['edge', 'arrow'],
     ['lane', 'lane'],
     ['group', 'group'],
-  ] as const)('says a removed %s is gone, whether starting a thread or replying', (kind, name) => {
+  ] as const)('says a removed %s is gone, whether starting a discussion or replying', (kind, name) => {
     const said = `This ${name} is no longer on the board, so your comment was not sent.`;
     const item = { kind, id: 'x' };
     const starting = new ApiError(422, `no ${kind} has id "x"`, 'comment_refused', `unknown_${kind}`);
     expect(refusalText(starting, item)).toBe(said);
-    expect(refusalText(new ApiError(404, 'no thread t-1', 'thread_not_found'), item)).toBe(said);
+    expect(refusalText(new ApiError(404, 'no discussion t-1', 'discussion_not_found'), item)).toBe(said);
   });
 
   it('gives the reason of any other refusal', () => {

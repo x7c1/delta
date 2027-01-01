@@ -73,7 +73,7 @@ pub(crate) mod testing;
 /// starting the session again does. Its sends are kept.
 ///
 /// Boot-time sweep of unseen boards: what the store keeps by a board's id
-/// (its comment threads, kept layout, recorded changes and the sessions' read
+/// (its discussions, kept layout, recorded changes and the sessions' read
 /// positions in them) is removed here for every board id not listed or
 /// opened for [`UNSEEN_BOARD_RETENTION_DAYS`], and how many were removed is
 /// logged. Deleting a board's file removes none of it, since the same board

@@ -7,10 +7,9 @@ use super::declare_endpoints::declare_endpoints;
 use super::{Endpoint, EndpointSpec, Method};
 use crate::board_api::{
     WireBoard, WireBoardChangesResponse, WireBoardListResponse, WireBoardOpsRequest,
-    WireBoardOpsResponse, WireBoardResponse, WireCommentRequest, WireCommentThread,
-    WireCommentThreadsResponse, WireCreateBoardRequest, WireSessionCommentRequest,
-    WireSessionCommentThread, WireSessionCommentThreadsResponse,
-    WireSessionStartCommentThreadRequest, WireStartCommentThreadRequest,
+    WireBoardOpsResponse, WireBoardResponse, WireCommentRequest, WireCreateBoardRequest,
+    WireDiscussion, WireDiscussionsResponse, WireSessionCommentRequest, WireSessionDiscussion,
+    WireSessionDiscussionsResponse, WireSessionStartDiscussionRequest, WireStartDiscussionRequest,
 };
 use crate::hooks::{
     MessageDisplayPayload, PermissionRequestPayload, PermissionRequestResponse, PostToolUsePayload,
@@ -191,48 +190,48 @@ declare_endpoints! {
     /// browser. Answers `204`.
     DeleteSessionBoard: DELETE "/api/sessions/{id}/board";
 
-    /// The comment threads of the board at `?path=` in the session's working
-    /// directory, as `ListCommentThreads` lists them, each also saying
+    /// The discussions of the board at `?path=` in the session's working
+    /// directory, as `ListDiscussions` lists them, each also saying
     /// whether it holds an agent's comment the person has not read.
-    ListSessionCommentThreads: GET "/api/sessions/{id}/board/threads",
-        response = WireSessionCommentThreadsResponse;
+    ListSessionDiscussions: GET "/api/sessions/{id}/board/discussions",
+        response = WireSessionDiscussionsResponse;
 
-    /// Starts a thread on a node, edge, lane or group of the board at `?path=`
-    /// with a person's first comment, as `StartCommentThread` does for the agent,
-    /// from the conversation thread the body names (the main thread when it
-    /// names none); answers the thread and whether the agent was told of the
-    /// comment.
-    StartSessionCommentThread: POST "/api/sessions/{id}/board/threads",
-        request = WireSessionStartCommentThreadRequest,
-        response = WireSessionCommentThread;
+    /// Starts a discussion on a node, edge, lane or group of the board at
+    /// `?path=` with a person's first comment, as `StartDiscussion` does for
+    /// the agent, from the conversation thread the body names (the main thread
+    /// when it names none); answers the discussion and whether the agent was
+    /// told of the comment.
+    StartSessionDiscussion: POST "/api/sessions/{id}/board/discussions",
+        request = WireSessionStartDiscussionRequest,
+        response = WireSessionDiscussion;
 
-    /// One thread of the board at `?path=` with all its comments, as
-    /// `GetCommentThread` answers it.
-    GetSessionCommentThread: GET "/api/sessions/{id}/board/threads/{thread_id}",
-        response = WireCommentThread;
+    /// One discussion of the board at `?path=` with all its comments, as
+    /// `GetDiscussion` answers it.
+    GetSessionDiscussion: GET "/api/sessions/{id}/board/discussions/{discussion_id}",
+        response = WireDiscussion;
 
-    /// Adds a person's reply to the end of a thread of the board at
+    /// Adds a person's reply to the end of a discussion of the board at
     /// `?path=`, from the conversation thread the body names (the main thread
-    /// when it names none); answers the thread and whether the agent was told
-    /// of the comment.
-    ReplyToSessionCommentThread: POST "/api/sessions/{id}/board/threads/{thread_id}/comments",
+    /// when it names none); answers the discussion and whether the agent was
+    /// told of the comment.
+    ReplyToSessionDiscussion: POST "/api/sessions/{id}/board/discussions/{discussion_id}/comments",
         request = WireSessionCommentRequest,
-        response = WireSessionCommentThread;
+        response = WireSessionDiscussion;
 
-    /// Marks a thread of the board at `?path=` read by the person up to its
+    /// Marks a discussion of the board at `?path=` read by the person up to its
     /// newest comment, and answers `204`.
-    MarkSessionCommentThreadRead: POST "/api/sessions/{id}/board/threads/{thread_id}/read";
+    MarkSessionDiscussionRead: POST "/api/sessions/{id}/board/discussions/{discussion_id}/read";
 
-    /// Resolves a thread of the board at `?path=` for the person, hiding it
-    /// from the agent's listing without deleting it; answers the thread. The
-    /// agent's board API has no such route.
-    ResolveSessionCommentThread: POST "/api/sessions/{id}/board/threads/{thread_id}/resolve",
-        response = WireCommentThread;
+    /// Resolves a discussion of the board at `?path=` for the person, hiding it
+    /// from the agent's listing without deleting it; answers the discussion.
+    /// The agent's board API has no such route.
+    ResolveSessionDiscussion: POST "/api/sessions/{id}/board/discussions/{discussion_id}/resolve",
+        response = WireDiscussion;
 
-    /// Reopens a resolved thread of the board at `?path=`; answers the
-    /// thread.
-    ReopenSessionCommentThread: POST "/api/sessions/{id}/board/threads/{thread_id}/reopen",
-        response = WireCommentThread;
+    /// Reopens a resolved discussion of the board at `?path=`; answers the
+    /// discussion.
+    ReopenSessionDiscussion: POST "/api/sessions/{id}/board/discussions/{discussion_id}/reopen",
+        response = WireDiscussion;
 
     /// The layout the board pane last saved for the board with this id
     /// (the `id` in its file, not a path), so a reload draws the same
@@ -526,32 +525,32 @@ declare_endpoints! {
         response = WireBoardOpsResponse;
 
     /// Deletes the board file at `?path=` and answers `204`. Only the file
-    /// is removed: the comment threads, layout and change log kept by the
+    /// is removed: the discussions, layout and change log kept by the
     /// board's id stay, so restoring the file brings them back. `404` unless
     /// a regular file is there.
     DeleteBoard: DELETE "/board/board";
 
-    /// The comment threads on what the board at `?path=` has
-    /// now, those awaiting the agent's reply first. A thread whose target is
-    /// not on the board is left out, not deleted.
-    ListCommentThreads: GET "/board/board/threads", response = WireCommentThreadsResponse;
+    /// The discussions on what the board at `?path=` has
+    /// now, those awaiting the agent's reply first. A discussion whose target
+    /// is not on the board is left out, not deleted.
+    ListDiscussions: GET "/board/board/discussions", response = WireDiscussionsResponse;
 
-    /// Starts a thread on a node, edge, lane or group of the board at `?path=`
-    /// with the agent's first comment; answers the thread. A target the board does
-    /// not have is refused.
-    StartCommentThread: POST "/board/board/threads",
-        request = WireStartCommentThreadRequest,
-        response = WireCommentThread;
+    /// Starts a discussion on a node, edge, lane or group of the board at
+    /// `?path=` with the agent's first comment; answers the discussion. A
+    /// target the board does not have is refused.
+    StartDiscussion: POST "/board/board/discussions",
+        request = WireStartDiscussionRequest,
+        response = WireDiscussion;
 
-    /// One thread of the board at `?path=` with all its comments, oldest
+    /// One discussion of the board at `?path=` with all its comments, oldest
     /// first.
-    GetCommentThread: GET "/board/board/threads/{thread_id}", response = WireCommentThread;
+    GetDiscussion: GET "/board/board/discussions/{discussion_id}", response = WireDiscussion;
 
-    /// Adds the agent's reply to the end of a thread of the board at
-    /// `?path=`; answers the thread.
-    ReplyToCommentThread: POST "/board/board/threads/{thread_id}/comments",
+    /// Adds the agent's reply to the end of a discussion of the board at
+    /// `?path=`; answers the discussion.
+    ReplyToDiscussion: POST "/board/board/discussions/{discussion_id}/comments",
         request = WireCommentRequest,
-        response = WireCommentThread;
+        response = WireDiscussion;
 
     // Streams. Each upgrades to a WebSocket, so the declared response type is
     // the shape of one frame on the socket rather than a response body.

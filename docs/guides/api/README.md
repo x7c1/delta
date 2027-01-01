@@ -40,14 +40,14 @@ kinds of traffic, and this directory has one page per area:
   and changes the boards (`.board.json` diagrams) in its session's working
   directory, with a per-session board token instead of the bearer token, and
   what a person changed on a board since the agent last looked
-  (`/board/board/changes`), and the comment threads on a board's nodes,
-  edges, lanes and groups (`/board/board/threads`), and deleting a board file;
-  the browser's reads, changes and deletes of them (`/api/sessions/{id}/boards`,
-  `/api/sessions/{id}/board`, `/api/sessions/{id}/board/ops`,
-  `/api/sessions/{id}/board/threads`) with the `board_changed` event that
-  says who made a change, the `board_deleted` and the
-  `board_comments_changed` events, and the layout the board pane keeps of each
-  board (`/api/boards/{board_id}/layout`).
+  (`/board/board/changes`), and the discussions on a board's nodes,
+  edges, lanes and groups (`/board/board/discussions`), and deleting a board
+  file; the browser's reads, changes and deletes of them
+  (`/api/sessions/{id}/boards`, `/api/sessions/{id}/board`,
+  `/api/sessions/{id}/board/ops`, `/api/sessions/{id}/board/discussions`) with
+  the `board_changed` event that says who made a change, the `board_deleted` and
+  the `board_comments_changed` events, and the layout the board pane keeps of
+  each board (`/api/boards/{board_id}/layout`).
 
 The JSON shapes shared across those surfaces (`Session`, `Thread`, `Message`,
 `ContentBlock`, `Send`) live in **[shapes.md](shapes.md)**.
@@ -225,8 +225,8 @@ The built frontend's files are not part of the API and
     one that does not exist. Returned by the directory browse
     ([workdirs.md — `GET /api/workdir/list`](workdirs.md#get-apiworkdirlist)).
   - `404 Not Found` — an unknown session id, thread, launch option, or prompt
-    template, a board or comment thread that is not there (codes
-    `board_not_found` and `thread_not_found`, see
+    template, a board or discussion that is not there (codes
+    `board_not_found` and `discussion_not_found`, see
     [boards.md — Errors](boards.md#errors)), or (code
     `github_repository_not_found`) a repository GitHub does not show this account, from
     [`GET /api/github/repositories/lookup`](workdirs.md#get-apigithubrepositorieslookup).

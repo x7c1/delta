@@ -34,11 +34,11 @@ const BADGE_INSET = 4;
  * mark. A group not written yet is drawn as a draft lane is, and its name
  * cannot be opened again while it is being written.
  *
- * A group with comment threads shows their badge (see `CommentBadgeButton`) on
+ * A group with discussions shows their badge (see `CommentBadgeButton`) on
  * its frame's top right corner, as a lane does on its band's. The badge of a
  * frame is in front of those of the frames in it, which come near it when the
  * drawing is zoomed out. While the comment drawer is open on a group, its frame
- * is marked, and the badge is there even when it has no thread yet.
+ * is marked, and the badge is there even when it has no discussion yet.
  *
  * Assistive technology is told of each group by its name. While nodes glide to
  * a new layout, the frames move with them (see board.css). Rendered inside
@@ -84,23 +84,23 @@ export function GroupFrames({
     }
     const draft = isGroup(placed.draft, id);
     const isSelected = isGroup(selected, id);
-    const threadsOpen = isGroup(commentsShown, id);
-    const hovered = hoveredGroup === id && !draft && !threadsOpen;
+    const discussionsOpen = isGroup(commentsShown, id);
+    const hovered = hoveredGroup === id && !draft && !discussionsOpen;
     return [
       {
         id,
         label,
         ...at,
         draft,
-        threadsOpen,
+        discussionsOpen,
         badge: draft ? null : badgeOf(id),
         marks: {
           'data-draft': draft || undefined,
           'data-selected': isSelected || undefined,
-          'data-threads-open': threadsOpen || undefined,
+          'data-discussions-open': discussionsOpen || undefined,
         },
         hovered,
-        look: `${draft ? ' delta-board-draft' : ''}${isSelected ? ' delta-board-selected' : ''}${hovered ? ' delta-board-hovered' : ''}${threadsOpen ? ' delta-board-threads-open' : ''}`,
+        look: `${draft ? ' delta-board-draft' : ''}${isSelected ? ' delta-board-selected' : ''}${hovered ? ' delta-board-hovered' : ''}${discussionsOpen ? ' delta-board-discussions-open' : ''}`,
       },
     ];
   });
@@ -144,12 +144,12 @@ export function GroupFrames({
         ))}
       {/* The outer frames' last, over the inner ones'. */}
       {[...drawn].reverse().map(
-        ({ id, frame, badge, threadsOpen }) =>
+        ({ id, frame, badge, discussionsOpen }) =>
           badge !== null && (
             <CommentBadgeButton
               key={`badge:${id}`}
               badge={badge}
-              open={threadsOpen}
+              open={discussionsOpen}
               group={id}
               className="delta-board-group-badge absolute top-0 left-0"
               style={{

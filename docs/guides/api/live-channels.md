@@ -632,7 +632,7 @@ which frames arrive, and a client must handle each event whenever it lands.
 
 - `board_deleted` — the board file at `path` was deleted through Delta, by
   the session's agent (`author` `agent`) or by a person in the browser
-  (`author` `person`). Only the file is gone: its comment threads and kept
+  (`author` `person`). Only the file is gone: its discussions and kept
   layout stay, and come back with the file. A client refetches the session's
   board list ([boards.md](boards.md#the-board_deleted-event)). A missed event
   leaves nothing to rebuild: the next listing no longer has the board.
@@ -641,18 +641,18 @@ which frames arrive, and a client must handle each event whenever it lands.
 { "kind": "board_comments_changed",
   "session_id": "sess-1",
   "path": "docs/orders.board.json",
-  "thread_id": "t-9c0d1e2f" }
+  "discussion_id": "t-9c0d1e2f" }
 ```
 
-- `board_comments_changed` — a comment thread on the board at `path` was
+- `board_comments_changed` — a discussion on the board at `path` was
   written to through Delta: the agent or a person added a comment (a new
-  thread or a reply), or the person marked the thread read, resolved it or
-  reopened it. It carries none
-  of the thread: a client refetches the board's comments it shows
+  discussion or a reply), or the person marked the discussion read, resolved it
+  or reopened it. It carries none
+  of the discussion: a client refetches the board's comments it shows
   ([boards.md](boards.md#the-board_comments_changed-event)). A missed event
   leaves nothing to rebuild: a refetch of
-  [`GET /api/sessions/{id}/board/threads`](boards.md#browser-comment-threads)
-  reads every thread, what the person has read of it and whether it is
+  [`GET /api/sessions/{id}/board/discussions`](boards.md#browser-discussions)
+  reads every discussion, what the person has read of it and whether it is
   resolved.
 
 ### Repository clones

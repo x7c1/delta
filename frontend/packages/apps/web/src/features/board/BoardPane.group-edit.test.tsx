@@ -262,7 +262,7 @@ describe('BoardPane editing groups', () => {
         expect(nameOf('vpc')).toHaveAttribute('data-selected', 'true');
         expect(frame('vpc')).toHaveAttribute('data-selected', 'true');
         const own = screen.getByTestId('board-group-toolbar');
-        expect(toolbarButtonNames(own)).toEqual(['Add a lane inside', 'Group', 'Threads', 'Remove']);
+        expect(toolbarButtonNames(own)).toEqual(['Add a lane inside', 'Group', 'Discussions', 'Remove']);
         for (const button of within(own).getAllByRole('button')) {
           expect(button).toHaveAttribute('title', button.getAttribute('aria-label'));
         }
@@ -525,7 +525,7 @@ describe('BoardPane editing groups', () => {
       click(nameOf('vpc'));
       expect(toolbarButtonNames(screen.getByTestId('board-group-toolbar'))).toEqual([
         'Add a lane inside',
-        'Threads',
+        'Discussions',
         'Remove',
       ]);
     });
@@ -691,7 +691,7 @@ describe('BoardPane editing groups', () => {
         `[data-testid="board-comment-badge"][data-group="${group}"]`,
       );
     const AT = '2026-12-26T00:00:00Z';
-    const threadOn = (id: string) => ({
+    const discussionOn = (id: string) => ({
       id: `t-${id}`,
       target: { kind: 'group' as const, id },
       started_at: AT,
@@ -699,17 +699,17 @@ describe('BoardPane editing groups', () => {
       personRead: 0,
     });
 
-    it('starts a thread on a group, whose badge then opens and closes the drawer', async () => {
+    it('starts a discussion on a group, whose badge then opens and closes the drawer', async () => {
       const { user } = await show(NETWORK);
       click(nameOf('vpc'));
-      await press(user, 'Threads');
+      await press(user, 'Discussions');
       expect(within(drawer()).getByRole('heading')).toHaveAccessibleName('Group vpc');
-      expect(nameOf('vpc')).toHaveAttribute('data-threads-open', 'true');
+      expect(nameOf('vpc')).toHaveAttribute('data-discussions-open', 'true');
       expect(nameOf('vpc')).toHaveAttribute('data-selected', 'true');
       expect(badge('vpc')).toHaveAccessibleName('No comments yet');
       // Pointed at, its frame keeps the darker mark rather than the light one.
       fireEvent.mouseEnter(nameOf('vpc'));
-      expect(frame('vpc')).toHaveClass('delta-board-threads-open');
+      expect(frame('vpc')).toHaveClass('delta-board-discussions-open');
       expect(frame('vpc')).not.toHaveClass('delta-board-hovered');
       expect(frame('vpc')).not.toHaveAttribute('data-hovered');
       fireEvent.mouseLeave(nameOf('vpc'));
@@ -735,7 +735,7 @@ describe('BoardPane editing groups', () => {
     });
 
     it('draws the badge at the frame’s top right corner, an outer one over an inner one', async () => {
-      mockApi.setBoardComments(NETWORK.id, [threadOn('subnet'), threadOn('vpc')]);
+      mockApi.setBoardComments(NETWORK.id, [discussionOn('subnet'), discussionOn('vpc')]);
       await show(NETWORK);
       await waitFor(() => expect(badge('vpc')).not.toBeNull());
 
@@ -750,7 +750,7 @@ describe('BoardPane editing groups', () => {
     });
 
     it('marks the frame whose badge is pointed at', async () => {
-      mockApi.setBoardComments(NETWORK.id, [threadOn('subnet'), threadOn('vpc')]);
+      mockApi.setBoardComments(NETWORK.id, [discussionOn('subnet'), discussionOn('vpc')]);
       await show(NETWORK);
       await waitFor(() => expect(badge('subnet')).not.toBeNull());
 
@@ -761,8 +761,8 @@ describe('BoardPane editing groups', () => {
       expect(frame('subnet')).not.toHaveAttribute('data-hovered');
     });
 
-    it('takes the threads away with a removed group, and brings them back with it', async () => {
-      mockApi.setBoardComments(NETWORK.id, [threadOn('vpc')]);
+    it('takes the discussions away with a removed group, and brings them back with it', async () => {
+      mockApi.setBoardComments(NETWORK.id, [discussionOn('vpc')]);
       const { user } = await show(NETWORK);
       await waitFor(() => expect(badge('vpc')).not.toBeNull());
       await user.click(badge('vpc') as HTMLElement);
@@ -777,14 +777,14 @@ describe('BoardPane editing groups', () => {
     });
 
     it('is opened from the link to a comment the agent wrote on it', async () => {
-      mockApi.setBoardComments(NETWORK.id, [threadOn('subnet')]);
+      mockApi.setBoardComments(NETWORK.id, [discussionOn('subnet')]);
       const [mark] = boardCommentMarks(
         { type: 'tool_use', id: 'tu', name: 'Bash', input: { command: 'delta-board comment …' } },
         {
           type: 'tool_result',
           tool_use_id: 'tu',
           is_error: false,
-          content: `started thread t-subnet on group subnet "subnet"\nboard: ${PATH}\ncomment 1: About subnet`,
+          content: `started discussion t-subnet on group subnet "subnet"\nboard: ${PATH}\ncomment 1: About subnet`,
         },
       );
       const { user } = await show(NETWORK);

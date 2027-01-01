@@ -4,13 +4,13 @@ import { useNavStore } from '../../store/navStore';
 import type { BoardItem } from './items';
 import { chooseBoard } from './useSessionBoard';
 
-/** One comment: its thread, and its place in it from 0. */
+/** One comment: its discussion, and its place in it from 0. */
 export interface CommentPlace {
-  threadId: string;
+  discussionId: string;
   index: number;
 }
 
-/** What on a board, whose threads something outside the board pane asked for. */
+/** What on a board, whose discussions something outside the board pane asked for. */
 export interface CommentsRequest {
   sessionId: SessionId;
   path: string;

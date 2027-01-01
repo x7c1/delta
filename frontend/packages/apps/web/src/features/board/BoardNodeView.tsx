@@ -32,8 +32,8 @@ export type BoardNodeData = {
   /** Which of its texts is open in an input, if any. */
   editing: 'label' | 'note' | null;
   /**
-   * Its comment badge, when it has threads or the comment drawer is open on
-   * it (see `NO_THREADS_BADGE`).
+   * Its comment badge, when it has discussions or the comment drawer is open on
+   * it (see `NO_DISCUSSIONS_BADGE`).
    */
   comments: CommentBadge | null;
   /** Whether the comment drawer is open on it. */
@@ -52,7 +52,7 @@ export type BoardFlowNode = Node<BoardNodeData, 'board'>;
  *
  * A node being removed is drawn dashed in the danger colour, a draft dashed in
  * the accent colour, and the node the comment drawer is open on with its own
- * border in the accent, so it is plain whose threads the drawer shows (see
+ * border in the accent, so it is plain whose discussions the drawer shows (see
  * board.css). The selected node and the node under the pointer are marked
  * lightly, by a thin border in the faded accent.
  *
@@ -64,11 +64,11 @@ export type BoardFlowNode = Node<BoardNodeData, 'board'>;
  * laid out again. Double-clicking the note opens it; double-clicking
  * anywhere else on the node, its name (see `BoardView`).
  *
- * A node with comment threads shows their badge centred on its top right
+ * A node with discussions shows their badge centred on its top right
  * corner (see `CommentBadgeButton`), which opens the comment drawer on it, or
  * closes it when it is open there;
  * while the drawer is open on the node, the badge is drawn in the foreground
- * colour, and is there even when the node has no thread yet.
+ * colour, and is there even when the node has no discussion yet.
  *
  * Its label and note are centred in the box by their glyphs (see board.css).
  */
@@ -76,13 +76,13 @@ export function BoardNodeView({ id, data }: NodeProps<BoardFlowNode>) {
   const { finishEdit, openComments, closeComments } = useContext(EditActionsContext);
   const look = data.removing
     ? 'delta-board-node-removing'
-    : `border-border-strong bg-surface-elevated text-fg shadow-sm${data.changed ? ' delta-board-changed' : ''}${data.selected ? ' delta-board-selected' : ''}${data.hovered ? ' delta-board-node-hovered' : ''}${data.commentsOpen ? ' delta-board-threads-open' : ''}${data.draft ? ' delta-board-draft' : ''}`;
+    : `border-border-strong bg-surface-elevated text-fg shadow-sm${data.changed ? ' delta-board-changed' : ''}${data.selected ? ' delta-board-selected' : ''}${data.hovered ? ' delta-board-node-hovered' : ''}${data.commentsOpen ? ' delta-board-discussions-open' : ''}${data.draft ? ' delta-board-draft' : ''}`;
   return (
     <div
       data-testid={data.removing ? 'board-node-removing' : 'board-node'}
       data-changed={data.changed || undefined}
       data-selected={data.selected || undefined}
-      data-threads-open={(data.commentsOpen && !data.removing) || undefined}
+      data-discussions-open={(data.commentsOpen && !data.removing) || undefined}
       data-draft={data.draft || undefined}
       data-editing={data.editing ?? undefined}
       className={`delta-board-node relative box-border flex w-full flex-col justify-center rounded-sm ${data.editing === 'note' ? 'min-h-full' : 'h-full'} ${look}`}

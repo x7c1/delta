@@ -5,7 +5,7 @@ import type { LaneMention } from "./LaneMention";
 import type { NodeMention } from "./NodeMention";
 
 /**
- * What a comment thread is about, internally tagged by `kind`: the node,
+ * What a discussion is about, internally tagged by `kind`: the node,
  * the lane or the group with its label, or the edge with its ends and its label, as the
  * board has them now. Wire twin of the domain [`CommentTargetMention`].
  */

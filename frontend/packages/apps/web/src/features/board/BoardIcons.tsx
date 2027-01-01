@@ -7,15 +7,15 @@
 import { Icon, type IconProps } from '@delta/ui-kit';
 
 /**
- * A square speech bubble with two lines of text: the threads of a node or an
- * edge. The same glyph is on the comment badge, the toolbars' thread button
- * and the comment drawer's heading, so all three read as the threads. Its
- * bubble is marked (`data-part="bubble"`) so the badge can fill it (see
- * `.delta-board-thread-icon` in board.css).
+ * A square speech bubble with two lines of text: the discussions of a node or
+ * an edge. The same glyph is on the comment badge, the toolbars' discussion
+ * button and the comment drawer's heading, so all three read as the
+ * discussions. Its bubble is marked (`data-part="bubble"`) so the badge can
+ * fill it (see `.delta-board-discussion-icon` in board.css).
  */
-export function ThreadIcon(props: IconProps) {
+export function DiscussionIcon(props: IconProps) {
   return (
-    <Icon {...props} name="thread">
+    <Icon {...props} name="discussion">
       <path
         data-part="bubble"
         d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-4 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"

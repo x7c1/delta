@@ -7,7 +7,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use board_file::{ReadError, WriteError};
 use delta_model::{
-    BoardError, BoardId, CommentBodyError, CommentThreadId, SessionId, ThreadId,
+    BoardError, BoardId, CommentBodyError, DiscussionId, SessionId, ThreadId,
     MAX_COMMENT_BODY_CHARS,
 };
 use delta_wire::board_api::WireBoardErrorBody;
@@ -27,8 +27,8 @@ const IO_CODE: &str = "board_io";
 const INTERNAL_CODE: &str = "board_internal";
 const SESSION_NOT_FOUND_CODE: &str = "session_not_found";
 const COMMENT_REFUSED_CODE: &str = "comment_refused";
-const THREAD_NOT_FOUND_CODE: &str = "thread_not_found";
-const THREAD_RESOLVED_CODE: &str = "thread_resolved";
+const DISCUSSION_NOT_FOUND_CODE: &str = "discussion_not_found";
+const DISCUSSION_RESOLVED_CODE: &str = "discussion_resolved";
 
 /// Why a board request failed. The single place the board API maps its
 /// failures onto status codes and error bodies.
@@ -75,7 +75,7 @@ pub(crate) enum BoardApiError {
         board: BoardId,
         source: delta_usecase::Error,
     },
-    /// A comment thread was to be started on a node, edge, lane or group
+    /// A discussion was to be started on a node, edge, lane or group
     /// the board does not have (`422`); nothing was written.
     CommentTarget(BoardError),
     /// A comment's body is empty or too long (`422`); nothing was written.
@@ -93,23 +93,23 @@ pub(crate) enum BoardApiError {
         thread: ThreadId,
         source: delta_usecase::Error,
     },
-    /// The board has no such comment thread, or the thread's target is
+    /// The board has no such discussion, or the discussion's target is
     /// not on the board now (`404`).
-    ThreadNotFound {
-        thread: CommentThreadId,
+    DiscussionNotFound {
+        discussion: DiscussionId,
         detail: &'static str,
     },
-    /// The person replied in a thread they resolved (`409`); nothing was
+    /// The person replied in a discussion they resolved (`409`); nothing was
     /// written. To reply, they reopen it first.
-    ThreadResolved(CommentThreadId),
-    /// The board's comment threads could not be read or written (`500`,
+    DiscussionResolved(DiscussionId),
+    /// The board's discussions could not be read or written (`500`,
     /// logged).
     CommentStore {
         board: BoardId,
         source: delta_usecase::Error,
     },
-    /// Every minted thread id was taken (`500`, logged).
-    ThreadIdsExhausted { attempts: usize },
+    /// Every minted discussion id was taken (`500`, logged).
+    DiscussionIdsExhausted { attempts: usize },
     /// The blocking task that did the board work panicked or was cancelled
     /// (`500`, logged).
     TaskAborted(tokio::task::JoinError),
@@ -293,18 +293,18 @@ impl IntoResponse for BoardApiError {
                     ),
                 )
             }
-            BoardApiError::ThreadNotFound { thread, detail } => (
+            BoardApiError::DiscussionNotFound { discussion, detail } => (
                 StatusCode::NOT_FOUND,
                 body(
-                    format!("no thread {thread}: {detail}"),
-                    THREAD_NOT_FOUND_CODE,
+                    format!("no discussion {discussion}: {detail}"),
+                    DISCUSSION_NOT_FOUND_CODE,
                 ),
             ),
-            BoardApiError::ThreadResolved(thread) => (
+            BoardApiError::DiscussionResolved(discussion) => (
                 StatusCode::CONFLICT,
                 body(
-                    format!("thread {thread} is resolved: reopen it to reply"),
-                    THREAD_RESOLVED_CODE,
+                    format!("discussion {discussion} is resolved: reopen it to reply"),
+                    DISCUSSION_RESOLVED_CODE,
                 ),
             ),
             BoardApiError::CommentStore { board, source } => {
@@ -313,17 +313,17 @@ impl IntoResponse for BoardApiError {
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     body(
-                        format!("cannot access the comment threads of board {board}: {cause}"),
+                        format!("cannot access the discussions of board {board}: {cause}"),
                         INTERNAL_CODE,
                     ),
                 )
             }
-            BoardApiError::ThreadIdsExhausted { attempts } => {
-                tracing::error!(attempts, "no free comment thread id");
+            BoardApiError::DiscussionIdsExhausted { attempts } => {
+                tracing::error!(attempts, "no free discussion id");
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     body(
-                        format!("no free thread id after {attempts} attempts"),
+                        format!("no free discussion id after {attempts} attempts"),
                         INTERNAL_CODE,
                     ),
                 )

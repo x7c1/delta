@@ -37,10 +37,10 @@ another). delta shows it to the user. Read and change boards only with the
   [What the user changed](#what-the-user-changed)). The count stops at
   `100+`: more than the 100 that the first `changes` on a board prints.
 - The user and you can talk about one node, edge, lane or group in a
-  comment thread on it. When `show` prints a line such as `1 comment thread awaits your reply;
-  run delta-board comments`, or delta sends you a `<delta-board-notice>`
+  discussion on it. When `show` prints a line such as `1 discussion awaits your
+  reply; run delta-board comments`, or delta sends you a `<delta-board-notice>`
   such as `New comments on the board docs/orders.board.json. Read them with ...`,
-  read and answer it (see [Comment threads](#comment-threads)).
+  read and answer it (see [Discussions](#discussions)).
 
 ## Commands
 
@@ -59,20 +59,22 @@ or absolute, inside the session's working directory.
   `[group <group-id>]`.
 - `delta-board changes <board> [--all]` — print what the user changed on the
   board since you last ran it; `--all` adds your own changes.
-- `delta-board comments <board> [--all]` — list the comment threads on the
+- `delta-board comments <board> [--all]` — list the discussions on the
   board's nodes, edges, lanes and groups, those awaiting your reply first;
-  `--all` adds the threads the user resolved.
+  `--all` adds the discussions the user resolved.
 - `delta-board comment <board> <node-edge-lane-or-group-id> --body <text> [--node | --edge | --lane | --group]`
-  — start a comment thread on a node, edge, lane or group; the flag tells them
+  — start a discussion on a node, edge, lane or group; the flag tells them
   apart when more than one has the id.
-- `delta-board thread <board> <thread-id> [--all]` — print a thread from your
-  last comment in it on, oldest first; `--all` prints it from the start.
-- `delta-board reply <board> <thread-id> --body <text>` — reply in a thread.
+- `delta-board discussion <board> <discussion-id> [--all]` — print a discussion
+  from your last comment in it on, oldest first; `--all` prints it from the
+  start.
+- `delta-board reply <board> <discussion-id> --body <text>` — reply in a
+  discussion.
 - `delta-board set-board <board> --title <text>` — change a board's title;
   its id and its file stay as they are.
 - `delta-board rm-board <board>` — delete the board's file. Run it only when
   the user asks for that board to be deleted; never to tidy up, or to replace
-  a board you would rather draw again. Its comment threads stay with delta
+  a board you would rather draw again. Its discussions stay with delta
   and come back if the file is restored, unless no board with its id has been
   listed or opened for 90 days.
 - `delta-board add-group <board> --label <text> [--id <id>] [--before <group-id>] [--group <group-id>]`
@@ -279,9 +281,9 @@ person  retitled the board "Orders" -> "Checkout"
 - Only changes made through delta are listed. A board changed by editing its
   file or by a `git checkout` is not; `show` always prints the board as it is.
 
-## Comment threads
+## Discussions
 
-A comment thread is a conversation between the user and you about one node,
+A discussion is a conversation between the user and you about one node,
 edge, lane or group of a board, kept beside the board rather than in this
 conversation, so that the question stays attached to the thing it is about.
 
@@ -290,37 +292,37 @@ t-9c0d1e2f  node n-1a2b "API"  2 comments, last by person at 2026-12-20T03:00:00
 t-3e4f5a6b  edge e-7a8b "API" -> "Queue" "enqueues"  1 comment, last by you at 2026-12-20T02:00:00Z
 ```
 
-- A thread awaits your reply when its last comment is the user's and the
+- A discussion awaits your reply when its last comment is the user's and the
   user has not resolved it. Read it
-  with `delta-board thread <board> <thread-id>`, and answer in the thread with
-  `delta-board reply`, not again in this conversation: delta shows each
-  comment you write there as a link to its thread, so do not repeat or
-  summarize it. When a notice leaves you nothing else to say, end with a few
-  words, such as "Replied on the board."
-- `thread` starts at the last comment you wrote in this session, so it prints
-  what you said and what the user answered. When it leaves out older comments
-  it says how many (`6 earlier comments not shown; ...`). Add `--all` when you
-  no longer remember them and the new comment needs them to make sense, for
-  example after this conversation was compacted.
+  with `delta-board discussion <board> <discussion-id>`, and answer in the
+  discussion with `delta-board reply`, not again in this conversation: delta
+  shows each comment you write there as a link to its discussion, so do not
+  repeat or summarize it. When a notice leaves you nothing else to say, end with
+  a few words, such as "Replied on the board."
+- `discussion` starts at the last comment you wrote in this session, so it
+  prints what you said and what the user answered. When it leaves out older
+  comments it says how many (`6 earlier comments not shown; ...`). Add `--all`
+  when you no longer remember them and the new comment needs them to make sense,
+  for example after this conversation was compacted.
 - When the user comments, delta sends you a one-line message in a
   `<delta-board-notice>` tag that starts
   `New comments on the board <board>.` It is delta's notice, not the user's
   words, and does not carry the comments: run `delta-board comments <board>`,
-  read each thread awaiting your reply, and answer in those threads. One
+  read each discussion awaiting your reply, and answer in those discussions. One
   notice may stand for several comments.
-- Start a thread with `delta-board comment` only for a question you cannot
+- Start a discussion with `delta-board comment` only for a question you cannot
   settle yourself and that is about one node, edge, lane or group. Ask
   about anything else in this conversation.
-- A thread is not where a conclusion lives. When a thread settles something
-  that should last, write it into the board itself — a node's note, a label —
-  and do not leave it only in the thread.
-- The user resolves a thread once it is done with, and may reopen it; you
-  cannot do either. `comments` leaves resolved threads out, and `--all`
+- A discussion is not where a conclusion lives. When a discussion settles
+  something that should last, write it into the board itself — a node's note, a
+  label — and do not leave it only in the discussion.
+- The user resolves a discussion once it is done with, and may reopen it; you
+  cannot do either. `comments` leaves resolved discussions out, and `--all`
   lists them, marked `resolved by the user`. Resolving does not delete a
-  thread, and a reply you write in a resolved thread reopens it, so reply
-  there only when you have something the user needs to read.
-- A thread stays with its node, edge, lane or group as long as the board
-  has that id. Once that is removed, its threads are no longer listed.
+  discussion, and a reply you write in a resolved discussion reopens it, so
+  reply there only when you have something the user needs to read.
+- A discussion stays with its node, edge, lane or group as long as the board
+  has that id. Once that is removed, its discussions are no longer listed.
 - A comment is not blank, at most 4000 characters, and may span lines; pass
   it as one quoted `--body` argument.
 

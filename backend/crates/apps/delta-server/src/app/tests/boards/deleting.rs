@@ -3,7 +3,7 @@
 //! keeps by the board's id stays and is served again once the file is back,
 //! and the `board_deleted` event is sent.
 
-use delta_usecase::{BoardChangeAuthor, BoardLayoutStore, CommentThreadStore, SessionEvent};
+use delta_usecase::{BoardChangeAuthor, BoardLayoutStore, DiscussionStore, SessionEvent};
 use tokio::sync::broadcast::error::TryRecvError;
 use tokio::sync::broadcast::Receiver;
 
@@ -38,9 +38,9 @@ impl Commented {
         send(&self.state, Some(&bearer()), "DELETE", &uri, None).await
     }
 
-    /// Start a thread on the node `api` as the agent, and keep a layout of
-    /// the board, answering the thread's id.
-    async fn with_thread_and_layout(&self) -> String {
+    /// Start a discussion on the node `api` as the agent, and keep a layout of
+    /// the board, answering the discussion's id.
+    async fn with_discussion_and_layout(&self) -> String {
         let (status, started) = self.start("node", "api", "Why here?").await;
         assert_eq!(status, StatusCode::OK, "{started}");
         let (status, body) = send(
@@ -55,22 +55,22 @@ impl Commented {
         started["id"].as_str().unwrap().to_owned()
     }
 
-    /// Whether the store still keeps the thread and the layout of `b-a`.
-    async fn store_keeps(&self, thread: &str) -> bool {
+    /// Whether the store still keeps the discussion and the layout of `b-a`.
+    async fn store_keeps(&self, discussion: &str) -> bool {
         let store = self.state.interactor().store();
-        let thread = store
-            .comment_thread(&"b-a".into(), &thread.into())
+        let discussion = store
+            .discussion(&"b-a".into(), &discussion.into())
             .await
             .unwrap();
         let layout = store.board_layout(&"b-a".into()).await.unwrap();
-        thread.is_some() && layout.is_some()
+        discussion.is_some() && layout.is_some()
     }
 }
 
 #[tokio::test]
 async fn a_person_deletes_the_file_alone_and_the_panes_are_told() {
     let board = Commented::new().await;
-    let thread = board.with_thread_and_layout().await;
+    let discussion = board.with_discussion_and_layout().await;
     std::fs::write(board.cwd().join("notes.txt"), "kept").unwrap();
     let mut events = board.state.subscribe();
 
@@ -80,7 +80,7 @@ async fn a_person_deletes_the_file_alone_and_the_panes_are_told() {
 
     assert!(!board.cwd().join("a.board.json").exists());
     assert_eq!(read(board.cwd().join("notes.txt")), "kept");
-    assert!(board.store_keeps(&thread).await);
+    assert!(board.store_keeps(&discussion).await);
     assert_eq!(
         deleted_events(&mut events),
         [deleted("a.board.json", BoardChangeAuthor::Person)]
@@ -103,25 +103,29 @@ async fn a_person_deletes_the_file_alone_and_the_panes_are_told() {
 }
 
 #[tokio::test]
-async fn a_restored_file_brings_its_threads_back() {
+async fn a_restored_file_brings_its_discussions_back() {
     let board = Commented::new().await;
-    let thread = board.with_thread_and_layout().await;
+    let discussion = board.with_discussion_and_layout().await;
     let text = read(board.cwd().join("a.board.json"));
 
     let (status, _) = board.person_deletes("a.board.json").await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _) = board
-        .request("GET", "/board/board/threads?path=a.board.json", None)
+        .request("GET", "/board/board/discussions?path=a.board.json", None)
         .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "no board, no threads served");
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "no board, no discussions served"
+    );
 
     // Restored as git would restore it: the same bytes at the same path.
     std::fs::write(board.cwd().join("a.board.json"), text).unwrap();
     let (status, listing) = board
-        .request("GET", "/board/board/threads?path=a.board.json", None)
+        .request("GET", "/board/board/discussions?path=a.board.json", None)
         .await;
     assert_eq!(status, StatusCode::OK, "{listing}");
-    assert_eq!(listed_ids(&listing), [thread.as_str()]);
+    assert_eq!(listed_ids(&listing), [discussion.as_str()]);
     let (status, layout) = send(
         &board.state,
         Some(&bearer()),

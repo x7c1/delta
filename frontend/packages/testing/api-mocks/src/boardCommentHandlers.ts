@@ -3,13 +3,13 @@ import type {
   Board,
   CommentTarget,
   CommentTargetRef,
-  CommentThread,
+  Discussion,
   SessionCommentRequest,
-  SessionCommentThread,
-  SessionCommentThreadsResponse,
-  SessionStartCommentThreadRequest,
+  SessionDiscussion,
+  SessionDiscussionsResponse,
+  SessionStartDiscussionRequest,
 } from '@delta/wire-gen';
-import type { MockCommentThread } from './boardFixtures';
+import type { MockDiscussion } from './boardFixtures';
 import { boardError } from './boardHandlers';
 import type { HandlerContext } from './handlerContext';
 
@@ -52,20 +52,20 @@ function mention(board: Board, target: CommentTargetRef): CommentTarget | null {
   };
 }
 
-/** Whether the thread is resolved. */
-function isResolved(thread: MockCommentThread): boolean {
-  return thread.resolved === true;
+/** Whether the discussion is resolved. */
+function isResolved(discussion: MockDiscussion): boolean {
+  return discussion.resolved === true;
 }
 
-/** Whether the thread is not resolved and its newest comment is a person's. */
-function awaitsReply(thread: MockCommentThread): boolean {
-  return !isResolved(thread) && thread.comments.at(-1)?.author === 'person';
+/** Whether the discussion is not resolved and its newest comment is a person's. */
+function awaitsReply(discussion: MockDiscussion): boolean {
+  return !isResolved(discussion) && discussion.comments.at(-1)?.author === 'person';
 }
 
-/** Whether the thread holds an agent's comment the person has not read. */
-function unread(thread: MockCommentThread): boolean {
-  return thread.comments
-    .slice(thread.personRead)
+/** Whether the discussion holds an agent's comment the person has not read. */
+function unread(discussion: MockDiscussion): boolean {
+  return discussion.comments
+    .slice(discussion.personRead)
     .some((comment) => comment.author === 'agent');
 }
 
@@ -78,18 +78,18 @@ function refusedBody(body: string): 'empty_body' | 'body_too_long' | null {
 }
 
 /**
- * The browser's comment-thread routes (`/api/sessions/{id}/board/threads…`),
- * over the threads the store keeps per board id (`MockStore.boardComments`)
+ * The browser's discussion routes (`/api/sessions/{id}/board/discussions…`),
+ * over the discussions the store keeps per board id (`MockStore.boardComments`)
  * and the boards in `MockStore.boardFiles`, as the server answers them: a
- * thread whose target is not on the board is left out of the list and
- * answered `404 thread_not_found`; a target the board does not have and an
+ * discussion whose target is not on the board is left out of the list and
+ * answered `404 discussion_not_found`; a target the board does not have and an
  * empty or too long body are refused with `422 comment_refused`. A comment is
- * written as `person`, leaving the thread read; the list says which threads
- * hold an agent's comment the person has not read, and marking a thread read
- * answers `204`. The person resolves and reopens a thread, answered with
- * the thread; a reply in a resolved thread is refused with
- * `409 thread_resolved`. Every comment, mark-read, resolve and reopen is
- * announced as `board_comments_changed`.
+ * written as `person`, leaving the discussion read; the list says which
+ * discussions hold an agent's comment the person has not read, and marking a
+ * discussion read answers `204`. The person resolves and reopens a discussion,
+ * answered with the discussion; a reply in a resolved discussion is refused
+ * with `409 discussion_resolved`. Every comment, mark-read, resolve and reopen
+ * is announced as `board_comments_changed`.
  */
 export function boardCommentHandlers({
   store,
@@ -120,105 +120,106 @@ export function boardCommentHandlers({
     return { board: file.board, path };
   };
 
-  const threadsOf = (board: Board): MockCommentThread[] =>
+  const discussionsOf = (board: Board): MockDiscussion[] =>
     (store.boardComments[board.id] ??= []);
 
-  /** The thread with its target as the board names it, or `404`. */
+  /** The discussion with its target as the board names it, or `404`. */
   const shown = (
     board: Board,
-    threadId: string,
-  ): { thread: MockCommentThread; target: CommentTarget } | Response => {
-    const thread = threadsOf(board).find((entry) => entry.id === threadId);
-    const target = thread === undefined ? null : mention(board, thread.target);
-    if (thread === undefined || target === null) {
+    discussionId: string,
+  ): { discussion: MockDiscussion; target: CommentTarget } | Response => {
+    const discussion = discussionsOf(board).find((entry) => entry.id === discussionId);
+    const target = discussion === undefined ? null : mention(board, discussion.target);
+    if (discussion === undefined || target === null) {
       return boardError(404, {
-        error: `no thread ${threadId}`,
-        code: 'thread_not_found',
+        error: `no discussion ${discussionId}`,
+        code: 'discussion_not_found',
       });
     }
-    return { thread, target };
+    return { discussion, target };
   };
 
-  const threadBody = (thread: MockCommentThread, target: CommentTarget): CommentThread => ({
-    id: thread.id,
+  const discussionBody = (discussion: MockDiscussion, target: CommentTarget): Discussion => ({
+    id: discussion.id,
     target,
-    started_at: thread.started_at,
-    awaiting_reply: awaitsReply(thread),
-    resolved: isResolved(thread),
-    comments: structuredClone(thread.comments),
+    started_at: discussion.started_at,
+    awaiting_reply: awaitsReply(discussion),
+    resolved: isResolved(discussion),
+    comments: structuredClone(discussion.comments),
   });
 
-  const answer = (thread: MockCommentThread, target: CommentTarget) =>
-    HttpResponse.json(threadBody(thread, target));
+  const answer = (discussion: MockDiscussion, target: CommentTarget) =>
+    HttpResponse.json(discussionBody(discussion, target));
 
   /**
-   * The answer to a person's comment: the thread, and the agent told of it
+   * The answer to a person's comment: the discussion, and the agent told of it
    * (the mock has no agent that could not be).
    */
-  const answerComment = (thread: MockCommentThread, target: CommentTarget) => {
-    const body: SessionCommentThread = {
-      ...threadBody(thread, target),
+  const answerComment = (discussion: MockDiscussion, target: CommentTarget) => {
+    const body: SessionDiscussion = {
+      ...discussionBody(discussion, target),
       agent_notice: { status: 'sent' },
     };
     return HttpResponse.json(body);
   };
 
-  /** Put `thread` first, as the one written in most recently. */
-  const wroteIn = (board: Board, thread: MockCommentThread) => {
-    const threads = threadsOf(board);
-    threads.splice(threads.indexOf(thread), 1);
-    threads.unshift(thread);
+  /** Put `discussion` first, as the one written in most recently. */
+  const wroteIn = (board: Board, discussion: MockDiscussion) => {
+    const discussions = discussionsOf(board);
+    discussions.splice(discussions.indexOf(discussion), 1);
+    discussions.unshift(discussion);
   };
 
-  const announce = (sessionId: string, path: string, threadId: string) =>
+  const announce = (sessionId: string, path: string, discussionId: string) =>
     announceServerEvent({
       kind: 'board_comments_changed',
       session_id: sessionId,
       path,
-      thread_id: threadId,
+      discussion_id: discussionId,
     });
 
   const refuse = (kind: string, error: string) =>
     boardError(422, { error, code: 'comment_refused', kind });
 
   return [
-    http.get('*/api/sessions/:id/board/threads', ({ params, request }) => {
+    http.get('*/api/sessions/:id/board/discussions', ({ params, request }) => {
       const found = boardOf(String(params.id), request);
       if (found instanceof Response) {
         return found;
       }
-      const listed = threadsOf(found.board).flatMap((thread) => {
-        const target = mention(found.board, thread.target);
-        const last = thread.comments.at(-1);
+      const listed = discussionsOf(found.board).flatMap((discussion) => {
+        const target = mention(found.board, discussion.target);
+        const last = discussion.comments.at(-1);
         if (target === null || last === undefined) {
           return [];
         }
         return [
           {
-            id: thread.id,
+            id: discussion.id,
             target,
-            comments: thread.comments.length,
+            comments: discussion.comments.length,
             last_author: last.author,
             last_written_at: last.written_at,
-            awaiting_reply: awaitsReply(thread),
-            resolved: isResolved(thread),
-            unread: unread(thread),
+            awaiting_reply: awaitsReply(discussion),
+            resolved: isResolved(discussion),
+            unread: unread(discussion),
           },
         ];
       });
-      // Stable, so both the awaiting and the other threads keep the most-recent-first order.
+      // Stable, so both the awaiting and the other discussions keep the
+      // most-recent-first order.
       listed.sort((a, b) => Number(b.awaiting_reply) - Number(a.awaiting_reply));
-      const body: SessionCommentThreadsResponse = { threads: listed };
+      const body: SessionDiscussionsResponse = { discussions: listed };
       return HttpResponse.json(body);
     }),
 
-    http.post('*/api/sessions/:id/board/threads', async ({ params, request }) => {
+    http.post('*/api/sessions/:id/board/discussions', async ({ params, request }) => {
       const id = String(params.id);
       const found = boardOf(id, request);
       if (found instanceof Response) {
         return found;
       }
-      const { target, body } = (await request.json()) as SessionStartCommentThreadRequest;
+      const { target, body } = (await request.json()) as SessionStartDiscussionRequest;
       const bodyRefused = refusedBody(body);
       if (bodyRefused !== null) {
         return refuse(bodyRefused, `the comment is refused: ${bodyRefused}`);
@@ -232,29 +233,29 @@ export function boardCommentHandlers({
       }
       minted += 1;
       const now = new Date().toISOString();
-      const thread: MockCommentThread = {
+      const discussion: MockDiscussion = {
         id: `t-mock${minted.toString(16).padStart(4, '0')}`,
         target: structuredClone(target),
         started_at: now,
         comments: [{ author: 'person', written_at: now, body }],
         personRead: 1,
       };
-      threadsOf(found.board).unshift(thread);
-      announce(id, found.path, thread.id);
-      return answerComment(thread, named);
+      discussionsOf(found.board).unshift(discussion);
+      announce(id, found.path, discussion.id);
+      return answerComment(discussion, named);
     }),
 
-    http.get('*/api/sessions/:id/board/threads/:threadId', ({ params, request }) => {
+    http.get('*/api/sessions/:id/board/discussions/:discussionId', ({ params, request }) => {
       const found = boardOf(String(params.id), request);
       if (found instanceof Response) {
         return found;
       }
-      const read = shown(found.board, String(params.threadId));
-      return read instanceof Response ? read : answer(read.thread, read.target);
+      const read = shown(found.board, String(params.discussionId));
+      return read instanceof Response ? read : answer(read.discussion, read.target);
     }),
 
     http.post(
-      '*/api/sessions/:id/board/threads/:threadId/comments',
+      '*/api/sessions/:id/board/discussions/:discussionId/comments',
       async ({ params, request }) => {
         const id = String(params.id);
         const found = boardOf(id, request);
@@ -266,58 +267,58 @@ export function boardCommentHandlers({
         if (bodyRefused !== null) {
           return refuse(bodyRefused, `the comment is refused: ${bodyRefused}`);
         }
-        const read = shown(found.board, String(params.threadId));
+        const read = shown(found.board, String(params.discussionId));
         if (read instanceof Response) {
           return read;
         }
-        const { thread } = read;
-        if (isResolved(thread)) {
+        const { discussion } = read;
+        if (isResolved(discussion)) {
           return boardError(409, {
-            error: `thread ${thread.id} is resolved: reopen it to reply`,
-            code: 'thread_resolved',
+            error: `discussion ${discussion.id} is resolved: reopen it to reply`,
+            code: 'discussion_resolved',
           });
         }
-        thread.comments.push({
+        discussion.comments.push({
           author: 'person',
           written_at: new Date().toISOString(),
           body,
         });
-        thread.personRead = thread.comments.length;
-        wroteIn(found.board, thread);
-        announce(id, found.path, thread.id);
-        return answerComment(thread, read.target);
+        discussion.personRead = discussion.comments.length;
+        wroteIn(found.board, discussion);
+        announce(id, found.path, discussion.id);
+        return answerComment(discussion, read.target);
       },
     ),
 
-    http.post('*/api/sessions/:id/board/threads/:threadId/read', ({ params, request }) => {
+    http.post('*/api/sessions/:id/board/discussions/:discussionId/read', ({ params, request }) => {
       const id = String(params.id);
       const found = boardOf(id, request);
       if (found instanceof Response) {
         return found;
       }
-      const read = shown(found.board, String(params.threadId));
+      const read = shown(found.board, String(params.discussionId));
       if (read instanceof Response) {
         return read;
       }
-      read.thread.personRead = read.thread.comments.length;
-      announce(id, found.path, read.thread.id);
+      read.discussion.personRead = read.discussion.comments.length;
+      announce(id, found.path, read.discussion.id);
       return new HttpResponse(null, { status: 204 });
     }),
 
     ...(['resolve', 'reopen'] as const).map((action) =>
-      http.post(`*/api/sessions/:id/board/threads/:threadId/${action}`, ({ params, request }) => {
+      http.post(`*/api/sessions/:id/board/discussions/:discussionId/${action}`, ({ params, request }) => {
         const id = String(params.id);
         const found = boardOf(id, request);
         if (found instanceof Response) {
           return found;
         }
-        const read = shown(found.board, String(params.threadId));
+        const read = shown(found.board, String(params.discussionId));
         if (read instanceof Response) {
           return read;
         }
-        read.thread.resolved = action === 'resolve';
-        announce(id, found.path, read.thread.id);
-        return answer(read.thread, read.target);
+        read.discussion.resolved = action === 'resolve';
+        announce(id, found.path, read.discussion.id);
+        return answer(read.discussion, read.target);
       }),
     ),
   ];

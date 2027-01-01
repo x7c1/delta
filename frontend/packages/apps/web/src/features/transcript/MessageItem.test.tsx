@@ -401,9 +401,11 @@ describe('MessageItem', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('shows a notice Delta sent about a board as a folded line, not as a user turn', () => {
-    const told =
-      'New comments on the board docs/a.board.json. Read them with `delta-board comments docs/a.board.json` and reply in their threads, not in this conversation.';
+  it.each([
+    ['as Delta words it', 'discussions'],
+    ['as recorded conversations still word it', 'threads'],
+  ])('shows a notice Delta sent about a board as a folded line, not as a user turn, %s', (_, noun) => {
+    const told = `New comments on the board docs/a.board.json. Read them with \`delta-board comments docs/a.board.json\` and reply in their ${noun}, not in this conversation.`;
     render(
       <MessageItem
         message={makeMessage('user', `<delta-board-notice>${told}</delta-board-notice>`)}

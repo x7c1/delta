@@ -30,7 +30,7 @@ import { LaneBands, laneInputRect, laneNameRect } from './LaneBands';
 import type { BoardViewport } from './keptViews';
 import {
   itemKey,
-  NO_THREADS_BADGE,
+  NO_DISCUSSIONS_BADGE,
   type CommentBadge,
 } from './comments';
 import type { CommentReveal } from './useBoardComments';
@@ -157,7 +157,7 @@ function withoutDraft(changes: BoardChanges, draft: BoardItem | null): BoardChan
 
 /** What the drawing shows of the board's comments, and how it opens them. */
 export interface DrawnComments extends DrawingClicks {
-  /** The badge of each item with threads, by `itemKey`. */
+  /** The badge of each item with discussions, by `itemKey`. */
   badges: ReadonlyMap<string, CommentBadge>;
   /** What the comment drawer is open on, or `null`. */
   shown: BoardItem | null;
@@ -172,7 +172,7 @@ export interface DrawnComments extends DrawingClicks {
 }
 
 /**
- * The badge drawn on `item`: its threads', or, while the comment drawer is
+ * The badge drawn on `item`: its discussions', or, while the comment drawer is
  * open on an item with none, the empty one that says what is being written
  * about; `null` otherwise.
  */
@@ -182,7 +182,7 @@ function badgeOf(comments: DrawnComments, item: BoardItem): CommentBadge | null 
     return badge;
   }
   const shown = comments.shown;
-  return shown !== null && sameItem(shown, item) ? NO_THREADS_BADGE : null;
+  return shown !== null && sameItem(shown, item) ? NO_DISCUSSIONS_BADGE : null;
 }
 
 function contains({ x, y, width, height }: Rect, point: Point): boolean {
@@ -306,14 +306,14 @@ const NO_EXTRA = { width: 0, height: 0 };
  * (Delta's visual-effects setting governs decorative painting, not motion, so
  * it does not apply here.)
  *
- * What has comment threads shows a badge (`comments.badges`). The click that
+ * What has discussions shows a badge (`comments.badges`). The click that
  * selects an item opens the comment drawer on it too (`comments.click`), leaving
- * the focus in the drawing for its keys; the toolbars' thread button, or a badge,
- * opens it with the focus in its input (`comments.open`), and the badge, clicked
- * again, closes it and clears the selection (`comments.close`). What the drawer is open on
- * (`comments.shown`) is marked by its badge, drawn in the foreground colour
- * and shown even while it has no thread, to start one. It is always the
- * selected item (see `useClickedComments`).
+ * the focus in the drawing for its keys; the toolbars' discussion button, or a
+ * badge, opens it with the focus in its input (`comments.open`), and the badge,
+ * clicked again, closes it and clears the selection (`comments.close`). What
+ * the drawer is open on (`comments.shown`) is marked by its badge, drawn in the
+ * foreground colour and shown even while it has no discussion, to start one. It
+ * is always the selected item (see `useClickedComments`).
  *
  * The node under the pointer is marked lightly, as the selected one is, and
  * the edges joined to either are drawn in the accent colour, those leaving it
@@ -791,7 +791,7 @@ export function BoardView({
               onAddAfter={() => editor.addNodeAfter(selectedNode)}
               onNote={() => editor.startEdit({ kind: 'note', id: selectedNode })}
               onMove={(container) => editor.moveNode(selectedNode, container)}
-              onThreads={() => comments.open({ kind: 'node', id: selectedNode })}
+              onDiscussions={() => comments.open({ kind: 'node', id: selectedNode })}
               onRemove={() => editor.remove({ kind: 'node', id: selectedNode })}
               away={toolbarAway}
             />
@@ -800,7 +800,7 @@ export function BoardView({
             <EdgeToolbar
               key={selectedEdge}
               at={edgeAnchor}
-              onThreads={() => comments.open({ kind: 'edge', id: selectedEdge })}
+              onDiscussions={() => comments.open({ kind: 'edge', id: selectedEdge })}
               onRemove={() => editor.remove({ kind: 'edge', id: selectedEdge })}
               away={toolbarAway}
             />
@@ -819,7 +819,7 @@ export function BoardView({
                 editor.moveLane(selectedLane.id, direction);
               }}
               onGroup={(group) => editor.moveToGroup({ kind: 'lane', id: selectedLane.id }, group)}
-              onThreads={() => comments.open({ kind: 'lane', id: selectedLane.id })}
+              onDiscussions={() => comments.open({ kind: 'lane', id: selectedLane.id })}
               onRemove={() => editor.remove({ kind: 'lane', id: selectedLane.id })}
               away={toolbarAway}
             />
@@ -834,7 +834,7 @@ export function BoardView({
               onGroup={(group) =>
                 editor.moveToGroup({ kind: 'group', id: selectedGroup.id }, group)
               }
-              onThreads={() => comments.open({ kind: 'group', id: selectedGroup.id })}
+              onDiscussions={() => comments.open({ kind: 'group', id: selectedGroup.id })}
               onRemove={() => editor.remove({ kind: 'group', id: selectedGroup.id })}
               away={toolbarAway}
             />

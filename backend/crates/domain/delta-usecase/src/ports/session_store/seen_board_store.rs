@@ -14,7 +14,7 @@ use crate::error::Result;
 pub const UNSEEN_BOARD_RETENTION_DAYS: i64 = 90;
 
 /// When each board id was last seen — listed, or opened — so that what the
-/// store keeps by a board's id (its comment threads, its kept layout, its
+/// store keeps by a board's id (its discussions, its kept layout, its
 /// recorded changes and the sessions' read positions in them) can be removed
 /// once no board with that id has been seen for
 /// [`UNSEEN_BOARD_RETENTION_DAYS`].

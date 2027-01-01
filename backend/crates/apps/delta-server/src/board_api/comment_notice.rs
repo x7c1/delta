@@ -1,18 +1,18 @@
 //! Telling the agent that a person commented on a board.
 //!
-//! A comment is written to get an answer, so when a person starts a thread
+//! A comment is written to get an answer, so when a person starts a discussion
 //! or replies through the browser, the session the comment was written from
 //! is sent a one-line prompt naming the board, through the same send queue
 //! the composer's sends take: it waits while the agent is in a turn, and
 //! resumes a closed session. The prompt goes to the conversation thread the
 //! browser had open when the comment was sent ([`NoticeThread`]), as a
 //! composer send does, or to the session's main thread when the browser named
-//! none. The prompt does not carry the comment: the agent reads the threads,
-//! so the transcript does not pile up comment bodies. While one such prompt
-//! still waits in the queue, untyped, anywhere in the session, no second one
-//! is added — whichever conversation thread the later comment was written
-//! from — so the comments written during one turn are announced once, on the
-//! thread of the first.
+//! none. The prompt does not carry the comment: the agent reads the
+//! discussions, so the transcript does not pile up comment bodies. While one
+//! such prompt still waits in the queue, untyped, anywhere in the session, no
+//! second one is added — whichever conversation thread the later comment was
+//! written from — so the comments written during one turn are announced once,
+//! on the thread of the first.
 //!
 //! A session whose agent has no `delta-board` command (see
 //! [`gets_board_command`]), a Codex session, is sent nothing: its agent could
@@ -168,7 +168,7 @@ fn agent_name(provider: AgentProvider) -> &'static str {
 fn notice_text(path: &str) -> String {
     format!(
         "<delta-board-notice>New comments on the board {path}. Read them with \
-         `delta-board comments {path}` and reply in their threads, not in this \
+         `delta-board comments {path}` and reply in their discussions, not in this \
          conversation.</delta-board-notice>"
     )
 }
@@ -200,7 +200,7 @@ mod tests {
         assert_eq!(
             notice_text("docs/orders.board.json"),
             "<delta-board-notice>New comments on the board docs/orders.board.json. Read them \
-             with `delta-board comments docs/orders.board.json` and reply in their threads, \
+             with `delta-board comments docs/orders.board.json` and reply in their discussions, \
              not in this conversation.</delta-board-notice>"
         );
     }

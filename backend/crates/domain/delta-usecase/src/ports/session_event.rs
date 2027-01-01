@@ -1,6 +1,6 @@
 //! An event the Interactor emits for the browser to render.
 
-use delta_model::{CommentThreadId, MessageUuid, SessionId, ThreadId};
+use delta_model::{DiscussionId, MessageUuid, SessionId, ThreadId};
 
 use crate::agent::AgentFileChangeDetail;
 use crate::agent_settings_confirmation::AgentSettingsConfirmation;
@@ -557,8 +557,8 @@ pub enum SessionEvent {
     ///
     /// Sent after the file is removed and its lock released, for the session
     /// the request acted for, and only for a delete that succeeded. Only the
-    /// file goes: what the store keeps by the board's id (its comment
-    /// threads, layout and change log) stays, so restoring the file brings
+    /// file goes: what the store keeps by the board's id (its
+    /// discussions, layout and change log) stays, so restoring the file brings
     /// them back. A board removed from outside Delta sends nothing, as with
     /// [`SessionEvent::BoardChanged`].
     BoardDeleted {
@@ -569,15 +569,15 @@ pub enum SessionEvent {
         /// Who deleted it: the agent or a person.
         author: BoardChangeAuthor,
     },
-    /// A comment thread on a board was written to through Delta: a comment
-    /// was added (a thread started, or a reply) by the agent through the board
-    /// API (`/board/*`) or by a person through the browser's endpoints
-    /// (`/api/*`), or the person marked the thread read, resolved it or
+    /// A discussion on a board was written to through Delta: a comment
+    /// was added (a discussion started, or a reply) by the agent through the
+    /// board API (`/board/*`) or by a person through the browser's endpoints
+    /// (`/api/*`), or the person marked the discussion read, resolved it or
     /// reopened it.
     ///
     /// Sent after the store took the write, for the session the request acted
     /// for (the one its board token was minted for, or the one the browser
-    /// named), and only for a write that succeeded. A thread is kept by the
+    /// named), and only for a write that succeeded. A discussion is kept by the
     /// board's id, so every session showing the board can read the change,
     /// but only that session is told.
     BoardCommentsChanged {
@@ -585,8 +585,8 @@ pub enum SessionEvent {
         /// The board's path, relative to the session's working directory, as
         /// the request named it.
         path: String,
-        /// The thread written to.
-        thread_id: CommentThreadId,
+        /// The discussion written to.
+        discussion_id: DiscussionId,
     },
     /// An asynchronous repository clone finished successfully: the clone the
     /// browser asked for with `POST /api/repositories/clone` now exists at

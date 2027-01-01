@@ -248,7 +248,7 @@ function CommentedBoard({
           board={response.board}
           item={drawerItem}
           gone={shown === null}
-          threads={comments.threads}
+          discussions={comments.discussions}
           reveal={reveal}
           focus={comments.focus}
           onClose={dismissComments}
