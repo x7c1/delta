@@ -68,6 +68,27 @@ impl Git {
         Ok(None)
     }
 
+    /// Whether the clone at `path` holds files git ignores (see
+    /// [`delta_usecase::GitWorktree::has_ignored_files`]). `--directory`
+    /// lists an ignored directory once instead of every file in it, so a
+    /// large `target/` or `node_modules/` costs one line.
+    pub(super) async fn ignored_files_in(&self, path: &str) -> Result<bool, Error> {
+        let listing = self
+            .stdout_of(
+                path,
+                "ls-files --ignored",
+                &[
+                    "ls-files",
+                    "--others",
+                    "--ignored",
+                    "--exclude-standard",
+                    "--directory",
+                ],
+            )
+            .await?;
+        Ok(!listing.trim().is_empty())
+    }
+
     /// The standard output of `git -C <repo> <args>`, erroring on a non-zero
     /// exit with git's stderr surfaced.
     async fn stdout_of(&self, repo: &str, label: &str, args: &[&str]) -> Result<String, Error> {
@@ -224,6 +245,27 @@ mod tests {
             .unwrap();
 
         assert_eq!(answer, Some(CloneWork::Uncommitted));
+    }
+
+    #[tokio::test]
+    async fn ignored_files_are_found_only_when_there_are_some() {
+        let (remote, clone) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let path = pushed_clone(&remote, &clone).await;
+        let git = Git::new(Vec::new());
+        let root = std::path::Path::new(&path);
+
+        assert!(!git.has_ignored_files(&path).await.unwrap());
+
+        std::fs::write(root.join(".git/info/exclude"), "target/\n").unwrap();
+        std::fs::create_dir_all(root.join("target/debug")).unwrap();
+        std::fs::write(root.join("target/debug/build.log"), "built").unwrap();
+
+        assert!(git.has_ignored_files(&path).await.unwrap());
+        assert_eq!(
+            work(&path).await,
+            None,
+            "ignored files are no work, which is why they are asked about separately"
+        );
     }
 
     #[tokio::test]

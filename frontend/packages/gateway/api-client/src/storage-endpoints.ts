@@ -4,7 +4,10 @@ import type {
   PrunePreviewResponse,
   PruneSessionsRequest,
   PruneSessionsResponse,
+  RemoveDeltaCloneRequest,
+  RemoveDeltaCloneResponse,
   RemoveWorktreeRequest,
+  StorageDeltaCloneSizesResponse,
   StorageDeltaClonesResponse,
   StorageResponse,
   StorageWorktreesResponse,
@@ -39,12 +42,37 @@ export class StorageEndpoints extends ReleaseEndpoints {
 
   /**
    * `GET /api/storage/delta-clones` — every clone under Delta's home, sorted
-   * by path, with what erasing everything would do to it: `kept_reason` is
-   * `null` for a clone erasing removes, and says why for one it keeps (it
-   * holds work, or git could not check it, `detail` then carrying the error).
+   * by path, with its repository, why removing it now would keep it
+   * (`removal_blocked_reason`, `null` when it can be removed), whether it
+   * holds files git ignores, and what erasing everything would do to it
+   * (`erase_kept_reason`, `null` for a clone erasing removes). A reason of
+   * `failed` carries the error in its detail field.
    */
   getStorageDeltaClones(): Promise<StorageDeltaClonesResponse> {
     return this.request<StorageDeltaClonesResponse>('/api/storage/delta-clones');
+  }
+
+  /**
+   * `GET /api/storage/delta-clones/sizes` — the size on disk of every clone
+   * under Delta's home. Separate from {@link getStorageDeltaClones} because it
+   * walks every file, so the list does not wait for a large clone.
+   */
+  getStorageDeltaCloneSizes(): Promise<StorageDeltaCloneSizesResponse> {
+    return this.request<StorageDeltaCloneSizesResponse>('/api/storage/delta-clones/sizes');
+  }
+
+  /**
+   * `DELETE /api/storage/delta-clones` — remove one of the listed clones,
+   * checked again right before: the answer says whether it went, or why it
+   * stays. A path that is not one of them is a `409` carrying
+   * `not_a_delta_clone`.
+   */
+  removeStorageDeltaClone(body: RemoveDeltaCloneRequest): Promise<RemoveDeltaCloneResponse> {
+    return this.request<RemoveDeltaCloneResponse>('/api/storage/delta-clones', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
   }
 
   /**
@@ -106,7 +134,8 @@ export class StorageEndpoints extends ReleaseEndpoints {
    * activity is at least `older_than_days` days old and that ended one of the
    * `statuses` ways, each as {@link deleteSession} removes one. Reports how
    * many were removed, the ones skipped and why, and the worktrees, branches
-   * and trust entries the removed sessions kept on disk.
+   * and trust entries the removed sessions kept on disk. Delta's clones are
+   * never removed here.
    */
   pruneSessions(body: PruneSessionsRequest): Promise<PruneSessionsResponse> {
     return this.request<PruneSessionsResponse>('/api/sessions/prune', {

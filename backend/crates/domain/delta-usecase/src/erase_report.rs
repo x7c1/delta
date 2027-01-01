@@ -16,8 +16,8 @@ pub struct EraseReport {
     pub removed_sessions: Vec<SessionId>,
     /// The worktrees, branches, trust entries and clones removed, in the
     /// order they were removed: first those of the removed sessions, then the
-    /// leftover worktrees under the worktree base, then Delta's clones no
-    /// session took with it. (A leftover worktree's trust entry goes with it
+    /// leftover worktrees under the worktree base, then Delta's clones (which
+    /// removing a session never takes). (A leftover worktree's trust entry goes with it
     /// but is not listed: the Storage removal only logs a failure there.)
     pub removed: Vec<DiskItem>,
     /// What the removed sessions kept on disk, each with its session — the

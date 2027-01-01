@@ -297,7 +297,8 @@ export function useRefuseAgentSettingsMutation(
  *
  * The server broadcasts `session_removed`, which every other tab applies; this
  * invalidation is what spares the acting tab from waiting on the socket for a
- * list it can refetch now.
+ * list it can refetch now. The clone list is refreshed too: the session's
+ * clone stays, and may now be removable from Settings → Storage.
  */
 export function useDeleteSessionMutation(
   client: ApiClient,
@@ -306,7 +307,9 @@ export function useDeleteSessionMutation(
   return useMutation({
     mutationFn: (sessionId: SessionId) => client.deleteSession(sessionId),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+      for (const queryKey of [queryKeys.sessions, queryKeys.storageDeltaClones]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
     },
   });
 }

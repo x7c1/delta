@@ -4,11 +4,12 @@ import type { RemovedItem } from "./RemovedItem";
 
 /**
  * Response for `DELETE /api/sessions/{id}`: what removing the session did to
- * the worktree, branch and trust entries Delta created for it and to Delta's
- * own clone it worked from.
+ * the worktree, branch and trust entries Delta created for it. The
+ * repository it worked from, Delta's own clone included, is never touched,
+ * so neither list names a clone.
  *
- * Both lists are empty for a session that ran in the user's own directory
- * and worked from no clone of Delta's.
+ * Both lists are empty for a session that ran in the user's own directory or
+ * in a clone itself.
  */
 export type RemoveSessionResponse = { 
 /**

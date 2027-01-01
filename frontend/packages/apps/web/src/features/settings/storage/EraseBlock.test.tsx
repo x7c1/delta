@@ -6,7 +6,7 @@ import { setupServer } from 'msw/node';
 import { createHandlers, MOCK_DATA_DIR, MOCK_WORKTREE_BASE } from '@delta/api-mocks';
 import type { EraseResponse, StorageWorktree, StorageWorktreeBranch } from '@delta/wire-gen';
 import { EraseBlock } from './EraseBlock';
-import { renderWithApi } from './testSupport';
+import { deltaClone, renderWithApi } from './testSupport';
 
 const server = setupServer(...createHandlers());
 
@@ -320,15 +320,14 @@ describe('EraseBlock', () => {
       http.get('*/api/storage/delta-clones', () =>
         HttpResponse.json({
           clones: [
-            { path: `${repos}/solo/tool`, kept_reason: null, detail: null },
-            { path: `${repos}/x7c1/delta`, kept_reason: 'unpushed_commits', detail: null },
-            { path: `${repos}/x7c1/other`, kept_reason: null, detail: null },
-            { path: `${repos}/x7c1/coffret`, kept_reason: 'worktree_left', detail: null },
-            {
-              path: `${repos}/x7c1/broken`,
-              kept_reason: 'failed',
-              detail: 'git error: not a repository',
-            },
+            deltaClone(`${repos}/solo/tool`),
+            deltaClone(`${repos}/x7c1/delta`, { erase_kept_reason: 'unpushed_commits' }),
+            deltaClone(`${repos}/x7c1/other`),
+            deltaClone(`${repos}/x7c1/coffret`, { erase_kept_reason: 'worktree_left' }),
+            deltaClone(`${repos}/x7c1/broken`, {
+              erase_kept_reason: 'failed',
+              erase_detail: 'git error: not a repository',
+            }),
           ],
         }),
       ),
@@ -341,6 +340,9 @@ describe('EraseBlock', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual(['solo/tool', 'x7c1/other']);
+    expect(within(removed).getByTestId('storage-erase-clones-warning')).toHaveTextContent(
+      'Anything outside Delta that refers to one of these paths — a symlink, a setting, a script — will break.',
+    );
     expect(within(removed).getByText('solo/tool')).toHaveAttribute(
       'title',
       `${repos}/solo/tool`,
@@ -384,7 +386,7 @@ describe('EraseBlock', () => {
           ? HttpResponse.json({ error: 'boom' }, { status: 500 })
           : HttpResponse.json({
               clones: [
-                { path: '/home/u/.delta/repos/x7c1/delta', kept_reason: null, detail: null },
+                deltaClone('/home/u/.delta/repos/x7c1/delta'),
               ],
             }),
       ),

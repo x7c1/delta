@@ -59,4 +59,10 @@ impl Workspace for NoopWorkspace {
     async fn remove_empty_dir(&self, _path: &str) -> delta_usecase::Result<bool> {
         Ok(false)
     }
+
+    async fn dir_size(&self, path: &str) -> delta_usecase::Result<u64> {
+        Err(delta_usecase::Error::Workspace(format!(
+            "{path}: no filesystem behind this workspace"
+        )))
+    }
 }

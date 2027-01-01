@@ -7,8 +7,9 @@ use ts_rs::TS;
 
 use super::{WireDiskItemKind, WireKeepReason};
 
-/// A worktree, branch, trust entry or clone that removing a session, or
-/// erasing everything, kept on disk, and why.
+/// A worktree, branch or trust entry that removing a session kept on disk,
+/// or a worktree, branch, trust entry or clone that erasing everything kept,
+/// and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(rename = "KeptItem")]
 pub struct WireKeptItem {

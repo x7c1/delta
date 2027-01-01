@@ -129,6 +129,8 @@ export const queryKeys = {
   storageWorktrees: ['storage-worktrees'] as const,
   /** Delta's clones under its home (`GET /api/storage/delta-clones`). */
   storageDeltaClones: ['storage-delta-clones'] as const,
+  /** The sizes of Delta's clones (`GET /api/storage/delta-clones/sizes`). */
+  storageDeltaCloneSizes: ['storage-delta-clone-sizes'] as const,
   /**
    * The bulk session removal's preview (`GET /api/sessions/prune`), keyed by
    * its criteria. {@link queryKeys.prunePreviewAll} prefixes every entry, for

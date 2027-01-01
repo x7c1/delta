@@ -10,8 +10,8 @@ use super::{WireKeptItem, WireSkippedSession};
 ///
 /// Every matching session is either in `removed_ids` or in `skipped`. `kept`
 /// lists what the removed sessions left on disk because it held work, exactly
-/// as removing each one alone would have kept it; `removed_clones` lists
-/// Delta's own clones the removal took with it.
+/// as removing each one alone would have kept it. Delta's own clones the
+/// sessions worked from are never removed here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(rename = "PruneSessionsResponse")]
 pub struct WirePruneSessionsResponse {
@@ -21,9 +21,6 @@ pub struct WirePruneSessionsResponse {
     pub removed_ids: Vec<String>,
     pub skipped: Vec<WireSkippedSession>,
     pub kept: Vec<WireKeptItem>,
-    /// Delta's own clones removed because no session used them any more and
-    /// they held no work, by path.
-    pub removed_clones: Vec<String>,
 }
 
 impl From<PruneReport> for WirePruneSessionsResponse {
@@ -41,7 +38,6 @@ impl From<PruneReport> for WirePruneSessionsResponse {
                 .map(WireSkippedSession::from)
                 .collect(),
             kept: report.kept.into_iter().map(WireKeptItem::from).collect(),
-            removed_clones: report.removed_clones,
         }
     }
 }
@@ -75,7 +71,6 @@ mod tests {
                     reason: KeepReason::Dirty,
                 },
             }],
-            removed_clones: vec!["/h/repos/x7c1/delta".into()],
         };
 
         let value = serde_json::to_value(WirePruneSessionsResponse::from(report)).unwrap();
@@ -96,7 +91,6 @@ mod tests {
                     "reason": "dirty",
                     "detail": null,
                 }],
-                "removed_clones": ["/h/repos/x7c1/delta"],
             })
         );
     }

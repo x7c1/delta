@@ -43,9 +43,10 @@ where
     ///
     /// Going through the single removal is the point: every refusal it makes
     /// and the rule on the worktree and branch Delta created for a session
-    /// apply unchanged, so a worktree with uncommitted work, an unmerged
-    /// branch, or a clone of Delta's holding work is kept and reported here as
-    /// it would be for one session. Two
+    /// apply unchanged, so a worktree with uncommitted work or an unmerged
+    /// branch is kept and reported here as it would be for one session, and
+    /// Delta's clones the sessions worked from stay, as they do for one
+    /// session. Two
     /// removed sessions that shared a worktree are settled once both are
     /// gone, so the first one's merged branch goes too (see
     /// `Self::remove_sessions`).
@@ -73,7 +74,7 @@ where
     /// with them are appended to `removed_items`, in order.
     ///
     /// Two sessions can share one worktree (a second session started on a
-    /// branch that already had one), or one of Delta's clones. The first one's removal keeps the
+    /// branch that already had one). The first one's removal keeps the
     /// worktree because the second still works in it, and the second's then
     /// removes it, leaving the first one's branch behind. So once every row
     /// is gone, each session whose worktree was kept only because another
@@ -86,17 +87,10 @@ where
     /// once, with the reason about the item itself rather than "Delta did
     /// not create it" for the session that merely shared it.
     ///
-    /// Delta's clone is settled the same way: a clone kept only because a
-    /// later session of the batch still used it is considered again once
-    /// that one is gone too ([`InteractorCore::remove_unused_delta_clone`]),
-    /// unless the batch already removed it. The removed clones are also
-    /// listed in [`PruneReport::removed_clones`].
-    ///
     /// The loop behind both [`Self::prune_sessions`] and
     /// [`Self::erase_everything`].
     ///
     /// [`InteractorCore::remove_owned_worktree`]: crate::interactor::InteractorCore::remove_owned_worktree
-    /// [`InteractorCore::remove_unused_delta_clone`]: crate::interactor::InteractorCore::remove_unused_delta_clone
     pub(super) async fn remove_sessions(
         &self,
         session_ids: Vec<SessionId>,
@@ -120,19 +114,12 @@ where
                 }
             };
             match self.delete_session(&session_id).await {
-                Ok(mut removal) => {
+                Ok(removal) => {
                     tracing::info!(%session_id, "removed session; {removal}");
                     report.removed.push(session_id.clone());
                     match row {
-                        Some(row) if kept_for_another_session(&removal, is_worktree) => {
-                            shared.push((session_id, row, Revisit::Worktree));
-                        }
-                        Some(row) if kept_for_another_session(&removal, is_clone) => {
-                            // The worktree and branch are settled; only the
-                            // clone waits for the batch.
-                            removal.kept.retain(|kept| !is_clone(&kept.item));
-                            record(&mut report, removed_items, session_id.clone(), removal);
-                            shared.push((session_id, row, Revisit::Clone));
+                        Some(row) if kept_worktree_for_another_session(&removal) => {
+                            shared.push((session_id, row));
                         }
                         _ => record(&mut report, removed_items, session_id, removal),
                     }
@@ -146,33 +133,17 @@ where
                 }
             }
         }
-        for (session_id, row, revisit) in shared {
-            let mut removal = match revisit {
-                Revisit::Worktree
-                    if removed_items.contains(&DiskItem::Worktree(row.cwd.clone())) =>
-                {
-                    self.remove_owned_branch_of_removed_worktree(&session_id, &row)
-                        .await
-                }
-                Revisit::Worktree => self.remove_owned_worktree(&session_id, &row).await,
-                Revisit::Clone => SessionRemoval::default(),
+        for (session_id, row) in shared {
+            let removal = if removed_items.contains(&DiskItem::Worktree(row.cwd.clone())) {
+                self.remove_owned_branch_of_removed_worktree(&session_id, &row)
+                    .await
+            } else {
+                self.remove_owned_worktree(&session_id, &row).await
             };
-            if let Some(clone) = self.delta_clone_of(&row).await {
-                if !removed_items.contains(&DiskItem::Clone(clone.path.clone())) {
-                    self.remove_unused_delta_clone(&clone, &mut removal).await;
-                }
-            }
-            tracing::info!(%session_id, "revisited what the session shared; {removal}");
+            tracing::info!(%session_id, "revisited the worktree the session shared; {removal}");
             record(&mut report, removed_items, session_id, removal);
         }
         settle_kept(&mut report.kept, removed_items);
-        report.removed_clones = removed_items
-            .iter()
-            .filter_map(|item| match item {
-                DiskItem::Clone(path) => Some(path.clone()),
-                _ => None,
-            })
-            .collect();
         report
     }
 
@@ -188,29 +159,13 @@ where
     }
 }
 
-/// What a bulk removal settles again once every row of the batch is gone.
-enum Revisit {
-    /// The session's worktree (and so its branch), and then its clone.
-    Worktree,
-    /// Delta's clone the session worked from, alone.
-    Clone,
-}
-
-/// Whether `removal` kept an item `kind` accepts because another session
-/// still used it.
-fn kept_for_another_session(removal: &SessionRemoval, kind: fn(&DiskItem) -> bool) -> bool {
-    removal
-        .kept
-        .iter()
-        .any(|kept| kind(&kept.item) && kept.reason == KeepReason::InUseByAnotherSession)
-}
-
-fn is_worktree(item: &DiskItem) -> bool {
-    matches!(item, DiskItem::Worktree(_))
-}
-
-fn is_clone(item: &DiskItem) -> bool {
-    matches!(item, DiskItem::Clone(_))
+/// Whether `removal` kept the session's worktree because another session
+/// still worked in it.
+fn kept_worktree_for_another_session(removal: &SessionRemoval) -> bool {
+    removal.kept.iter().any(|kept| {
+        matches!(kept.item, DiskItem::Worktree(_))
+            && kept.reason == KeepReason::InUseByAnotherSession
+    })
 }
 
 /// Add what removing `session_id` removed and kept to the batch's lists.

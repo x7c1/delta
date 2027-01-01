@@ -18,7 +18,6 @@ import {
 import { noticeOf, threadIsRunning, useLiveStore } from '../../store/liveStore';
 import { useNavStore } from '../../store/navStore';
 import { useNotificationStore } from '../../store/notificationStore';
-import { cloneSentences } from '../settings/storage/cloneRemovalText';
 import { ThreadTree } from './ThreadTree';
 
 export interface SessionNodeProps {
@@ -625,13 +624,10 @@ export const SessionNode = memo(function SessionNode({
                       label: 'Remove',
                       onSelect: () =>
                         deleteSession.mutate(item.session.id, {
-                          onSuccess: (removal) => {
+                          onSuccess: () => {
                             showInfo(
                               'Session removed',
-                              [
-                                'Its worktree and branch were removed only if Delta created them and they held no uncommitted or unmerged work; anything that did is kept.',
-                                ...cloneSentences(removal),
-                              ].join(' '),
+                              'Its worktree and branch were removed only if Delta created them and they held no uncommitted or unmerged work; anything that did is kept. The repository it worked from stays; a clone Delta made of it can be removed from Settings → Storage.',
                             );
                           },
                           onError: (error: unknown) => {

@@ -41,8 +41,9 @@ use delta_wire::rest::{
     WirePermissionDecisionRequest, WirePromptTemplatesResponse, WireProvidersResponse,
     WirePrunePreviewResponse, WirePruneSessionsRequest, WirePruneSessionsResponse,
     WirePullRequestsResponse, WireQuestionAnswerRequest, WireQuestionCancelRequest,
-    WireRemoveSessionResponse, WireRemoveWorktreeRequest, WireRepositoriesResponse,
-    WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse, WireSessionsResponse,
+    WireRemoveDeltaCloneRequest, WireRemoveDeltaCloneResponse, WireRemoveSessionResponse,
+    WireRemoveWorktreeRequest, WireRepositoriesResponse, WireSaveBoardLayoutRequest,
+    WireSendResponse, WireSendsResponse, WireSessionsResponse, WireStorageDeltaCloneSizesResponse,
     WireStorageDeltaClonesResponse, WireStorageResponse, WireStorageWorktreesResponse,
     WireThreadsResponse, WireUpdateDownload, WireUpdateInstall, WireUpdateLaunchOptionRequest,
     WireUpdatePromptTemplateRequest, WireVersionResponse, WireWorkdirListResponse,
@@ -126,6 +127,10 @@ fn main() {
     WireStorageWorktreesResponse::export_all(&config).expect("export StorageWorktreesResponse.ts");
     WireStorageDeltaClonesResponse::export_all(&config)
         .expect("export StorageDeltaClonesResponse.ts");
+    WireStorageDeltaCloneSizesResponse::export_all(&config)
+        .expect("export StorageDeltaCloneSizesResponse.ts");
+    WireRemoveDeltaCloneRequest::export_all(&config).expect("export RemoveDeltaCloneRequest.ts");
+    WireRemoveDeltaCloneResponse::export_all(&config).expect("export RemoveDeltaCloneResponse.ts");
     WireRemoveWorktreeRequest::export_all(&config).expect("export RemoveWorktreeRequest.ts");
     WireDeleteSnapshotRequest::export_all(&config).expect("export DeleteSnapshotRequest.ts");
     WirePruneSessionsRequest::export_all(&config).expect("export PruneSessionsRequest.ts");

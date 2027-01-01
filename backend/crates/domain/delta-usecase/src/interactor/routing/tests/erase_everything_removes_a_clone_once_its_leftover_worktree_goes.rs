@@ -5,11 +5,10 @@ use crate::DiskItem;
 use super::support::{make_clone, now, under_base, worktree_of};
 
 /// A clone a session's clean worktree and a clean leftover worktree (one no
-/// session row names) are both made from: removing the session finds the
-/// leftover still made from the clone and keeps it, but once the leftover is
-/// removed the clone holds no work, so the erase asks again and removes it —
-/// as its preview lists it — instead of reporting it kept for a worktree that is
-/// gone.
+/// session row names) are both made from: removing the session leaves the
+/// clone alone, and once the leftover is removed the clone holds no work, so
+/// the erase, asking only then, removes it — as its preview lists it —
+/// instead of reporting it kept for a worktree that is gone.
 #[tokio::test]
 async fn erase_everything_removes_a_clone_once_its_leftover_worktree_goes() {
     let home = tempfile::tempdir().unwrap();
@@ -59,7 +58,7 @@ async fn erase_everything_removes_a_clone_once_its_leftover_worktree_goes() {
     );
     assert_eq!(
         *ix.git_worktree_fake().clone_work_calls.lock().unwrap(),
-        vec![clone.clone(), clone],
-        "asked once while the leftover was there, and again once it was gone"
+        vec![clone],
+        "asked once, once the leftover was gone"
     );
 }

@@ -298,7 +298,9 @@ become:
   clone takes, before the clone runs. Trusting a repository covers whatever
   later reaches its default branch, so a worktree off its `HEAD` or its
   default branch is pre-accepted without asking, whatever the clone's `HEAD`
-  holds. Removing the clone forgets that trust; cloning it again asks again.
+  holds. Removing the clone (from Settings → Storage, or by erasing
+  everything; removing a session never removes it) forgets that trust;
+  cloning it again asks again.
 - **Another branch is asked about only for its own changes.** For a worktree
   on any other branch, the paths above are compared between the branch and
   its merge base with the default branch — what the branch itself changes,

@@ -1,8 +1,8 @@
 use crate::interactor::testing::*;
 use crate::ports::CloneWork;
-use crate::{DeltaHomeClone, KeepReason};
+use crate::KeepReason;
 
-use super::support::{make_clone, under_base, REPO_ROOT};
+use super::support::{erase_preview, make_clone, under_base, REPO_ROOT};
 
 /// The preview asks about each clone as the erase will find it, after it has
 /// removed the clean worktrees under the worktree base: a clone whose only
@@ -26,15 +26,9 @@ async fn the_erase_preview_lists_a_clone_whose_clean_worktrees_the_erase_removes
     let ix = interactor_with_workspace_and_git(workspace, git)
         .with_delta_home(home.path().to_string_lossy().into_owned());
 
-    let preview = ix.preview_delta_home_clones().await;
+    let preview = erase_preview(&ix).await;
 
-    assert_eq!(
-        preview,
-        vec![DeltaHomeClone {
-            path: clone.clone(),
-            kept: None,
-        }]
-    );
+    assert_eq!(preview, vec![(clone.clone(), None)]);
     let git = ix.git_worktree_fake();
     assert_eq!(
         *git.clone_work_disregarding_calls.lock().unwrap(),
@@ -80,28 +74,15 @@ async fn the_erase_preview_keeps_a_clone_a_worktree_the_erase_keeps_is_made_from
     let ix = interactor_with_workspace_and_git(workspace, git)
         .with_delta_home(home.path().to_string_lossy().into_owned());
 
-    let mut preview = ix.preview_delta_home_clones().await;
-    preview.sort_by(|a, b| a.path.cmp(&b.path));
+    let preview = erase_preview(&ix).await;
 
     let mut expected = vec![
-        DeltaHomeClone {
-            path: with_dirty,
-            kept: Some(KeepReason::WorktreeLeft),
-        },
-        DeltaHomeClone {
-            path: with_unknown,
-            kept: Some(KeepReason::WorktreeLeft),
-        },
-        DeltaHomeClone {
-            path: with_outside,
-            kept: Some(KeepReason::WorktreeLeft),
-        },
-        DeltaHomeClone {
-            path: uncommitted,
-            kept: Some(KeepReason::Dirty),
-        },
+        (with_dirty, Some(KeepReason::WorktreeLeft)),
+        (with_unknown, Some(KeepReason::WorktreeLeft)),
+        (with_outside, Some(KeepReason::WorktreeLeft)),
+        (uncommitted, Some(KeepReason::Dirty)),
     ];
-    expected.sort_by(|a, b| a.path.cmp(&b.path));
+    expected.sort_by(|a, b| a.0.cmp(&b.0));
     assert_eq!(preview, expected);
     assert!(ix.git_worktree_fake().removal_untouched());
 }

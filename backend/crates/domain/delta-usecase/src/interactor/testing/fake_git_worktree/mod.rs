@@ -236,6 +236,9 @@ pub(crate) struct FakeGitWorktree {
     /// The clone paths `clone_work_disregarding` was asked about, with the
     /// worktree paths it was told to disregard, in order.
     pub(crate) clone_work_disregarding_calls: Mutex<Vec<(String, Vec<String>)>>,
+    /// Scripted `has_ignored_files` answers, keyed by clone path. A path
+    /// absent from the map holds no ignored file (`false`).
+    pub(crate) ignored_files_script: Mutex<Vec<(String, Scripted<bool>)>>,
     /// `remove_worktree <path>`, in order, in a log a test may share with
     /// other fakes (see [`CallJournal`]).
     pub(crate) journal: CallJournal,
@@ -533,6 +536,15 @@ impl FakeGitWorktree {
     /// Script `clone_work(path)` to answer `answer`.
     pub(crate) fn with_clone_work(self, path: &str, answer: Scripted<Option<CloneWork>>) -> Self {
         self.clone_work_script
+            .lock()
+            .unwrap()
+            .push((path.to_owned(), answer));
+        self
+    }
+
+    /// Script `has_ignored_files(path)` to answer `answer`.
+    pub(crate) fn with_ignored_files(self, path: &str, answer: Scripted<bool>) -> Self {
+        self.ignored_files_script
             .lock()
             .unwrap()
             .push((path.to_owned(), answer));

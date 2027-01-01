@@ -1,17 +1,18 @@
 import { useStorageDeltaClonesQuery } from '@delta/api-client';
 import { Button } from '@delta/ui-kit';
 import { useApiClient } from '../../../data/apiContext';
-import { cloneKeepReasonText, cloneRepository } from './cloneRemovalText';
+import { cloneKeepReasonText } from './cloneRemovalText';
 import { errorMessage } from './StorageParts';
 
 /**
  * The Erase everything preview's account of Delta's own clones of
  * repositories, under its home (`<home>/repos/<owner>/<repo>`): the ones
  * erasing removes, by repository, the ones worktrees that stay are still made
- * from, and the ones it keeps because they hold work, with why. All come from
- * `GET /api/storage/delta-clones`, which reads the clones the erase itself
- * considers and asks git about each as the erase does. `active` gates the
- * fetch to while the category is shown.
+ * from, and the ones it keeps because they hold work, with why — and, for the
+ * ones it removes, that anything outside Delta referring to their paths will
+ * break. All come from `GET /api/storage/delta-clones`, which reads the clones
+ * the erase itself considers and asks git about each as the erase does.
+ * `active` gates the fetch to while the category is shown.
  */
 export function EraseClones({ active }: { active: boolean }) {
   const client = useApiClient();
@@ -49,24 +50,25 @@ export function EraseClones({ active }: { active: boolean }) {
       </p>
     );
   }
-  const removed = clones.filter((clone) => clone.kept_reason === null);
+  const removed = clones.filter((clone) => clone.erase_kept_reason === null);
   // The server leaves out the clean worktrees the erase removes first, so
   // `worktree_left` means a worktree that stays (a dirty one, say) is still
   // made from the clone, and the clone stays with it.
   const withWorktrees = clones.filter(
-    (clone) => clone.kept_reason === 'worktree_left',
+    (clone) => clone.erase_kept_reason === 'worktree_left',
   );
   const kept = clones.flatMap((clone) =>
-    clone.kept_reason === null || clone.kept_reason === 'worktree_left'
+    clone.erase_kept_reason === null || clone.erase_kept_reason === 'worktree_left'
       ? []
       : [
           {
             path: clone.path,
+            repository: clone.repository,
             reason:
-              clone.kept_reason === 'failed'
+              clone.erase_kept_reason === 'failed'
                 ? // Nothing is removed yet: what failed is the check.
-                  `checking it for work failed${clone.detail ? `: ${clone.detail}` : ''}`
-                : cloneKeepReasonText(clone.kept_reason, clone.detail),
+                  `checking it for work failed${clone.erase_detail ? `: ${clone.erase_detail}` : ''}`
+                : cloneKeepReasonText(clone.erase_kept_reason, clone.erase_detail),
           },
         ],
   );
@@ -81,10 +83,15 @@ export function EraseClones({ active }: { active: boolean }) {
           <ul className="flex flex-col gap-0.5">
             {removed.map((clone) => (
               <li key={clone.path} className="font-mono text-code" title={clone.path}>
-                {cloneRepository(clone.path)}
+                {clone.repository}
               </li>
             ))}
           </ul>
+          <p className="text-warning" data-testid="storage-erase-clones-warning">
+            Anything outside Delta that refers to one of these paths — a
+            symlink, a setting, a script — will break. Files git ignores in them
+            are removed too.
+          </p>
         </div>
       )}
       {withWorktrees.length > 0 && (
@@ -96,7 +103,7 @@ export function EraseClones({ active }: { active: boolean }) {
           <ul className="flex flex-col gap-0.5">
             {withWorktrees.map((clone) => (
               <li key={clone.path} className="font-mono text-code" title={clone.path}>
-                {cloneRepository(clone.path)}
+                {clone.repository}
               </li>
             ))}
           </ul>
@@ -109,7 +116,7 @@ export function EraseClones({ active }: { active: boolean }) {
             {kept.map((clone) => (
               <li key={clone.path} title={clone.path}>
                 <span className="font-mono text-code text-fg">
-                  {cloneRepository(clone.path)}
+                  {clone.repository}
                 </span>
                 , because {clone.reason}.
               </li>

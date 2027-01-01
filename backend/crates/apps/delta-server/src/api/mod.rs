@@ -76,7 +76,9 @@ pub(crate) use sessions::{
 mod storage;
 pub(crate) use storage::get_storage;
 mod storage_delta_clones;
-pub(crate) use storage_delta_clones::list_delta_clones;
+pub(crate) use storage_delta_clones::{
+    list_delta_clone_sizes, list_delta_clones, remove_delta_clone,
+};
 mod storage_erase;
 pub(crate) use storage_erase::erase_everything;
 mod storage_snapshots;

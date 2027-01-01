@@ -1,9 +1,15 @@
-//! Settings → Storage worktree use-case tests.
+//! Settings → Storage use-case tests: the worktrees under the worktree base,
+//! and Delta's clones under its home.
 
+mod list_delta_home_clones_tells_which_can_be_removed;
 mod list_worktree_dirs_marks_the_ones_a_session_works_in;
 mod list_worktree_dirs_reports_when_each_was_last_modified;
 mod list_worktree_dirs_tells_the_branch_its_session_switched_away_from;
 mod list_worktree_dirs_tells_which_branch_removing_its_session_would_delete;
+mod remove_delta_home_clone_keeps_a_clone_a_session_uses;
+mod remove_delta_home_clone_keeps_a_clone_that_holds_work;
+mod remove_delta_home_clone_refuses_a_path_that_is_not_a_delta_clone;
+mod remove_delta_home_clone_removes_an_unused_clone;
 mod remove_worktree_dir_needs_force_for_a_dirty_or_unregistered_worktree;
 mod remove_worktree_dir_refuses_a_path_outside_the_base;
 mod remove_worktree_dir_refuses_a_worktree_a_session_works_in;
