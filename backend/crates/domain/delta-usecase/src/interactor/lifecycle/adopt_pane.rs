@@ -240,6 +240,10 @@ where
     /// the backstop [`Self::open_session`] runs before it would launch
     /// `claude --resume`. Returns whether the session is now open on it.
     ///
+    /// The session read as closed until now, so adopting its pane here opens
+    /// it: its opening is dated ([`Self::record_opening`]) as a resume's is,
+    /// and the session list places it after every session opened before it.
+    ///
     /// A pane that is gone has its record cleared and `false` comes back, so
     /// the resume goes ahead. A probe that could not run is an error: resuming
     /// past it could start a second agent next to one that is still running,
@@ -263,6 +267,7 @@ where
              adopting that pane instead of resuming into a second one"
         );
         self.adopt_live_pane(session, remembered).await;
+        self.record_opening().await;
         Ok(true)
     }
 

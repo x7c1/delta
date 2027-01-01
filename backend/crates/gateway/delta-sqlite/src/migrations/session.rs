@@ -139,9 +139,10 @@
 //!   `'spawning'` and `'failed'` rows only.
 //! - `opened_at` is when the session was last opened: written with
 //!   `created_at` when the row is inserted, and again each time a closed
-//!   session is resumed. Re-adopting a pane that kept running across a restart
-//!   of Delta is not an opening and leaves it, so the open sessions keep their
-//!   order through a restart. Unlike every other timestamp it has millisecond
+//!   session is opened — resumed, or opened on the pane it remembers when that
+//!   pane kept running across a restart of Delta. Re-adopting surviving panes
+//!   at startup is not an opening and leaves it, so the open sessions keep
+//!   their order through a restart. Unlike every other timestamp it has millisecond
 //!   resolution (`YYYY-MM-DDTHH:MM:SS.mmmZ`), so a session resumed in the same
 //!   second another was started still sorts after it. Rows from before the
 //!   column are backfilled from their `created_at` (the fraction `.000`), so

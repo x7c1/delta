@@ -43,13 +43,14 @@ name. Conventions (timestamps, id types, error bodies) are in
   it, or the user closed it while it was still starting. Its row is kept, so
   the failure is something the user can open, read, retry and remove.
 - `opened_at` is when the session was last opened: the moment it was
-  created, or the latest resume after it was closed. Unlike the other
-  timestamps it carries milliseconds, so two sessions opened within one second
-  still order the way they were opened. The live sessions of
+  created, or the latest time it was opened again after it was closed
+  (resumed, or opened on a remembered pane that was still running). Unlike
+  the other timestamps it carries milliseconds, so two sessions opened within
+  one second still order the way they were opened. The live sessions of
   [`GET /api/sessions`](sessions.md#get-apisessions) are ordered by it, oldest
-  first. Re-adopting an agent that kept running across a restart of Delta
-  leaves it as it was. A session from before the field existed has its
-  `created_at` here until it is resumed.
+  first. At startup, re-adopting the agents that kept running across a restart
+  of Delta leaves it as it was. A session from before the field existed has its
+  `created_at` here until it is opened again.
 - `failure_reason` is why a `failed` session's launch ended, when Delta could
   name a cause. It is the row's copy of the `reason` the
   [`spawn_failed`](live-channels.md#session-lifecycle) frame carried, which

@@ -294,6 +294,11 @@ impl FakeStore {
     /// stamp, so the session sorts after every one opened before it.
     pub(super) async fn record_session_opened(&self, id: &SessionId) -> Result<()> {
         let mut g = self.inner.lock().unwrap();
+        if g.fail_record_session_opened {
+            return Err(Error::store_message(
+                "injected record_session_opened failure",
+            ));
+        }
         let opened_at = next_opened_at(&mut g);
         if let Some(session) = g.sessions.iter_mut().find(|s| &s.id == id) {
             session.opened_at = opened_at;

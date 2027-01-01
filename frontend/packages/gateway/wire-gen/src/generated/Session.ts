@@ -23,7 +23,7 @@ transcript_path: string, title: string | null, status: SessionStatus,
  */
 created_at: string, 
 /**
- * When the session was last opened — created, or resumed after it was
+ * When the session was last opened — created, or opened again after it was
  * closed — as ISO-8601 UTC with millisecond resolution. The open sessions
  * of the session list are ordered by it, oldest first.
  */

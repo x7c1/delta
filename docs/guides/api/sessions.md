@@ -39,12 +39,13 @@ trunk thread. Every live session comes before every closed one.
 - Live sessions are in the order they were opened, oldest first
   (`opened_at`, then `id`, both ascending). `opened_at` is when the session
   was last opened: it is written when the session is created and again when a
-  closed session is resumed, and a new message never changes it. So the live
+  closed session is opened (resumed, or opened on a remembered pane that is
+  still running), and a new message never changes it. So the live
   rows keep their places while the conversations in them advance, and a
-  session just started or resumed is listed below every other live one,
-  rather than among them where it would shift the rows below it. Re-adopting
-  an agent that kept running across a restart of Delta is not an opening, so
-  the order survives a restart.
+  session just started or opened again is listed below every other live one,
+  rather than among them where it would shift the rows below it. At startup,
+  re-adopting the agents that kept running across a restart of Delta is not an
+  opening, so the order survives a restart.
 - Closed sessions are most recent activity first. The recency key is a
   session's last activity (`last_activity_at`), falling back to its own
   `created_at` when it has no messages yet.

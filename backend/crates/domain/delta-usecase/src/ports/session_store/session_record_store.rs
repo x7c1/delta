@@ -111,14 +111,18 @@ pub trait SessionRecordStore: Send + Sync {
     /// [`RememberedPaneStore::remember_pane`]: super::RememberedPaneStore::remember_pane
     async fn record_closed_reason(&self, id: &SessionId, reason: &str) -> Result<()>;
 
-    /// Record that a closed session was opened again — resumed — now, so the
-    /// open head of the session list ([`Self::list_sessions_by_ids`]) lists it
-    /// after every session opened before it ([`Session::opened_at`]). A missing
-    /// row is a no-op.
+    /// Record that a closed session was opened again now, so the open head of
+    /// the session list ([`Self::list_sessions_by_ids`]) lists it after every
+    /// session opened before it ([`Session::opened_at`]). A missing row is a
+    /// no-op.
     ///
-    /// Creating a session dates its opening already (the inserts write
-    /// `opened_at` with `created_at`), and re-adopting a pane that kept running
-    /// across a restart of Delta is not an opening, so neither calls this.
+    /// Opening a closed session is an opening whichever way it binds a pane:
+    /// resumed into a fresh one, or adopting the pane its row remembers when
+    /// that pane kept running across a restart of Delta. Two things are not,
+    /// and do not call this: creating a session, which dates its opening
+    /// already (the inserts write `opened_at` with `created_at`), and the
+    /// re-adoption of surviving panes at startup, which brings back sessions
+    /// that were open before the restart and keeps their order.
     ///
     /// [`Session::opened_at`]: delta_model::Session::opened_at
     async fn record_session_opened(&self, id: &SessionId) -> Result<()>;
