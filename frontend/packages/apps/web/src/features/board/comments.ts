@@ -132,12 +132,22 @@ export function itemName(board: Board, item: BoardItem): string | null {
  */
 export function refusalText(error: Error, item: BoardItem): string {
   const gone =
-    error instanceof ApiError &&
-    (error.code === 'discussion_not_found' ||
-      (error.code === 'comment_refused' && error.kind?.startsWith('unknown_')));
+    isDiscussionGone(error) ||
+    (error instanceof ApiError &&
+      error.code === 'comment_refused' &&
+      error.kind?.startsWith('unknown_') === true);
   return gone
     ? `This ${KIND_NAMES[item.kind].toLowerCase()} is no longer on the board, so your comment was not sent.`
     : error.message;
+}
+
+/**
+ * Whether `error` says the discussion asked for is not on the board: the board
+ * does not have it, or what it is about is no longer on the board
+ * (`404 discussion_not_found`).
+ */
+export function isDiscussionGone(error: Error): boolean {
+  return error instanceof ApiError && error.code === 'discussion_not_found';
 }
 
 /** What the drawer says after a comment was kept, from the answer's notice. */

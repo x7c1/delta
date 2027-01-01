@@ -406,8 +406,8 @@ badge is filled in the accent colour when a discussion holds a reply from the
 agent you have not read, and outlined in the accent colour when a discussion
 awaits the agent's reply. Discussions you resolved count toward no badge: when
 every discussion on an item is resolved, its badge goes away. New comments, the
-agent's or those written in another window, appear while you watch, without a
-reload.
+agent's or those written in another window or in another session showing the
+same board, appear while you watch, without a reload.
 
 To read or write comments, click the node or the arrow, or the name of the lane or
 the group. That selects it and opens a drawer at the bottom of the
@@ -439,7 +439,9 @@ and not sent it. Then it stays open under the name the item had, says that it
 is no longer on the board, and keeps your text in view so you can copy it; it
 has no send button, and Ctrl+Enter sends nothing. Close it when you are done,
 as any other drawer: with its close button, Escape or a click on empty space; or
-click something else.
+click something else. A discussion it shows then, or one left open when its item
+has just left the board, says that the item is no longer on the board in place of
+its comments.
 
 The drawer names what it is about beside the discussion icon and shows either
 the list of the discussions on it or one discussion, open. On an item with no
@@ -463,7 +465,12 @@ once its first comment is sent the drawer shows the new discussion; on an item
 with one discussion, **Back to the discussion** goes from that input back to the
 discussion. The input's send button or Ctrl+Enter (Cmd+Enter on a Mac) sends and
 Enter starts a new line, as in the composer; what you send always goes to the
-discussion that is open. While your last comment awaits the agent's reply, a
+discussion that is open. While a comment is being sent, that discussion's input
+shows it and takes nothing more, but you can move to another discussion, or to
+**New discussion**, and write and send there meanwhile; what comes of each send
+shows in its own discussion alone. If you leave the input of a new discussion
+while its first comment is being sent, the drawer stays where you went, and keeps
+what you type there. While your last comment awaits the agent's reply, a
 mark stands beside its time: a check once the agent was notified of it, or a
 clock when this page cannot tell, as after a reload; point at the mark to read
 what it says. When the agent could not be notified, the drawer says so, and why.

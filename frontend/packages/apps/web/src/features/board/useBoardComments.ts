@@ -70,7 +70,7 @@ interface DrawerState {
  * The discussions of the board at `path` in `sessionId`, whose newest
  * version is `board`, with their badges, and what the comment
  * drawer is open on. The discussions are read through TanStack Query and
- * refetch on the `board_comments_changed` event naming the board (see
+ * refetch on every `board_comments_changed` event, whichever session or board it names (see
  * `applySessionEvent`), so a comment written by the agent or in another pane
  * appears without a reload. The drawer closes by itself when what it is about
  * leaves the board, unless a comment typed about it is not sent (see

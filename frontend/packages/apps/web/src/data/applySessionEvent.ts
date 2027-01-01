@@ -67,8 +67,9 @@ import { useNotificationStore } from '../store/notificationStore';
  *
  * A `board_changed` touches the query cache only: the session's board list and
  * the board it names refetch where the board pane shows them. A
- * `board_comments_changed` likewise refetches the comments of the board it
- * names — its discussion list and every discussion of it held. A
+ * `board_comments_changed` refetches the comments of every board shown, in
+ * every session — each discussion list and every discussion held — since the
+ * same board may be shown in another session than the one it names. A
  * `board_deleted` refetches the session's board list alone.
  *
  * The repository-clone events are the one family naming no session at all: they
@@ -435,9 +436,9 @@ export function applySessionEvent(
       break;
     case 'board_comments_changed':
       // A comment was written on the board, by the agent or by a person, or
-      // a thread was marked read. The event names the thread but carries
-      // none of it, so the board's comments refetch where they are shown.
-      invalidateChangedBoardComments(queryClient, event.session_id, event.path);
+      // a discussion was marked read, resolved or reopened. Why every board's
+      // comments refetch: see `invalidateChangedBoardComments`.
+      invalidateChangedBoardComments(queryClient);
       break;
     case 'repository_clone_completed':
     case 'repository_clone_failed':
