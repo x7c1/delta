@@ -1,6 +1,7 @@
 import { useContext } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { BADGE_SIZE, CommentBadgeButton } from './CommentBadge';
+import { BADGE_SIZE } from './badgeSize';
+import { CommentBadgeButton } from './CommentBadge';
 import type { CommentBadge } from './comments';
 import { lineStyle } from './drawing';
 import { EditActionsContext } from './editActions';

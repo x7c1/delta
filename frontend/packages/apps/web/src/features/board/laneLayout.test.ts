@@ -375,7 +375,8 @@ describe('the layout of a board without lanes', () => {
               {
                 id: 'label:e-0',
                 text: 'e-0',
-                width: 64,
+                // The label, 56 px wide, with room for its comment badge and clearance either side.
+                width: 73,
                 height: 20,
                 layoutOptions: {
                   'elk.edgeLabels.inline': 'true',

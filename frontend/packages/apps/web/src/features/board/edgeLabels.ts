@@ -5,7 +5,9 @@ import {
   areTooClose,
   besideLoop,
   boxedPieces,
+  LABEL_APART,
   LABEL_LEAD,
+  LABEL_SIDE_BY_SIDE,
   leastBad,
   placesBesideLine,
   placesOnLine,
@@ -19,15 +21,41 @@ import {
  */
 
 /**
- * The box of the label of the edge `id` as a graph to lay out has it, if it has one.
- * `near` is the end of the graph's edge that the board's edge starts at.
+ * How much wider than its label the room a layout keeps for it is, px: what
+ * two labels side by side are kept apart by beyond {@link LABEL_APART}, for the
+ * comment badge that reaches out past a label's side (see
+ * {@link LABEL_SIDE_BY_SIDE}). Half of it is on either side of the label, so
+ * two rooms side by side hold all of it between their labels. It is kept for
+ * every label, with comments or not, so that adding a comment or opening the
+ * comment drawer does not move the drawing. Only the width grows: the badge
+ * also reaches above the label, but more height would stretch every drawing
+ * down.
+ */
+export const LABEL_BADGE_ROOM = LABEL_SIDE_BY_SIDE - LABEL_APART;
+
+/**
+ * The room a layout keeps for the label of the edge `id`, if it has one: its
+ * size with {@link LABEL_BADGE_ROOM} more width.
+ */
+export function labelRoomOf(
+  sizes: { edgeLabels: ReadonlyMap<string, Size> },
+  id: string,
+): Size | undefined {
+  const size = sizes.edgeLabels.get(id);
+  return size === undefined ? undefined : { ...size, width: size.width + LABEL_BADGE_ROOM };
+}
+
+/**
+ * The box of the label of the edge `id` as a graph to lay out has it, if it
+ * has one: the room for it (see {@link labelRoomOf}). `near` is the end of the
+ * graph's edge that the board's edge starts at.
  */
 export function labelBoxOf(
   sizes: { edgeLabels: ReadonlyMap<string, Size> },
   id: string,
   near: 'from' | 'to',
 ): GraphEdge['labelBox'] {
-  const size = sizes.edgeLabels.get(id);
+  const size = labelRoomOf(sizes, id);
   return size === undefined ? undefined : { size, near };
 }
 

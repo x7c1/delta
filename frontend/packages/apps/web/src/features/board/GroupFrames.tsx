@@ -1,6 +1,7 @@
 import { useContext, useState } from 'react';
 import { ViewportPortal } from '@xyflow/react';
-import { BADGE_SIZE, CommentBadgeButton } from './CommentBadge';
+import { BADGE_SIZE } from './badgeSize';
+import { CommentBadgeButton } from './CommentBadge';
 import type { CommentBadge } from './comments';
 import { nestedGroups } from './containers';
 import { lineStyle } from './drawing';

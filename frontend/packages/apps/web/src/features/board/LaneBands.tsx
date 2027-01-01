@@ -1,7 +1,8 @@
 import { useContext, useState } from 'react';
 import { ViewportPortal } from '@xyflow/react';
 import type { BoardLane } from '@delta/wire-gen';
-import { BADGE_SIZE, CommentBadgeButton } from './CommentBadge';
+import { BADGE_SIZE } from './badgeSize';
+import { CommentBadgeButton } from './CommentBadge';
 import type { CommentBadge } from './comments';
 import { lineStyle } from './drawing';
 import { EditActionsContext } from './editActions';

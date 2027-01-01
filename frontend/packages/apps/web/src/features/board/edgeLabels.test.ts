@@ -59,9 +59,9 @@ describe('placeLabels', () => {
     expect(centre(boxes.get('upper'))).toEqual({ x: 100, y: 80 });
     const lower = boxes.get('lower') as Rect;
     expect(overlaps(lower, boxes.get('upper') as Rect)).toBe(false);
-    // Still on its own run, as near the middle as leaves 12 px between the two.
+    // Still on its own run, as near the middle as leaves 21 px between the two side by side.
     expect(lower.y + lower.height / 2).toBe(86);
-    expect(Math.abs(lower.x + lower.width / 2 - 100)).toBe(52);
+    expect(Math.abs(lower.x + lower.width / 2 - 100)).toBe(64);
   });
 
   it('tries the other free pieces when its own is taken, and overlaps only when all are', () => {
@@ -215,7 +215,7 @@ describe('placeLabels', () => {
       expect(centre(at(11))?.x).toBe(50);
     });
 
-    it('stays 12 px from the labels already there', () => {
+    it('stays 21 px from the labels already there side by side', () => {
       // `wall` keeps `far`'s label from making way, on lines too short for one above the other.
       const labels = (x: number) => {
         const edges = new Map([
@@ -227,11 +227,11 @@ describe('placeLabels', () => {
         return placeLabels(edges, new Map([['far', size], ['e', size]]));
       };
       // `far`'s label is 20 px to either side of its line.
-      expect(labels(126).get('e')?.x).toBe(54);
-      expect(centre(labels(125).get('e'))?.x).toBe(50);
+      expect(labels(135).get('e')?.x).toBe(54);
+      expect(centre(labels(134).get('e'))?.x).toBe(50);
     });
 
-    it('keeps two labels side by side 12 px apart, however close their lines are', () => {
+    it('keeps two labels side by side 21 px apart, however close their lines are', () => {
       const edges = new Map([['a', down(0)], ['b', down(45)]]);
 
       const boxes = placeLabels(edges, new Map([['a', size], ['b', size]]));
@@ -240,7 +240,7 @@ describe('placeLabels', () => {
       // `b` would have been 5 px from `a`, on its line.
       expect(centre(a)?.x).toBe(0);
       expect(b.x).toBe(49);
-      expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(12);
+      expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(21);
     });
 
     it('moves an earlier label that has another place out of the only one of a later label', () => {
