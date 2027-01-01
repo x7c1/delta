@@ -330,18 +330,19 @@ export function invalidateDeletedSessionBoard(
 }
 
 /**
- * A discussion on a board of a session was written to
- * (`board_comments_changed`): mark everything cached of that board's comments
- * stale — its discussion list and every discussion of it held — so what
- * something is showing refetches. Discussions are not patched from the event,
- * which names the discussion but carries none of it.
+ * A discussion on a board was written to (`board_comments_changed`): mark
+ * everything cached of every board's comments stale — each discussion list and
+ * every discussion held, in every session — so what something is showing
+ * refetches, and what nothing shows is read afresh when it is shown again.
+ *
+ * Not narrowed to the session and path the event names: discussions are kept
+ * by the board's id, so the same board shown in another session (where it may
+ * have another path) holds the same discussions, and the event names only the
+ * session that acted. Discussions are not patched from the event, which names
+ * the discussion but carries none of it.
  */
-export function invalidateChangedBoardComments(
-  queryClient: QueryClient,
-  sessionId: SessionId,
-  path: string,
-): void {
-  invalidateDiscardingInFlight(queryClient, queryKeys.sessionBoardComments(sessionId, path));
+export function invalidateChangedBoardComments(queryClient: QueryClient): void {
+  invalidateDiscardingInFlight(queryClient, queryKeys.boardComments);
 }
 
 /** Mark a single session's open-send list stale so it refetches. */

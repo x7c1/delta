@@ -231,7 +231,7 @@ export function useDeleteSessionBoardMutation(
  * The discussions of one of a session's boards
  * (`GET /api/sessions/{id}/board/discussions?path=`), each saying whether the
  * person has an agent's comment in it to read. Refetched when a
- * `board_comments_changed` event names the board (see
+ * `board_comments_changed` event arrives, whichever session it names (see
  * `invalidateChangedBoardComments`). Disabled while no session or no path is
  * given.
  */

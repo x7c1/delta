@@ -244,6 +244,7 @@ export function BoardCommentDrawer({
               key={shown.id}
               sessionId={sessionId}
               path={path}
+              item={item}
               discussionId={shown.id}
               entry={onItem.find((entry) => entry.id === shown.id)}
               reveal={shown.reveal}

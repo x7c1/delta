@@ -30,14 +30,12 @@ export const queryKeys = {
   /** Placeholder key used while no board is chosen (query disabled). */
   sessionBoardNone: ['session-board', 'none'] as const,
   /**
-   * Everything cached of the discussions on one board of a session, keyed
-   * by the board's path: the prefix of {@link
-   * queryKeys.sessionBoardDiscussions} and {@link
+   * Everything cached of the discussions on every board of every session: the
+   * prefix of {@link queryKeys.sessionBoardDiscussions} and {@link
    * queryKeys.sessionBoardDiscussion}, which a `board_comments_changed` event
-   * invalidates together.
+   * invalidates together (see `invalidateChangedBoardComments`).
    */
-  sessionBoardComments: (sessionId: SessionId, path: string) =>
-    ['session-board-comments', sessionId, path] as const,
+  boardComments: ['session-board-comments'] as const,
   /** The discussions of a board (`GET /api/sessions/{id}/board/discussions?path=`). */
   sessionBoardDiscussions: (sessionId: SessionId, path: string) =>
     ['session-board-comments', sessionId, path, 'discussions'] as const,
