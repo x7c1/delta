@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { useManualEventControl } from './support/app';
-import { openBoard, waitForBoard } from './support/board';
+import { openBoard, waitForBoard, waitForStillView } from './support/board';
 
 /**
  * A comment the agent wrote on a board links the conversation to the board:
@@ -212,7 +212,18 @@ test('the drawer opened by a badge leaves its node in view as it grows', async (
   const moved = (await node.boundingBox())!;
   expect(moved.y).toBeGreaterThan(drawer.y);
   await page.setViewportSize({ width: 1400, height: 560 });
-  await page.waitForTimeout(500);
+  await expect
+    .poll(async () => (await page.getByTestId('board-view').boundingBox())!.height)
+    .toBeLessThan(drawing.height);
+  // React Flow learns the pane's new size a frame after the layout that gives
+  // it, and a reveal that followed it would start in the frame after that.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+      ),
+  );
+  await waitForStillView(page);
   expect((await node.boundingBox())!.y).toBeCloseTo(moved.y, 0);
 });
 
@@ -309,7 +320,7 @@ test('a badge opens and closes the comments without the toolbar, which a click o
   await expect(node).toHaveAttribute('data-selected', 'true');
   await expect(toolbar).toHaveCSS('opacity', '0');
   // The view has come to rest beside the drawer.
-  await page.waitForTimeout(500);
+  await waitForStillView(page);
   await node.hover();
   await expect(toolbar).toHaveCSS('opacity', '0');
 

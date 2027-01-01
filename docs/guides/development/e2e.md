@@ -50,6 +50,17 @@ to load. The fake-mode suite imports the module too, for the specs that open
 the pane.
 Everything else keeps the suite's timeouts.
 
+A board spec that reads or measures the drawing after something moves its view
+(a fit, a zoom step, a reveal beside the comment drawer) first waits with
+`waitForStillView`, from the same module. `BoardView` shows
+`data-view-moving="true"` from when the pane asks React Flow for such a move
+until the move has ended and been drawn. Some calls return before the page
+has acted on them — `page.mouse.wheel`, and a resize of the page, which React
+Flow learns of frames later: after those, first wait for the move to have
+started, or `waitForStillView` returns at once. `aria-busy` likewise stays `true`
+until the first view (the fit, or the view kept from an earlier visit) is in
+place, so `waitForBoard` covers the first fit.
+
 `make e2e` runs isolated: it pins a dedicated mock-server port (`E2E_PORT=5199`)
 so it cannot collide with a dev server on the default 5173, and the suite starts
 its own mock-mode build every run (it never reuses an already-running server).

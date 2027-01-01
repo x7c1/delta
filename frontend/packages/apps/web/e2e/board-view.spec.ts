@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { useManualEventControl } from './support/app';
-import { openBoard, waitForBoard } from './support/board';
+import { openBoard, waitForBoard, waitForStillView } from './support/board';
 
 /**
  * The board pane keeps where the reader panned and zoomed to for each board:
@@ -12,16 +12,10 @@ function transform(page: Page): Promise<string> {
   return page.locator('.react-flow__viewport').evaluate((view) => (view as HTMLElement).style.transform);
 }
 
-/** The drawing's transform once it has stopped moving. */
-async function settled(page: Page): Promise<string> {
-  let last = '';
-  await expect(async () => {
-    const now = await transform(page);
-    const same = now === last;
-    last = now;
-    expect(same).toBe(true);
-  }).toPass({ intervals: [300], timeout: 5_000 });
-  return last;
+/** The drawing's transform once its view is at rest (see `waitForStillView`). */
+async function still(page: Page): Promise<string> {
+  await waitForStillView(page);
+  return transform(page);
 }
 
 /** Give the session a second board: the mock's one again, under another path. */
@@ -36,7 +30,10 @@ async function addSecondBoard(page: Page): Promise<void> {
         return real(input instanceof Request ? new Request(original, input) : original, init);
       }
       const response = await real(input, init);
-      if (!/\/boards(\?|$)/.test(url)) {
+      // The pane revalidates the listing every few seconds, and the mock
+      // answers `304`, with no body, while it is unchanged: the listing the
+      // pane holds, with the second board in it, stays.
+      if (!/\/boards(\?|$)/.test(url) || response.status !== 200) {
         return response;
       }
       const body = (await response.json()) as { boards: Record<string, unknown>[] };
@@ -54,7 +51,7 @@ test('a board comes back as it was panned and zoomed', async ({ page }) => {
   await openBoard(page);
   const tabs = page.getByRole('tablist').getByRole('tab');
   await expect(page.getByTestId('board-node').first()).toBeVisible();
-  const fitted = await settled(page);
+  const fitted = await still(page);
 
   // The first view has all of the drawing, with a margin round it.
   const drawing = (await page.getByTestId('board-view').boundingBox())!;
@@ -65,7 +62,10 @@ test('a board comes back as it was panned and zoomed', async ({ page }) => {
 
   await page.mouse.move(drawing.x + drawing.width / 2, drawing.y + drawing.height / 2);
   await page.mouse.wheel(0, -200);
-  const zoomed = await settled(page);
+  // `mouse.wheel` does not wait for the page to handle the wheel: wait for the
+  // step to start before waiting for the view to come to rest.
+  await expect.poll(() => transform(page)).not.toBe(fitted);
+  const zoomed = await still(page);
   expect(zoomed).not.toBe(fitted);
 
   await tabs.nth(1).click();
@@ -73,15 +73,17 @@ test('a board comes back as it was panned and zoomed', async ({ page }) => {
   // The second board is laid out for the first time here.
   await waitForBoard(page);
   await expect(page.getByTestId('board-node').first()).toBeVisible();
-  expect(await settled(page)).not.toBe(zoomed);
+  expect(await still(page)).not.toBe(zoomed);
   await tabs.nth(0).click();
+  await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+  await waitForBoard(page);
   await expect(page.getByTestId('board-node').first()).toBeVisible();
-  expect(await settled(page)).toBe(zoomed);
+  expect(await still(page)).toBe(zoomed);
 
   await page.reload();
   await waitForBoard(page);
   await expect(page.getByTestId('board-node').first()).toBeVisible();
-  expect(await settled(page)).toBe(zoomed);
+  expect(await still(page)).toBe(zoomed);
 });
 
 test('a board smaller than the pane is fitted at its own size, not enlarged', async ({ page }) => {
@@ -91,7 +93,7 @@ test('a board smaller than the pane is fitted at its own size, not enlarged', as
   await page.goto('/');
   await openBoard(page);
   await expect(page.getByTestId('board-node').first()).toBeVisible();
-  const zoom = async () => /scale\((.+)\)/.exec(await settled(page))?.[1];
+  const zoom = async () => /scale\((.+)\)/.exec(await still(page))?.[1];
   expect(await zoom()).toBe('1');
 
   await page.getByRole('button', { name: 'Zoom In' }).click();
@@ -107,7 +109,7 @@ test('the zoom goes in round steps, and back to the board’s own size at a clic
   await openBoard(page);
   const node = page.getByTestId('board-node').first();
   await expect(node).toBeVisible();
-  await settled(page);
+  await waitForStillView(page);
   const percent = page.getByRole('button', { name: /, zoom to 100%$/ });
   await percent.click();
   await expect(percent).toHaveText('100');
@@ -240,7 +242,7 @@ test('a board with lanes shows them as columns in order, each node in its own', 
   await page.goto('/');
   await openBoard(page);
   await expect(page.getByTestId('board-node')).toHaveCount(5);
-  await settled(page);
+  await waitForStillView(page);
 
   const box = async (name: string) => (await page.getByRole('group', { name, exact: true }).boundingBox())!;
   const lanes = { Person: await box('Person'), Delta: await box('Delta'), Agent: await box('Agent') };
@@ -289,7 +291,7 @@ test('a board with groups shows each as a frame around what it holds', async ({ 
   await page.goto('/');
   await openBoard(page);
   await expect(page.getByTestId('board-node')).toHaveCount(5);
-  await settled(page);
+  await waitForStillView(page);
 
   type Box = { x: number; y: number; width: number; height: number };
   const box = async (name: string) => (await page.getByRole('group', { name, exact: true }).boundingBox())!;
@@ -356,7 +358,7 @@ test('a board with several large groups in one group shows them on more than one
   await page.goto('/');
   await openBoard(page);
   await expect(page.getByTestId('board-node')).toHaveCount(steps.length);
-  await settled(page);
+  await waitForStillView(page);
 
   const box = async (name: string) => (await page.getByRole('group', { name, exact: true }).boundingBox())!;
   const system = await box('System');
@@ -378,7 +380,7 @@ test('a person adds two lanes and moves a node into one of them', async ({ page 
   await page.goto('/');
   await openBoard(page);
   await expect(page.getByTestId('board-node')).toHaveCount(5);
-  await settled(page);
+  await waitForStillView(page);
   await expect(page.getByTestId('board-lane')).toHaveCount(0);
 
   for (const name of ['Person', 'Delta']) {
@@ -390,7 +392,7 @@ test('a person adds two lanes and moves a node into one of them', async ({ page 
     await expect(page.getByTestId('board-lane-toolbar')).toBeVisible();
   }
   await expect(page.getByTestId('board-lane')).toHaveCount(2);
-  await settled(page);
+  await waitForStillView(page);
 
   const node = page.getByTestId('board-node').filter({ hasText: 'delta-server' });
   await node.click();
@@ -448,7 +450,7 @@ test('a person adds two lanes and moves a node into one of them', async ({ page 
   // The pointer reaches a lane's header behind the nodes and edges: a click
   // selects the lane, and a double-click then opens its name.
   await page.getByRole('button', { name: 'Fit View' }).click();
-  await settled(page);
+  await waitForStillView(page);
   const header = band.getByTestId('board-lane-header');
   await header.click();
   await expect(page.getByTestId('board-lane-toolbar')).toBeVisible();
@@ -461,7 +463,7 @@ test('a person adds two lanes and moves a node into one of them', async ({ page 
 
   // A drag from the header pans the drawing, and selects nothing.
   await page.getByRole('button', { name: 'Fit View' }).click();
-  await settled(page);
+  await waitForStillView(page);
   const from = (await header.boundingBox())!;
   await page.mouse.move(from.x + 10, from.y + from.height / 2);
   await page.mouse.down();
@@ -481,7 +483,7 @@ test('a person adds a group and puts a node in it', async ({ page }) => {
   await page.goto('/');
   await openBoard(page);
   await expect(page.getByTestId('board-node')).toHaveCount(5);
-  await settled(page);
+  await waitForStillView(page);
   await expect(page.getByTestId('board-group')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Add a group' }).click();
@@ -493,7 +495,7 @@ test('a person adds a group and puts a node in it', async ({ page }) => {
 
   const node = page.getByTestId('board-node').filter({ hasText: 'delta-server' });
   await page.getByRole('button', { name: 'Fit View' }).click();
-  await settled(page);
+  await waitForStillView(page);
   await node.click();
   await page.getByRole('button', { name: 'Group', exact: true }).click();
   await page.getByRole('menuitemradio', { name: 'Server side' }).click();
@@ -511,14 +513,14 @@ test('a person adds a group and puts a node in it', async ({ page }) => {
   // The node's toolbar, just above the node, is over the name until it goes.
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Fit View' }).click();
-  await settled(page);
+  await waitForStillView(page);
   // The first click selects it and opens its comments, beside which the view rests.
   await page.getByTestId('board-group-name').click();
-  await settled(page);
+  await waitForStillView(page);
   await page.getByTestId('board-group-name').dblclick();
   const input = page.getByRole('textbox', { name: 'Group name' });
   await expect(input).toHaveValue('Server side');
-  await settled(page);
+  await waitForStillView(page);
   const [typed, around] = [(await input.boundingBox())!, (await frame.boundingBox())!];
   expect(typed.x).toBeGreaterThan(around.x);
   expect(typed.x + typed.width).toBeLessThan(around.x + around.width);
@@ -543,7 +545,7 @@ for (const [corner, down] of [
 
     for (const tool of ['add-node', 'add-lane', 'add-group']) {
       await zoom.getByRole('button', { name: 'Fit View' }).click();
-      await settled(page);
+      await waitForStillView(page);
       const from = pane.y + (down > 0 ? 10 : pane.height - 10);
       for (let drag = 0; drag < 2; drag += 1) {
         await page.mouse.move(pane.x + pane.width - 10, from);
@@ -554,7 +556,7 @@ for (const [corner, down] of [
       await tools.locator(`[data-tool="${tool}"]`).click();
       const input = page.locator('.delta-board input:focus');
       await expect(input).toBeVisible();
-      await settled(page);
+      await waitForStillView(page);
       const box = (await input.boundingBox())!;
       for (const column of [tools, zoom]) {
         const buttons = (await column.boundingBox())!;
@@ -566,7 +568,7 @@ for (const [corner, down] of [
       }
       await page.keyboard.press('Escape');
       await expect(input).toHaveCount(0);
-      await settled(page);
+      await waitForStillView(page);
     }
   });
 }
