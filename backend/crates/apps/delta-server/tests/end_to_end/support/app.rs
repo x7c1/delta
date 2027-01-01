@@ -22,6 +22,21 @@ pub(crate) fn build_app() -> (Router, Arc<FakeTmux>, std::path::PathBuf, AppStat
 pub(crate) fn build_app_with_store(
     store: SqliteStore,
 ) -> (Router, Arc<FakeTmux>, std::path::PathBuf, AppState) {
+    build_app_with(store, None)
+}
+
+/// [`build_app`] with `home` as Delta's home, for a test over Delta's own
+/// clones under it.
+pub(crate) fn build_app_with_home(
+    home: &str,
+) -> (Router, Arc<FakeTmux>, std::path::PathBuf, AppState) {
+    build_app_with(SqliteStore::open_in_memory().unwrap(), Some(home))
+}
+
+fn build_app_with(
+    store: SqliteStore,
+    home: Option<&str>,
+) -> (Router, Arc<FakeTmux>, std::path::PathBuf, AppState) {
     let transcript_file = tempfile::Builder::new()
         .prefix("delta-e2e-transcript-")
         .suffix(".jsonl")
@@ -43,6 +58,10 @@ pub(crate) fn build_app_with_store(
         "{}",
         "/tmp/delta-e2e-settings.json",
     );
+    let interactor = match home {
+        Some(home) => interactor.with_delta_home(home),
+        None => interactor,
+    };
 
     let storage = StorageInventory::new(
         "delta-e2e",

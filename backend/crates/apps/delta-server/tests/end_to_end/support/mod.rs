@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 mod app;
-pub(crate) use app::{build_app, build_app_with_store};
+pub(crate) use app::{build_app, build_app_with_home, build_app_with_store};
 mod fake_tmux;
 pub(crate) use fake_tmux::FakeTmux;
 mod http;

@@ -1,11 +1,41 @@
 //! Listing Delta's own clones under its home (`<home>/repos/<owner>/<repo>`)
 //! for Settings → Storage, with whether each can be removed there.
 
+use std::collections::HashSet;
+
+use delta_model::SessionId;
+
 use crate::delta_home_clone::DeltaHomeClone;
-use crate::interactor::repository::clone_keep_reason;
-use crate::interactor::InteractorCore;
+use crate::delta_home_clone_session::DeltaHomeCloneSession;
+use crate::delta_home_clone_session_state::DeltaHomeCloneSessionState;
+use crate::interactor::repository::{clone_keep_reason, DeltaCloneSession};
+use crate::interactor::{Interactor, InteractorCore};
 use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
 use crate::session_removal::KeepReason;
+
+impl<T, X, S, W, G> Interactor<T, X, S, W, G>
+where
+    T: TmuxDriver + 'static,
+    X: Transcript + 'static,
+    S: SessionStore + 'static,
+    W: Workspace + 'static,
+    G: GitWorktree + 'static,
+{
+    /// Every clone under Delta's home, sorted by path, with why removing it
+    /// now would keep it and the sessions that use it (one check,
+    /// `InteractorCore::delta_clone_check`), whether it holds files git
+    /// ignores, and what erasing everything would do to it. Empty without a
+    /// home. Changes nothing but the worktree entries `git worktree prune`
+    /// drops.
+    ///
+    /// A session that uses a clone is [`DeltaHomeCloneSessionState::Waiting`]
+    /// while it is preparing, otherwise open or closed by whether it is live
+    /// now (the registry's answer, as the session list's live head reads it).
+    pub async fn list_delta_home_clones(&self) -> Vec<DeltaHomeClone> {
+        let live: HashSet<SessionId> = self.live_session_ids().await.into_iter().collect();
+        self.delta_home_clone_listing(&live).await
+    }
+}
 
 impl<T, X, S, W, G> InteractorCore<T, X, S, W, G>
 where
@@ -15,11 +45,8 @@ where
     W: Workspace,
     G: GitWorktree,
 {
-    /// Every clone under Delta's home, sorted by path, with why removing it
-    /// now would keep it ([`Self::delta_clone_blocker`]), whether it holds
-    /// files git ignores, and what erasing everything would do to it. Empty
-    /// without a home. Changes nothing but the worktree entries `git worktree
-    /// prune` drops.
+    /// [`Interactor::list_delta_home_clones`], with `live` the sessions that
+    /// are live now.
     ///
     /// The erase removes the clean worktrees under the worktree base before
     /// it asks git about the clones, so for the erase git is asked as the
@@ -30,7 +57,7 @@ where
     /// worktree the erase keeps (a dirty one, or one outside the worktree
     /// base) reads [`KeepReason::WorktreeLeft`]. A check that fails reads
     /// [`KeepReason::Failed`], as the erase would keep the clone.
-    pub async fn list_delta_home_clones(&self) -> Vec<DeltaHomeClone> {
+    async fn delta_home_clone_listing(&self, live: &HashSet<SessionId>) -> Vec<DeltaHomeClone> {
         let mut found = self.delta_home_clones().await;
         if found.is_empty() {
             return Vec::new();
@@ -39,7 +66,7 @@ where
         let removed_worktrees = self.worktrees_removed_without_force().await;
         let mut clones = Vec::with_capacity(found.len());
         for clone in found {
-            let removal_blocked = self.delta_clone_blocker(&clone).await;
+            let check = self.delta_clone_check(&clone).await;
             let has_ignored_files = match self.git_worktree.has_ignored_files(&clone.path).await {
                 Ok(found) => found,
                 Err(err) => {
@@ -70,11 +97,34 @@ where
             clones.push(DeltaHomeClone {
                 repository: clone.repository(),
                 path: clone.path,
-                removal_blocked,
+                removal_blocked: check.blocker,
+                sessions: check
+                    .sessions
+                    .into_iter()
+                    .map(|used| listed_session(used, live))
+                    .collect(),
                 has_ignored_files,
                 erase_kept,
             });
         }
         clones
+    }
+}
+
+/// How the Storage list names `used`, a session that uses a clone: waiting
+/// while it is preparing, else open when it is in `live`, else closed.
+fn listed_session(used: DeltaCloneSession, live: &HashSet<SessionId>) -> DeltaHomeCloneSession {
+    let state = if used.waiting {
+        DeltaHomeCloneSessionState::Waiting
+    } else if live.contains(&used.session.id) {
+        DeltaHomeCloneSessionState::Open
+    } else {
+        DeltaHomeCloneSessionState::Closed
+    };
+    DeltaHomeCloneSession {
+        id: used.session.id,
+        title: used.session.title,
+        branch_at_launch: used.session.branch_at_launch,
+        state,
     }
 }

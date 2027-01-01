@@ -290,7 +290,7 @@ async fn recent_workdirs_returns_requested_workdir_not_worktree_cwd() {
 }
 
 #[tokio::test]
-async fn dir_used_by_session_matches_a_repo_root_or_a_cwd_of_any_listed_session() {
+async fn sessions_using_dir_are_those_with_it_as_repo_root_or_cwd() {
     let store = SqliteStore::open_in_memory().unwrap();
     let id = SessionId::from("sess-worktree");
     store
@@ -310,18 +310,46 @@ async fn dir_used_by_session_matches_a_repo_root_or_a_cwd_of_any_listed_session(
         .unwrap();
 
     for (path, expected) in [
-        ("/home/u/.delta/repos/x7c1/delta", true),
-        ("/home/u/.delta/repos/x7c1/other", true),
-        ("/home/u/.delta/worktrees/x7c1-delta-sess-worktree", true),
-        ("/home/u/.delta/repos/x7c1", false),
-        ("/home/u/.delta/repos/x7c1/delta/sub", false),
+        ("/home/u/.delta/repos/x7c1/delta", &["sess-worktree"][..]),
+        ("/home/u/.delta/repos/x7c1/other", &["sess-plain"]),
+        (
+            "/home/u/.delta/worktrees/x7c1-delta-sess-worktree",
+            &["sess-worktree"],
+        ),
+        ("/home/u/.delta/repos/x7c1", &[]),
+        ("/home/u/.delta/repos/x7c1/delta/sub", &[]),
     ] {
-        assert_eq!(
-            store.dir_used_by_session(path).await.unwrap(),
-            expected,
-            "{path}"
-        );
+        let found: Vec<String> = store
+            .sessions_using_dir(path)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|session| session.id.as_str().to_owned())
+            .collect();
+        assert_eq!(found, expected, "{path}");
     }
+}
+
+#[tokio::test]
+async fn sessions_using_dir_come_most_recently_active_first() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    for (id, at) in [
+        ("sess-old", "2026-01-01T00:00:00Z"),
+        ("sess-new", "2026-03-01T00:00:00Z"),
+        ("sess-mid", "2026-02-01T00:00:00Z"),
+    ] {
+        session_active_at(&store, id, at).await;
+    }
+
+    let found: Vec<String> = store
+        .sessions_using_dir(&new_session_with("any").cwd)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|session| session.id.as_str().to_owned())
+        .collect();
+
+    assert_eq!(found, vec!["sess-new", "sess-mid", "sess-old"]);
 }
 
 /// Register a session and stamp one message at `activity_at`, so its recency

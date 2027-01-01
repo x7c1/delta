@@ -13,6 +13,8 @@
 
 use std::path::{Path, PathBuf};
 
+use delta_model::Session;
+
 use crate::interactor::InteractorCore;
 use crate::ports::{CloneWork, GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
 use crate::session_removal::{DiskItem, KeepReason, SessionRemoval};
@@ -39,6 +41,37 @@ impl DeltaCloneCandidate {
     pub(in crate::interactor) fn repository(&self) -> String {
         format!("{}/{}", self.owner, self.repo)
     }
+}
+
+/// What [`InteractorCore::delta_clone_check`] found about one of Delta's
+/// clones: why removing it now would keep it, and the sessions that use it.
+#[derive(Debug)]
+pub(in crate::interactor) struct DeltaCloneCheck {
+    /// Why removing it now would keep it; `None` when it can be removed.
+    pub(in crate::interactor) blocker: Option<KeepReason>,
+    /// The sessions that use it: non-empty exactly when `blocker` is
+    /// [`KeepReason::InUseByAnotherSession`].
+    pub(in crate::interactor) sessions: Vec<DeltaCloneSession>,
+}
+
+impl DeltaCloneCheck {
+    /// Kept for `reason`, which is not that a session uses it.
+    fn kept(reason: KeepReason) -> Self {
+        Self {
+            blocker: Some(reason),
+            sessions: Vec::new(),
+        }
+    }
+}
+
+/// A listed session that uses one of Delta's clones.
+#[derive(Debug)]
+pub(in crate::interactor) struct DeltaCloneSession {
+    pub(in crate::interactor) session: Session,
+    /// Whether it waits for Delta's clone of the clone's repository (it is
+    /// preparing), rather than only having the clone as its `repo_root` or
+    /// `cwd`.
+    pub(in crate::interactor) waiting: bool,
 }
 
 impl<T, X, S, W, G> InteractorCore<T, X, S, W, G>
@@ -76,7 +109,18 @@ where
     }
 
     /// Why Delta's clone `clone` cannot be removed now, or `None` when it can:
-    /// no listed session uses it and it holds no work.
+    /// no listed session uses it and it holds no work. The reason half of
+    /// [`Self::delta_clone_check`].
+    pub(in crate::interactor) async fn delta_clone_blocker(
+        &self,
+        clone: &DeltaCloneCandidate,
+    ) -> Option<KeepReason> {
+        self.delta_clone_check(clone).await.blocker
+    }
+
+    /// Why Delta's clone `clone` cannot be removed now (`None` when it can:
+    /// no listed session uses it and it holds no work), with the sessions
+    /// that use it.
     ///
     /// - A session uses it when its `repo_root` or `cwd` is the clone — every
     ///   session Delta still lists, closed ones included, since a closed one
@@ -84,6 +128,7 @@ where
     ///   clone's repository: a `preparing` session, whether its clone is
     ///   still running or has finished and its launch has not written the
     ///   clone into its row yet ([`KeepReason::InUseByAnotherSession`]).
+    ///   Those sessions are the check's [`DeltaCloneCheck::sessions`].
     /// - Otherwise git is asked ([`GitWorktree::clone_work`]): a worktree
     ///   made from it, uncommitted changes, commits on no remote, or a stash
     ///   ([`KeepReason::WorktreeLeft`], [`KeepReason::Dirty`],
@@ -93,33 +138,41 @@ where
     /// [`KeepReason::Failed`]: nothing can say the clone holds no work. What
     /// the Storage list shows for each clone, and what every removal asks
     /// right before it removes one.
-    pub(in crate::interactor) async fn delta_clone_blocker(
+    pub(in crate::interactor) async fn delta_clone_check(
         &self,
         clone: &DeltaCloneCandidate,
-    ) -> Option<KeepReason> {
+    ) -> DeltaCloneCheck {
         let path = clone.path.as_str();
-        match self.delta_clone_in_use(clone).await {
-            Ok(false) => {}
-            Ok(true) => return Some(KeepReason::InUseByAnotherSession),
+        match self.delta_clone_sessions(clone).await {
+            Ok(sessions) if sessions.is_empty() => {}
+            Ok(sessions) => {
+                return DeltaCloneCheck {
+                    blocker: Some(KeepReason::InUseByAnotherSession),
+                    sessions,
+                }
+            }
             Err(err) => {
                 tracing::warn!(
                     path,
                     error = %crate::with_causes(&err),
                     "could not check whether a session uses Delta's clone"
                 );
-                return Some(KeepReason::Failed(crate::with_causes(&err)));
+                return DeltaCloneCheck::kept(KeepReason::Failed(crate::with_causes(&err)));
             }
         }
         match self.git_worktree.clone_work(path).await {
-            Ok(None) => None,
-            Ok(Some(work)) => Some(keep_reason(work)),
+            Ok(None) => DeltaCloneCheck {
+                blocker: None,
+                sessions: Vec::new(),
+            },
+            Ok(Some(work)) => DeltaCloneCheck::kept(keep_reason(work)),
             Err(err) => {
                 tracing::warn!(
                     path,
                     error = %crate::with_causes(&err),
                     "checking Delta's clone for work failed"
                 );
-                Some(KeepReason::Failed(crate::with_causes(&err)))
+                DeltaCloneCheck::kept(KeepReason::Failed(crate::with_causes(&err)))
             }
         }
     }
@@ -190,17 +243,23 @@ where
         }
     }
 
-    /// Whether a listed session uses `clone`, by its resolved path or by the
+    /// The listed sessions that use `clone`, by its resolved path or by the
     /// path under Delta's home as configured (which differs when the home is
-    /// reached through a symlink), or waits for Delta's clone of its
-    /// repository.
+    /// reached through a symlink), or that wait for Delta's clone of its
+    /// repository; each once, the waiting ones marked. In the order found:
+    /// the sessions naming the resolved path, then those naming only the
+    /// configured one, then those only waiting, each group in the store's
+    /// order (most recently active first).
     ///
     /// The wait counts on its own because a preparing row names the clone by
     /// the path the clone was located at, not resolved, and only the launch
     /// writes it as the session's `repo_root`: between the clone finishing
     /// and that write, the path checks alone could miss the session that is
     /// about to launch in the clone.
-    async fn delta_clone_in_use(&self, clone: &DeltaCloneCandidate) -> crate::Result<bool> {
+    async fn delta_clone_sessions(
+        &self,
+        clone: &DeltaCloneCandidate,
+    ) -> crate::Result<Vec<DeltaCloneSession>> {
         let mut names = vec![clone.path.clone()];
         if let Some(home) = self.delta_home.as_deref() {
             let configured = Path::new(&repos_dir(home))
@@ -212,14 +271,34 @@ where
                 names.push(configured);
             }
         }
+        let mut found: Vec<DeltaCloneSession> = Vec::new();
         for name in &names {
-            if self.store.dir_used_by_session(name).await? {
-                return Ok(true);
+            for session in self.store.sessions_using_dir(name).await? {
+                if !found.iter().any(|known| known.session.id == session.id) {
+                    found.push(DeltaCloneSession {
+                        session,
+                        waiting: false,
+                    });
+                }
             }
         }
-        self.store
-            .repository_awaited_by_session(&clone.owner, &clone.repo)
-            .await
+        for session in self
+            .store
+            .sessions_awaiting_repository(&clone.owner, &clone.repo)
+            .await?
+        {
+            match found
+                .iter_mut()
+                .find(|known| known.session.id == session.id)
+            {
+                Some(known) => known.waiting = true,
+                None => found.push(DeltaCloneSession {
+                    session,
+                    waiting: true,
+                }),
+            }
+        }
+        Ok(found)
     }
 
     /// Delta's home's `repos/`, resolved; `None` without a home, or when it

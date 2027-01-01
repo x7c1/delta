@@ -1,13 +1,16 @@
 //! History aggregations over the session rows: the recent-workdir list, the
-//! "has this cwd ever been seen" check, and the repository clone rows the
+//! "has this cwd ever been seen" check, the sessions that use one of
+//! Delta's clones, and the repository clone rows the
 //! Repository tab lists.
 
 use rusqlite::params;
 
+use delta_model::Session;
 use delta_usecase::{RecentWorkdir, RepositoryCloneRow};
 
 use crate::error::Error;
 
+use super::sessions::sessions_where;
 use super::SqliteStore;
 
 impl SqliteStore {
@@ -83,48 +86,37 @@ impl SqliteStore {
         Ok(hit != 0)
     }
 
-    pub(super) async fn dir_used_by_session(
+    pub(super) async fn sessions_using_dir(
         &self,
         path: &str,
-    ) -> std::result::Result<bool, delta_usecase::Error> {
+    ) -> std::result::Result<Vec<Session>, delta_usecase::Error> {
         let conn = self.conn.lock().await;
         // Every listed session counts, closed ones included: a closed session
         // can be resumed, in the same repository and directory. Compared
         // byte-for-byte; the caller resolves the path.
-        let hit: i64 = conn
-            .query_row(
-                "SELECT EXISTS ( \
-                     SELECT 1 FROM session WHERE repo_root = ?1 OR cwd = ?1 \
-                 )",
-                params![path],
-                |row| row.get(0),
-            )
-            .map_err(Error::from)?;
-        Ok(hit != 0)
+        Ok(sessions_where(
+            &conn,
+            "repo_root = ?1 OR cwd = ?1",
+            params![path],
+        )?)
     }
 
-    pub(super) async fn repository_awaited_by_session(
+    pub(super) async fn sessions_awaiting_repository(
         &self,
         owner: &str,
         repo: &str,
-    ) -> std::result::Result<bool, delta_usecase::Error> {
+    ) -> std::result::Result<Vec<Session>, delta_usecase::Error> {
         let conn = self.conn.lock().await;
         // A preparing row (`'spawning'` with the awaited repository set): its
         // clone is running, or finished with the launch not yet written. A
         // failed row keeps its awaited repository as a record only, and names
         // the clone by its `cwd` like any other row. `NOCASE` folds ASCII
         // case, as GitHub names are compared.
-        let hit: i64 = conn
-            .query_row(
-                "SELECT EXISTS ( \
-                     SELECT 1 FROM session \
-                     WHERE status = 'spawning' AND awaited_repository = ?1 COLLATE NOCASE \
-                 )",
-                params![format!("{owner}/{repo}")],
-                |row| row.get(0),
-            )
-            .map_err(Error::from)?;
-        Ok(hit != 0)
+        Ok(sessions_where(
+            &conn,
+            "status = 'spawning' AND awaited_repository = ?1 COLLATE NOCASE",
+            params![format!("{owner}/{repo}")],
+        )?)
     }
 
     pub(super) async fn repository_clone_rows(

@@ -111,6 +111,28 @@ fn query_session_by_id(conn: &Connection, id: &SessionId) -> Result<Option<Sessi
     }
 }
 
+/// The session rows matching `condition` (a SQL `WHERE` clause over the
+/// `session` columns, bound to `params`), most recently active first
+/// (`COALESCE(last_activity_at, created_at)` descending), then by `id`.
+pub(super) fn sessions_where(
+    conn: &Connection,
+    condition: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<Session>> {
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT {SESSION_COLS} FROM session WHERE {condition} \
+             ORDER BY COALESCE(last_activity_at, created_at) DESC, id ASC"
+        ))
+        .map_err(Error::from)?;
+    let rows = stmt.query_map(params, map_session).map_err(Error::from)?;
+    let mut out = Vec::new();
+    for parts in rows {
+        out.push(session_from_parts(parts.map_err(Error::from)?)?);
+    }
+    Ok(out)
+}
+
 /// The domain status of a row: its `status` column, except that a
 /// `'spawning'` row still waiting for a repository's clone reads `'preparing'`
 /// (see the migration's status note for why preparing is not a `status`

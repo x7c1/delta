@@ -15,6 +15,7 @@ mod scan;
 
 pub(in crate::interactor) use clone_repository::CloneJobs;
 pub(in crate::interactor) use delta_clone_removal::keep_reason as clone_keep_reason;
+pub(in crate::interactor) use delta_clone_removal::DeltaCloneSession;
 pub(in crate::interactor) use delta_clones::repos_dir;
 
 #[cfg(test)]

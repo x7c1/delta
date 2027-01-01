@@ -1,6 +1,8 @@
 use crate::interactor::testing::*;
 use crate::ports::CloneWork;
-use crate::{DeltaCloneSize, DeltaHomeClone, KeepReason};
+use crate::{
+    DeltaCloneSize, DeltaHomeClone, DeltaHomeCloneSession, DeltaHomeCloneSessionState, KeepReason,
+};
 
 use super::support::{delta_clone, home_path, session_from, under_base};
 
@@ -41,6 +43,7 @@ async fn list_delta_home_clones_tells_which_can_be_removed() {
                 path: free.clone(),
                 repository: "solo/tool".into(),
                 removal_blocked: None,
+                sessions: Vec::new(),
                 has_ignored_files: true,
                 erase_kept: None,
             },
@@ -48,6 +51,12 @@ async fn list_delta_home_clones_tells_which_can_be_removed() {
                 path: used.clone(),
                 repository: "x7c1/delta".into(),
                 removal_blocked: Some(KeepReason::InUseByAnotherSession),
+                sessions: vec![DeltaHomeCloneSession {
+                    id: "sess-1".into(),
+                    title: None,
+                    branch_at_launch: None,
+                    state: DeltaHomeCloneSessionState::Closed,
+                }],
                 has_ignored_files: false,
                 erase_kept: None,
             },
@@ -55,6 +64,7 @@ async fn list_delta_home_clones_tells_which_can_be_removed() {
                 path: dirty.clone(),
                 repository: "x7c1/frieze".into(),
                 removal_blocked: Some(KeepReason::Dirty),
+                sessions: Vec::new(),
                 has_ignored_files: false,
                 erase_kept: Some(KeepReason::Dirty),
             },
@@ -62,6 +72,7 @@ async fn list_delta_home_clones_tells_which_can_be_removed() {
                 path: broken.clone(),
                 repository: "x7c1/howan".into(),
                 removal_blocked: Some(failed.clone()),
+                sessions: Vec::new(),
                 has_ignored_files: false,
                 erase_kept: Some(failed),
             },

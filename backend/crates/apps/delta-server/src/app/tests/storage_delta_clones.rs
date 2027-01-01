@@ -104,12 +104,115 @@ async fn the_list_names_each_clone_and_why_it_cannot_be_removed() {
     assert_eq!(clones[0]["path"], format!("{repos}/x7c1/clean"));
     assert_eq!(clones[0]["repository"], "x7c1/clean");
     assert_eq!(clones[0]["removal_blocked_reason"], serde_json::Value::Null);
+    assert_eq!(
+        clones[0]["sessions"],
+        serde_json::json!([]),
+        "no session uses it"
+    );
     assert_eq!(clones[0]["has_ignored_files"], true);
     assert_eq!(clones[0]["erase_kept_reason"], serde_json::Value::Null);
     assert_eq!(clones[1]["path"], format!("{repos}/x7c1/dirty"));
     assert_eq!(clones[1]["removal_blocked_reason"], "dirty");
     assert_eq!(clones[1]["has_ignored_files"], false);
     assert_eq!(clones[1]["erase_kept_reason"], "dirty");
+}
+
+/// Register a session working in `cwd` as a first hook would; with no live
+/// pane in this process, it is closed.
+async fn closed_session(state: &AppState, id: &str, cwd: &str) {
+    state
+        .interactor()
+        .store()
+        .register_session(delta_usecase::NewSession {
+            id: id.into(),
+            cwd: cwd.to_owned(),
+            transcript_path: format!("/tmp/{id}.jsonl"),
+            branch_at_launch: None,
+            repo_root: None,
+            repository_display_name: None,
+        })
+        .await
+        .unwrap();
+}
+
+/// Each clone names the sessions that keep it — closed ones, every one of
+/// them however many, and one waiting for the clone — and they are exactly
+/// what a removal is refused for. (An open session is pinned by the
+/// end-to-end suite, whose fake tmux can bind a pane.)
+#[tokio::test]
+async fn the_list_names_the_sessions_that_keep_each_clone() {
+    let (state, repos, _user, _dirs) = state_with_clones().await;
+    let (clean, dirty) = (format!("{repos}/x7c1/clean"), format!("{repos}/x7c1/dirty"));
+    let closed_ids: Vec<String> = (1..=6).map(|n| format!("sess-closed-{n}")).collect();
+    for id in &closed_ids {
+        closed_session(&state, id, &clean).await;
+    }
+    state
+        .interactor()
+        .store()
+        .insert_preparing_session(delta_usecase::PreparingSession {
+            id: &delta_usecase::SessionId::from("sess-waiting"),
+            clone_path: &dirty,
+            repository: &delta_usecase::RepositoryRef {
+                owner: "x7c1".into(),
+                name: "dirty".into(),
+            },
+            provider: delta_usecase::AgentProvider::Claude,
+            pull_request_number: None,
+        })
+        .await
+        .unwrap();
+
+    let (status, body) = request_json(&state, "GET", "/api/storage/delta-clones", None).await;
+
+    assert_eq!(status, StatusCode::OK);
+    let clones = body["clones"].as_array().unwrap();
+    assert_eq!(clones[0]["path"], clean);
+    assert_eq!(
+        clones[0]["removal_blocked_reason"],
+        "in_use_by_another_session"
+    );
+    let sessions = clones[0]["sessions"].as_array().unwrap();
+    let mut listed: Vec<&str> = sessions
+        .iter()
+        .map(|session| session["id"].as_str().unwrap())
+        .collect();
+    listed.sort_unstable();
+    assert_eq!(listed, closed_ids, "every session is listed: {body}");
+    for session in sessions {
+        assert_eq!(session["state"], "closed", "{session}");
+        assert_eq!(session["title"], serde_json::Value::Null);
+        assert_eq!(session["branch_at_launch"], serde_json::Value::Null);
+    }
+    assert_eq!(clones[1]["path"], dirty);
+    assert_eq!(
+        clones[1]["removal_blocked_reason"],
+        "in_use_by_another_session"
+    );
+    assert_eq!(
+        clones[1]["sessions"],
+        serde_json::json!([{
+            "id": "sess-waiting",
+            "title": null,
+            "branch_at_launch": null,
+            "state": "waiting",
+        }]),
+        "the session waiting for the clone, listed once though its row names the clone too"
+    );
+    for path in [&clean, &dirty] {
+        let (status, kept) = request_json(
+            &state,
+            "DELETE",
+            "/api/storage/delta-clones",
+            Some(&serde_json::json!({ "path": path }).to_string()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            kept["kept_reason"], "in_use_by_another_session",
+            "the sessions listed are what keeps {path}"
+        );
+    }
 }
 
 #[tokio::test]

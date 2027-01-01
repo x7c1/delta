@@ -104,6 +104,8 @@ export type { StorageWorktree } from './generated/StorageWorktree';
 export type { StorageWorktreeBranch } from './generated/StorageWorktreeBranch';
 export type { StorageWorktreesResponse } from './generated/StorageWorktreesResponse';
 export type { StorageDeltaClone } from './generated/StorageDeltaClone';
+export type { StorageDeltaCloneSession } from './generated/StorageDeltaCloneSession';
+export type { StorageDeltaCloneSessionState } from './generated/StorageDeltaCloneSessionState';
 export type { StorageDeltaClonesResponse } from './generated/StorageDeltaClonesResponse';
 export type { StorageDeltaCloneSize } from './generated/StorageDeltaCloneSize';
 export type { StorageDeltaCloneSizesResponse } from './generated/StorageDeltaCloneSizesResponse';
