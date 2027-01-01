@@ -5,7 +5,8 @@ use serde::Serialize;
 use ts_rs::TS;
 
 /// Why removing a session, or erasing everything, left a worktree, branch,
-/// trust entry or clone in place.
+/// trust entry or clone in place — or why one of Delta's clones cannot be
+/// removed from Settings → Storage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(rename = "KeepReason")]
@@ -19,7 +20,8 @@ pub enum WireKeepReason {
     NotCreatedByDelta,
     /// The branch is checked out in the worktree that was kept.
     WorktreeKept,
-    /// Another listed session works in the worktree, or uses the clone.
+    /// Another listed session works in the worktree; a listed session uses
+    /// the clone, or waits for it.
     InUseByAnotherSession,
     /// The clone has commits on no remote.
     UnpushedCommits,

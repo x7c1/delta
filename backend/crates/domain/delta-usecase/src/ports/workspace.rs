@@ -98,6 +98,13 @@ pub trait Workspace: Send + Sync {
     /// and Delta's clone directories once a removal has emptied them, never to
     /// delete content.
     async fn remove_empty_dir(&self, path: &str) -> Result<bool>;
+
+    /// The size on disk of the directory `path`: the bytes of every regular
+    /// file under it. Symlinks are not followed, so a link pointing out of
+    /// the tree adds nothing. Walks the whole tree, so it
+    /// takes time on a large one. Fails when `path` is missing or cannot be
+    /// read; an entry below it that cannot be read is skipped.
+    async fn dir_size(&self, path: &str) -> Result<u64>;
 }
 
 #[async_trait]
@@ -134,5 +141,8 @@ impl Workspace for Box<dyn Workspace> {
 
     async fn remove_empty_dir(&self, path: &str) -> Result<bool> {
         (**self).remove_empty_dir(path).await
+    }
+    async fn dir_size(&self, path: &str) -> Result<u64> {
+        (**self).dir_size(path).await
     }
 }

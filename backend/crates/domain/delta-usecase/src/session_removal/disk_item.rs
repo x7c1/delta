@@ -1,10 +1,12 @@
-//! A piece of disk state Delta created for a session.
+//! A piece of disk state Delta created: for a session, or in its home.
 
 use std::fmt;
 
-/// One thing on disk that removing a session considered: something Delta
-/// created for the session, or one of Delta's own clones it worked from, and
-/// may therefore clean up.
+/// One thing on disk a removal considered, and may therefore clean up:
+/// something Delta created for a session (what removing the session
+/// considers), or one of Delta's own clones (what erasing everything, or
+/// removing the clone from Settings → Storage, considers — never removing a
+/// session).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiskItem {
     /// The git worktree at this path.

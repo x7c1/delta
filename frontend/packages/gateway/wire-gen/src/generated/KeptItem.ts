@@ -3,8 +3,9 @@ import type { DiskItemKind } from "./DiskItemKind";
 import type { KeepReason } from "./KeepReason";
 
 /**
- * A worktree, branch, trust entry or clone that removing a session, or
- * erasing everything, kept on disk, and why.
+ * A worktree, branch or trust entry that removing a session kept on disk,
+ * or a worktree, branch, trust entry or clone that erasing everything kept,
+ * and why.
  */
 export type KeptItem = { 
 /**

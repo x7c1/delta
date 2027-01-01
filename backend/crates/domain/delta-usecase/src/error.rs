@@ -342,6 +342,14 @@ pub enum Error {
     #[error("git does not know this directory as a worktree: {0}")]
     WorktreeNotRegistered(String),
 
+    /// A clone removal from Settings → Storage named a path that is not one
+    /// of Delta's clones as the Storage list finds them: a clone the user
+    /// made, a path outside `<home>/repos/`, one reached through a symlink or
+    /// `..`, or one that does not exist. Nothing is touched. Surfaced as
+    /// `409`.
+    #[error("not one of Delta's clones: {0}")]
+    NotADeltaClone(String),
+
     /// A git operation (detection or worktree creation) failed. Surfaced as a
     /// `500`: the request was well-formed, but the underlying `git` invocation
     /// errored.

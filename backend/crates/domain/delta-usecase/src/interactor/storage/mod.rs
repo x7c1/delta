@@ -1,7 +1,12 @@
-//! Settings → Storage use cases over the worktree base: listing the
-//! directories under it, and removing one a session no longer works in.
+//! Settings → Storage use cases over the worktree base — listing the
+//! directories under it, and removing one a session no longer works in — and
+//! over Delta's clones under its home: listing them, their sizes, and
+//! removing one.
 
+mod delta_home_clone_sizes;
+mod list_delta_home_clones;
 mod list_worktree_dirs;
+mod remove_delta_home_clone;
 mod remove_worktree_dir;
 
 #[cfg(test)]

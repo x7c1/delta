@@ -11,7 +11,7 @@ import type {
 import { Button } from '@delta/ui-kit';
 import { useApiClient } from '../../../data/apiContext';
 import { ConfirmPanel } from './ConfirmPanel';
-import { KeptItemList, RemovedClones, withDetail } from './KeptItemList';
+import { KeptItemList, withDetail } from './KeptItemList';
 import { errorMessage } from './StorageParts';
 
 /** The age the block starts from, in days. */
@@ -91,8 +91,8 @@ export function PruneSessionsBlock({ active }: { active: boolean }) {
         <p className="text-caption text-fg-muted">
           Removes closed sessions whose last activity is at least this old, each
           as the session&apos;s own Remove does: a worktree with uncommitted work
-          or an unmerged branch is kept, and so is a clone of Delta&apos;s that
-          holds work or that another session still uses.
+          or an unmerged branch is kept. Delta&apos;s clones of repositories
+          stay; remove them from the list below.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-caption text-fg-muted">
@@ -149,8 +149,8 @@ export function PruneSessionsBlock({ active }: { active: boolean }) {
           <p>
             Remove {countOf(count, noun)}
             {ageOf(days ?? 0)} from Delta? Their conversations go for good;
-            worktrees, branches and Delta&apos;s clones holding work stay on
-            disk.
+            worktrees and branches holding work, and Delta&apos;s clones of
+            repositories, stay on disk.
           </p>
         </ConfirmPanel>
       ) : (
@@ -206,7 +206,6 @@ function PruneResult({ result }: { result: PruneSessionsResponse }) {
           ))}
         </ul>
       )}
-      <RemovedClones paths={result.removed_clones} testId="storage-prune-removed-clones" />
       {result.kept.length > 0 && (
         <>
           <p className="text-fg-muted">Kept on disk:</p>

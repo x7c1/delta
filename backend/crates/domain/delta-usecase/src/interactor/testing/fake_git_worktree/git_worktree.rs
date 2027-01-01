@@ -387,4 +387,8 @@ impl GitWorktree for FakeGitWorktree {
         }
         scripted(&self.clone_work_script, path, None).into_result("clone work")
     }
+
+    async fn has_ignored_files(&self, path: &str) -> Result<bool> {
+        scripted(&self.ignored_files_script, path, false).into_result("ignored files")
+    }
 }

@@ -85,6 +85,8 @@ export {
   useStorageQuery,
   useStorageWorktreesQuery,
   useStorageDeltaClonesQuery,
+  useStorageDeltaCloneSizesQuery,
+  useRemoveStorageDeltaCloneMutation,
   useRemoveStorageWorktreeMutation,
   useDeleteSnapshotMutation,
   usePrunePreviewQuery,

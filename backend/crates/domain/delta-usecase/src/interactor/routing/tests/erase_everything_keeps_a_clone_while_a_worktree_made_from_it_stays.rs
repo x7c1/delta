@@ -1,16 +1,16 @@
 use crate::interactor::testing::*;
 use crate::ports::NewSession;
-use crate::{DiskItem, KeepReason, KeptItem, SessionKeptItem};
+use crate::{DiskItem, KeepReason, KeptItem};
 
 use super::support::{make_clone, now, under_base, worktree_of};
 
 /// A clone a session's clean worktree and a dirty leftover worktree are both
-/// made from: removing the session keeps the clone for the leftover, and the
-/// erase asks again once the leftovers are settled. The dirty leftover stays,
-/// so the clone stays too, still reported against the session that kept it
-/// rather than moved among the leftovers.
+/// made from: removing the session leaves the clone alone (a session's
+/// removal never takes its clone), and the erase asks about it once the
+/// leftovers are settled. The dirty leftover stays, so the clone stays too,
+/// reported among the leftovers with the worktree left as the reason.
 #[tokio::test]
-async fn erase_everything_keeps_a_clone_with_its_session_while_a_worktree_stays() {
+async fn erase_everything_keeps_a_clone_while_a_worktree_made_from_it_stays() {
     let home = tempfile::tempdir().unwrap();
     let clone = make_clone(home.path(), "solo", "tool");
     let home_path = home.path().to_string_lossy().into_owned();
@@ -41,26 +41,23 @@ async fn erase_everything_keeps_a_clone_with_its_session_while_a_worktree_stays(
         [session_wt.as_str()]
     );
     assert_eq!(report.removed_clones().count(), 0, "{:?}", report.removed);
+    assert!(report.kept.is_empty(), "{:?}", report.kept);
     assert_eq!(
-        report.kept,
-        vec![SessionKeptItem {
-            session_id: "sess-1".into(),
-            kept: KeptItem {
+        report.kept_leftovers,
+        vec![
+            KeptItem {
+                item: DiskItem::Worktree(leftover_wt),
+                reason: KeepReason::Dirty,
+            },
+            KeptItem {
                 item: DiskItem::Clone(clone.clone()),
                 reason: KeepReason::WorktreeLeft,
             },
-        }]
-    );
-    assert_eq!(
-        report.kept_leftovers,
-        vec![KeptItem {
-            item: DiskItem::Worktree(leftover_wt),
-            reason: KeepReason::Dirty,
-        }]
+        ]
     );
     assert_eq!(
         *ix.git_worktree_fake().clone_work_calls.lock().unwrap(),
-        vec![clone.clone(), clone],
-        "asked once by the session's removal, and again after the leftovers"
+        vec![clone],
+        "asked once, after the leftovers, and not by the session's removal"
     );
 }

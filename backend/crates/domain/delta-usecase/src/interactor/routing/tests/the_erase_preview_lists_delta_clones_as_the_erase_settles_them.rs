@@ -1,8 +1,8 @@
 use crate::interactor::testing::*;
 use crate::ports::CloneWork;
-use crate::{DeltaHomeClone, KeepReason};
+use crate::KeepReason;
 
-use super::support::make_clone;
+use super::support::{erase_preview, make_clone};
 
 /// The preview before erasing everything lists every clone under Delta's
 /// home, as the erase finds them: the ones that hold no work as removed, the
@@ -19,24 +19,17 @@ async fn the_erase_preview_lists_delta_clones_as_the_erase_settles_them() {
         .with_clone_work(&broken, Scripted::GitFailure);
     let ix = interactor_with_git(git).with_delta_home(home.path().to_string_lossy().into_owned());
 
-    let mut preview = ix.preview_delta_home_clones().await;
-    preview.sort_by(|a, b| a.path.cmp(&b.path));
+    let preview = erase_preview(&ix).await;
 
     let mut expected = vec![
-        DeltaHomeClone {
-            path: clean,
-            kept: None,
-        },
-        DeltaHomeClone {
-            path: dirty,
-            kept: Some(KeepReason::Dirty),
-        },
-        DeltaHomeClone {
-            path: broken,
-            kept: Some(KeepReason::Failed("git error: clone work failed".into())),
-        },
+        (clean, None),
+        (dirty, Some(KeepReason::Dirty)),
+        (
+            broken,
+            Some(KeepReason::Failed("git error: clone work failed".into())),
+        ),
     ];
-    expected.sort_by(|a, b| a.path.cmp(&b.path));
+    expected.sort_by(|a, b| a.0.cmp(&b.0));
     assert_eq!(preview, expected);
     assert!(ix.workspace_fake().removed_trees.lock().unwrap().is_empty());
 }
@@ -45,5 +38,5 @@ async fn the_erase_preview_lists_delta_clones_as_the_erase_settles_them() {
 #[tokio::test]
 async fn the_erase_preview_lists_no_clone_without_a_home() {
     let ix = interactor_with_git(FakeGitWorktree::default());
-    assert!(ix.preview_delta_home_clones().await.is_empty());
+    assert!(ix.list_delta_home_clones().await.is_empty());
 }

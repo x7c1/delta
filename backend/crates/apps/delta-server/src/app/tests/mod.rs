@@ -29,6 +29,7 @@ mod sockets;
 mod static_web;
 mod status_line;
 mod storage;
+mod storage_delta_clones;
 mod storage_erase;
 mod storage_snapshots;
 mod storage_worktrees;

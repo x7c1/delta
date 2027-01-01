@@ -8,10 +8,11 @@ of custom launch options a session can be started with, the registry of prompt
 templates the composer inserts from, the server's own version string for the
 browser footer, the newer published release it last found and the desktop
 app's download and install of it and restart into it, the inventory of where
-the server keeps its files, the cleanup of leftover worktrees and migration
-snapshots (removing old sessions in bulk, the Storage category's third
-cleanup, is in [sessions.md](sessions.md#post-apisessionsprune)), and erasing
-everything Delta left on the machine, which stops the server.
+the server keeps its files, the cleanup of leftover worktrees, Delta's own
+clones of repositories and migration snapshots (removing old sessions in
+bulk, the Storage category's third cleanup, is in
+[sessions.md](sessions.md#post-apisessionsprune)), and erasing everything
+Delta left on the machine, which stops the server.
 Applying a launch option to a session is part of a `new_session` send
 ([sends.md](sends.md#post-apisends)); conventions and error semantics are in
 [README.md](README.md).
@@ -918,32 +919,59 @@ clean up. A worktree base that does not exist yet lists nothing.
 ### `GET /api/storage/delta-clones`
 
 List every clone under Delta's home (`<home>/repos/<owner>/<repo>`, `DELTA_HOME`
-defaulting to `~/.delta`), sorted by path, with what
-[erasing everything](#post-apistorageerase) would do to it. The clones are the
-ones the erase itself considers, found the same way, and each is asked about as
-the erase asks once every session is gone: whether a worktree is still made
-from it, it has uncommitted changes, commits on no remote, or a stash. Nothing
-is changed. The browser shows the answer in the Erase everything preview,
-beside the worktrees and branches that stay.
+defaulting to `~/.delta`), sorted by path, with whether
+[`DELETE /api/storage/delta-clones`](#delete-apistoragedelta-clones) can remove
+it now and what [erasing everything](#post-apistorageerase) would do to it. The
+browser shows the list in the Storage category, where a clone is removed one at
+a time, and the erase's part of it in the Erase everything preview. Git is
+asked about each clone; nothing is changed but the worktree entries `git
+worktree prune` drops. The sizes come separately, from
+[`GET /api/storage/delta-clones/sizes`](#get-apistoragedelta-clonessizes), so a
+large clone does not hold the list back.
 
-The erase removes the clean worktrees under the worktree base (the sessions'
-and the leftovers') before it asks about the clones, so each clone is asked
-about with those worktrees left out of the count. A clone whose only worktrees
-are such ones is listed as the erase will find it once they are gone —
-removed, unless it holds work of its own. `kept_reason: "worktree_left"`
-therefore names a clone that a worktree the erase keeps (a dirty one, or one
-outside the worktree base) is still made from: the clone stays while that
-worktree does.
+Only Delta's own clones are listed. An `<owner>` or `<repo>` entry that is a
+symlink out of `repos/` leads to a clone of the user's, not Delta's, and is not
+listed; neither is a clone under a registered clone root or anywhere else.
+Removing a session never removes its clone (see
+[`DELETE /api/sessions/{id}`](sessions.md#delete-apisessionsid)), so a clone
+stays here until the user removes it.
 
-- `path` — the clone's path with symlinks resolved, as the erase reports it. An
-  `<owner>` or `<repo>` entry that is a symlink out of `repos/` leads to a clone
-  of the user's, not Delta's, and is not listed.
-- `kept_reason` — `null` when erasing would remove the clone, which holds no
-  work. Otherwise why it would stay, in the words the erase's own response
-  gives a kept clone's `reason` (see [below](#post-apistorageerase)):
-  `worktree_left`, `dirty`, `unpushed_commits`, `stash`, or `failed` when git
-  could not be asked.
-- `detail` — the error, for `kept_reason: "failed"`; `null` otherwise.
+- `path` — the clone's path with symlinks resolved: what the removal names it
+  by.
+- `repository` — `<owner>/<repo>`, as its directories under `repos/` name it.
+- `removal_blocked_reason` — `null` when the clone can be removed now.
+  Otherwise why it cannot, the first of these that holds:
+
+  | `removal_blocked_reason` | Check |
+  |---|---|
+  | `in_use_by_another_session` | a listed session (open or closed, since a closed one can be resumed) has it as its `repo_root` or `cwd`, or a `preparing` session waits for Delta's clone of its repository (its `owner/repo` compared ignoring case) |
+  | `worktree_left` | `git worktree list` names a worktree besides the clone itself (after `git worktree prune`) |
+  | `dirty` | `git status --porcelain` (untracked files included) is not empty |
+  | `unpushed_commits` | `git rev-list --branches --not --remotes` is not empty |
+  | `stash` | `git stash list` is not empty |
+  | `failed` | checking failed: the session list could not be read, or git could not be asked |
+
+  A pull request that was squash-merged, with its remote branch deleted, leaves
+  a local branch that reads as commits on no remote, so such a clone cannot be
+  removed until that branch is deleted.
+- `removal_blocked_detail` — the error, for `removal_blocked_reason:
+  "failed"`; `null` otherwise.
+- `has_ignored_files` — whether the clone holds files git ignores (`git
+  ls-files --others --ignored --exclude-standard --directory` lists anything):
+  build output, dependencies, local settings. None of the checks above counts
+  them, and removing the clone deletes them, so the confirmation says so.
+  `false` when git could not be asked.
+- `erase_kept_reason` — `null` when erasing would remove the clone. Otherwise
+  why it would stay, in the words the erase's own response gives a kept
+  clone's `reason` (see [below](#post-apistorageerase)): `worktree_left`,
+  `dirty`, `unpushed_commits`, `stash`, or `failed` when git could not be
+  asked. The erase removes every session, and the clean worktrees under the
+  worktree base (the sessions' and the leftovers'), before it asks about the
+  clones, so sessions do not count here and those worktrees are left out of the
+  count: `worktree_left` names a clone that a worktree the erase keeps (a dirty
+  one, or one outside the worktree base) is still made from.
+- `erase_detail` — the error, for `erase_kept_reason: "failed"`; `null`
+  otherwise.
 
 Without a home, or with no clone in it, the list is empty.
 
@@ -954,17 +982,89 @@ Without a home, or with no clone in it, the list is empty.
     "clones": [
       {
         "path": "/home/u/.delta/repos/x7c1/delta",
-        "kept_reason": null,
-        "detail": null
+        "repository": "x7c1/delta",
+        "removal_blocked_reason": "in_use_by_another_session",
+        "removal_blocked_detail": null,
+        "has_ignored_files": true,
+        "erase_kept_reason": null,
+        "erase_detail": null
       },
       {
         "path": "/home/u/.delta/repos/x7c1/frieze",
-        "kept_reason": "unpushed_commits",
-        "detail": null
+        "repository": "x7c1/frieze",
+        "removal_blocked_reason": "unpushed_commits",
+        "removal_blocked_detail": null,
+        "has_ignored_files": false,
+        "erase_kept_reason": "unpushed_commits",
+        "erase_detail": null
       }
     ]
   }
   ```
+
+### `GET /api/storage/delta-clones/sizes`
+
+The size on disk of every clone
+[`GET /api/storage/delta-clones`](#get-apistoragedelta-clones) lists, sorted by
+path: the bytes of every regular file in it, ignored files and `.git`
+included. Symlinks are not followed, so a link pointing out of the clone adds
+nothing. Separate from the list because it walks every file, which takes a
+while for a large clone. Changes nothing.
+
+- `path` — the clone's path, as the list gives it.
+- `bytes` — the size, or `null` when it could not be read.
+- `error` — why the size could not be read; `null` otherwise.
+
+- **200**:
+
+  ```json
+  {
+    "sizes": [
+      { "path": "/home/u/.delta/repos/x7c1/delta", "bytes": 48213504, "error": null }
+    ]
+  }
+  ```
+
+### `DELETE /api/storage/delta-clones`
+
+Remove one of Delta's clones, once the user has confirmed it in the Storage
+category.
+
+```json
+{ "path": "/home/u/.delta/repos/x7c1/delta" }
+```
+
+`path` must be one of the paths
+[`GET /api/storage/delta-clones`](#get-apistoragedelta-clones) lists, spelled
+exactly as listed. Anything else — a clone of the user's, a path outside
+`<home>/repos/`, one reached through a symlink or spelled with `..`, one that
+does not exist — is refused and nothing is touched.
+
+Every condition behind `removal_blocked_reason` is checked again right before
+the removal, so a session started on the clone, or work made in it, while the
+confirmation was open keeps it, and the answer says why. A clone nothing keeps
+is removed recursively — files git ignores with it, and anything outside Delta
+that refers to its path breaks — then its `projects` entry in
+`~/.claude.json` is removed (a failure there is reported in
+`trust_entry_kept` and does not undo the removal), and an `<home>/repos/<owner>`
+directory left empty is removed too. Picking the same repository again later
+clones it again.
+
+- **200** — the clone is gone, or stays:
+
+  ```json
+  { "removed": false, "kept_reason": "in_use_by_another_session", "detail": null, "trust_entry_kept": null }
+  ```
+
+  - `removed` — whether the clone is gone.
+  - `kept_reason` — why it stays, one of the `removal_blocked_reason` values;
+    `null` when removed.
+  - `detail` — the error, for `kept_reason: "failed"` (the removal itself
+    failing included); `null` otherwise.
+  - `trust_entry_kept` — for a removed clone, why its trust entry could not be
+    forgotten; `null` when it was, and when the clone stays.
+- **409** — the path is not one of Delta's clones as the list finds them
+  (`code: "not_a_delta_clone"`); nothing was touched.
 
 ### `DELETE /api/storage/worktrees`
 
@@ -1033,22 +1133,24 @@ In order:
    [`DELETE /api/sessions/{id}`](sessions.md#delete-apisessionsid) removes one: a
    clean worktree Delta created goes, one with uncommitted or untracked changes
    is kept; a `delta-<id>` branch is deleted when merged, and an unmerged one,
-   or a branch Delta did not create, is kept; Delta's clone a session worked
-   from goes once no session uses it and it holds no work. Sessions that shared
-   a worktree or a clone are settled once all of them are removed, as
+   or a branch Delta did not create, is kept; the clones the sessions worked
+   from are left for the next step. Sessions that shared a worktree are settled
+   once all of them are removed, as
    [the bulk removal](sessions.md#post-apisessionsprune) settles them, so the
    first one's merged branch goes too.
 4. Every directory left under the worktree base is removed as
    [`DELETE /api/storage/worktrees`](#delete-apistorageworktrees) removes one
    without `force`: a clean worktree git knows goes, a dirty one or one git does
    not know is kept. Their branches are never touched.
-   Then every clone left under Delta's home (`<home>/repos/<owner>/<repo>`) is
-   removed when it holds no work, under the same checks a session's removal
-   makes ([`DELETE /api/sessions/{id}`](sessions.md#delete-apisessionsid)), with
-   its trust entry and an owner directory it empties; one holding work is kept.
-   A clone a session's removal kept only because a worktree was still made from
-   it is checked again here, so it goes once this step has removed that
-   worktree.
+   Then every clone under Delta's home (`<home>/repos/<owner>/<repo>`) is
+   removed when it holds no work, under the checks
+   [`DELETE /api/storage/delta-clones`](#delete-apistoragedelta-clones) makes,
+   with its trust entry and an owner directory it empties; one holding work is
+   kept. Asked only now, a clone whose worktrees this step removed goes too.
+   This is the one removal besides the Storage clone removal that takes a
+   clone, since the erase is meant to remove everything Delta made: anything
+   outside Delta that refers to a removed clone's path breaks, which the
+   preview says before the erase is confirmed.
    The worktree base is then removed when it is empty, and so is Delta's home
    (`DELTA_HOME`, default `~/.delta`), with its emptied `repos/`, when it is
    empty and the base is the default `<home>/worktrees`. A home still holding a
@@ -1101,8 +1203,8 @@ In order:
   `kept` is shaped as the bulk session removal's
   ([sessions.md](sessions.md#post-apisessionsprune)): the items a removed session
   kept carry its `session_id`, a leftover under the worktree base or a clone
-  kept in step 4 carries `null` — unless a session's removal kept that clone
-  first, in which case it still carries that session's `session_id` — and
+  kept in step 4 carries `null`, a kept clone's `reason` is one of the
+  `erase_kept_reason` values, and
   `reason` may also be `not_registered` (git does not know the directory as a
   worktree). A failure on one item never fails the erase: it is logged, and the
   item is kept with `reason: "failed"`.

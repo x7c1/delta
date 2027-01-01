@@ -668,4 +668,13 @@ impl GitWorktree for Git {
             .await
             .map_err(delta_usecase::Error::from)
     }
+
+    async fn has_ignored_files(
+        &self,
+        path: &str,
+    ) -> std::result::Result<bool, delta_usecase::Error> {
+        self.ignored_files_in(path)
+            .await
+            .map_err(delta_usecase::Error::from)
+    }
 }

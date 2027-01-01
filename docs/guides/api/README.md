@@ -25,8 +25,9 @@ kinds of traffic, and this directory has one page per area:
     launch-option and prompt-template registries, the server version, the
     newer published release it last found and downloading it in the desktop
     app, the storage inventory (where the
-    server keeps its files), removing leftover worktrees and migration
-    snapshots, and erasing everything Delta left on the machine.
+    server keeps its files), removing leftover worktrees, Delta's own clones
+    of repositories and migration snapshots, and erasing everything Delta
+    left on the machine.
   - **[failure-reports.md](failure-reports.md)** — the page's unexpected
     failures, written to the server's log.
 - **[live-channels.md](live-channels.md)** — the browser live channels: a
