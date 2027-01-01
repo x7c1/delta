@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useResolveSessionCommentThreadMutation } from '@delta/api-client';
+import { useResolveSessionDiscussionMutation } from '@delta/api-client';
 import type { SessionId } from '@delta/model';
-import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
+import type { Board, SessionDiscussionEntry } from '@delta/wire-gen';
 import { CrossIcon } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import { ResizeHandle } from '../workspace/ResizeHandle';
-import { ThreadIcon } from './BoardIcons';
+import { DiscussionIcon } from './BoardIcons';
 import { CommentReply } from './CommentReply';
-import { CommentThreadList, ShowResolvedButton } from './CommentThreadList';
-import { CommentThreadView, type Notified } from './CommentThreadView';
+import { DiscussionList, ShowResolvedButton } from './DiscussionList';
+import { DiscussionView, type Notified } from './DiscussionView';
 import { isAbout, itemKey, itemName } from './comments';
 import { KIND_NAMES, type BoardItem } from './items';
 import { keptReplyPlaces } from './keptReplies';
@@ -26,32 +26,34 @@ export const MIN_DRAWING_HEIGHT = 96;
  * The comment drawer at the bottom of the board column, open on one node,
  * edge, lane or group (`item`) of `board`: not floating over the drawing, which stays in
  * view above it and moves when the agent changes the board. It names what it
- * is about beside the threads' icon — whether that is a node, an arrow, a lane or a
- * group is said to assistive technology only, since an arrow's name already reads
- * `A → B` — and shows either the list of the threads on it or one thread, open:
+ * is about beside the discussions' icon — whether that is a node, an arrow, a
+ * lane or a group is said to assistive technology only, since an arrow's name
+ * already reads `A → B` — and shows either the list of the discussions on it or
+ * one discussion, open:
  *
- * - With no thread on the item, the input that starts one (see `CommentReply`).
- * - With one, that thread, open; with two or more, their list (see
- *   `CommentThreadList`), in the server's order (those awaiting the agent's
- *   reply first). A row opens its thread.
- * - An open thread shows its comments oldest first and, under them, the input
- *   that replies in it. While the item has more than one thread, "All threads"
- *   goes back to the list.
- * - "New thread", in the list and in an open thread, shows the input that
- *   starts another thread on the item; once its first comment is sent, the
- *   drawer opens the new thread.
- * - An open thread offers "Resolve", which hides it without deleting it: the
- *   drawer then shows what it shows first without it. The threads the person
- *   resolved count toward none of the above — not the list, not whether the
- *   drawer opens the only thread — and the list ends in "Show N resolved",
- *   which lists them; with every thread on the item resolved, the input that
- *   starts one shows it instead. A resolved thread, open, offers "Reopen" in
- *   place of its reply input.
+ * - With no discussion on the item, the input that starts one (see
+ *   `CommentReply`).
+ * - With one, that discussion, open; with two or more, their list (see
+ *   `DiscussionList`), in the server's order (those awaiting the agent's
+ *   reply first). A row opens its discussion.
+ * - An open discussion shows its comments oldest first and, under them, the
+ *   input that replies in it. While the item has more than one discussion, "All
+ *   discussions" goes back to the list.
+ * - "New discussion", in the list and in an open discussion, shows the input
+ *   that starts another discussion on the item; once its first comment is sent,
+ *   the drawer opens the new discussion.
+ * - An open discussion offers "Resolve", which hides it without deleting it:
+ *   the drawer then shows what it shows first without it. The discussions the
+ *   person resolved count toward none of the above — not the list, not whether
+ *   the drawer opens the only discussion — and the list ends in "Show N
+ *   resolved", which lists them; with every discussion on the item resolved,
+ *   the input that starts one shows it instead. A resolved discussion, open,
+ *   offers "Reopen" in place of its reply input.
  *
- * Only the open thread is marked read. A comment asked for from outside
- * (`reveal`) opens its thread, and is scrolled to and marked for a moment once
- * it is read in. Moved to another item, the drawer starts over with what it
- * shows first.
+ * Only the open discussion is marked read. A comment asked for from outside
+ * (`reveal`) opens its discussion, and is scrolled to and marked for a moment
+ * once it is read in. Moved to another item, the drawer starts over with what
+ * it shows first.
  *
  * It is as tall as its comments, up to half the column, until its top edge is
  * dragged: it then has that height (`height`) whatever it shows. A double-click
@@ -69,7 +71,7 @@ export function BoardCommentDrawer({
   board,
   item,
   gone = false,
-  threads,
+  discussions,
   reveal,
   focus,
   onClose,
@@ -82,8 +84,8 @@ export function BoardCommentDrawer({
   item: BoardItem;
   /** Whether `item` is no longer on the board. */
   gone?: boolean;
-  /** Every thread of the board, in the server's order. */
-  threads: readonly SessionCommentThreadEntry[];
+  /** Every discussion of the board, in the server's order. */
+  discussions: readonly SessionDiscussionEntry[];
   /** What the drawer was last opened on, with the comment asked for, if any. */
   reveal: CommentReveal | null;
   /** Each new object puts the focus in the input (see `CommentReply`). */
@@ -93,13 +95,14 @@ export function BoardCommentDrawer({
   height: number | null;
   onResize: (height: number | null) => void;
 }) {
-  const onItem = threads.filter((entry) => isAbout(entry, item));
+  const onItem = discussions.filter((entry) => isAbout(entry, item));
   const about = onItem.filter((entry) => !entry.resolved);
   const resolved = onItem.filter((entry) => entry.resolved);
-  // The comment each thread last told the agent of from here, by thread id.
+  // The comment each discussion last told the agent of from here, by discussion
+  // id.
   const [notified, setNotified] = useState<ReadonlyMap<string, Notified>>(new Map());
   const key = itemKey(item);
-  const { shown, openThread, showList, startNew, onStarted, startOver, ask } = useDrawerView(
+  const { shown, openDiscussion, showList, startNew, onStarted, startOver, ask } = useDrawerView(
     key,
     about,
     resolved,
@@ -107,17 +110,17 @@ export function BoardCommentDrawer({
     reveal,
     focus,
   );
-  const threadId = shown.kind === 'thread' ? shown.id : null;
-  const openResolved = threadId !== null && resolved.some((entry) => entry.id === threadId);
-  const resolution = useResolveSessionCommentThreadMutation(useApiClient(), sessionId);
+  const discussionId = shown.kind === 'discussion' ? shown.id : null;
+  const openResolved = discussionId !== null && resolved.some((entry) => entry.id === discussionId);
+  const resolution = useResolveSessionDiscussionMutation(useApiClient(), sessionId);
   const setResolved = (id: string, to: boolean) =>
     resolution.mutate(
-      { path, threadId: id, resolved: to },
+      { path, discussionId: id, resolved: to },
       // Resolved, it is put away; reopened, it stays open, to be replied in.
-      { onSuccess: () => (to ? startOver() : openThread(id)) },
+      { onSuccess: () => (to ? startOver() : openDiscussion(id)) },
     );
   const resolutionError =
-    resolution.isError && resolution.variables.threadId === threadId ? resolution.error : null;
+    resolution.isError && resolution.variables.discussionId === discussionId ? resolution.error : null;
   // The name it last had on the board, for once it is gone.
   const named = itemName(board, item);
   const [lastName, setLastName] = useState<{ key: string; name: string } | null>(null);
@@ -126,7 +129,7 @@ export function BoardCommentDrawer({
   }
   const name = named ?? (lastName?.key === key ? lastName.name : item.id);
   const { scroller, content, onScroll, scrollTo, follow } = useStickToBottom();
-  // The list is read from its top, a thread from its newest comment.
+  // The list is read from its top, a discussion from its newest comment.
   const viewed = viewName(shown);
   useLayoutEffect(() => {
     follow(viewed !== 'list');
@@ -136,9 +139,9 @@ export function BoardCommentDrawer({
     shown.kind === 'list'
       ? null
       : total > 1 && (about.length > 0 || openResolved)
-        ? { label: 'All threads', go: () => showList(openResolved) }
+        ? { label: 'All discussions', go: () => showList(openResolved) }
         : shown.kind === 'new' && about.length === 1
-          ? { label: 'Back to the thread', go: () => openThread(about[0].id) }
+          ? { label: 'Back to the discussion', go: () => openDiscussion(about[0].id) }
           : null;
   const offersNew = shown.kind !== 'new' && !gone;
   const offersResolve = !openResolved && !gone;
@@ -181,9 +184,9 @@ export function BoardCommentDrawer({
       />
       {/* The space below is the heading's, not the comments', so that comments
           scrolled under it are cut off a little short of the name. */}
-      <header className="flex shrink-0 items-center gap-2 px-3 pt-2 pb-1">
-        <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-secondary text-fg">
-          <ThreadIcon size={20} className="delta-board-thread-icon delta-board-thread-open" />
+      <header className="flex shrink-0 flex-wrap items-center justify-end gap-x-2 px-3 pt-2 pb-1">
+        <h3 className="flex min-w-16 flex-1 items-center gap-1.5 text-secondary text-fg">
+          <DiscussionIcon size={20} className="delta-board-discussion-icon delta-board-discussion-open" />
           <span className="min-w-0 truncate">
             <span className="sr-only">{KIND_NAMES[item.kind]}</span>{' '}
             <span data-testid="board-comment-target" className="font-medium">
@@ -192,27 +195,30 @@ export function BoardCommentDrawer({
           </span>
         </h3>
         {/* Beside the name rather than on a row of their own, which would take
-            the room of a comment from a drawer at its least height. */}
-        {back !== null && (
-          <NavButton onClick={back.go}>
-            <span aria-hidden>‹</span> {back.label}
-          </NavButton>
-        )}
-        {offersResolve && threadId !== null && (
-          <NavButton onClick={() => setResolved(threadId, true)} disabled={resolution.isPending}>
-            Resolve
-          </NavButton>
-        )}
-        {offersNew && <NavButton onClick={startNew}>New thread</NavButton>}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close comments"
-          title="Close comments (Esc)"
-          className="-mr-1.5 shrink-0 rounded-sm p-1 text-fg-muted transition-colors hover:bg-surface-elevated-hover hover:text-fg"
-        >
-          <CrossIcon size={16} />
-        </button>
+            the room of a comment from a drawer at its least height. Only in
+            a pane too narrow for both do they wrap below it. */}
+        <div className="flex max-w-full flex-wrap items-center justify-end gap-x-2">
+          {back !== null && (
+            <NavButton onClick={back.go}>
+              <span aria-hidden>‹</span> {back.label}
+            </NavButton>
+          )}
+          {offersResolve && discussionId !== null && (
+            <NavButton onClick={() => setResolved(discussionId, true)} disabled={resolution.isPending}>
+              Resolve
+            </NavButton>
+          )}
+          {offersNew && <NavButton onClick={startNew}>New discussion</NavButton>}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close comments"
+            title="Close comments (Esc)"
+            className="-mr-1.5 shrink-0 rounded-sm p-1 text-fg-muted transition-colors hover:bg-surface-elevated-hover hover:text-fg"
+          >
+            <CrossIcon size={16} />
+          </button>
+        </div>
       </header>
       <div
         ref={scroller}
@@ -223,22 +229,22 @@ export function BoardCommentDrawer({
       >
         <div ref={content} className="flex flex-col gap-2">
           {shown.kind === 'list' ? (
-            <CommentThreadList
+            <DiscussionList
               sessionId={sessionId}
               path={path}
-              threads={about}
+              discussions={about}
               resolved={resolved}
               showResolved={shown.resolved}
               focus={ask}
-              onOpen={openThread}
+              onOpen={openDiscussion}
               onShowResolved={showList}
             />
-          ) : shown.kind === 'thread' ? (
-            <CommentThreadView
+          ) : shown.kind === 'discussion' ? (
+            <DiscussionView
               key={shown.id}
               sessionId={sessionId}
               path={path}
-              threadId={shown.id}
+              discussionId={shown.id}
               entry={onItem.find((entry) => entry.id === shown.id)}
               reveal={shown.reveal}
               onReveal={scrollTo}
@@ -248,9 +254,9 @@ export function BoardCommentDrawer({
             <>
               <p className="px-1.5 text-caption text-fg-subtle">
                 {about.length > 0
-                  ? 'A new thread.'
+                  ? 'A new discussion.'
                   : resolved.length > 0
-                    ? 'Every thread here is resolved.'
+                    ? 'Every discussion here is resolved.'
                     : 'No comments yet.'}
               </p>
               {about.length === 0 && resolved.length > 0 && (
@@ -275,11 +281,11 @@ export function BoardCommentDrawer({
           {resolutionError.message}
         </p>
       )}
-      {openResolved && threadId !== null && !gone ? (
+      {openResolved && discussionId !== null && !gone ? (
         <ReopenBar
           focus={ask}
           disabled={resolution.isPending}
-          onReopen={() => setResolved(threadId, false)}
+          onReopen={() => setResolved(discussionId, false)}
         />
       ) : (
         shown.kind !== 'list' && (
@@ -289,11 +295,11 @@ export function BoardCommentDrawer({
             path={path}
             item={item}
             gone={gone}
-            threadId={threadId}
+            discussionId={discussionId}
             focus={ask}
             onStarted={onStarted}
-            onNotified={(thread, index, notice) =>
-              setNotified((map) => new Map(map).set(thread, { index, notice }))
+            onNotified={(discussion, index, notice) =>
+              setNotified((map) => new Map(map).set(discussion, { index, notice }))
             }
             onEscape={onClose}
           />
@@ -325,7 +331,7 @@ function NavButton({
 }
 
 /**
- * What stands in place of the reply input under a resolved thread: it takes
+ * What stands in place of the reply input under a resolved discussion: it takes
  * no reply until it is reopened. Each new `focus` object puts the focus on
  * "Reopen".
  */
@@ -366,35 +372,35 @@ function ReopenBar({
 }
 
 /**
- * What the drawer shows: the list of the item's threads, one thread open (with
- * the comment asked for from outside to reveal in it, if that is what opened
- * it), or the input that starts a new thread.
+ * What the drawer shows: the list of the item's discussions, one discussion
+ * open (with the comment asked for from outside to reveal in it, if that is
+ * what opened it), or the input that starts a new discussion.
  */
 type DrawerView =
   | { kind: 'list'; resolved: boolean }
   | { kind: 'new' }
-  | { kind: 'thread'; id: string; reveal: CommentReveal | null };
+  | { kind: 'discussion'; id: string; reveal: CommentReveal | null };
 
 /** A view the person or a request chose, for the item `key`. */
 interface Chosen {
   key: string;
   view: DrawerView;
-  /** A thread just started here, which the board's list may not name yet. */
+  /** A discussion just started here, which the board's list may not name yet. */
   started?: boolean;
 }
 
 /** Which view `view` is, to tell two apart. */
 function viewName(view: DrawerView): string {
-  return view.kind === 'thread' ? `thread\u0000${view.id}` : view.kind;
+  return view.kind === 'discussion' ? `discussion\u0000${view.id}` : view.kind;
 }
 
-/** What the drawer shows first on an item with `about` threads not resolved. */
-function firstView(about: readonly SessionCommentThreadEntry[]): DrawerView {
+/** What the drawer shows first on an item with `about` discussions not resolved. */
+function firstView(about: readonly SessionDiscussionEntry[]): DrawerView {
   if (about.length === 0) {
     return { kind: 'new' };
   }
   return about.length === 1
-    ? { kind: 'thread', id: about[0].id, reveal: null }
+    ? { kind: 'discussion', id: about[0].id, reveal: null }
     : { kind: 'list', resolved: false };
 }
 
@@ -402,41 +408,41 @@ function firstView(about: readonly SessionCommentThreadEntry[]): DrawerView {
  * What the drawer shows once its item is gone, given the view it showed last
  * (`last`) and where text is typed and not sent on the item (`kept`): that
  * view while text is typed there, otherwise one where text is; `null` when
- * neither is a thread or a new thread.
+ * neither is a discussion or a new discussion.
  */
 function goneView(last: DrawerView | null, kept: readonly (string | null)[]): DrawerView | null {
   const writes = last !== null && last.kind !== 'list' ? last : null;
-  if (writes !== null && kept.includes(writes.kind === 'thread' ? writes.id : null)) {
+  if (writes !== null && kept.includes(writes.kind === 'discussion' ? writes.id : null)) {
     return writes;
   }
   const place = kept[0];
   if (place === undefined) {
     return writes;
   }
-  return place === null ? { kind: 'new' } : { kind: 'thread', id: place, reveal: null };
+  return place === null ? { kind: 'new' } : { kind: 'discussion', id: place, reveal: null };
 }
 
 /**
  * Which view the drawer on the item `key` shows, and the ways to move between
- * them. A view chosen stays while it still makes sense: a thread while the
+ * them. A view chosen stays while it still makes sense: a discussion while the
  * item has it, resolved or not (or it was just started here), the list while
- * there are two or more threads and one is not resolved, or while it shows
+ * there are two or more discussions and one is not resolved, or while it shows
  * the resolved ones and there are some; otherwise the drawer shows what it
- * shows first, from the threads not resolved (`about`), and `startOver`
+ * shows first, from the discussions not resolved (`about`), and `startOver`
  * goes back to that. Once the item
  * is gone (`kept` names where text is typed and not sent on it, see
- * `keptReplyPlaces`), it keeps the thread or the new thread it showed last
- * while text is typed there, and otherwise shows one where text is, so that
- * the text it stays open for is in view. A new `reveal` naming a comment
- * opens that comment's thread.
+ * `keptReplyPlaces`), it keeps the discussion or the new discussion it showed
+ * last while text is typed there, and otherwise shows one where text is, so
+ * that the text it stays open for is in view. A new `reveal` naming a comment
+ * opens that comment's discussion.
  *
  * `ask` is the focus to put in what is shown: `focus` as given, and a new
  * object each time the person moves, so the input or the list takes it.
  */
 function useDrawerView(
   key: string,
-  about: readonly SessionCommentThreadEntry[],
-  resolved: readonly SessionCommentThreadEntry[],
+  about: readonly SessionDiscussionEntry[],
+  resolved: readonly SessionDiscussionEntry[],
   kept: readonly (string | null)[] | null,
   reveal: CommentReveal | null,
   focus: object | null,
@@ -448,7 +454,7 @@ function useDrawerView(
     if (reveal !== null && reveal.comment !== null) {
       setChosen({
         key,
-        view: { kind: 'thread', id: reveal.comment.threadId, reveal },
+        view: { kind: 'discussion', id: reveal.comment.discussionId, reveal },
       });
     }
   } else if (chosen !== null && chosen.key !== key) {
@@ -468,13 +474,14 @@ function useDrawerView(
       (view.kind === 'list' &&
         (about.length > 1 ||
           (resolved.length > 0 && (about.length > 0 || view.resolved)))) ||
-      (view.kind === 'thread' &&
+      (view.kind === 'discussion' &&
         (chosen?.started === true ||
           about.some((entry) => entry.id === view.id) ||
           resolved.some((entry) => entry.id === view.id))));
   const now = holds ? view : firstView(about);
   // What was shown while the item was on the board: once it is gone, its
-  // threads are no longer listed, and the drawer stays where the text was typed.
+  // discussions are no longer listed, and the drawer stays where the text was
+  // typed.
   const [held, setHeld] = useState<{ key: string; view: DrawerView } | null>(null);
   if (
     kept === null &&
@@ -494,8 +501,8 @@ function useDrawerView(
     },
     [key],
   );
-  const openThread = useCallback(
-    (id: string) => move({ kind: 'thread', id, reveal: null }),
+  const openDiscussion = useCallback(
+    (id: string) => move({ kind: 'discussion', id, reveal: null }),
     [move],
   );
   const showList = useCallback(
@@ -507,7 +514,7 @@ function useDrawerView(
     (id: string) =>
       setChosen({
         key,
-        view: { kind: 'thread', id, reveal: null },
+        view: { kind: 'discussion', id, reveal: null },
         started: true,
       }),
     [key],
@@ -516,17 +523,17 @@ function useDrawerView(
     setChosen(null);
     setAsk({});
   }, []);
-  return { shown, openThread, showList, startNew, onStarted, startOver, ask };
+  return { shown, openDiscussion, showList, startNew, onStarted, startOver, ask };
 }
 
-/** How near the bottom the threads may be scrolled and still follow it, px. */
+/** How near the bottom the discussions may be scrolled and still follow it, px. */
 const STICK_DISTANCE = 24;
 
 /**
- * Keeps the threads scrolled to their bottom as they grow — a reply that
- * arrives, a comment sent, a thread read in — and as the drawer is resized, while the reader is at the
- * bottom, as a chat does; scrolled up to read, they stay where they are. They
- * open at the bottom, the newest comment in view.
+ * Keeps the discussions scrolled to their bottom as they grow — a reply that
+ * arrives, a comment sent, a discussion read in — and as the drawer is resized,
+ * while the reader is at the bottom, as a chat does; scrolled up to read, they
+ * stay where they are. They open at the bottom, the newest comment in view.
  *
  * `follow` starts over at the bottom, following it, or at the top, staying
  * there, for a view of the drawer just shown.

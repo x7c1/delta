@@ -1,4 +1,5 @@
-//! The node, edge, lane or group a thread is to be started on, as a request names it.
+//! The node, edge, lane or group a discussion is to be started on, as a request
+//! names it.
 
 use delta_model::CommentTarget;
 use serde::{Deserialize, Serialize};
@@ -6,8 +7,8 @@ use ts_rs::TS;
 
 use super::WireCommentTargetKind;
 
-/// The node, edge, lane or group a thread is to be started on: its kind and its
-/// id. Unknown fields are refused.
+/// The node, edge, lane or group a discussion is to be started on: its kind and
+/// its id. Unknown fields are refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(rename = "CommentTargetRef")]

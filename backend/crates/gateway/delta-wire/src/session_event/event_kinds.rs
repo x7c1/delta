@@ -213,7 +213,7 @@ fn sample_events() -> Vec<WireSessionEvent> {
         WireSessionEvent::BoardCommentsChanged {
             session_id: session_id(),
             path: "docs/orders.board.json".to_owned(),
-            thread_id: "t-9c0d1e2f".to_owned(),
+            discussion_id: "t-9c0d1e2f".to_owned(),
         },
         WireSessionEvent::RepositoryCloneCompleted {
             repo_owner: "x7c1".to_owned(),

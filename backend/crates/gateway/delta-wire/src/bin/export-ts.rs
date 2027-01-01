@@ -25,9 +25,9 @@ use std::path::PathBuf;
 use delta_wire::board_api::{
     WireBoard, WireBoardChangesResponse, WireBoardErrorBody, WireBoardListResponse,
     WireBoardOpsRequest, WireBoardOpsResponse, WireBoardResponse, WireCommentRequest,
-    WireCommentThread, WireCommentThreadsResponse, WireCreateBoardRequest,
-    WireSessionCommentRequest, WireSessionCommentThread, WireSessionCommentThreadsResponse,
-    WireSessionStartCommentThreadRequest, WireStartCommentThreadRequest,
+    WireCreateBoardRequest, WireDiscussion, WireDiscussionsResponse, WireSessionCommentRequest,
+    WireSessionDiscussion, WireSessionDiscussionsResponse, WireSessionStartDiscussionRequest,
+    WireStartDiscussionRequest,
 };
 use delta_wire::rest::{
     WireAuthCodeResponse, WireAuthExchangeRequest, WireAuthExchangeResponse, WireBoardLayout,
@@ -145,16 +145,15 @@ fn main() {
     WireBoardOpsResponse::export_all(&config).expect("export BoardOpsResponse.ts");
     WireBoardChangesResponse::export_all(&config).expect("export BoardChangesResponse.ts");
     WireBoardErrorBody::export_all(&config).expect("export BoardErrorBody.ts");
-    WireCommentThreadsResponse::export_all(&config).expect("export CommentThreadsResponse.ts");
-    WireStartCommentThreadRequest::export_all(&config)
-        .expect("export StartCommentThreadRequest.ts");
-    WireCommentThread::export_all(&config).expect("export CommentThread.ts");
+    WireDiscussionsResponse::export_all(&config).expect("export DiscussionsResponse.ts");
+    WireStartDiscussionRequest::export_all(&config).expect("export StartDiscussionRequest.ts");
+    WireDiscussion::export_all(&config).expect("export Discussion.ts");
     WireCommentRequest::export_all(&config).expect("export CommentRequest.ts");
-    WireSessionCommentThreadsResponse::export_all(&config)
-        .expect("export SessionCommentThreadsResponse.ts");
-    WireSessionCommentThread::export_all(&config).expect("export SessionCommentThread.ts");
-    WireSessionStartCommentThreadRequest::export_all(&config)
-        .expect("export SessionStartCommentThreadRequest.ts");
+    WireSessionDiscussionsResponse::export_all(&config)
+        .expect("export SessionDiscussionsResponse.ts");
+    WireSessionDiscussion::export_all(&config).expect("export SessionDiscussion.ts");
+    WireSessionStartDiscussionRequest::export_all(&config)
+        .expect("export SessionStartDiscussionRequest.ts");
     WireSessionCommentRequest::export_all(&config).expect("export SessionCommentRequest.ts");
     // The board pane's kept layouts, on the browser's `/api/*`.
     WireBoardLayout::export_all(&config).expect("export BoardLayout.ts");

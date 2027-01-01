@@ -21,11 +21,11 @@ pub(crate) use created_text::created_text;
 mod deleted_text;
 pub(crate) use deleted_text::deleted_text;
 
-mod comment_threads_text;
-pub(crate) use comment_threads_text::comment_threads_text;
+mod discussions_text;
+pub(crate) use discussions_text::discussions_text;
 
-mod comment_thread_text;
-pub(crate) use comment_thread_text::{comment_thread_text, replied_text, started_text};
+mod discussion_text;
+pub(crate) use discussion_text::{discussion_text, replied_text, started_text};
 
 mod listing_text;
 pub(crate) use listing_text::listing_text;
@@ -66,7 +66,7 @@ fn push_group(text: &mut String, group: Option<&str>) {
 }
 
 /// What `show` tells the agent before the board: how many changes the user
-/// made since it last read them, and how many comment threads await its
+/// made since it last read them, and how many discussions await its
 /// reply.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Notices {
@@ -95,12 +95,12 @@ impl Notices {
         let awaiting = self.awaiting_replies;
         if awaiting > 0 {
             let (noun, verb) = if awaiting == 1 {
-                ("thread", "awaits")
+                ("discussion", "awaits")
             } else {
-                ("threads", "await")
+                ("discussions", "await")
             };
             text.push_str(&format!(
-                "{awaiting} comment {noun} {verb} your reply; run delta-board comments\n"
+                "{awaiting} {noun} {verb} your reply; run delta-board comments\n"
             ));
         }
         text

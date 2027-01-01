@@ -761,7 +761,7 @@ fn no_command_takes_a_position() {
 }
 
 #[test]
-fn comments_and_thread() {
+fn comments_and_discussion() {
     assert_eq!(
         parse(&["comments", "a.board.json"]).unwrap(),
         Command::Comments {
@@ -778,22 +778,28 @@ fn comments_and_thread() {
     );
     assert_usage_error(&["comments"], Some("comments"));
     assert_eq!(
-        parse(&["thread", "a.board.json", "t-1"]).unwrap(),
-        Command::Thread {
+        parse(&["discussion", "a.board.json", "t-1"]).unwrap(),
+        Command::Discussion {
             board: "a.board.json".into(),
-            thread: "t-1".into(),
+            discussion: "t-1".into(),
             all: false,
         }
     );
     assert_eq!(
-        parse(&["thread", "a.board.json", "t-1", "--all"]).unwrap(),
-        Command::Thread {
+        parse(&["discussion", "a.board.json", "t-1", "--all"]).unwrap(),
+        Command::Discussion {
             board: "a.board.json".into(),
-            thread: "t-1".into(),
+            discussion: "t-1".into(),
             all: true,
         }
     );
-    assert_usage_error(&["thread", "a.board.json"], Some("thread"));
+    assert_usage_error(&["discussion", "a.board.json"], Some("discussion"));
+}
+
+/// `thread`, the former name of `discussion`, is not kept as an alias.
+#[test]
+fn thread_is_no_command() {
+    assert_usage_error(&["thread", "a.board.json", "t-1"], None);
 }
 
 #[test]
@@ -846,7 +852,7 @@ fn reply() {
         parse(&["reply", "a.board.json", "t-1", "--body", "yes"]).unwrap(),
         Command::Reply {
             board: "a.board.json".into(),
-            thread: "t-1".into(),
+            discussion: "t-1".into(),
             body: "yes".into(),
         }
     );

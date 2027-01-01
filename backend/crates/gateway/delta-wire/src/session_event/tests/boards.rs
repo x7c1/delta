@@ -1,4 +1,4 @@
-//! A board, or a comment thread on one, written or deleted through Delta.
+//! A board, or a discussion on one, written or deleted through Delta.
 
 use super::*;
 use delta_usecase::BoardChangeAuthor;
@@ -45,20 +45,20 @@ fn board_deleted_serializes_with_the_path_and_author() {
 }
 
 #[test]
-fn board_comments_changed_serializes_with_the_path_and_thread() {
+fn board_comments_changed_serializes_with_the_path_and_discussion() {
     assert_eq!(
         json(&WireSessionEvent::from(
             SessionEvent::BoardCommentsChanged {
                 session_id: SessionId::from("sess-1"),
                 path: "docs/orders.board.json".to_owned(),
-                thread_id: "t-9c0d1e2f".into(),
+                discussion_id: "t-9c0d1e2f".into(),
             }
         )),
         serde_json::json!({
             "kind": "board_comments_changed",
             "session_id": "sess-1",
             "path": "docs/orders.board.json",
-            "thread_id": "t-9c0d1e2f",
+            "discussion_id": "t-9c0d1e2f",
         }),
     );
 }

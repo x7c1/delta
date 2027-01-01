@@ -1,11 +1,11 @@
-//! What a comment thread is about.
+//! What a discussion is about.
 
 use crate::board::{
     Board, BoardError, BoardIndex, EdgeId, EdgeMention, GroupId, GroupMention, LaneId, LaneMention,
     NodeId, NodeMention,
 };
 
-/// The node, edge, lane or group of a board a comment thread is about.
+/// The node, edge, lane or group of a board a discussion is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommentTarget {
     Node(NodeId),
@@ -14,7 +14,7 @@ pub enum CommentTarget {
     Group(GroupId),
 }
 
-/// A thread's target as `board` has it now: the node, the lane or the
+/// A discussion's target as `board` has it now: the node, the lane or the
 /// group with its label, or the edge with its ends and its label.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommentTargetMention {

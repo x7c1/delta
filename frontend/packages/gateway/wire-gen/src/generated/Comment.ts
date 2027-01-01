@@ -2,8 +2,8 @@
 import type { CommentAuthor } from "./CommentAuthor";
 
 /**
- * One comment of a thread: who wrote it, when, and its text, which may span
- * lines.
+ * One comment of a discussion: who wrote it, when, and its text, which may
+ * span lines.
  */
 export type Comment = { author: CommentAuthor, 
 /**

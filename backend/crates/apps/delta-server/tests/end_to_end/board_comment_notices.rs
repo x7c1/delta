@@ -26,17 +26,17 @@ async fn open_sends(app: &Router) -> Vec<Value> {
     body["sends"].as_array().expect("sends array").clone()
 }
 
-/// The person's comment `body` through the browser: on a new thread on node
-/// `api` when `thread` is `None`, else as a reply to `thread`. Answers the
-/// thread's id and the answer's `agent_notice`.
-async fn person_comments(app: &Router, thread: Option<&str>, body: &str) -> (String, Value) {
-    let (uri, request) = match thread {
+/// The person's comment `body` through the browser: on a new discussion on node
+/// `api` when `discussion` is `None`, else as a reply to `discussion`. Answers
+/// the discussion's id and the answer's `agent_notice`.
+async fn person_comments(app: &Router, discussion: Option<&str>, body: &str) -> (String, Value) {
+    let (uri, request) = match discussion {
         None => (
-            format!("/api/sessions/{SESSION}/board/threads?path={BOARD}"),
+            format!("/api/sessions/{SESSION}/board/discussions?path={BOARD}"),
             json!({ "target": { "kind": "node", "id": "api" }, "body": body }),
         ),
-        Some(thread) => (
-            format!("/api/sessions/{SESSION}/board/threads/{thread}/comments?path={BOARD}"),
+        Some(discussion) => (
+            format!("/api/sessions/{SESSION}/board/discussions/{discussion}/comments?path={BOARD}"),
             json!({ "body": body }),
         ),
     };
@@ -89,22 +89,22 @@ async fn a_persons_comment_tells_the_agent_once_per_waiting_notice() {
     let (status, by_agent) = post_json_with_token(
         &app,
         &token,
-        &format!("/board/board/threads?path={BOARD}"),
+        &format!("/board/board/discussions?path={BOARD}"),
         json!({ "target": { "kind": "node", "id": "api" }, "body": "Is this the entry?" }),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{by_agent}");
     assert!(by_agent.get("agent_notice").is_none(), "{by_agent}");
-    let agent_thread = by_agent["id"].as_str().unwrap().to_owned();
+    let agent_discussion = by_agent["id"].as_str().unwrap().to_owned();
     assert!(
         open_sends(&app).await.is_empty(),
         "the agent's comment sends nothing"
     );
     assert_eq!(tmux.created.load(Ordering::SeqCst), 0);
 
-    // The person starts a thread: the closed session is resumed to take one
+    // The person starts a discussion: the closed session is resumed to take one
     // notice naming the board, on its main thread.
-    let (thread, notice) = person_comments(&app, None, "Which queue?").await;
+    let (discussion, notice) = person_comments(&app, None, "Which queue?").await;
     assert_eq!(notice, json!({ "status": "sent" }));
     assert_eq!(tmux.created.load(Ordering::SeqCst), 1, "resumed");
     let sends = open_sends(&app).await;
@@ -114,7 +114,7 @@ async fn a_persons_comment_tells_the_agent_once_per_waiting_notice() {
         text,
         format!(
             "<delta-board-notice>New comments on the board {BOARD}. Read them with \
-             `delta-board comments {BOARD}` and reply in their threads, not in this \
+             `delta-board comments {BOARD}` and reply in their discussions, not in this \
              conversation.</delta-board-notice>"
         )
     );
@@ -125,7 +125,7 @@ async fn a_persons_comment_tells_the_agent_once_per_waiting_notice() {
     );
 
     // A reply while the resume still holds that notice, untyped, adds none.
-    let (_, notice) = person_comments(&app, Some(&thread), "Or the other one?").await;
+    let (_, notice) = person_comments(&app, Some(&discussion), "Or the other one?").await;
     assert_eq!(notice, json!({ "status": "already_waiting" }));
     assert_eq!(open_sends(&app).await.len(), 1);
 
@@ -168,10 +168,10 @@ async fn a_persons_comment_tells_the_agent_once_per_waiting_notice() {
     );
 
     // A comment after the notice was typed adds a new one, which waits for
-    // the turn; another while it waits adds none, on any thread.
-    let (_, notice) = person_comments(&app, Some(&thread), "One more thing.").await;
+    // the turn; another while it waits adds none, on any discussion.
+    let (_, notice) = person_comments(&app, Some(&discussion), "One more thing.").await;
     assert_eq!(notice, json!({ "status": "sent" }));
-    let (_, notice) = person_comments(&app, Some(&agent_thread), "Yes, it is.").await;
+    let (_, notice) = person_comments(&app, Some(&agent_discussion), "Yes, it is.").await;
     assert_eq!(notice, json!({ "status": "already_waiting" }));
     let sends = open_sends(&app).await;
     assert_eq!(sends.len(), 1, "{sends:?}");
@@ -182,7 +182,7 @@ async fn a_persons_comment_tells_the_agent_once_per_waiting_notice() {
     let (status, _) = post_json_with_token(
         &app,
         &token,
-        &format!("/board/board/threads/{thread}/comments?path={BOARD}"),
+        &format!("/board/board/discussions/{discussion}/comments?path={BOARD}"),
         json!({ "body": "The orders queue." }),
     )
     .await;

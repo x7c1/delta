@@ -90,12 +90,12 @@ impl Drawn {
         body["sends"].as_array().expect("sends array").clone()
     }
 
-    /// The agent starts a thread on `api`, which tells nobody: its id.
+    /// The agent starts a discussion on `api`, which tells nobody: its id.
     async fn agent_starts(&self) -> String {
         let (status, body) = post_json_with_token(
             &self.app,
             &self.token,
-            &format!("/board/board/threads?path={BOARD}"),
+            &format!("/board/board/discussions?path={BOARD}"),
             json!({ "target": { "kind": "node", "id": "api" }, "body": "Is this the entry?" }),
         )
         .await;
@@ -103,39 +103,42 @@ impl Drawn {
         body["id"].as_str().unwrap().to_owned()
     }
 
-    /// The person starts a thread on `api` with `extra` merged into the body.
+    /// The person starts a discussion on `api` with `extra` merged into the
+    /// body.
     async fn person_starts(&self, extra: Value) -> (StatusCode, Value) {
         let mut request = json!({ "target": { "kind": "node", "id": "api" }, "body": "Which?" });
         merge(&mut request, extra);
         post_json(
             &self.app,
-            &format!("/api/sessions/{SESSION}/board/threads?path={BOARD}"),
+            &format!("/api/sessions/{SESSION}/board/discussions?path={BOARD}"),
             request,
         )
         .await
     }
 
-    /// The person replies in `thread` with `extra` merged into the body.
-    async fn person_replies(&self, thread: &str, extra: Value) -> (StatusCode, Value) {
+    /// The person replies in `discussion` with `extra` merged into the body.
+    async fn person_replies(&self, discussion: &str, extra: Value) -> (StatusCode, Value) {
         let mut request = json!({ "body": "And?" });
         merge(&mut request, extra);
         post_json(
             &self.app,
-            &format!("/api/sessions/{SESSION}/board/threads/{thread}/comments?path={BOARD}"),
+            &format!(
+                "/api/sessions/{SESSION}/board/discussions/{discussion}/comments?path={BOARD}"
+            ),
             request,
         )
         .await
     }
 
-    /// The board's threads as the browser lists them.
-    async fn threads(&self) -> Value {
+    /// The board's discussions as the browser lists them.
+    async fn discussions(&self) -> Value {
         let (status, body) = get(
             &self.app,
-            &format!("/api/sessions/{SESSION}/board/threads?path={BOARD}"),
+            &format!("/api/sessions/{SESSION}/board/discussions?path={BOARD}"),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        body["threads"].clone()
+        body["discussions"].clone()
     }
 
     /// A thread of `OTHER_SESSION`, registered here for the purpose.
@@ -185,7 +188,7 @@ fn one_notice_on(sends: &[Value], thread: i64) {
 }
 
 #[tokio::test]
-async fn a_new_thread_from_a_sub_thread_is_announced_on_that_sub_thread() {
+async fn a_new_discussion_from_a_sub_thread_is_announced_on_that_sub_thread() {
     let drawn = drawn().await;
     let (status, answer) = drawn
         .person_starts(json!({ "conversation_thread_id": drawn.sub }))
@@ -198,9 +201,9 @@ async fn a_new_thread_from_a_sub_thread_is_announced_on_that_sub_thread() {
 #[tokio::test]
 async fn a_reply_from_a_sub_thread_is_announced_on_that_sub_thread() {
     let drawn = drawn().await;
-    let thread = drawn.agent_starts().await;
+    let discussion = drawn.agent_starts().await;
     let (status, answer) = drawn
-        .person_replies(&thread, json!({ "conversation_thread_id": drawn.sub }))
+        .person_replies(&discussion, json!({ "conversation_thread_id": drawn.sub }))
         .await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert_eq!(answer["agent_notice"], json!({ "status": "sent" }));
@@ -218,8 +221,8 @@ async fn a_comment_naming_no_conversation_thread_is_announced_on_the_main_thread
 #[tokio::test]
 async fn a_comment_naming_a_thread_the_session_does_not_have_is_refused_unwritten() {
     let drawn = drawn().await;
-    let agent_thread = drawn.agent_starts().await;
-    let before = drawn.threads().await;
+    let agent_discussion = drawn.agent_starts().await;
+    let before = drawn.discussions().await;
     let elsewhere = drawn.other_sessions_thread().await;
     let unknown = elsewhere + 1000;
     // Not a thread of any session.
@@ -239,13 +242,13 @@ async fn a_comment_naming_a_thread_the_session_does_not_have_is_refused_unwritte
         assert_eq!(body["code"], "comment_refused", "{body}");
         assert_eq!(body["kind"], "conversation_thread_not_found", "{body}");
 
-        let (status, body) = drawn.person_replies(&agent_thread, named).await;
+        let (status, body) = drawn.person_replies(&agent_discussion, named).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
         assert_eq!(body["code"], "comment_refused", "{body}");
         assert_eq!(body["kind"], "conversation_thread_not_found", "{body}");
     }
 
-    assert_eq!(drawn.threads().await, before, "no comment was written");
+    assert_eq!(drawn.discussions().await, before, "no comment was written");
     assert!(drawn.open_sends().await.is_empty(), "nothing was sent");
 }
 
@@ -256,12 +259,12 @@ async fn a_comment_from_another_thread_while_the_notice_waits_adds_none() {
         .person_starts(json!({ "conversation_thread_id": drawn.sub }))
         .await;
     assert_eq!(status, StatusCode::OK, "{answer}");
-    let thread = answer["id"].as_str().unwrap().to_owned();
+    let discussion = answer["id"].as_str().unwrap().to_owned();
 
     // The resume still holds the first notice, untyped: a comment written
     // from the main thread adds none, and the notice stays on the sub-thread.
     let (status, answer) = drawn
-        .person_replies(&thread, json!({ "conversation_thread_id": drawn.main }))
+        .person_replies(&discussion, json!({ "conversation_thread_id": drawn.main }))
         .await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert_eq!(

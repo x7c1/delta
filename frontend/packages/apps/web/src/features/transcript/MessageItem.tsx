@@ -317,7 +317,7 @@ export const MessageItem = memo(function MessageItem({
         if (marks.length === 0) {
           return card;
         }
-        // The comments the call wrote on a board, each opening its thread.
+        // The comments the call wrote on a board, each opening its discussion.
         return (
           <div key={index} className="space-y-1.5">
             {card}

@@ -2,7 +2,7 @@ import type {
   AgentNotice,
   Board,
   CommentTarget,
-  SessionCommentThreadEntry,
+  SessionDiscussionEntry,
 } from '@delta/wire-gen';
 import { ApiError } from '@delta/api-client';
 import { KIND_NAMES, sameItem, type BoardItem } from './items';
@@ -21,18 +21,18 @@ export interface CommentBadge {
 }
 
 /**
- * The badge drawn on an item with no thread while the comment drawer
+ * The badge drawn on an item with no discussion while the comment drawer
  * is open on it, to start one: so the drawing says what is being written
  * about. It goes when the drawer closes.
  */
-export const NO_THREADS_BADGE: CommentBadge = { count: 0, state: 'read' };
+export const NO_DISCUSSIONS_BADGE: CommentBadge = { count: 0, state: 'read' };
 
 /** The key an item goes by in a map of badges. */
 export function itemKey(item: BoardItem): string {
   return `${item.kind}\u0000${item.id}`;
 }
 
-/** The node, edge, lane or group a thread is about. */
+/** The node, edge, lane or group a discussion is about. */
 export function targetItem(target: CommentTarget): BoardItem {
   switch (target.kind) {
     case 'node':
@@ -46,21 +46,21 @@ export function targetItem(target: CommentTarget): BoardItem {
   }
 }
 
-/** Whether the thread `entry` is about `item`. */
-export function isAbout(entry: SessionCommentThreadEntry, item: BoardItem): boolean {
+/** Whether the discussion `entry` is about `item`. */
+export function isAbout(entry: SessionDiscussionEntry, item: BoardItem): boolean {
   return sameItem(targetItem(entry.target), item);
 }
 
 /**
- * The badge of each item that has threads the person has not resolved, by
- * {@link itemKey}: the comments of all those threads, in the strongest state
- * any of them is in. A resolved thread counts toward no badge.
+ * The badge of each item that has discussions the person has not resolved, by
+ * {@link itemKey}: the comments of all those discussions, in the strongest
+ * state any of them is in. A resolved discussion counts toward no badge.
  */
 export function commentBadges(
-  threads: readonly SessionCommentThreadEntry[],
+  discussions: readonly SessionDiscussionEntry[],
 ): Map<string, CommentBadge> {
   const badges = new Map<string, CommentBadge>();
-  for (const entry of threads) {
+  for (const entry of discussions) {
     if (entry.resolved) {
       continue;
     }
@@ -87,7 +87,8 @@ function stronger(a: CommentBadgeState, b: CommentBadgeState): CommentBadgeState
 
 /**
  * What a badge in `state` with `count` comments says to assistive technology
- * and in its tooltip; with none ({@link NO_THREADS_BADGE}), that there are none.
+ * and in its tooltip; with none ({@link NO_DISCUSSIONS_BADGE}), that there are
+ * none.
  */
 export function badgeLabel({ count, state }: CommentBadge): string {
   if (count === 0) {
@@ -132,7 +133,7 @@ export function itemName(board: Board, item: BoardItem): string | null {
 export function refusalText(error: Error, item: BoardItem): string {
   const gone =
     error instanceof ApiError &&
-    (error.code === 'thread_not_found' ||
+    (error.code === 'discussion_not_found' ||
       (error.code === 'comment_refused' && error.kind?.startsWith('unknown_')));
   return gone
     ? `This ${KIND_NAMES[item.kind].toLowerCase()} is no longer on the board, so your comment was not sent.`

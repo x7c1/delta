@@ -34,14 +34,14 @@ pub(crate) enum Command {
         board: String,
         all: bool,
     },
-    /// `comments`: the comment threads of the board the user has not
+    /// `comments`: the discussions of the board the user has not
     /// resolved, and with `all` the resolved ones too.
     Comments {
         board: String,
         all: bool,
     },
-    /// `comment`: start a thread on the node, edge, lane or group `target`, of
-    /// the kind given, or of the kind the board has with that id when `kind`
+    /// `comment`: start a discussion on the node, edge, lane or group `target`,
+    /// of the kind given, or of the kind the board has with that id when `kind`
     /// is `None`.
     Comment {
         board: String,
@@ -49,17 +49,17 @@ pub(crate) enum Command {
         kind: Option<WireCommentTargetKind>,
         body: String,
     },
-    /// `thread`: one thread from the agent's last comment on, or with all its
-    /// comments.
-    Thread {
+    /// `discussion`: one discussion from the agent's last comment on, or with
+    /// all its comments.
+    Discussion {
         board: String,
-        thread: String,
+        discussion: String,
         all: bool,
     },
-    /// `reply`: add a comment to the end of a thread.
+    /// `reply`: add a comment to the end of a discussion.
     Reply {
         board: String,
-        thread: String,
+        discussion: String,
         body: String,
     },
     /// `rm-board`: delete the board's file.

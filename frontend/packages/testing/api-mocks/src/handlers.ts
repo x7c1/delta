@@ -22,7 +22,7 @@ import { releaseHandlers } from './releaseHandlers';
 import { storageHandlers } from './storageHandlers';
 import { boardHandlers } from './boardHandlers';
 import { boardCommentHandlers } from './boardCommentHandlers';
-import type { MockBoardFile, MockCommentThread } from './boardFixtures';
+import type { MockBoardFile, MockDiscussion } from './boardFixtures';
 import { cloneFailureReason, repositoryKey } from './repositoryStart';
 
 /**
@@ -76,12 +76,12 @@ export interface MockApi {
    */
   setBoardFiles: (sessionId: string, files: MockBoardFile[]) => void;
   /**
-   * Replace the comment threads of the board with this id — what the agent
+   * Replace the discussions of the board with this id — what the agent
    * writing in them through the board API does to the real server's store.
    * Nothing is announced: a test that models the agent's comment delivers
    * the `board_comments_changed` event itself.
    */
-  setBoardComments: (boardId: string, threads: MockCommentThread[]) => void;
+  setBoardComments: (boardId: string, discussions: MockDiscussion[]) => void;
   /**
    * Report how far the clone a `preparing` session waits for has got: a
    * `preparation_progress` frame naming the session's repository, announced to
@@ -567,8 +567,8 @@ export function createMockApi(): MockApi {
     store.boardFiles[sessionId] = structuredClone(files);
   };
 
-  const setBoardComments = (boardId: string, threads: MockCommentThread[]) => {
-    store.boardComments[boardId] = structuredClone(threads);
+  const setBoardComments = (boardId: string, discussions: MockDiscussion[]) => {
+    store.boardComments[boardId] = structuredClone(discussions);
   };
 
   /** The row of a session still waiting for its clone, or a thrown error. */

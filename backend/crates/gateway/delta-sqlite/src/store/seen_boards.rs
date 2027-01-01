@@ -18,16 +18,16 @@ const SEEN_REFRESH_DAYS: i64 = 1;
 
 /// Every board id the [`ANNEX_TABLES`] keep something by.
 const ANNEXED_BOARD_IDS: &str = "\
-SELECT board_id FROM board_thread
+SELECT board_id FROM board_discussion
 UNION SELECT board_id FROM board_layout
 UNION SELECT board_id FROM board_change
 UNION SELECT board_id FROM board_change_cursor";
 
 /// The tables that keep data by a board's id, each keyed by `board_id`: what
 /// [`SqliteStore::forget_unseen_boards`] removes for an unseen id.
-/// `board_comment` rows go with their thread.
+/// `board_comment` rows go with their discussion.
 const ANNEX_TABLES: &[&str] = &[
-    "board_thread",
+    "board_discussion",
     "board_layout",
     "board_change",
     "board_change_cursor",

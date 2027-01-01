@@ -293,7 +293,7 @@ pub enum WireSessionEvent {
     },
     /// A board file in the session's working directory was deleted through
     /// Delta, by the session's agent or by a person in the browser (`author`
-    /// says which). Only the file is gone: the comment threads and layout
+    /// says which). Only the file is gone: the discussions and layout
     /// kept by the board's id stay, and come back with the file. `path` is
     /// relative to the session's working directory. A client refreshes the
     /// session's board list.
@@ -302,16 +302,16 @@ pub enum WireSessionEvent {
         path: String,
         author: WireBoardChangeAuthor,
     },
-    /// A comment thread on a board was written to through Delta: a comment
-    /// added by the agent or by a person, or the thread marked read,
+    /// A discussion on a board was written to through Delta: a comment
+    /// added by the agent or by a person, or the discussion marked read,
     /// resolved or reopened by the person. Sent for the session the request
     /// acted for; `path` is the board's path relative to its working
-    /// directory, and `thread_id` the thread written to. A client refreshes
-    /// what it holds of that board's comments.
+    /// directory, and `discussion_id` the discussion written to. A client
+    /// refreshes what it holds of that board's comments.
     BoardCommentsChanged {
         session_id: String,
         path: String,
-        thread_id: String,
+        discussion_id: String,
     },
     /// An asynchronous repository clone (`POST /api/repositories/clone`)
     /// finished: the working tree now exists at `destination_path`.

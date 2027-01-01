@@ -5,16 +5,16 @@ import { openBoard, waitForBoard } from './support/board';
 /**
  * A comment the agent wrote on a board links the conversation to the board:
  * clicking it opens the pane on that node with the comment drawer open and the
- * node in view, clear of the drawer, and the thread scrolled to that comment.
- * Where the drawing and the thread end up needs a real layout, which the unit
- * tests do not have.
+ * node in view, clear of the drawer, and the discussion scrolled to that
+ * comment. Where the drawing and the discussion end up needs a real layout,
+ * which the unit tests do not have.
  */
 
 const PATH = 'docs/request-flow.board.json';
 
 /**
  * Add a reply on the node `id` of the board, with its notice, to the
- * conversation: the second of the thread's thirty comments.
+ * conversation: the second of the discussion's thirty comments.
  */
 async function addAgentReply(page: Page, id: string): Promise<void> {
   await page.addInitScript(
@@ -24,7 +24,7 @@ async function addAgentReply(page: Page, id: string): Promise<void> {
         const url = input instanceof Request ? input.url : String(input);
         const target = { kind: 'node', node: { id: node, label: 'Transcript' } };
         const at = '2026-12-20T02:00:00Z';
-        if (/\/board\/threads\/t-1(\?|$)/.test(url)) {
+        if (/\/board\/discussions\/t-1(\?|$)/.test(url)) {
           // Late enough that the drawer is open before it grows to them.
           await new Promise((resolve) => setTimeout(resolve, 500));
           const comments = Array.from({ length: 30 }, (_, index) => ({
@@ -41,7 +41,7 @@ async function addAgentReply(page: Page, id: string): Promise<void> {
             comments,
           });
         }
-        if (/\/board\/threads(\?|$)/.test(url)) {
+        if (/\/board\/discussions(\?|$)/.test(url)) {
           const entry = {
             id: 't-1',
             target,
@@ -52,7 +52,7 @@ async function addAgentReply(page: Page, id: string): Promise<void> {
             last_author: 'agent',
             last_written_at: at,
           };
-          return Response.json({ threads: [entry] });
+          return Response.json({ discussions: [entry] });
         }
         const response = await real(input, init);
         if (!/\/messages(\?|$)/.test(url) || !response.ok) {
@@ -71,7 +71,7 @@ async function addAgentReply(page: Page, id: string): Promise<void> {
         add('bc-1', 'user', [
           {
             type: 'text',
-            text: `<delta-board-notice>New comments on the board ${path}. Read them with \`delta-board comments ${path}\` and reply in their threads, not in this conversation.</delta-board-notice>`,
+            text: `<delta-board-notice>New comments on the board ${path}. Read them with \`delta-board comments ${path}\` and reply in their discussions, not in this conversation.</delta-board-notice>`,
           },
         ]);
         add('bc-2', 'assistant', [
@@ -87,7 +87,7 @@ async function addAgentReply(page: Page, id: string): Promise<void> {
             type: 'tool_result',
             tool_use_id: 'bc-use',
             is_error: false,
-            content: `replied in thread t-1 on node ${node} "Transcript"\nboard: ${path}\ncomment 2: It holds the lines the agent wrote.`,
+            content: `replied in discussion t-1 on node ${node} "Transcript"\nboard: ${path}\ncomment 2: It holds the lines the agent wrote.`,
           },
         ]);
         return new Response(JSON.stringify(body), {

@@ -220,11 +220,11 @@ impl From<SessionEvent> for WireSessionEvent {
             SessionEvent::BoardCommentsChanged {
                 session_id,
                 path,
-                thread_id,
+                discussion_id,
             } => Self::BoardCommentsChanged {
                 session_id: session_id.0,
                 path,
-                thread_id: thread_id.as_str().to_owned(),
+                discussion_id: discussion_id.as_str().to_owned(),
             },
             SessionEvent::RepositoryCloneCompleted {
                 repo_owner,

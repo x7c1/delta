@@ -69,11 +69,11 @@ export function laneInputRect(rect: Rect): Rect {
  * is drawn dashed, as a draft node is, and its name cannot be opened again
  * while it is being written.
  *
- * A lane with comment threads shows their badge (see `CommentBadgeButton`) on
+ * A lane with discussions shows their badge (see `CommentBadgeButton`) on
  * its top right corner. Zoomed out, the badge grows up and to the left, so it
  * covers neither the name nor the lane to the right. While the comment drawer
  * is open on a lane, its band is marked as a node is, and the badge is there
- * even when the lane has no thread yet.
+ * even when the lane has no discussion yet.
  *
  * Assistive technology is told of each lane by its name. While nodes glide to
  * a new layout, the bands move with them (see board.css). Rendered inside
@@ -123,7 +123,7 @@ export function LaneBands({
         const badge = draft ? null : badgeOf(lane.id);
         const marks = {
           'data-selected': isSelected || undefined,
-          'data-threads-open': commentsOpen || undefined,
+          'data-discussions-open': commentsOpen || undefined,
         };
         return (
           rect !== undefined && (
@@ -135,7 +135,7 @@ export function LaneBands({
               data-draft={draft || undefined}
               {...marks}
               data-hovered={hovered || undefined}
-              className={`delta-board-lane${draft ? ' delta-board-draft' : ''}${framed && isSelected ? ' delta-board-selected' : ''}${framed && hovered ? ' delta-board-hovered' : ''}${framed && commentsOpen ? ' delta-board-threads-open' : ''}`}
+              className={`delta-board-lane${draft ? ' delta-board-draft' : ''}${framed && isSelected ? ' delta-board-selected' : ''}${framed && hovered ? ' delta-board-hovered' : ''}${framed && commentsOpen ? ' delta-board-discussions-open' : ''}`}
               style={{
                 transform: `translate(${rect.x}px, ${rect.y}px)`,
                 width: rect.width,

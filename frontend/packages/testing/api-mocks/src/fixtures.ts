@@ -35,7 +35,7 @@ import { mockStorage, mockStorageWorktrees } from './storageFixtures';
 import {
   mockArchitectureBoard,
   type MockBoardFile,
-  type MockCommentThread,
+  type MockDiscussion,
 } from './boardFixtures';
 
 /**
@@ -226,11 +226,11 @@ export interface MockStore {
    */
   boardLayouts: Record<string, BoardLayout>;
   /**
-   * The comment threads on boards, keyed by board id, which
-   * `/api/sessions/{id}/board/threads…` lists, starts, reads, replies to and
-   * marks read. Not per session, as on the server.
+   * The discussions on boards, keyed by board id, which
+   * `/api/sessions/{id}/board/discussions…` lists, starts, reads, replies to
+   * and marks read. Not per session, as on the server.
    */
-  boardComments: Record<string, MockCommentThread[]>;
+  boardComments: Record<string, MockDiscussion[]>;
 }
 
 /**

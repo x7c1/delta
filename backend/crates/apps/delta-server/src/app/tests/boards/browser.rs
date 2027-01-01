@@ -68,7 +68,7 @@ async fn the_browser_reads_a_sessions_boards_with_the_bearer_token() {
     )
     .await;
     // The agent's read also counts a person's changes it has not read and
-    // the threads awaiting its reply.
+    // the discussions awaiting its reply.
     let agents_only = agents_read.as_object_mut().unwrap();
     for count in ["unread_changes", "awaiting_replies"] {
         assert_eq!(

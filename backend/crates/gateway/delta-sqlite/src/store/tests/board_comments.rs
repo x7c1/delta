@@ -1,8 +1,8 @@
-//! Comment threads on boards: what starting one and replying writes, what a
+//! Discussions on boards: what starting one and replying writes, what a
 //! listing and a read answer, what the person has read, and what deleting a
-//! thread takes with it.
+//! discussion takes with it.
 
-use delta_model::{BoardId, CommentAuthor, CommentBody, CommentTarget, CommentThreadId, SessionId};
+use delta_model::{BoardId, CommentAuthor, CommentBody, CommentTarget, DiscussionId, SessionId};
 use delta_usecase::NewComment;
 
 use super::super::SqliteStore;
@@ -11,19 +11,20 @@ fn body(text: &str) -> CommentBody {
     CommentBody::parse(text.to_owned()).unwrap()
 }
 
-/// Start the thread `thread` on `target` of `board` with `text` by `author`.
+/// Start the discussion `discussion` on `target` of `board` with `text` by
+/// `author`.
 async fn start(
     store: &SqliteStore,
     board: &str,
-    thread: &str,
+    discussion: &str,
     target: CommentTarget,
     author: CommentAuthor,
     text: &str,
 ) -> bool {
     store
-        .start_comment_thread(
+        .start_discussion(
             &BoardId::from(board),
-            &CommentThreadId::from(thread),
+            &DiscussionId::from(discussion),
             &target,
             NewComment {
                 author,
@@ -38,14 +39,14 @@ async fn start(
 async fn reply(
     store: &SqliteStore,
     board: &str,
-    thread: &str,
+    discussion: &str,
     author: CommentAuthor,
     text: &str,
 ) -> bool {
     store
         .add_comment(
             &BoardId::from(board),
-            &CommentThreadId::from(thread),
+            &DiscussionId::from(discussion),
             NewComment {
                 author,
                 session_id: &SessionId::from("sess-b"),
@@ -57,7 +58,7 @@ async fn reply(
 }
 
 #[tokio::test]
-async fn a_thread_and_its_comments_are_read_back_in_order() {
+async fn a_discussion_and_its_comments_are_read_back_in_order() {
     let store = SqliteStore::open_in_memory().unwrap();
     let node = CommentTarget::Node("api".into());
     assert!(
@@ -83,13 +84,13 @@ async fn a_thread_and_its_comments_are_read_back_in_order() {
     );
     assert!(reply(&store, "b-1", "t-1", CommentAuthor::Person, "ok").await);
 
-    let thread = store
-        .comment_thread(&BoardId::from("b-1"), &CommentThreadId::from("t-1"))
+    let discussion = store
+        .discussion(&BoardId::from("b-1"), &DiscussionId::from("t-1"))
         .await
         .unwrap()
-        .expect("the thread is there");
-    assert_eq!(thread.target, node);
-    let comments: Vec<(CommentAuthor, &str, &str)> = thread
+        .expect("the discussion is there");
+    assert_eq!(discussion.target, node);
+    let comments: Vec<(CommentAuthor, &str, &str)> = discussion
         .comments
         .iter()
         .map(|c| (c.author, c.session_id.as_str(), c.body.as_str()))
@@ -102,10 +103,10 @@ async fn a_thread_and_its_comments_are_read_back_in_order() {
             (CommentAuthor::Person, "sess-b", "ok"),
         ]
     );
-    assert!(thread.awaits_reply());
-    assert_eq!(thread.started_at, thread.comments[0].written_at);
+    assert!(discussion.awaits_reply());
+    assert_eq!(discussion.started_at, discussion.comments[0].written_at);
 
-    let listed = store.comment_threads(&BoardId::from("b-1")).await.unwrap();
+    let listed = store.discussions(&BoardId::from("b-1")).await.unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].comments, 3);
     assert_eq!(listed[0].last_author, CommentAuthor::Person);
@@ -113,7 +114,7 @@ async fn a_thread_and_its_comments_are_read_back_in_order() {
 }
 
 #[tokio::test]
-async fn the_thread_written_in_most_recently_is_listed_first() {
+async fn the_discussion_written_in_most_recently_is_listed_first() {
     let store = SqliteStore::open_in_memory().unwrap();
     let edge = CommentTarget::Edge("e-1".into());
     start(
@@ -136,7 +137,7 @@ async fn the_thread_written_in_most_recently_is_listed_first() {
     .await;
     reply(&store, "b-1", "t-1", CommentAuthor::Person, "c").await;
 
-    let listed = store.comment_threads(&BoardId::from("b-1")).await.unwrap();
+    let listed = store.discussions(&BoardId::from("b-1")).await.unwrap();
     let ids: Vec<&str> = listed.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(ids, vec!["t-1", "t-2"]);
     assert_eq!(listed[1].target, edge);
@@ -144,11 +145,11 @@ async fn the_thread_written_in_most_recently_is_listed_first() {
 }
 
 #[tokio::test]
-async fn a_thread_of_an_unknown_kind_is_left_out_and_the_others_are_read() {
+async fn a_discussion_of_an_unknown_kind_is_left_out_and_the_others_are_read() {
     let store = SqliteStore::open_in_memory().unwrap();
-    for thread in ["t-1", "t-2"] {
+    for discussion in ["t-1", "t-2"] {
         let target = CommentTarget::Node("n".into());
-        start(&store, "b-1", thread, target, CommentAuthor::Agent, "x").await;
+        start(&store, "b-1", discussion, target, CommentAuthor::Agent, "x").await;
     }
     // As a newer build would write one.
     store
@@ -156,24 +157,24 @@ async fn a_thread_of_an_unknown_kind_is_left_out_and_the_others_are_read() {
         .lock()
         .await
         .execute(
-            "UPDATE board_thread SET target_kind = 'later' WHERE id = 't-2'",
+            "UPDATE board_discussion SET target_kind = 'later' WHERE id = 't-2'",
             [],
         )
         .unwrap();
 
     let board = BoardId::from("b-1");
-    let listed = store.comment_threads(&board).await.unwrap();
+    let listed = store.discussions(&board).await.unwrap();
     let ids: Vec<&str> = listed.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(ids, vec!["t-1"]);
     let unknown = store
-        .comment_thread(&board, &CommentThreadId::from("t-2"))
+        .discussion(&board, &DiscussionId::from("t-2"))
         .await
         .unwrap();
     assert!(unknown.is_none());
 }
 
 #[tokio::test]
-async fn threads_of_one_board_are_not_listed_or_read_for_another() {
+async fn discussions_of_one_board_are_not_listed_or_read_for_another() {
     let store = SqliteStore::open_in_memory().unwrap();
     start(
         &store,
@@ -186,24 +187,24 @@ async fn threads_of_one_board_are_not_listed_or_read_for_another() {
     .await;
 
     assert!(store
-        .comment_threads(&BoardId::from("b-2"))
+        .discussions(&BoardId::from("b-2"))
         .await
         .unwrap()
         .is_empty());
     assert!(store
-        .comment_thread(&BoardId::from("b-2"), &CommentThreadId::from("t-1"))
+        .discussion(&BoardId::from("b-2"), &DiscussionId::from("t-1"))
         .await
         .unwrap()
         .is_none());
     assert!(
         !reply(&store, "b-2", "t-1", CommentAuthor::Agent, "y").await,
-        "a reply through another board finds no thread"
+        "a reply through another board finds no discussion"
     );
     assert!(!reply(&store, "b-1", "t-9", CommentAuthor::Agent, "y").await);
 }
 
 #[tokio::test]
-async fn a_taken_thread_id_writes_nothing() {
+async fn a_taken_discussion_id_writes_nothing() {
     let store = SqliteStore::open_in_memory().unwrap();
     let node = CommentTarget::Node("n".into());
     assert!(
@@ -218,16 +219,16 @@ async fn a_taken_thread_id_writes_nothing() {
         .await
     );
     assert!(!start(&store, "b-2", "t-1", node, CommentAuthor::Agent, "y").await);
-    let thread = store
-        .comment_thread(&BoardId::from("b-1"), &CommentThreadId::from("t-1"))
+    let discussion = store
+        .discussion(&BoardId::from("b-1"), &DiscussionId::from("t-1"))
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(thread.comments.len(), 1);
+    assert_eq!(discussion.comments.len(), 1);
 }
 
 #[tokio::test]
-async fn deleting_a_thread_deletes_its_comments() {
+async fn deleting_a_discussion_deletes_its_comments() {
     let store = SqliteStore::open_in_memory().unwrap();
     let node = CommentTarget::Node("n".into());
     start(
@@ -243,10 +244,10 @@ async fn deleting_a_thread_deletes_its_comments() {
     start(&store, "b-1", "t-2", node, CommentAuthor::Agent, "z").await;
 
     let conn = store.conn.lock().await;
-    conn.execute("DELETE FROM board_thread WHERE id = 't-1'", [])
+    conn.execute("DELETE FROM board_discussion WHERE id = 't-1'", [])
         .unwrap();
     let left: Vec<String> = conn
-        .prepare("SELECT thread_id FROM board_comment ORDER BY seq")
+        .prepare("SELECT discussion_id FROM board_comment ORDER BY seq")
         .unwrap()
         .query_map([], |row| row.get(0))
         .unwrap()
@@ -255,27 +256,28 @@ async fn deleting_a_thread_deletes_its_comments() {
     assert_eq!(left, vec!["t-2".to_owned()]);
 }
 
-/// Whether the thread `thread` of `b-1` is listed as unread by the person.
-async fn unread(store: &SqliteStore, thread: &str) -> bool {
+/// Whether the discussion `discussion` of `b-1` is listed as unread by the
+/// person.
+async fn unread(store: &SqliteStore, discussion: &str) -> bool {
     store
-        .comment_threads(&BoardId::from("b-1"))
+        .discussions(&BoardId::from("b-1"))
         .await
         .unwrap()
         .into_iter()
-        .find(|listed| listed.id.as_str() == thread)
-        .expect("the thread is listed")
+        .find(|listed| listed.id.as_str() == discussion)
+        .expect("the discussion is listed")
         .unread_by_person
 }
 
-async fn mark_read(store: &SqliteStore, board: &str, thread: &str) -> bool {
+async fn mark_read(store: &SqliteStore, board: &str, discussion: &str) -> bool {
     store
-        .mark_comment_thread_read(&BoardId::from(board), &CommentThreadId::from(thread))
+        .mark_discussion_read(&BoardId::from(board), &DiscussionId::from(discussion))
         .await
         .unwrap()
 }
 
 #[tokio::test]
-async fn an_agents_comment_is_unread_until_the_person_marks_the_thread_read() {
+async fn an_agents_comment_is_unread_until_the_person_marks_the_discussion_read() {
     let store = SqliteStore::open_in_memory().unwrap();
     let node = CommentTarget::Node("n".into());
     start(&store, "b-1", "t-1", node, CommentAuthor::Agent, "x").await;
@@ -294,7 +296,7 @@ async fn an_agents_comment_is_unread_until_the_person_marks_the_thread_read() {
 }
 
 #[tokio::test]
-async fn a_comment_the_person_writes_leaves_the_thread_read() {
+async fn a_comment_the_person_writes_leaves_the_discussion_read() {
     let store = SqliteStore::open_in_memory().unwrap();
     let node = CommentTarget::Node("n".into());
     start(
@@ -308,7 +310,7 @@ async fn a_comment_the_person_writes_leaves_the_thread_read() {
     .await;
     assert!(
         !unread(&store, "t-1").await,
-        "a person's own thread is read"
+        "a person's own discussion is read"
     );
 
     start(&store, "b-1", "t-2", node, CommentAuthor::Agent, "y").await;
@@ -321,7 +323,7 @@ async fn a_comment_the_person_writes_leaves_the_thread_read() {
 }
 
 #[tokio::test]
-async fn marking_a_thread_of_another_board_read_writes_nothing() {
+async fn marking_a_discussion_of_another_board_read_writes_nothing() {
     let store = SqliteStore::open_in_memory().unwrap();
     let node = CommentTarget::Node("n".into());
     start(&store, "b-1", "t-1", node, CommentAuthor::Agent, "x").await;
@@ -331,30 +333,30 @@ async fn marking_a_thread_of_another_board_read_writes_nothing() {
     assert!(unread(&store, "t-1").await);
 }
 
-/// Whether the thread `thread` of `b-1` is resolved, as its listing and its
-/// read both say.
-async fn resolved(store: &SqliteStore, thread: &str) -> bool {
+/// Whether the discussion `discussion` of `b-1` is resolved, as its listing and
+/// its read both say.
+async fn resolved(store: &SqliteStore, discussion: &str) -> bool {
     let listed = store
-        .comment_threads(&BoardId::from("b-1"))
+        .discussions(&BoardId::from("b-1"))
         .await
         .unwrap()
         .into_iter()
-        .find(|listed| listed.id.as_str() == thread)
-        .expect("the thread is listed");
+        .find(|listed| listed.id.as_str() == discussion)
+        .expect("the discussion is listed");
     let read = store
-        .comment_thread(&BoardId::from("b-1"), &CommentThreadId::from(thread))
+        .discussion(&BoardId::from("b-1"), &DiscussionId::from(discussion))
         .await
         .unwrap()
-        .expect("the thread is there");
+        .expect("the discussion is there");
     assert_eq!(listed.resolved, read.resolved);
     listed.resolved
 }
 
-async fn set_resolved(store: &SqliteStore, board: &str, thread: &str, resolved: bool) -> bool {
+async fn set_resolved(store: &SqliteStore, board: &str, discussion: &str, resolved: bool) -> bool {
     store
-        .set_comment_thread_resolved(
+        .set_discussion_resolved(
             &BoardId::from(board),
-            &CommentThreadId::from(thread),
+            &DiscussionId::from(discussion),
             resolved,
         )
         .await
@@ -362,18 +364,21 @@ async fn set_resolved(store: &SqliteStore, board: &str, thread: &str, resolved: 
 }
 
 #[tokio::test]
-async fn a_thread_is_resolved_and_reopened_and_no_longer_awaits_a_reply_while_resolved() {
+async fn a_discussion_is_resolved_and_reopened_and_no_longer_awaits_a_reply_while_resolved() {
     let store = SqliteStore::open_in_memory().unwrap();
     let node = CommentTarget::Node("n".into());
     start(&store, "b-1", "t-1", node, CommentAuthor::Person, "x").await;
-    assert!(!resolved(&store, "t-1").await, "a new thread is unresolved");
+    assert!(
+        !resolved(&store, "t-1").await,
+        "a new discussion is unresolved"
+    );
 
     assert!(set_resolved(&store, "b-1", "t-1", true).await);
     assert!(resolved(&store, "t-1").await);
-    let listed = store.comment_threads(&BoardId::from("b-1")).await.unwrap();
+    let listed = store.discussions(&BoardId::from("b-1")).await.unwrap();
     assert!(
         !listed[0].awaits_reply(),
-        "a resolved thread awaits nothing"
+        "a resolved discussion awaits nothing"
     );
     // Resolving again changes nothing.
     assert!(set_resolved(&store, "b-1", "t-1", true).await);
@@ -381,12 +386,12 @@ async fn a_thread_is_resolved_and_reopened_and_no_longer_awaits_a_reply_while_re
 
     assert!(set_resolved(&store, "b-1", "t-1", false).await);
     assert!(!resolved(&store, "t-1").await);
-    let listed = store.comment_threads(&BoardId::from("b-1")).await.unwrap();
+    let listed = store.discussions(&BoardId::from("b-1")).await.unwrap();
     assert!(listed[0].awaits_reply());
 }
 
 #[tokio::test]
-async fn the_agents_comment_reopens_a_resolved_thread_and_the_persons_does_not() {
+async fn the_agents_comment_reopens_a_resolved_discussion_and_the_persons_does_not() {
     let store = SqliteStore::open_in_memory().unwrap();
     let node = CommentTarget::Node("n".into());
     start(&store, "b-1", "t-1", node, CommentAuthor::Person, "x").await;
@@ -400,7 +405,7 @@ async fn the_agents_comment_reopens_a_resolved_thread_and_the_persons_does_not()
 }
 
 #[tokio::test]
-async fn resolving_a_thread_of_another_board_writes_nothing() {
+async fn resolving_a_discussion_of_another_board_writes_nothing() {
     let store = SqliteStore::open_in_memory().unwrap();
     let node = CommentTarget::Node("n".into());
     start(&store, "b-1", "t-1", node, CommentAuthor::Agent, "x").await;

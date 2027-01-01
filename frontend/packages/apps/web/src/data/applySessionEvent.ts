@@ -68,8 +68,8 @@ import { useNotificationStore } from '../store/notificationStore';
  * A `board_changed` touches the query cache only: the session's board list and
  * the board it names refetch where the board pane shows them. A
  * `board_comments_changed` likewise refetches the comments of the board it
- * names — its thread list and every thread of it held. A `board_deleted`
- * refetches the session's board list alone.
+ * names — its discussion list and every discussion of it held. A
+ * `board_deleted` refetches the session's board list alone.
  *
  * The repository-clone events are the one family naming no session at all: they
  * report a workspace-level job, so they are routed by repository rather than by

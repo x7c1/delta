@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { useReactFlow, useViewportStore, type Viewport } from '@xyflow/react';
 import type { BoardGroup, BoardLane } from '@delta/wire-gen';
 import { CrossIcon, PlusIcon } from '@delta/ui-kit';
-import { AddLaneIcon, ArrowLeftIcon, ArrowRightIcon, PencilIcon, ThreadIcon } from './BoardIcons';
+import { AddLaneIcon, ArrowLeftIcon, ArrowRightIcon, PencilIcon, DiscussionIcon } from './BoardIcons';
 import { buttonColumns, leftClearOf } from './buttonColumns';
 import { GroupMenu, NodeContainerMenu } from './ContainerMenu';
 import type { Container } from './containers';
@@ -142,11 +142,11 @@ function ToolbarButton({
 /** The size of a toolbar's icons: a little smaller than a comment badge. */
 const ICON_SIZE = 20;
 
-/** The thread button: opens the comment drawer on what is selected. */
-function ThreadsButton({ onClick }: { onClick: () => void }) {
+/** The discussion button: opens the comment drawer on what is selected. */
+function DiscussionsButton({ onClick }: { onClick: () => void }) {
   return (
-    <ToolbarButton label="Threads" onClick={onClick}>
-      <ThreadIcon size={ICON_SIZE} />
+    <ToolbarButton label="Discussions" onClick={onClick}>
+      <DiscussionIcon size={ICON_SIZE} />
     </ToolbarButton>
   );
 }
@@ -163,8 +163,8 @@ function RemoveButton({ onClick }: { onClick: () => void }) {
 /**
  * The actions on the selected node, in a toolbar just above it: add a node
  * after it, its note (a pencil), the lane or the group it is in on a board that
- * has any (see `NodeContainerMenu`), its threads (the badge's icon), and remove it. Renaming is by
- * double-click or Enter, so it has no button.
+ * has any (see `NodeContainerMenu`), its discussions (the badge's icon), and
+ * remove it. Renaming is by double-click or Enter, so it has no button.
  */
 export function NodeToolbar({
   rect,
@@ -174,7 +174,7 @@ export function NodeToolbar({
   onAddAfter,
   onNote,
   onMove,
-  onThreads,
+  onDiscussions,
   onRemove,
   away,
 }: {
@@ -190,7 +190,7 @@ export function NodeToolbar({
   onNote: () => void;
   /** Put the node in a lane or a group, or with `null` in neither. */
   onMove: (container: Container | null) => void;
-  onThreads: () => void;
+  onDiscussions: () => void;
   onRemove: () => void;
   /** Whether it stays out of sight, wherever the pointer is. */
   away: boolean;
@@ -210,7 +210,7 @@ export function NodeToolbar({
         current={container}
         onChoose={onMove}
       />
-      <ThreadsButton onClick={onThreads} />
+      <DiscussionsButton onClick={onDiscussions} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
   );
@@ -219,24 +219,24 @@ export function NodeToolbar({
 /**
  * The actions on the selected edge, in a toolbar just above its label (`at`
  * is the label's box), or above the middle of its route when it has none (`at`
- * is then that point, as an empty rectangle): its threads, and remove it.
+ * is then that point, as an empty rectangle): its discussions, and remove it.
  * Labelling is by double-click or Enter, so it has no button.
  */
 export function EdgeToolbar({
   at,
-  onThreads,
+  onDiscussions,
   onRemove,
   away,
 }: {
   at: Rect;
-  onThreads: () => void;
+  onDiscussions: () => void;
   onRemove: () => void;
   /** Whether it stays out of sight, wherever the pointer is. */
   away: boolean;
 }) {
   return (
     <FloatingToolbar rect={at} label="Arrow actions" testId="board-edge-toolbar" away={away}>
-      <ThreadsButton onClick={onThreads} />
+      <DiscussionsButton onClick={onDiscussions} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
   );
@@ -245,8 +245,8 @@ export function EdgeToolbar({
 /**
  * The actions on the selected lane, in a toolbar just above its name: move it
  * one place to the left or the right, the group it is in on a board that has any
- * (see `GroupMenu`), its threads, and remove it. Renaming is by double-click or
- * Enter, so it has no button.
+ * (see `GroupMenu`), its discussions, and remove it. Renaming is by
+ * double-click or Enter, so it has no button.
  */
 export function LaneToolbar({
   rect,
@@ -256,7 +256,7 @@ export function LaneToolbar({
   last,
   onMove,
   onGroup,
-  onThreads,
+  onDiscussions,
   onRemove,
   away,
 }: {
@@ -272,7 +272,7 @@ export function LaneToolbar({
   onMove: (direction: 'left' | 'right') => void;
   /** Put the lane in a group, or with `null` in none. */
   onGroup: (group: string | null) => void;
-  onThreads: () => void;
+  onDiscussions: () => void;
   onRemove: () => void;
   /** Whether it stays out of sight, wherever the pointer is. */
   away: boolean;
@@ -292,7 +292,7 @@ export function LaneToolbar({
         current={lane.group}
         onChoose={onGroup}
       />
-      <ThreadsButton onClick={onThreads} />
+      <DiscussionsButton onClick={onDiscussions} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
   );
@@ -301,7 +301,7 @@ export function LaneToolbar({
 /**
  * The actions on the selected group, in a toolbar just above its name: add a
  * lane in it, the group it is in, when there is another it can be in (see
- * `GroupMenu`), its threads, and remove it. Renaming is by double-click or
+ * `GroupMenu`), its discussions, and remove it. Renaming is by double-click or
  * Enter, so it has no button.
  */
 export function GroupToolbar({
@@ -310,7 +310,7 @@ export function GroupToolbar({
   groups,
   onAddLane,
   onGroup,
-  onThreads,
+  onDiscussions,
   onRemove,
   away,
 }: {
@@ -322,7 +322,7 @@ export function GroupToolbar({
   onAddLane: () => void;
   /** Put the group in another, or with `null` in none. */
   onGroup: (group: string | null) => void;
-  onThreads: () => void;
+  onDiscussions: () => void;
   onRemove: () => void;
   /** Whether it stays out of sight, wherever the pointer is. */
   away: boolean;
@@ -339,7 +339,7 @@ export function GroupToolbar({
         current={group.group}
         onChoose={onGroup}
       />
-      <ThreadsButton onClick={onThreads} />
+      <DiscussionsButton onClick={onDiscussions} />
       <RemoveButton onClick={onRemove} />
     </FloatingToolbar>
   );

@@ -110,7 +110,7 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
     CommandUsage {
         name: "comments",
         args: "<board> [--all]",
-        summary: "list the comment threads on a board's nodes, edges, lanes and groups, those \
+        summary: "list the discussions on a board's nodes, edges, lanes and groups, those \
                   awaiting your reply first (--all: those the user resolved too)",
         values: &[],
         flags: &["--all"],
@@ -126,7 +126,7 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
         name: "comment",
         args: "<board> <node-edge-lane-or-group-id> --body <text> \
                [--node | --edge | --lane | --group]",
-        summary: "start a comment thread on a node, edge, lane or group",
+        summary: "start a discussion on a node, edge, lane or group",
         values: &["--body"],
         flags: &["--node", "--edge", "--lane", "--group"],
         build: |given, usage| {
@@ -152,32 +152,32 @@ pub(crate) const COMMANDS: &[CommandUsage] = &[
         },
     },
     CommandUsage {
-        name: "thread",
-        args: "<board> <thread-id> [--all]",
-        summary: "print a comment thread from your last comment on (--all: from the start)",
+        name: "discussion",
+        args: "<board> <discussion-id> [--all]",
+        summary: "print a discussion from your last comment on (--all: from the start)",
         values: &[],
         flags: &["--all"],
         build: |given, usage| {
-            let [board, thread] = given.exactly(usage)?;
-            Ok(Command::Thread {
+            let [board, discussion] = given.exactly(usage)?;
+            Ok(Command::Discussion {
                 board,
-                thread,
+                discussion,
                 all: given.flags.contains("--all"),
             })
         },
     },
     CommandUsage {
         name: "reply",
-        args: "<board> <thread-id> --body <text>",
-        summary: "reply in a comment thread",
+        args: "<board> <discussion-id> --body <text>",
+        summary: "reply in a discussion",
         values: &["--body"],
         flags: &[],
         build: |given, usage| {
-            let [board, thread] = given.exactly(usage)?;
+            let [board, discussion] = given.exactly(usage)?;
             let body = given.required(usage, "--body")?;
             Ok(Command::Reply {
                 board,
-                thread,
+                discussion,
                 body,
             })
         },

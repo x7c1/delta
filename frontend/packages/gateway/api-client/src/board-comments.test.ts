@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MutationObserver, QueryClient } from '@tanstack/react-query';
 import type {
-  CommentThread,
-  SessionCommentThread,
-  SessionCommentThreadsResponse,
+  Discussion,
+  SessionDiscussion,
+  SessionDiscussionsResponse,
 } from '@delta/wire-gen';
 import { ApiClient } from './http';
 import {
-  markSessionCommentThreadReadOptions,
-  replyToSessionCommentThreadOptions,
-  resolveSessionCommentThreadOptions,
-  startSessionCommentThreadOptions,
+  markSessionDiscussionReadOptions,
+  replyToSessionDiscussionOptions,
+  resolveSessionDiscussionOptions,
+  startSessionDiscussionOptions,
 } from './board-queries';
 import { queryKeys } from './query-keys';
 
-const THREAD: CommentThread = {
+const DISCUSSION: Discussion = {
   id: 't-1',
   target: { kind: 'node', node: { id: 'api', label: 'API' } },
   started_at: '2026-12-20T00:00:00Z',
@@ -23,13 +23,13 @@ const THREAD: CommentThread = {
   comments: [{ author: 'person', written_at: '2026-12-20T00:00:00Z', body: 'Why?' }],
 };
 
-const ANSWER: SessionCommentThread = { ...THREAD, agent_notice: { status: 'sent' } };
+const ANSWER: SessionDiscussion = { ...DISCUSSION, agent_notice: { status: 'sent' } };
 
-const LISTING: SessionCommentThreadsResponse = {
-  threads: [
+const LISTING: SessionDiscussionsResponse = {
+  discussions: [
     {
       id: 't-1',
-      target: THREAD.target,
+      target: DISCUSSION.target,
       comments: 1,
       last_author: 'agent',
       last_written_at: '2026-12-20T00:00:00Z',
@@ -52,14 +52,14 @@ function clientAnswering(response: Response) {
   return { fetchFn, client: new ApiClient({ baseUrl: 'http://localhost', fetchFn }) };
 }
 
-const BASE = 'http://localhost/api/sessions/sess%201/board/threads';
+const BASE = 'http://localhost/api/sessions/sess%201/board/discussions';
 const QUERY = '?path=docs%2Fa%20b.board.json';
 
 describe('ApiClient board comments', () => {
-  it('lists the threads of a session’s board', async () => {
+  it('lists the discussions of a session’s board', async () => {
     const { client, fetchFn } = clientAnswering(jsonResponse(LISTING));
 
-    const result = await client.getSessionCommentThreads('sess 1', 'docs/a b.board.json');
+    const result = await client.getSessionDiscussions('sess 1', 'docs/a b.board.json');
 
     expect(result).toEqual(LISTING);
     expect(fetchFn).toHaveBeenCalledWith(`${BASE}${QUERY}`, {
@@ -67,10 +67,10 @@ describe('ApiClient board comments', () => {
     });
   });
 
-  it('starts a thread with the target and the body', async () => {
+  it('starts a discussion with the target and the body', async () => {
     const { client, fetchFn } = clientAnswering(jsonResponse(ANSWER));
 
-    const result = await client.startSessionCommentThread('sess 1', 'docs/a b.board.json', {
+    const result = await client.startSessionDiscussion('sess 1', 'docs/a b.board.json', {
       target: { kind: 'node', id: 'api' },
       body: 'Why?',
     });
@@ -86,13 +86,13 @@ describe('ApiClient board comments', () => {
     });
   });
 
-  it('reads one thread and replies to it', async () => {
-    const { client, fetchFn } = clientAnswering(jsonResponse(THREAD));
-    await client.getSessionCommentThread('sess 1', 'docs/a b.board.json', 't-1');
+  it('reads one discussion and replies to it', async () => {
+    const { client, fetchFn } = clientAnswering(jsonResponse(DISCUSSION));
+    await client.getSessionDiscussion('sess 1', 'docs/a b.board.json', 't-1');
     expect(fetchFn.mock.calls[0][0]).toBe(`${BASE}/t-1${QUERY}`);
 
     fetchFn.mockResolvedValue(jsonResponse(ANSWER));
-    await client.replyToSessionCommentThread('sess 1', 'docs/a b.board.json', 't-1', {
+    await client.replyToSessionDiscussion('sess 1', 'docs/a b.board.json', 't-1', {
       body: 'Because.',
     });
     const [url, init] = fetchFn.mock.calls[1] as [string, RequestInit];
@@ -101,27 +101,27 @@ describe('ApiClient board comments', () => {
     expect(JSON.parse(init.body as string)).toEqual({ body: 'Because.' });
   });
 
-  it('marks a thread read', async () => {
+  it('marks a discussion read', async () => {
     const { client, fetchFn } = clientAnswering(new Response(null, { status: 204 }));
 
-    await client.markSessionCommentThreadRead('sess 1', 'docs/a b.board.json', 't-1');
+    await client.markSessionDiscussionRead('sess 1', 'docs/a b.board.json', 't-1');
 
     const [url, init] = fetchFn.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(`${BASE}/t-1/read${QUERY}`);
     expect(init.method).toBe('POST');
   });
 
-  it('resolves a thread and reopens it', async () => {
-    const { client, fetchFn } = clientAnswering(jsonResponse({ ...THREAD, resolved: true }));
+  it('resolves a discussion and reopens it', async () => {
+    const { client, fetchFn } = clientAnswering(jsonResponse({ ...DISCUSSION, resolved: true }));
 
-    const resolved = await client.resolveSessionCommentThread(
+    const resolved = await client.resolveSessionDiscussion(
       'sess 1',
       'docs/a b.board.json',
       't-1',
     );
     expect(resolved.resolved).toBe(true);
-    fetchFn.mockResolvedValue(jsonResponse(THREAD));
-    await client.reopenSessionCommentThread('sess 1', 'docs/a b.board.json', 't-1');
+    fetchFn.mockResolvedValue(jsonResponse(DISCUSSION));
+    await client.reopenSessionDiscussion('sess 1', 'docs/a b.board.json', 't-1');
 
     const urls = fetchFn.mock.calls.map(([url, init]) => [url, (init as RequestInit).method]);
     expect(urls).toEqual([
@@ -133,44 +133,44 @@ describe('ApiClient board comments', () => {
 
 describe('writing a session’s board comments', () => {
   const PATH = 'a.board.json';
-  const threadsKey = queryKeys.sessionBoardThreads('sess-1', PATH);
-  const threadKey = queryKeys.sessionBoardThread('sess-1', PATH, 't-1');
+  const discussionsKey = queryKeys.sessionBoardDiscussions('sess-1', PATH);
+  const discussionKey = queryKeys.sessionBoardDiscussion('sess-1', PATH, 't-1');
 
   function seeded() {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(threadsKey, LISTING);
+    queryClient.setQueryData(discussionsKey, LISTING);
     return queryClient;
   }
 
   const isInvalidated = (queryClient: QueryClient, key: readonly unknown[]) =>
     queryClient.getQueryState(key)?.isInvalidated;
 
-  it('holds a started thread and marks the thread list stale', async () => {
+  it('holds a started discussion and marks the discussion list stale', async () => {
     const { client } = clientAnswering(jsonResponse(ANSWER));
     const queryClient = seeded();
     const mutation = new MutationObserver(
       queryClient,
-      startSessionCommentThreadOptions(client, queryClient, 'sess-1'),
+      startSessionDiscussionOptions(client, queryClient, 'sess-1'),
     );
 
     await mutation.mutate({ path: PATH, target: { kind: 'node', id: 'api' }, body: 'Why?' });
 
-    expect(queryClient.getQueryData(threadKey)).toEqual(THREAD);
-    expect(isInvalidated(queryClient, threadsKey)).toBe(true);
+    expect(queryClient.getQueryData(discussionKey)).toEqual(DISCUSSION);
+    expect(isInvalidated(queryClient, discussionsKey)).toBe(true);
   });
 
-  it('holds the replied thread and marks the thread list stale', async () => {
+  it('holds the replied discussion and marks the discussion list stale', async () => {
     const { client } = clientAnswering(jsonResponse(ANSWER));
     const queryClient = seeded();
     const mutation = new MutationObserver(
       queryClient,
-      replyToSessionCommentThreadOptions(client, queryClient, 'sess-1'),
+      replyToSessionDiscussionOptions(client, queryClient, 'sess-1'),
     );
 
-    await mutation.mutate({ path: PATH, threadId: 't-1', body: 'Because.' });
+    await mutation.mutate({ path: PATH, discussionId: 't-1', body: 'Because.' });
 
-    expect(queryClient.getQueryData(threadKey)).toEqual(THREAD);
-    expect(isInvalidated(queryClient, threadsKey)).toBe(true);
+    expect(queryClient.getQueryData(discussionKey)).toEqual(DISCUSSION);
+    expect(isInvalidated(queryClient, discussionsKey)).toBe(true);
   });
 
   it('names the conversation thread a comment was written from, and none when it has none', async () => {
@@ -178,11 +178,11 @@ describe('writing a session’s board comments', () => {
     const queryClient = seeded();
     const start = new MutationObserver(
       queryClient,
-      startSessionCommentThreadOptions(client, queryClient, 'sess-1'),
+      startSessionDiscussionOptions(client, queryClient, 'sess-1'),
     );
     const reply = new MutationObserver(
       queryClient,
-      replyToSessionCommentThreadOptions(client, queryClient, 'sess-1'),
+      replyToSessionDiscussionOptions(client, queryClient, 'sess-1'),
     );
     const sentBodies = () =>
       fetchFn.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
@@ -194,9 +194,9 @@ describe('writing a session’s board comments', () => {
       conversationThreadId: 4,
     });
     fetchFn.mockResolvedValue(jsonResponse(ANSWER));
-    await reply.mutate({ path: PATH, threadId: 't-1', body: 'So?', conversationThreadId: 6 });
+    await reply.mutate({ path: PATH, discussionId: 't-1', body: 'So?', conversationThreadId: 6 });
     fetchFn.mockResolvedValue(jsonResponse(ANSWER));
-    await reply.mutate({ path: PATH, threadId: 't-1', body: 'Main.', conversationThreadId: null });
+    await reply.mutate({ path: PATH, discussionId: 't-1', body: 'Main.', conversationThreadId: null });
 
     expect(sentBodies()).toEqual([
       { target: { kind: 'node', id: 'api' }, body: 'Why?', conversation_thread_id: 4 },
@@ -205,33 +205,33 @@ describe('writing a session’s board comments', () => {
     ]);
   });
 
-  it('marks the thread list stale once a thread is marked read', async () => {
+  it('marks the discussion list stale once a discussion is marked read', async () => {
     const { client } = clientAnswering(new Response(null, { status: 204 }));
     const queryClient = seeded();
     const mutation = new MutationObserver(
       queryClient,
-      markSessionCommentThreadReadOptions(client, queryClient, 'sess-1'),
+      markSessionDiscussionReadOptions(client, queryClient, 'sess-1'),
     );
 
-    await mutation.mutate({ path: PATH, threadId: 't-1' });
+    await mutation.mutate({ path: PATH, discussionId: 't-1' });
 
-    expect(isInvalidated(queryClient, threadsKey)).toBe(true);
+    expect(isInvalidated(queryClient, discussionsKey)).toBe(true);
   });
 
-  it('holds a resolved thread, marks its entry resolved at once and the list stale', async () => {
-    const resolved: CommentThread = { ...THREAD, awaiting_reply: false, resolved: true };
+  it('holds a resolved discussion, marks its entry resolved at once and the list stale', async () => {
+    const resolved: Discussion = { ...DISCUSSION, awaiting_reply: false, resolved: true };
     const { client } = clientAnswering(jsonResponse(resolved));
     const queryClient = seeded();
     const mutation = new MutationObserver(
       queryClient,
-      resolveSessionCommentThreadOptions(client, queryClient, 'sess-1'),
+      resolveSessionDiscussionOptions(client, queryClient, 'sess-1'),
     );
 
-    await mutation.mutate({ path: PATH, threadId: 't-1', resolved: true });
+    await mutation.mutate({ path: PATH, discussionId: 't-1', resolved: true });
 
-    expect(queryClient.getQueryData(threadKey)).toEqual(resolved);
-    const listing = queryClient.getQueryData<SessionCommentThreadsResponse>(threadsKey);
-    expect(listing?.threads[0]).toMatchObject({ id: 't-1', resolved: true });
-    expect(isInvalidated(queryClient, threadsKey)).toBe(true);
+    expect(queryClient.getQueryData(discussionKey)).toEqual(resolved);
+    const listing = queryClient.getQueryData<SessionDiscussionsResponse>(discussionsKey);
+    expect(listing?.discussions[0]).toMatchObject({ id: 't-1', resolved: true });
+    expect(isInvalidated(queryClient, discussionsKey)).toBe(true);
   });
 });

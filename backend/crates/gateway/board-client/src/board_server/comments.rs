@@ -1,56 +1,55 @@
 use delta_wire::board_api::{
-    WireCommentRequest, WireCommentThread, WireCommentThreadsResponse,
-    WireStartCommentThreadRequest,
+    WireCommentRequest, WireDiscussion, WireDiscussionsResponse, WireStartDiscussionRequest,
 };
 use delta_wire::endpoint::{
-    Endpoint, GetCommentThread, ListCommentThreads, ReplyToCommentThread, StartCommentThread,
+    Endpoint, GetDiscussion, ListDiscussions, ReplyToDiscussion, StartDiscussion,
 };
 
 use super::{percent_encode, to_json, with_path, BoardServer};
 use crate::BoardCliError;
 
-/// `template` with its `{thread_id}` segment filled in by `thread`,
+/// `template` with its `{discussion_id}` segment filled in by `discussion`,
 /// percent-encoded.
-fn thread_endpoint(template: &str, thread: &str) -> String {
-    template.replace("{thread_id}", &percent_encode(thread, b"-._~"))
+fn discussion_endpoint(template: &str, discussion: &str) -> String {
+    template.replace("{discussion_id}", &percent_encode(discussion, b"-._~"))
 }
 
 impl BoardServer {
-    /// `GET /board/board/threads?path=`, with `&all=true` when `all`.
-    pub fn threads(
+    /// `GET /board/board/discussions?path=`, with `&all=true` when `all`.
+    pub fn discussions(
         &self,
         path: &str,
         all: bool,
-    ) -> Result<WireCommentThreadsResponse, BoardCliError> {
-        let mut target = with_path(ListCommentThreads::PATH, path);
+    ) -> Result<WireDiscussionsResponse, BoardCliError> {
+        let mut target = with_path(ListDiscussions::PATH, path);
         if all {
             target.push_str("&all=true");
         }
         self.call("GET", &target, None)
     }
 
-    /// `POST /board/board/threads?path=`.
-    pub fn start_thread(
+    /// `POST /board/board/discussions?path=`.
+    pub fn start_discussion(
         &self,
         path: &str,
-        request: &WireStartCommentThreadRequest,
-    ) -> Result<WireCommentThread, BoardCliError> {
+        request: &WireStartDiscussionRequest,
+    ) -> Result<WireDiscussion, BoardCliError> {
         self.call(
             "POST",
-            &with_path(StartCommentThread::PATH, path),
+            &with_path(StartDiscussion::PATH, path),
             Some(to_json(request)),
         )
     }
 
-    /// `GET /board/board/threads/{thread_id}?path=`, with `&all=true` when
-    /// `all`.
-    pub fn thread(
+    /// `GET /board/board/discussions/{discussion_id}?path=`, with `&all=true`
+    /// when `all`.
+    pub fn discussion(
         &self,
         path: &str,
-        thread: &str,
+        discussion: &str,
         all: bool,
-    ) -> Result<WireCommentThread, BoardCliError> {
-        let endpoint = thread_endpoint(GetCommentThread::PATH, thread);
+    ) -> Result<WireDiscussion, BoardCliError> {
+        let endpoint = discussion_endpoint(GetDiscussion::PATH, discussion);
         let mut target = with_path(&endpoint, path);
         if all {
             target.push_str("&all=true");
@@ -58,14 +57,14 @@ impl BoardServer {
         self.call("GET", &target, None)
     }
 
-    /// `POST /board/board/threads/{thread_id}/comments?path=`.
+    /// `POST /board/board/discussions/{discussion_id}/comments?path=`.
     pub fn reply(
         &self,
         path: &str,
-        thread: &str,
+        discussion: &str,
         request: &WireCommentRequest,
-    ) -> Result<WireCommentThread, BoardCliError> {
-        let endpoint = thread_endpoint(ReplyToCommentThread::PATH, thread);
+    ) -> Result<WireDiscussion, BoardCliError> {
+        let endpoint = discussion_endpoint(ReplyToDiscussion::PATH, discussion);
         self.call("POST", &with_path(&endpoint, path), Some(to_json(request)))
     }
 }
@@ -75,10 +74,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_thread_id_fills_its_segment_encoded() {
+    fn the_discussion_id_fills_its_segment_encoded() {
         assert_eq!(
-            thread_endpoint(ReplyToCommentThread::PATH, "t-1a/b"),
-            "/board/board/threads/t-1a%2Fb/comments"
+            discussion_endpoint(ReplyToDiscussion::PATH, "t-1a/b"),
+            "/board/board/discussions/t-1a%2Fb/comments"
         );
     }
 }

@@ -1,9 +1,9 @@
-//! The browser's reads and writes of a board's comment threads
-//! (`/api/sessions/{id}/board/threads…`), what the person has read, and the
+//! The browser's reads and writes of a board's discussions
+//! (`/api/sessions/{id}/board/discussions…`), what the person has read, and the
 //! `board_comments_changed` event every comment and every mark-read sends.
 
 use delta_model::CommentAuthor;
-use delta_usecase::{CommentThreadStore, SessionEvent};
+use delta_usecase::{DiscussionStore, SessionEvent};
 use tokio::sync::broadcast::error::TryRecvError;
 use tokio::sync::broadcast::Receiver;
 
@@ -25,7 +25,7 @@ impl Commented {
         let (status, body) = self
             .browser(
                 "POST",
-                "/api/sessions/sess-a/board/threads?path=a.board.json",
+                "/api/sessions/sess-a/board/discussions?path=a.board.json",
                 Some(serde_json::json!({ "target": { "kind": kind, "id": id }, "body": text })),
             )
             .await;
@@ -33,8 +33,9 @@ impl Commented {
         body
     }
 
-    async fn mark_read(&self, thread: &str) -> (StatusCode, serde_json::Value) {
-        let uri = format!("/api/sessions/sess-a/board/threads/{thread}/read?path=a.board.json");
+    async fn mark_read(&self, discussion: &str) -> (StatusCode, serde_json::Value) {
+        let uri =
+            format!("/api/sessions/sess-a/board/discussions/{discussion}/read?path=a.board.json");
         self.browser("POST", &uri, None).await
     }
 
@@ -42,7 +43,7 @@ impl Commented {
         let (status, body) = self
             .browser(
                 "GET",
-                "/api/sessions/sess-a/board/threads?path=a.board.json",
+                "/api/sessions/sess-a/board/discussions?path=a.board.json",
                 None,
             )
             .await;
@@ -50,15 +51,15 @@ impl Commented {
         body
     }
 
-    /// Whether the browser's listing says the person has `thread` to read.
-    async fn unread(&self, thread: &str) -> bool {
+    /// Whether the browser's listing says the person has `discussion` to read.
+    async fn unread(&self, discussion: &str) -> bool {
         let listing = self.browser_list().await;
-        let entry = listing["threads"]
+        let entry = listing["discussions"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|entry| entry["id"] == thread)
-            .unwrap_or_else(|| panic!("{thread} is listed: {listing}"));
+            .find(|entry| entry["id"] == discussion)
+            .unwrap_or_else(|| panic!("{discussion} is listed: {listing}"));
         entry["unread"].as_bool().unwrap()
     }
 }
@@ -76,16 +77,16 @@ fn comment_events(events: &mut Receiver<SessionEvent>) -> Vec<SessionEvent> {
     }
 }
 
-fn changed(thread: &str) -> SessionEvent {
+fn changed(discussion: &str) -> SessionEvent {
     SessionEvent::BoardCommentsChanged {
         session_id: SessionId::from("sess-a"),
         path: "a.board.json".to_owned(),
-        thread_id: thread.into(),
+        discussion_id: discussion.into(),
     }
 }
 
 #[tokio::test]
-async fn the_person_starts_reads_and_replies_to_a_thread_in_the_browser() {
+async fn the_person_starts_reads_and_replies_to_a_discussion_in_the_browser() {
     let board = Commented::new().await;
     let started = board.person_starts("edge", "e-1", "Sync or async?").await;
     let id = started["id"].as_str().unwrap().to_owned();
@@ -101,7 +102,7 @@ async fn the_person_starts_reads_and_replies_to_a_thread_in_the_browser() {
     let (status, read) = board
         .browser(
             "GET",
-            &format!("/api/sessions/sess-a/board/threads/{id}?path=a.board.json"),
+            &format!("/api/sessions/sess-a/board/discussions/{id}?path=a.board.json"),
             None,
         )
         .await;
@@ -131,7 +132,7 @@ async fn the_person_starts_reads_and_replies_to_a_thread_in_the_browser() {
         .state
         .interactor()
         .store()
-        .comment_thread(&"b-a".into(), &id.as_str().into())
+        .discussion(&"b-a".into(), &id.as_str().into())
         .await
         .unwrap()
         .unwrap();
@@ -142,7 +143,7 @@ async fn the_person_starts_reads_and_replies_to_a_thread_in_the_browser() {
 
     let listing = board.browser_list().await;
     assert_eq!(listed_ids(&listing), vec![id.as_str()]);
-    let entry = &listing["threads"][0];
+    let entry = &listing["discussions"][0];
     assert_eq!(entry["comments"], 3);
     assert_eq!(entry["last_author"], "person");
     assert_eq!(entry["awaiting_reply"], true);
@@ -159,7 +160,7 @@ async fn the_person_starts_reads_and_replies_to_a_thread_in_the_browser() {
 }
 
 #[tokio::test]
-async fn the_agents_comment_is_unread_until_the_person_marks_the_thread_read() {
+async fn the_agents_comment_is_unread_until_the_person_marks_the_discussion_read() {
     let board = Commented::new().await;
     let (_, started) = board.start("node", "api", "Is this the only entry?").await;
     let id = started["id"].as_str().unwrap().to_owned();
@@ -175,7 +176,7 @@ async fn the_agents_comment_is_unread_until_the_person_marks_the_thread_read() {
     board.person_replies(&id, "Yes.").await;
     assert!(
         !board.unread(&id).await,
-        "a comment the person writes leaves the thread read"
+        "a comment the person writes leaves the discussion read"
     );
 }
 
@@ -185,7 +186,7 @@ async fn the_browser_is_refused_as_the_agent_is() {
     let (status, body) = board
         .browser(
             "POST",
-            "/api/sessions/sess-a/board/threads?path=a.board.json",
+            "/api/sessions/sess-a/board/discussions?path=a.board.json",
             Some(serde_json::json!({ "target": { "kind": "node", "id": "nope" }, "body": "x" })),
         )
         .await;
@@ -195,12 +196,12 @@ async fn the_browser_is_refused_as_the_agent_is() {
 
     let (status, body) = board.mark_read("t-missing").await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
-    assert_eq!(body["code"], "thread_not_found");
+    assert_eq!(body["code"], "discussion_not_found");
 
     let (status, body) = board
         .browser(
             "GET",
-            "/api/sessions/sess-x/board/threads?path=a.board.json",
+            "/api/sessions/sess-x/board/discussions?path=a.board.json",
             None,
         )
         .await;
@@ -211,7 +212,7 @@ async fn the_browser_is_refused_as_the_agent_is() {
     let (status, _) = board
         .request(
             "GET",
-            "/api/sessions/sess-a/board/threads?path=a.board.json",
+            "/api/sessions/sess-a/board/discussions?path=a.board.json",
             None,
         )
         .await;
@@ -225,27 +226,29 @@ async fn every_comment_and_mark_read_sends_board_comments_changed() {
     let mut events = board.state.subscribe();
 
     let (_, by_agent) = board.start("node", "api", "agent starts").await;
-    let agent_thread = by_agent["id"].as_str().unwrap().to_owned();
-    assert_eq!(comment_events(&mut events), [changed(&agent_thread)]);
+    let agent_discussion = by_agent["id"].as_str().unwrap().to_owned();
+    assert_eq!(comment_events(&mut events), [changed(&agent_discussion)]);
 
-    board.reply(&agent_thread, "agent replies").await;
-    assert_eq!(comment_events(&mut events), [changed(&agent_thread)]);
+    board.reply(&agent_discussion, "agent replies").await;
+    assert_eq!(comment_events(&mut events), [changed(&agent_discussion)]);
 
     let by_person = board.person_starts("node", "q", "person starts").await;
-    let person_thread = by_person["id"].as_str().unwrap().to_owned();
-    assert_eq!(comment_events(&mut events), [changed(&person_thread)]);
+    let person_discussion = by_person["id"].as_str().unwrap().to_owned();
+    assert_eq!(comment_events(&mut events), [changed(&person_discussion)]);
 
-    board.person_replies(&agent_thread, "person replies").await;
-    assert_eq!(comment_events(&mut events), [changed(&agent_thread)]);
+    board
+        .person_replies(&agent_discussion, "person replies")
+        .await;
+    assert_eq!(comment_events(&mut events), [changed(&agent_discussion)]);
 
-    let (status, _) = board.mark_read(&agent_thread).await;
+    let (status, _) = board.mark_read(&agent_discussion).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    assert_eq!(comment_events(&mut events), [changed(&agent_thread)]);
+    assert_eq!(comment_events(&mut events), [changed(&agent_discussion)]);
 
     // Reads and refusals say nothing.
     board.browser_list().await;
     board.mark_read("t-missing").await;
-    board.reply(&agent_thread, "").await;
+    board.reply(&agent_discussion, "").await;
     assert_eq!(comment_events(&mut events), []);
 }
 
@@ -260,7 +263,7 @@ async fn a_comment_the_agent_cannot_be_told_of_is_kept_and_the_answer_says_why()
     let reason = started["agent_notice"]["reason"].as_str().unwrap();
     assert!(reason.contains("cannot be resumed"), "{reason}");
 
-    let uri = format!("/api/sessions/sess-a/board/threads/{id}/comments?path=a.board.json");
+    let uri = format!("/api/sessions/sess-a/board/discussions/{id}/comments?path=a.board.json");
     let (status, replied) = board
         .browser("POST", &uri, Some(serde_json::json!({ "body": "Still?" })))
         .await;
@@ -271,7 +274,7 @@ async fn a_comment_the_agent_cannot_be_told_of_is_kept_and_the_answer_says_why()
     let (status, read) = board
         .browser(
             "GET",
-            &format!("/api/sessions/sess-a/board/threads/{id}?path=a.board.json"),
+            &format!("/api/sessions/sess-a/board/discussions/{id}?path=a.board.json"),
             None,
         )
         .await;
@@ -300,7 +303,7 @@ fn assert_codex_not_told(answer: &serde_json::Value) {
 }
 
 #[tokio::test]
-async fn a_codex_sessions_agent_is_not_told_of_a_new_thread() {
+async fn a_codex_sessions_agent_is_not_told_of_a_new_discussion() {
     let board = Commented::codex().await;
     let started = board.person_starts("node", "api", "Why here?").await;
     assert_codex_not_told(&started);
@@ -310,7 +313,7 @@ async fn a_codex_sessions_agent_is_not_told_of_a_new_thread() {
         .state
         .interactor()
         .store()
-        .comment_thread(&"b-a".into(), &id.into())
+        .discussion(&"b-a".into(), &id.into())
         .await
         .unwrap()
         .expect("the comment is kept");
@@ -331,7 +334,7 @@ async fn a_codex_sessions_agent_is_not_told_of_a_reply() {
     assert_eq!(status, StatusCode::OK, "{started}");
     let id = started["id"].as_str().unwrap().to_owned();
 
-    let uri = format!("/api/sessions/sess-a/board/threads/{id}/comments?path=a.board.json");
+    let uri = format!("/api/sessions/sess-a/board/discussions/{id}/comments?path=a.board.json");
     let (status, replied) = board
         .browser("POST", &uri, Some(serde_json::json!({ "body": "Yes." })))
         .await;

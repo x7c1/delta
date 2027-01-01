@@ -232,7 +232,7 @@ describe('BoardPane editing lanes', () => {
       expect(node('order')).not.toHaveAttribute('data-selected');
       expect(screen.queryByTestId('board-node-toolbar')).not.toBeInTheDocument();
       const toolbar = screen.getByTestId('board-lane-toolbar');
-      expect(toolbarButtonNames(toolbar)).toEqual(['Move left', 'Move right', 'Threads', 'Remove']);
+      expect(toolbarButtonNames(toolbar)).toEqual(['Move left', 'Move right', 'Discussions', 'Remove']);
       for (const button of within(toolbar).getAllByRole('button')) {
         expect(button).toHaveAttribute('title', button.getAttribute('aria-label'));
       }
@@ -295,7 +295,7 @@ describe('BoardPane editing lanes', () => {
       fireEvent.mouseEnter(header('shop'));
 
       expect(header('shop')).toHaveAttribute('data-selected', 'true');
-      for (const look of ['delta-board-selected', 'delta-board-hovered', 'delta-board-threads-open']) {
+      for (const look of ['delta-board-selected', 'delta-board-hovered', 'delta-board-discussions-open']) {
         expect(shop).not.toHaveClass(look);
       }
     });
@@ -480,7 +480,7 @@ describe('BoardPane editing lanes', () => {
       expect(toolbarButtonNames(screen.getByTestId('board-node-toolbar'))).toEqual([
         'Add after',
         'Note',
-        'Threads',
+        'Discussions',
         'Remove',
       ]);
     });

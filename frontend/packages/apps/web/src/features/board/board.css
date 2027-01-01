@@ -58,14 +58,14 @@
 /* The selected lane's band, marked as a selected group's frame is, and the band
  * of the lane whose name is under the pointer, as lightly. The band the comment
  * drawer is open on keeps its darker mark (below). */
-.delta-board .delta-board-lane.delta-board-selected:not(.delta-board-draft, .delta-board-threads-open),
+.delta-board .delta-board-lane.delta-board-selected:not(.delta-board-draft, .delta-board-discussions-open),
 .delta-board .delta-board-lane.delta-board-hovered {
   outline: 1px solid rgb(var(--delta-color-accent) / 0.6);
   outline-offset: -1px;
 }
 
 /* The band of the lane the comment drawer is open on, marked as a node is. */
-.delta-board .delta-board-lane.delta-board-threads-open {
+.delta-board .delta-board-lane.delta-board-discussions-open {
   outline: 2px solid rgb(var(--delta-color-accent));
   outline-offset: -2px;
 }
@@ -142,7 +142,7 @@
 }
 
 /* The frame of the group the comment drawer is open on, marked as a node is. */
-.delta-board .delta-board-group.delta-board-threads-open {
+.delta-board .delta-board-group.delta-board-discussions-open {
   outline: 2px solid rgb(var(--delta-color-accent));
   outline-offset: -2px;
 }
@@ -390,7 +390,7 @@
   color: rgb(var(--delta-color-accent));
 }
 
-/* The node the comment drawer is open on, so it is plain whose threads the
+/* The node the comment drawer is open on, so it is plain whose discussions the
  * drawer shows (a selected node is marked by its toolbar alone): its own
  * border, in the accent colour and doubled inwards, so it does not read as
  * the change mark (a glow around the border). Drawn as an outline over the
@@ -398,7 +398,7 @@
  * border's colour and shadow, which the change mark fades: opening and closing
  * the drawer take effect at once. A node both marked so and changed shows
  * both. */
-.delta-board .delta-board-node.delta-board-threads-open {
+.delta-board .delta-board-node.delta-board-discussions-open {
   outline: 2px solid rgb(var(--delta-color-accent));
   outline-offset: -2px;
 }
@@ -421,14 +421,14 @@
 
 /* The edge the comment drawer is open on: the line itself drawn heavier in the
  * accent colour, and its label's text in it. */
-.delta-board .delta-board-edge-threads-open {
+.delta-board .delta-board-edge-discussions-open {
   fill: none;
   stroke: rgb(var(--delta-color-accent));
   stroke-width: 3;
   pointer-events: none;
 }
 
-.delta-board .delta-board-arrow-threads-open {
+.delta-board .delta-board-arrow-discussions-open {
   fill: rgb(var(--delta-color-accent));
   stroke: rgb(var(--delta-color-accent));
   stroke-width: 1.25;
@@ -436,7 +436,7 @@
   pointer-events: none;
 }
 
-.delta-board .delta-board-edge-label.delta-board-threads-open .delta-board-edge-label-text {
+.delta-board .delta-board-edge-label.delta-board-discussions-open .delta-board-edge-label-text {
   color: rgb(var(--delta-color-accent));
 }
 
@@ -530,9 +530,9 @@
  * clicks, which open the comment drawer, even where React Flow's label layer takes none, and
  * sits over the edges and labels around it. */
 .delta-board .delta-board-comment-badge {
-  --thread-fill: rgb(var(--delta-color-surface));
-  --thread-edge: rgb(var(--delta-color-border-strong));
-  --thread-lines: rgb(var(--delta-color-fg-muted));
+  --discussion-fill: rgb(var(--delta-color-surface));
+  --discussion-edge: rgb(var(--delta-color-border-strong));
+  --discussion-lines: rgb(var(--delta-color-fg-muted));
   pointer-events: auto;
   cursor: pointer;
   z-index: 5;
@@ -541,17 +541,17 @@
 }
 
 /* The badge has no frame: its icon's bubble, filled, is its shape (see
- * .delta-board-thread-icon). Its colours say the threads' state: unread fills
- * it with the accent, awaiting edges it with the accent, read is muted. */
+ * .delta-board-discussion-icon). Its colours say the discussions' state: unread
+ * fills it with the accent, awaiting edges it with the accent, read is muted. */
 .delta-board .delta-board-comment-badge[data-state='unread'] {
-  --thread-fill: rgb(var(--delta-color-accent));
-  --thread-edge: rgb(var(--delta-color-accent));
-  --thread-lines: rgb(var(--delta-color-accent-fg));
+  --discussion-fill: rgb(var(--delta-color-accent));
+  --discussion-edge: rgb(var(--delta-color-accent));
+  --discussion-lines: rgb(var(--delta-color-accent-fg));
 }
 
 .delta-board .delta-board-comment-badge[data-state='awaiting'] {
-  --thread-edge: rgb(var(--delta-color-accent));
-  --thread-lines: rgb(var(--delta-color-accent));
+  --discussion-edge: rgb(var(--delta-color-accent));
+  --discussion-lines: rgb(var(--delta-color-accent));
 }
 
 .delta-board .delta-board-comment-badge[data-open] {
@@ -564,29 +564,29 @@
   z-index: 5;
 }
 
-/* A thread icon drawn as a filled bubble, in the colours its container sets
- * (--thread-fill, --thread-edge and --thread-lines): the comment badges, and
- * the comment drawer's heading. Not scoped to .delta-board, since the drawer
- * sits outside the drawing. The bubble's outline is
+/* A discussion icon drawn as a filled bubble, in the colours its container sets
+ * (--discussion-fill, --discussion-edge and --discussion-lines): the comment
+ * badges, and the comment drawer's heading. Not scoped to .delta-board, since
+ * the drawer sits outside the drawing. The bubble's outline is
  * thinner than its lines, so the filled bubble does not read as framed. */
-.delta-board-thread-icon {
-  color: var(--thread-lines, currentColor);
+.delta-board-discussion-icon {
+  color: var(--discussion-lines, currentColor);
 }
 
-.delta-board-thread-icon [data-part='bubble'] {
-  fill: var(--thread-fill, none);
-  stroke: var(--thread-edge, currentColor);
+.delta-board-discussion-icon [data-part='bubble'] {
+  fill: var(--discussion-fill, none);
+  stroke: var(--discussion-edge, currentColor);
   stroke-width: 1.25;
 }
 
-/* The thread icon of what the comment drawer is open on, on its badge and in
+/* The discussion icon of what the comment drawer is open on, on its badge and in
  * the drawer's heading: the icon itself in the foreground colour, its lines
  * cut out in the surface's. Not a state colour, so it reads apart from every
- * state; the drawer shows the threads' state while it is open. */
-.delta-board-thread-icon.delta-board-thread-open {
-  --thread-fill: rgb(var(--delta-color-fg));
-  --thread-edge: rgb(var(--delta-color-fg));
-  --thread-lines: rgb(var(--delta-color-surface));
+ * state; the drawer shows the discussions' state while it is open. */
+.delta-board-discussion-icon.delta-board-discussion-open {
+  --discussion-fill: rgb(var(--delta-color-fg));
+  --discussion-edge: rgb(var(--delta-color-fg));
+  --discussion-lines: rgb(var(--delta-color-surface));
 }
 
 /* The selected node's, edge's, lane's or group's toolbar, over the drawing and its controls. */

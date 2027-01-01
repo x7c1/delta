@@ -70,5 +70,5 @@ export {
   mockBoardListVersion,
   mockBoardRevision,
   type MockBoardFile,
-  type MockCommentThread,
+  type MockDiscussion,
 } from './boardFixtures';

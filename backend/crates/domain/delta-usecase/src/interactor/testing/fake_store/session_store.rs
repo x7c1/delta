@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 use delta_attribution::SubagentLaunch;
 use delta_model::{
-    AgentProvider, BoardId, BoardLayout, CommentTarget, CommentThreadId, LaunchOption, Message,
+    AgentProvider, BoardId, BoardLayout, CommentTarget, DiscussionId, LaunchOption, Message,
     MessageUuid, OpDescription, PermissionRequest, PromptTemplate, Send, Session, SessionId,
     SessionStatus, Thread, ThreadId,
 };
@@ -19,7 +19,7 @@ use delta_model::{
 use crate::error::Result;
 use crate::ports::{
     BoardChangeAuthor, BoardChangeStore, BoardChangesRead, BoardLayoutStore, CloneRoot,
-    CloneRootStore, CommentThreadRead, CommentThreadStore, CommentThreadSummary, CreatedBoardStore,
+    CloneRootStore, CreatedBoardStore, DiscussionRead, DiscussionStore, DiscussionSummary,
     LaunchOptionStore, MessageStore, NewComment, NewSession, PermissionStore, PreparingSession,
     PromptTemplateStore, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
     RunningSubagentLaunch, SeenBoardStore, SendStore, SessionHistoryStore, SessionPageRow,
@@ -562,54 +562,54 @@ impl BoardChangeStore for FakeStore {
 }
 
 #[async_trait]
-impl CommentThreadStore for FakeStore {
-    async fn start_comment_thread(
+impl DiscussionStore for FakeStore {
+    async fn start_discussion(
         &self,
         board_id: &BoardId,
-        thread_id: &CommentThreadId,
+        discussion_id: &DiscussionId,
         target: &CommentTarget,
         first: NewComment<'_>,
     ) -> Result<bool> {
-        self.start_comment_thread(board_id, thread_id, target, first)
+        self.start_discussion(board_id, discussion_id, target, first)
             .await
     }
 
     async fn add_comment(
         &self,
         board_id: &BoardId,
-        thread_id: &CommentThreadId,
+        discussion_id: &DiscussionId,
         comment: NewComment<'_>,
     ) -> Result<bool> {
-        self.add_comment(board_id, thread_id, comment).await
+        self.add_comment(board_id, discussion_id, comment).await
     }
 
-    async fn comment_threads(&self, board_id: &BoardId) -> Result<Vec<CommentThreadSummary>> {
-        self.comment_threads(board_id).await
+    async fn discussions(&self, board_id: &BoardId) -> Result<Vec<DiscussionSummary>> {
+        self.discussions(board_id).await
     }
 
-    async fn comment_thread(
+    async fn discussion(
         &self,
         board_id: &BoardId,
-        thread_id: &CommentThreadId,
-    ) -> Result<Option<CommentThreadRead>> {
-        self.comment_thread(board_id, thread_id).await
+        discussion_id: &DiscussionId,
+    ) -> Result<Option<DiscussionRead>> {
+        self.discussion(board_id, discussion_id).await
     }
 
-    async fn mark_comment_thread_read(
+    async fn mark_discussion_read(
         &self,
         board_id: &BoardId,
-        thread_id: &CommentThreadId,
+        discussion_id: &DiscussionId,
     ) -> Result<bool> {
-        self.mark_comment_thread_read(board_id, thread_id).await
+        self.mark_discussion_read(board_id, discussion_id).await
     }
 
-    async fn set_comment_thread_resolved(
+    async fn set_discussion_resolved(
         &self,
         board_id: &BoardId,
-        thread_id: &CommentThreadId,
+        discussion_id: &DiscussionId,
         resolved: bool,
     ) -> Result<bool> {
-        self.set_comment_thread_resolved(board_id, thread_id, resolved)
+        self.set_discussion_resolved(board_id, discussion_id, resolved)
             .await
     }
 }

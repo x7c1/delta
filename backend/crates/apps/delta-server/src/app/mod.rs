@@ -89,32 +89,32 @@ fn api_router(state: AppState) -> Router {
             board_api::delete_session_board,
         )
         .bind(
-            endpoint::ListSessionCommentThreads,
-            board_api::list_session_comment_threads,
+            endpoint::ListSessionDiscussions,
+            board_api::list_session_discussions,
         )
         .bind(
-            endpoint::StartSessionCommentThread,
-            board_api::start_session_comment_thread,
+            endpoint::StartSessionDiscussion,
+            board_api::start_session_discussion,
         )
         .bind(
-            endpoint::GetSessionCommentThread,
-            board_api::get_session_comment_thread,
+            endpoint::GetSessionDiscussion,
+            board_api::get_session_discussion,
         )
         .bind(
-            endpoint::ReplyToSessionCommentThread,
-            board_api::reply_to_session_comment_thread,
+            endpoint::ReplyToSessionDiscussion,
+            board_api::reply_to_session_discussion,
         )
         .bind(
-            endpoint::MarkSessionCommentThreadRead,
-            board_api::mark_session_comment_thread_read,
+            endpoint::MarkSessionDiscussionRead,
+            board_api::mark_session_discussion_read,
         )
         .bind(
-            endpoint::ResolveSessionCommentThread,
-            board_api::resolve_session_comment_thread,
+            endpoint::ResolveSessionDiscussion,
+            board_api::resolve_session_discussion,
         )
         .bind(
-            endpoint::ReopenSessionCommentThread,
-            board_api::reopen_session_comment_thread,
+            endpoint::ReopenSessionDiscussion,
+            board_api::reopen_session_discussion,
         )
         .bind(endpoint::GetBoardLayout, api::get_board_layout)
         .bind(endpoint::SaveBoardLayout, api::save_board_layout)
@@ -182,19 +182,10 @@ fn api_router(state: AppState) -> Router {
         .bind(endpoint::GetBoardChanges, board_api::get_board_changes)
         .bind(endpoint::ApplyBoardOps, board_api::apply_board_ops)
         .bind(endpoint::DeleteBoard, board_api::delete_board)
-        .bind(
-            endpoint::ListCommentThreads,
-            board_api::list_comment_threads,
-        )
-        .bind(
-            endpoint::StartCommentThread,
-            board_api::start_comment_thread,
-        )
-        .bind(endpoint::GetCommentThread, board_api::get_comment_thread)
-        .bind(
-            endpoint::ReplyToCommentThread,
-            board_api::reply_to_comment_thread,
-        )
+        .bind(endpoint::ListDiscussions, board_api::list_discussions)
+        .bind(endpoint::StartDiscussion, board_api::start_discussion)
+        .bind(endpoint::GetDiscussion, board_api::get_discussion)
+        .bind(endpoint::ReplyToDiscussion, board_api::reply_to_discussion)
         // Streams.
         .bind(endpoint::SessionEventStream, ws::ws_handler)
         .bind(endpoint::PtyStream, pty::pty_handler)

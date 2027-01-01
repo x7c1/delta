@@ -61,8 +61,8 @@ export type RouteEdgeData = {
   /** Whether its label is open in an input. */
   editing: boolean;
   /**
-   * Its comment badge, when it has threads or the comment drawer is open on
-   * it (see `NO_THREADS_BADGE`).
+   * Its comment badge, when it has discussions or the comment drawer is open on
+   * it (see `NO_DISCUSSIONS_BADGE`).
    */
   comments: CommentBadge | null;
   /** Whether the comment drawer is open on it. */
@@ -177,16 +177,16 @@ function badgePlace(
  * in an input. The selected edge is marked lightly, in the faded accent
  * colour, beside its toolbar (see board.css). The edge the comment
  * drawer is open on is drawn heavier in the accent colour, as the hovered one
- * is, so it is plain whose threads the drawer shows. While its label is open, an input takes the label's
- * place — the same point, size and type, growing
- * with the text (see `inputPlace`) — or, for an edge with no label, a small input sits at the
- * middle of its route.
+ * is, so it is plain whose discussions the drawer shows. While its label is
+ * open, an input takes the label's place — the same point, size and type,
+ * growing with the text (see `inputPlace`) — or, for an edge with no label, a
+ * small input sits at the middle of its route.
  *
- * An edge with comment threads shows their badge at a corner of its label, or where
+ * An edge with discussions shows their badge at a corner of its label, or where
  * its label would be when it has none (see `CommentBadgeButton`), which opens
  * the comment drawer on it, or closes it when it is open there; while the drawer is open on the edge, the badge is
  * drawn in the foreground colour, and is there even when the edge has no
- * thread yet.
+ * discussion yet.
  *
  * An edge being removed is drawn dashed in the danger colour and takes no
  * pointer.
@@ -202,14 +202,14 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
   const { path, arrow } = routeShape(data.points);
   const box = data.labelBox;
   const selected = data.selected && !data.removing;
-  const threadsOpen = data.commentsOpen && !data.removing;
-  const highlighted = hovered && !data.removing && !threadsOpen;
-  const joined = threadsOpen || highlighted ? null : data.joined;
+  const discussionsOpen = data.commentsOpen && !data.removing;
+  const highlighted = hovered && !data.removing && !discussionsOpen;
+  const joined = discussionsOpen || highlighted ? null : data.joined;
   const badge =
     data.comments === null || data.removing || data.editing
       ? null
       : { of: data.comments, place: badgePlace(data.points, box, zoom) };
-  const lightlyMarked = selected && !threadsOpen && !highlighted && joined === null;
+  const lightlyMarked = selected && !discussionsOpen && !highlighted && joined === null;
   const look = data.removing
     ? ' delta-board-removing'
     : data.changed
@@ -252,7 +252,7 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
           data-changed={data.changed || undefined}
           data-hovered={highlighted || undefined}
           data-selected={selected || undefined}
-          data-threads-open={threadsOpen || undefined}
+          data-discussions-open={discussionsOpen || undefined}
           data-joined={joined ?? undefined}
         />
         {lightlyMarked && (
@@ -267,10 +267,10 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
             <path d={arrow} className={`delta-board-arrow-joined delta-board-joined-${joined}`} />
           </>
         )}
-        {threadsOpen && (
+        {discussionsOpen && (
           <>
-            <path d={path} className="delta-board-edge-threads-open" />
-            <path d={arrow} className="delta-board-arrow-threads-open" />
+            <path d={path} className="delta-board-edge-discussions-open" />
+            <path d={arrow} className="delta-board-arrow-discussions-open" />
           </>
         )}
         {highlighted && (
@@ -315,9 +315,9 @@ export function RouteEdgeView({ id, data }: EdgeProps<RouteFlowEdge>) {
               data-changed={data.changed || undefined}
               data-hovered={highlighted || undefined}
               data-selected={selected || undefined}
-              data-threads-open={threadsOpen || undefined}
+              data-discussions-open={discussionsOpen || undefined}
               aria-hidden={data.removing || undefined}
-              className={`delta-board-edge-label nodrag nopan absolute whitespace-pre rounded-xs text-fg-muted${look}${highlighted ? ' delta-board-hovered' : ''}${lightlyMarked ? ' delta-board-selected' : ''}${joined === null ? '' : ` delta-board-joined-${joined}`}${threadsOpen ? ' delta-board-threads-open' : ''}`}
+              className={`delta-board-edge-label nodrag nopan absolute whitespace-pre rounded-xs text-fg-muted${look}${highlighted ? ' delta-board-hovered' : ''}${lightlyMarked ? ' delta-board-selected' : ''}${joined === null ? '' : ` delta-board-joined-${joined}`}${discussionsOpen ? ' delta-board-discussions-open' : ''}`}
               style={{
                 ...lineStyle(NOTE_FONT),
                 padding: `0 ${EDGE_LABEL_PADDING_X}px`,

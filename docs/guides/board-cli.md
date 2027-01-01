@@ -103,8 +103,8 @@ delta-board show <board> [<node-id>]
 delta-board changes <board> [--all]
 delta-board comments <board> [--all]
 delta-board comment <board> <node-edge-lane-or-group-id> --body <text> [--node | --edge | --lane | --group]
-delta-board thread <board> <thread-id> [--all]
-delta-board reply <board> <thread-id> --body <text>
+delta-board discussion <board> <discussion-id> [--all]
+delta-board reply <board> <discussion-id> --body <text>
 delta-board set-board <board> --title <text>
 delta-board rm-board <board>
 delta-board add-group <board> --label <text> [--id <id>] [--before <group-id>] [--group <group-id>]
@@ -251,9 +251,10 @@ The count stops at `100+`: past the 100 changes that the first
 [`changes`](#changes) on a board prints, the line reads `100+ changes by the
 user since you last looked; run delta-board changes`.
 
-Likewise, when any of the board's [comment threads](#comments-comment-thread-reply)
-await the agent's reply, a line says how many, after the changes line:
-`1 comment thread awaits your reply; run delta-board comments`.
+Likewise, when any of the board's
+[discussions](#comments-comment-discussion-reply) await the agent's reply, a
+line says how many, after the changes line:
+`1 discussion awaits your reply; run delta-board comments`.
 
 ### `changes`
 
@@ -317,9 +318,9 @@ newest`.
 Only changes made through Delta are recorded: a board edited by hand or
 changed by a `git checkout` is not listed, though `show` prints it as it is.
 
-### `comments`, `comment`, `thread`, `reply`
+### `comments`, `comment`, `discussion`, `reply`
 
-The [comment threads](api/boards.md#comment-threads) on the board's nodes,
+The [discussions](api/boards.md#discussions) on the board's nodes,
 edges, lanes and groups: conversations between the user and the agent about
 one of them, kept beside the board.
 
@@ -327,8 +328,8 @@ one of them, kept beside the board.
 $ delta-board comments docs/orders.board.json
 t-9c0d1e2f  node n-1a2b "API"  2 comments, last by person at 2026-12-20T03:00:00Z, awaiting your reply
 t-3e4f5a6b  edge e-7a8b "API" -> "Queue" "enqueues"  1 comment, last by you at 2026-12-20T02:00:00Z
-$ delta-board thread docs/orders.board.json t-9c0d1e2f
-thread t-9c0d1e2f  node n-1a2b "API"
+$ delta-board discussion docs/orders.board.json t-9c0d1e2f
+discussion t-9c0d1e2f  node n-1a2b "API"
 you  2026-12-20T02:00:00Z
     Is this
     the only entry?
@@ -336,46 +337,47 @@ person  2026-12-20T03:00:00Z
     Yes, for now.
 awaiting your reply
 $ delta-board reply docs/orders.board.json t-9c0d1e2f --body "Then I will route the queue through it."
-replied in thread t-9c0d1e2f on node n-1a2b "API"
+replied in discussion t-9c0d1e2f on node n-1a2b "API"
 board: docs/orders.board.json
 comment 3: Then I will route the queue through it.
 $ delta-board comment docs/orders.board.json e-7a8b --body "Sync or async?"
-started thread t-5a6b7c8d on edge e-7a8b "API" -> "Queue" "enqueues"
+started discussion t-5a6b7c8d on edge e-7a8b "API" -> "Queue" "enqueues"
 board: docs/orders.board.json
 comment 1: Sync or async?
 ```
 
-- `comments` lists one thread per line: its id, its target as the board has
+- `comments` lists one discussion per line: its id, its target as the board has
   it now (`node <id> "<label>"`, `lane <id> "<label>"`, `group <id> "<label>"`, or `edge <id> "<from>" -> "<to>"` with
   ` "<label>"` when it has one), how many comments it has and who wrote last
-  (`person` or `you`) and when. Threads awaiting the agent's reply — the
-  user wrote last — come first and end with `, awaiting your reply`. A thread
-  whose target is no longer on the board is not listed, and neither is one the
-  user resolved in the board pane ([Commenting on the
+  (`person` or `you`) and when. Discussions awaiting the agent's reply — the
+  user wrote last — come first and end with `, awaiting your reply`. A
+  discussion whose target is no longer on the board is not listed, and neither
+  is one the user resolved in the board pane ([Commenting on the
   board](boards.md#commenting-on-the-board)); `--all` lists those too, each
-  ending with `, resolved by the user`. A resolved thread awaits no reply.
-  With none it prints `no comment threads on this board`.
-- `thread` prints the thread's id and target, then each comment, oldest
+  ending with `, resolved by the user`. A resolved discussion awaits no reply.
+  With none it prints `no discussions on this board`.
+- `discussion` prints the discussion's id and target, then each comment, oldest
   first: who wrote it and when, then its text indented, line by line; then
   `awaiting your reply` when the user wrote last, or `resolved by the user`
   when the user resolved it. It starts at the last
   comment the agent wrote in this session, which it had read the older ones
-  to write, so a long thread is not read again for each reply. A line such as
-  `6 earlier comments not shown; add --all to read from the start` follows the
-  target when there are older ones; `--all` prints every comment. A thread the
-  agent has not written in, in this session, is printed whole. No reading
-  position is kept: the same command prints the same until someone writes.
-- `comment` starts a thread on a node, edge, lane or group with the first
+  to write, so a long discussion is not read again for each reply. A line such
+  as `6 earlier comments not shown; add --all to read from the start` follows
+  the target when there are older ones; `--all` prints every comment. A
+  discussion the agent has not written in, in this session, is printed whole. No
+  reading position is kept: the same command prints the same until someone
+  writes.
+- `comment` starts a discussion on a node, edge, lane or group with the first
   comment. The command reads the board to tell which of them has the id;
   `--node`, `--edge`, `--lane` or `--group` says which, and is needed when more
   than one has it. An id the board does not have is refused by the server
   (`no node has id …`).
-- `reply` adds a comment to the end of a thread. A reply in a thread the
+- `reply` adds a comment to the end of a discussion. A reply in a discussion the
   user resolved reopens it. Otherwise only the user resolves and reopens a
-  thread, from the board pane ([why](api/boards.md#comment-threads)).
-- Both `comment` and `reply` print the thread, then the board's path from the
-  session's working directory, and the comment's place in the thread, counted
-  from 1, with its start on one line. The
+  discussion, from the board pane ([why](api/boards.md#discussions)).
+- Both `comment` and `reply` print the discussion, then the board's path from
+  the session's working directory, and the comment's place in the discussion,
+  counted from 1, with its start on one line. The
   browser reads these lines to show the comment in the conversation
   ([Commenting on the board](boards.md#commenting-on-the-board)).
 - A `--body` is not blank, at most 4000 characters, and may span lines.
@@ -397,7 +399,7 @@ The same change in a batch for [`apply`](#apply) is
 
 Deletes the board's file
 ([`DELETE /board/board`](api/boards.md#delete-boardboard)). Only that file
-goes: its comment threads and what delta keeps of it by the board's id stay,
+goes: its discussions and what delta keeps of it by the board's id stay,
 and come back if the file is restored (with git, say), until no board with that
 id has been seen for 90 days
 ([What is kept by a board's id](api/boards.md#what-is-kept-by-a-boards-id)).

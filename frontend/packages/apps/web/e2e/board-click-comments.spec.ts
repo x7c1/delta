@@ -102,7 +102,7 @@ test('a click opens the comments beside what is selected, and empty space closes
   // The lowest node is moved clear of the drawer.
   const last = page.getByTestId('board-node').last();
   await last.click();
-  await expect(last).toHaveAttribute('data-threads-open', 'true');
+  await expect(last).toHaveAttribute('data-discussions-open', 'true');
   await expect(async () => {
     const node = (await last.boundingBox())!;
     const top = (await drawer.boundingBox())!.y;
@@ -146,7 +146,7 @@ test('a double-click edits only what was already selected', async ({ page }) => 
   const last = nodes.last();
   const at = (await last.boundingBox())!;
   await page.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 });
-  await expect(last).toHaveAttribute('data-threads-open', 'true');
+  await expect(last).toHaveAttribute('data-discussions-open', 'true');
   // The view has come to rest beside the drawer.
   await page.waitForTimeout(500);
   await expect(page.getByRole('textbox', { name: 'Node name' })).toHaveCount(0);
@@ -176,7 +176,7 @@ test('the toolbar goes once the pointer has left it and what it acts on, and the
     [page.getByTestId('board-edge-label').first(), page.getByTestId('board-edge-toolbar')],
   ] as const) {
     await item.click();
-    await expect(item).toHaveAttribute('data-threads-open', 'true');
+    await expect(item).toHaveAttribute('data-discussions-open', 'true');
     // The view has come to rest beside the drawer.
     await page.waitForTimeout(500);
     await item.hover();
@@ -184,7 +184,7 @@ test('the toolbar goes once the pointer has left it and what it acts on, and the
     await expect(toolbar).toHaveCSS('opacity', '1');
 
     // On the toolbar it stays too, and so it does on the way there.
-    await toolbar.getByRole('button', { name: 'Threads' }).hover();
+    await toolbar.getByRole('button', { name: 'Discussions' }).hover();
     await page.waitForTimeout(1200);
     await expect(toolbar).toHaveCSS('opacity', '1');
 

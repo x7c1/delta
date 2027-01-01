@@ -18,7 +18,7 @@ session's working directory. It is a surface of its own, beside the browser's
 - Six endpoints for boards — list them, create one, read one, apply a batch
   of operations to one, read what a person changed on one since the
   session last looked, and delete one — and four for the
-  [comment threads](#comment-threads) on a board's nodes, edges, lanes and
+  [discussions](#discussions) on a board's nodes, edges, lanes and
   groups.
 - Reading a board, and applying operations to one, answers the file's
   **revision**, a digest of its bytes, so a reader can tell versions of a
@@ -27,14 +27,14 @@ session's working directory. It is a surface of its own, beside the browser's
   made it, so the agent can learn what a person changed
   ([Recorded changes](#recorded-changes)).
 
-The browser reads and changes the same boards, and their comment threads,
+The browser reads and changes the same boards, and their discussions,
 through `/api/*` endpoints that name the session in the path
 ([Browser endpoints](#browser-endpoints)), and hears of every write through
 Delta — the agent's or a person's — as a
 [`board_changed` event](#the-board_changed-event) on `/ws` that says who made
 it, a [`board_deleted` event](#the-board_deleted-event) for a board file
 deleted, or a [`board_comments_changed` event](#the-board_comments_changed-event)
-for a comment, or a thread marked read, resolved or reopened. A change made
+for a comment, or a discussion marked read, resolved or reopened. A change made
 outside Delta is not announced; the pane showing a board
 ([boards.md](../boards.md)) revalidates it by its revision, and keeps the
 layout it drew each board with through two more `/api/*` endpoints
@@ -158,13 +158,13 @@ A failure carries the server's error shape — a readable `error` and a stable
 | `401` | — | No live board token (no body). |
 | `404` | `board_not_found` | No regular file is at the path. |
 | `404` | `session_not_found` | A [browser endpoint](#browser-endpoints) named a session that does not exist. |
-| `404` | `thread_not_found` | The board has no such [comment thread](#comment-threads), or the thread's target is not on the board now. |
+| `404` | `discussion_not_found` | The board has no such [discussion](#discussions), or the discussion's target is not on the board now. |
 | `409` | `board_exists` | A board is created where a file already is. |
-| `409` | `thread_resolved` | A person replied in a [resolved](#comment-threads) thread. Nothing is written. |
+| `409` | `discussion_resolved` | A person replied in a [resolved](#discussions) discussion. Nothing is written. |
 | `422` | `board_unreadable` | The file is not a board this server reads. Never written. |
 | `422` | `board_invalid` | A new board breaks a rule of the model (an empty title). |
 | `422` | `board_ops_refused` | A batch was refused. Nothing is written. |
-| `422` | `comment_refused` | A comment, or a thread to be started, was refused — including a person's comment naming a conversation thread its session does not have. Nothing is written. |
+| `422` | `comment_refused` | A comment, or a discussion to be started, was refused — including a person's comment naming a conversation thread its session does not have. Nothing is written. |
 | `500` | `board_io` | A file or the working directory could not be read or written; logged with the path. |
 | `500` | `board_internal` | Another server fault, such as a failed session lookup; logged. |
 
@@ -186,11 +186,11 @@ sibling), `unknown_group`, `unknown_lane`, `unknown_node`,
 `unknown_edge` and `mint_exhausted`.
 
 The `kind` of a refused comment is `unknown_node`, `unknown_edge`,
-`unknown_lane` or `unknown_group` (a thread started on something the board does
-not have), `empty_body` or
+`unknown_lane` or `unknown_group` (a discussion started on something the board
+does not have), `empty_body` or
 `body_too_long` (over 4000 characters; the `error` states the bound), or
 `conversation_thread_not_found` (a person's comment, through a
-[browser endpoint](#browser-comment-threads), named a
+[browser endpoint](#browser-discussions), named a
 `conversation_thread_id` that is no thread of the session the path names).
 
 ## Endpoints
@@ -282,7 +282,7 @@ file.
   the 100 a first read of the changes answers, so a value of 101 means "more
   than 100". Counting does not mark them read.
   `awaiting_replies` is how many of the board's
-  [comment threads](#comment-threads) await the agent's reply. The browser's
+  [discussions](#discussions) await the agent's reply. The browser's
   read of the board leaves both fields out.
 - **404** — no board at the path.
 - **422** — the file cannot be read as a board (`board_unreadable`).
@@ -386,7 +386,7 @@ Deletes the board file at `?path=<board path>`.
 - **404** — no regular file is at the path.
 
 Only that one file is removed: nothing else in the working directory, and
-nothing Delta keeps by the board's id — its comment threads, the layout the
+nothing Delta keeps by the board's id — its discussions, the layout the
 pane kept, the [recorded changes](#recorded-changes) and each session's read
 position in them. A board with the same id may still live in another worktree
 or branch, and a file restored at a path (with git, say) brings all of them
@@ -457,63 +457,65 @@ author, so the next call answers only what came after.
 - **404** — no board at the path.
 - **422** — the file cannot be read as a board (`board_unreadable`).
 
-## Comment threads
+## Discussions
 
-A comment thread is a conversation between a person and the agent about one
-node, edge, lane or group of a board. Threads are kept in the server's database, not
-in the board file:
+A discussion is a conversation between a person and the agent about one
+node, edge, lane or group of a board. Discussions are kept in the server's
+database, not in the board file:
 
-- A thread belongs to a board by the board's own `id`, like the
+- A discussion belongs to a board by the board's own `id`, like the
   [recorded changes](#recorded-changes), and names its target by kind (`node`,
   `edge`, `lane` or `group`) and id. Its id is minted: `t-` and eight hex digits.
 - Each comment has its author (`agent` or `person`), the session it was
   written from, its body and when it was written. A body is not empty after
   trimming, at most 4000 characters, and may span lines. Comments are kept
   when the session that wrote them is deleted.
-- A thread is not deleted when its target leaves the board: the same
+- A discussion is not deleted when its target leaves the board: the same
   board can differ between worktrees and branches. Every read checks the
-  target against the board as read now: a thread whose target is not on
-  the board is left out of the listing and answered `404` (`thread_not_found`)
-  when read or replied to, and shows again once the board has that id again.
-- A thread **awaits the agent's reply** when it is not resolved and its
+  target against the board as read now: a discussion whose target is not on
+  the board is left out of the listing and answered `404`
+  (`discussion_not_found`) when read or replied to, and shows again once the
+  board has that id again.
+- A discussion **awaits the agent's reply** when it is not resolved and its
   newest comment is a person's.
-- A thread is **resolved** (`resolved`) once the person resolved it, and until
-  they reopen it or the agent replies in it: put away, not deleted. Only the
-  person resolves and reopens a thread, through the
-  [browser's endpoints](#browser-comment-threads); `/board/*` has no route for
+- A discussion is **resolved** (`resolved`) once the person resolved it, and
+  until they reopen it or the agent replies in it: put away, not deleted. Only
+  the person resolves and reopens a discussion, through the
+  [browser's endpoints](#browser-discussions); `/board/*` has no route for
   it, so that an agent cannot hide its answer before the person has read it.
-  The agent's reply in a resolved thread reopens it, so an answer is never left
-  where the person does not look; the person's reply to a resolved thread is
-  refused (`409`, `thread_resolved`). The state is kept on the thread, shared
-  by every session of the board.
-- What the person has read is kept per thread (one person uses a Delta
-  server): a thread is **unread** while it holds a comment by the agent newer
-  than the last time the person marked it read or wrote in it. A comment the
-  person writes counts as read.
+  The agent's reply in a resolved discussion reopens it, so an answer is never
+  left where the person does not look; the person's reply to a resolved
+  discussion is refused (`409`, `discussion_resolved`). The state is kept on the
+  discussion, shared by every session of the board.
+- What the person has read is kept per discussion (one person uses a Delta
+  server): a discussion is **unread** while it holds a comment by the agent
+  newer than the last time the person marked it read or wrote in it. A comment
+  the person writes counts as read.
 
-Through `/board/*` the agent starts threads and replies, always as
+Through `/board/*` the agent starts discussions and replies, always as
 `agent`. The browser does the same as `person`
-([Browser comment threads](#browser-comment-threads)), and marks threads
-read, resolves and reopens them. Every comment written and every thread
+([Browser discussions](#browser-discussions)), and marks discussions
+read, resolves and reopens them. Every comment written and every discussion
 marked read, resolved or reopened is announced as
 [`board_comments_changed`](#the-board_comments_changed-event). A person's
 comment is also told to the agent
 ([Telling the agent](#telling-the-agent)); the agent's never is.
 
-### `GET /board/board/threads`
+### `GET /board/board/discussions`
 
-The threads of the board at `?path=<board path>` whose target the board has
+The discussions of the board at `?path=<board path>` whose target the board has
 now and that are not resolved: those awaiting the agent's reply first, then the
-others, each part with the thread written in most recently first. With
-`&all=true` the resolved threads are listed too, among the others.
+others, each part with the discussion written in most recently first. With
+`&all=true` the resolved discussions are listed too, among the others.
 
-- **200** — each thread with its target as the board names it now (a node's, a lane's
-  or a group's `label`; an edge's ends with their labels, and its own label), how many
-  comments it has, who wrote last and when, and whether it is resolved:
+- **200** — each discussion with its target as the board names it now (a node's,
+  a lane's or a group's `label`; an edge's ends with their labels, and its own
+  label), how many comments it has, who wrote last and when, and whether it is
+  resolved:
 
   ```json
   {
-    "threads": [
+    "discussions": [
       { "id": "t-9c0d1e2f",
         "target": { "kind": "node", "node": { "id": "n-1a2b", "label": "API" } },
         "comments": 2, "last_author": "person",
@@ -544,16 +546,17 @@ others, each part with the thread written in most recently first. With
 
 - **404** / **422** — as [`GET /board/board`](#get-boardboard).
 
-### `POST /board/board/threads`
+### `POST /board/board/discussions`
 
-Starts a thread on a node, edge, lane or group of the board at
+Starts a discussion on a node, edge, lane or group of the board at
 `?path=<board path>` with the agent's first comment:
 
 ```json
 { "target": { "kind": "edge", "id": "e-7a8b" }, "body": "Sync or async?" }
 ```
 
-- **200** — the thread, as [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
+- **200** — the discussion, as
+  [`GET /board/board/discussions/{discussion_id}`](#get-boardboarddiscussionsdiscussion_id)
   answers it.
 - **404** — no board at the path.
 - **422** — `comment_refused` with `kind` `unknown_node`, `unknown_edge`,
@@ -561,9 +564,9 @@ Starts a thread on a node, edge, lane or group of the board at
   or group, or `empty_body` / `body_too_long`; `board_unreadable` when the
   file cannot be read as a board; an unknown field is refused by the framework.
 
-### `GET /board/board/threads/{thread_id}`
+### `GET /board/board/discussions/{discussion_id}`
 
-The thread, its comments oldest first. It starts at the newest comment the
+The discussion, its comments oldest first. It starts at the newest comment the
 agent of this session wrote in it: that agent had read what came before when
 it wrote it. `earlier_comments` says how many older ones were left out, and is
 absent when none were. With `&all=true`, or when this session's agent has
@@ -582,22 +585,22 @@ answers the same.
   ] }
 ```
 
-- **404** — `thread_not_found` when the board at `?path=` has no such thread
-  or its target is not on the board now; `board_not_found` when there is no
-  board at the path.
+- **404** — `discussion_not_found` when the board at `?path=` has no such
+  discussion or its target is not on the board now; `board_not_found` when there
+  is no board at the path.
 - **422** — the file cannot be read as a board (`board_unreadable`).
 
-### `POST /board/board/threads/{thread_id}/comments`
+### `POST /board/board/discussions/{discussion_id}/comments`
 
-Adds the agent's reply to the end of the thread: `{ "body": "…" }`. A
-resolved thread is reopened by it.
+Adds the agent's reply to the end of the discussion: `{ "body": "…" }`. A
+resolved discussion is reopened by it.
 
-- **200** — the thread with the reply and every other comment, as
-  [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
+- **200** — the discussion with the reply and every other comment, as
+  [`GET /board/board/discussions/{discussion_id}`](#get-boardboarddiscussionsdiscussion_id)
   answers it with `all=true`.
-- **404** — as reading the thread.
+- **404** — as reading the discussion.
 - **422** — `comment_refused` with `kind` `empty_body` or `body_too_long`, or
-  `board_unreadable` as reading the thread.
+  `board_unreadable` as reading the discussion.
 
 ## Recorded changes
 
@@ -657,7 +660,7 @@ with none when the caller holds the current version.
 
 ## What is kept by a board's id
 
-The comment threads on a board, the layout the pane kept, the
+The discussions on a board, the layout the pane kept, the
 [recorded changes](#recorded-changes) and each session's read position in them
 are kept in the server's database by the board's own `id`, not by its file.
 Deleting the file removes none of them, since the same board may still exist
@@ -677,21 +680,21 @@ how many board ids it removed. A board id that has data kept but no seen time
 the database is upgraded to record them, or else at the start that finds it,
 so nothing is removed before its id has gone unseen for the whole period. A
 board that comes back after that, on a branch checked out again, say, has lost
-its threads, its kept layout and its recorded changes; the file itself is
+its discussions, its kept layout and its recorded changes; the file itself is
 never touched.
 
 ## Browser endpoints
 
 The browser reads a session's boards — to show one beside the session's
 conversation — and changes and deletes them as a person through four endpoints under
-`/api/`, and holds the comment threads on them through seven more
-([Browser comment threads](#browser-comment-threads)). They take the per-run
+`/api/`, and holds the discussions on them through seven more
+([Browser discussions](#browser-discussions)). They take the per-run
 bearer token like every `/api/*` route (a board token opens none, `401`),
 name the session in the path, and act in that session's working directory
 with exactly the [path rules](#board-paths) and [errors](#errors) above: the
 server runs the same code as for the agent's `/board/*` and differs only in
 how it finds the session, in the `author` of what it writes, and in what the
-comment threads add for the person (`unread`, marking a thread read, and
+discussions add for the person (`unread`, marking a discussion read, and
 resolving and reopening it). A
 session that does not exist is `404` with `code` `session_not_found`, as the
 other `/api/sessions/{id}/…` routes answer. The browser does not create
@@ -741,23 +744,23 @@ kept by the board's id left in place. The delete is announced as
 `board_deleted` with `author` `person`. The pane does not record it in its
 undo history: Ctrl+Z does not bring a deleted board back.
 
-### Browser comment threads
+### Browser discussions
 
-The [comment threads](#comment-threads) of the board at
-`?path=<board path>`, as the agent's `/board/board/threads…` endpoints hold
+The [discussions](#discussions) of the board at
+`?path=<board path>`, as the agent's `/board/board/discussions…` endpoints hold
 them — the same code, the same bodies and the same refusals — but written as
 `person`, recorded with the session the path names. The two that write a
 comment also take the optional `conversation_thread_id` described below, and
-refuse one that is no thread of the session. A request with a thread
-whose target is not on the board is `404` (`thread_not_found`).
+refuse one that is no thread of the session. A request with a discussion
+whose target is not on the board is `404` (`discussion_not_found`).
 
-- `GET /api/sessions/{id}/board/threads` — the listing of
-  [`GET /board/board/threads`](#get-boardboardthreads) with `all=true`, in the
-  same order, resolved threads included, each thread also with `unread`:
-  whether it holds a comment by the agent the person has not read.
+- `GET /api/sessions/{id}/board/discussions` — the listing of
+  [`GET /board/board/discussions`](#get-boardboarddiscussions) with `all=true`,
+  in the same order, resolved discussions included, each discussion also with
+  `unread`: whether it holds a comment by the agent the person has not read.
 
   ```json
-  { "threads": [
+  { "discussions": [
       { "id": "t-3e4f5a6b",
         "target": { "kind": "node", "node": { "id": "n-1a2b", "label": "API" } },
         "comments": 2, "last_author": "agent",
@@ -765,10 +768,10 @@ whose target is not on the board is `404` (`thread_not_found`).
         "resolved": false, "unread": true } ] }
   ```
 
-- `POST /api/sessions/{id}/board/threads` — starts a thread with the
+- `POST /api/sessions/{id}/board/discussions` — starts a discussion with the
   person's first comment, as
-  [`POST /board/board/threads`](#post-boardboardthreads) does, and tells the
-  agent of it. The body may also carry `conversation_thread_id`: the
+  [`POST /board/board/discussions`](#post-boardboarddiscussions) does, and tells
+  the agent of it. The body may also carry `conversation_thread_id`: the
   conversation thread open in the browser when the comment was sent (an id
   from the session's `threads`, as a [send](sends.md#post-apisends) names
   one), which the notice goes to.
@@ -778,31 +781,33 @@ whose target is not on the board is `404` (`thread_not_found`).
     "conversation_thread_id": 4 }
   ```
 
-  **200** answers the thread with `agent_notice` added (see
+  **200** answers the discussion with `agent_notice` added (see
   [Telling the agent](#telling-the-agent)). A `conversation_thread_id` that is
   no thread of the session — no such thread, or one of another session — is
   **422** `comment_refused` with `kind` `conversation_thread_not_found`, and
   nothing is written: it is checked before the comment is kept.
-- `GET /api/sessions/{id}/board/threads/{thread_id}` — the thread with every
-  comment, as
-  [`GET /board/board/threads/{thread_id}`](#get-boardboardthreadsthread_id)
+- `GET /api/sessions/{id}/board/discussions/{discussion_id}` — the discussion
+  with every comment, as
+  [`GET /board/board/discussions/{discussion_id}`](#get-boardboarddiscussionsdiscussion_id)
   answers it with `all=true`.
-- `POST /api/sessions/{id}/board/threads/{thread_id}/comments` — adds the
-  person's reply, as
-  [`POST /board/board/threads/{thread_id}/comments`](#post-boardboardthreadsthread_idcomments)
-  adds the agent's, and tells the agent of it, answering as starting a thread
-  does. Its body is `{ "body": "…" }`, with the same optional
-  `conversation_thread_id`, checked and refused as starting a thread does. A
-  resolved thread takes no reply: **409** `thread_resolved`, nothing written.
-- `POST /api/sessions/{id}/board/threads/{thread_id}/read` — marks the thread
-  read by the person up to its newest comment: **204** with no body, or
-  **404** / **422** as reading the thread.
-- `POST /api/sessions/{id}/board/threads/{thread_id}/resolve` — resolves the
-  thread, and `POST /api/sessions/{id}/board/threads/{thread_id}/reopen`
-  reopens it: **200** answers the thread as reading it
-  does, with `resolved` as it now is; resolving a resolved thread, or reopening
-  an open one, changes nothing. **404** / **422** as reading the thread. The
-  agent's `/board/*` has no such route.
+- `POST /api/sessions/{id}/board/discussions/{discussion_id}/comments` — adds
+  the person's reply, as
+  [`POST /board/board/discussions/{discussion_id}/comments`](#post-boardboarddiscussionsdiscussion_idcomments)
+  adds the agent's, and tells the agent of it, answering as starting a
+  discussion does. Its body is `{ "body": "…" }`, with the same optional
+  `conversation_thread_id`, checked and refused as starting a discussion does. A
+  resolved discussion takes no reply: **409** `discussion_resolved`, nothing
+  written.
+- `POST /api/sessions/{id}/board/discussions/{discussion_id}/read` — marks the
+  discussion read by the person up to its newest comment: **204** with no body,
+  or **404** / **422** as reading the discussion.
+- `POST /api/sessions/{id}/board/discussions/{discussion_id}/resolve` — resolves
+  the discussion, and
+  `POST /api/sessions/{id}/board/discussions/{discussion_id}/reopen` reopens it:
+  **200** answers the discussion as reading it does, with `resolved` as it now
+  is; resolving a resolved discussion, or reopening an open one, changes
+  nothing. **404** / **422** as reading the discussion. The agent's `/board/*`
+  has no such route.
 
 #### Telling the agent
 
@@ -817,13 +822,13 @@ person is working. A request without `conversation_thread_id` sends it to the
 session's main thread.
 
 ```text
-<delta-board-notice>New comments on the board docs/orders.board.json. Read them with `delta-board comments docs/orders.board.json` and reply in their threads, not in this conversation.</delta-board-notice>
+<delta-board-notice>New comments on the board docs/orders.board.json. Read them with `delta-board comments docs/orders.board.json` and reply in their discussions, not in this conversation.</delta-board-notice>
 ```
 
 - The `<delta-board-notice>` tag marks it as Delta's: the browser shows such a
   message as a notice, not as something the person wrote.
 - It names the board by the path the request gave, and does not carry the
-  comment: the agent reads the threads, so the transcript does not pile up
+  comment: the agent reads the discussions, so the transcript does not pile up
   comment bodies.
 - While the agent is in a turn the prompt waits in the queue as any send
   does, and a closed session is resumed to take it.
@@ -841,7 +846,7 @@ session's main thread.
   a `reason` naming the agent: `this session's agent, Codex, cannot read
   board comments`.
 
-The answer to the comment is the thread, as reading it answers it, with
+The answer to the comment is the discussion, as reading it answers it, with
 `agent_notice` saying what became of the prompt:
 
 ```json
@@ -985,23 +990,23 @@ the server sends a `board_deleted` event on the
 
 ## The `board_comments_changed` event
 
-After every comment written through Delta — a thread started or a reply, by
+After every comment written through Delta — a discussion started or a reply, by
 the agent through `/board/*` or by a person through `/api/*` — and every
-thread the person marks read, resolves or reopens, the server sends a `board_comments_changed`
-event on the [`/ws` stream](live-channels.md#boards):
+discussion the person marks read, resolves or reopens, the server sends a
+`board_comments_changed` event on the [`/ws` stream](live-channels.md#boards):
 
 ```json
 { "kind": "board_comments_changed",
   "session_id": "sess-1",
   "path": "docs/orders.board.json",
-  "thread_id": "t-9c0d1e2f" }
+  "discussion_id": "t-9c0d1e2f" }
 ```
 
 - It is sent once the store has taken the write, for the session the request
   acted for, with `path` as the request named it, as
   [`board_changed`](#the-board_changed-event) is.
-- It carries none of the thread: a pane refetches the board's threads and the
-  thread it shows.
+- It carries none of the discussion: a pane refetches the board's discussions
+  and the discussion it shows.
 - A refused request sends nothing, and neither does a read.
-- Threads are kept by the board's id, so another session showing the same
+- Discussions are kept by the board's id, so another session showing the same
   board reads the change, but is not told of it.

@@ -127,9 +127,9 @@
  * ready), and `update_not_installed` the refusal of
  * `POST /api/latest-release/restart` (nothing is installed yet).
  *
- * `comment_refused` and `thread_not_found` answer a comment written on a
+ * `comment_refused` and `discussion_not_found` answer a comment written on a
  * board: the board has no such target, or the body breaks a rule
- * ({@link ApiError.kind} says which), and the thread's target is not on the
+ * ({@link ApiError.kind} says which), and the discussion's target is not on the
  * board now.
  *
  * `github_repository_not_found` means a repository looked up on GitHub by name
@@ -179,7 +179,7 @@ export type ApiErrorCode =
   | 'update_not_ready'
   | 'update_not_installed'
   | 'comment_refused'
-  | 'thread_not_found'
+  | 'discussion_not_found'
   | 'github_repository_not_found'
   | 'agent_settings_not_awaited';
 

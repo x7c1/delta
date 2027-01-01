@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSessionCommentThreadsQuery } from '@delta/api-client';
+import { useSessionDiscussionsQuery } from '@delta/api-client';
 import type { SessionId } from '@delta/model';
-import type { Board, SessionCommentThreadEntry } from '@delta/wire-gen';
+import type { Board, SessionDiscussionEntry } from '@delta/wire-gen';
 import { useApiClient } from '../../data/apiContext';
 import { commentBadges, itemName, type CommentBadge } from './comments';
 import type { BoardItem } from './items';
@@ -20,9 +20,9 @@ export interface CommentReveal {
 
 /** The comments of the board the pane shows, and the drawer open on them. */
 export interface BoardComments {
-  /** The board's threads, in the server's order; empty while none are read. */
-  threads: SessionCommentThreadEntry[];
-  /** The badge of each item with threads, by `itemKey`. */
+  /** The board's discussions, in the server's order; empty while none are read. */
+  discussions: SessionDiscussionEntry[];
+  /** The badge of each item with discussions, by `itemKey`. */
   badges: ReadonlyMap<string, CommentBadge>;
   /** What the drawer is open on, while the board has it; or `null`. */
   shown: BoardItem | null;
@@ -67,10 +67,10 @@ interface DrawerState {
 }
 
 /**
- * The comment threads of the board at `path` in `sessionId`, whose newest
+ * The discussions of the board at `path` in `sessionId`, whose newest
  * version is `board`, with their badges, and what the comment
- * drawer is open on. The threads are read through TanStack Query and refetch
- * on the `board_comments_changed` event naming the board (see
+ * drawer is open on. The discussions are read through TanStack Query and
+ * refetch on the `board_comments_changed` event naming the board (see
  * `applySessionEvent`), so a comment written by the agent or in another pane
  * appears without a reload. The drawer closes by itself when what it is about
  * leaves the board, unless a comment typed about it is not sent (see
@@ -84,7 +84,7 @@ export function useBoardComments(
   board: Board | undefined,
 ): BoardComments {
   const client = useApiClient();
-  const query = useSessionCommentThreadsQuery(client, sessionId, path);
+  const query = useSessionDiscussionsQuery(client, sessionId, path);
   const key = `${sessionId}\u0000${path ?? ''}`;
   const left = (): DrawerState => {
     const kept = path === null ? null : keptView(sessionId, path);
@@ -105,8 +105,8 @@ export function useBoardComments(
     },
     [key, sessionId, path],
   );
-  const threads = useMemo(() => query.data?.threads ?? [], [query.data]);
-  const badges = useMemo(() => commentBadges(threads), [threads]);
+  const discussions = useMemo(() => query.data?.discussions ?? [], [query.data]);
+  const badges = useMemo(() => commentBadges(discussions), [discussions]);
   const open = useCallback(
     (item: BoardItem, { focus }: { focus: boolean } = { focus: true }) =>
       change(item, { item, comment: null, keepZoom: true }, focus ? {} : null),
@@ -143,5 +143,5 @@ export function useBoardComments(
       : null;
   const reveal = shown === null ? null : drawer.reveal;
   const { restored, focus, height } = drawer;
-  return { threads, badges, shown, gone, reveal, restored, focus, open, close, height, resize };
+  return { discussions, badges, shown, gone, reveal, restored, focus, open, close, height, resize };
 }

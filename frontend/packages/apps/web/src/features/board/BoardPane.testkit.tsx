@@ -206,23 +206,23 @@ export function recordBoardOps(server: SetupServer): BoardOp[][] {
   return posted;
 }
 
-/** A comment-thread request the pane made: its method, the route's tail, its body. */
-export interface ThreadRequest {
+/** A discussion request the pane made: its method, the route's tail, its body. */
+export interface DiscussionRequest {
   method: string;
   route: string;
   body: unknown;
 }
 
 /**
- * The posts the pane makes to the board's threads through `server` (a start,
- * a reply, a read), in order, as they are made. Call once, before the server
- * listens; empty the array between tests.
+ * The posts the pane makes to the board's discussions through `server` (a
+ * start, a reply, a read), in order, as they are made. Call once, before the
+ * server listens; empty the array between tests.
  */
-export function recordThreadRequests(server: SetupServer): ThreadRequest[] {
-  const requests: ThreadRequest[] = [];
+export function recordDiscussionRequests(server: SetupServer): DiscussionRequest[] {
+  const requests: DiscussionRequest[] = [];
   server.events.on('request:start', ({ request }) => {
     const { pathname } = new URL(request.url);
-    const at = pathname.indexOf('/board/threads');
+    const at = pathname.indexOf('/board/discussions');
     if (at === -1 || request.method !== 'POST') {
       return;
     }

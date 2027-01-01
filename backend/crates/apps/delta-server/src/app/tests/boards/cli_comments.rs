@@ -1,14 +1,14 @@
-//! The agent's board command lists, starts, reads and replies to the comment
-//! threads of a board, and `show` counts those awaiting its reply.
+//! The agent's board command lists, starts, reads and replies to the
+//! discussions of a board, and `show` counts those awaiting its reply.
 
-use delta_model::{CommentAuthor, CommentBody, CommentTarget, CommentThreadId};
-use delta_usecase::{CommentThreadStore, NewComment};
+use delta_model::{CommentAuthor, CommentBody, CommentTarget, DiscussionId};
+use delta_usecase::{DiscussionStore, NewComment};
 
 use super::cli::Served;
 use super::*;
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_command_holds_comment_threads_on_nodes_and_edges() {
+async fn the_command_holds_discussions_on_nodes_and_edges() {
     let served = Served::start().await;
     board_file_at(served.workdir(), "a.board.json", "b-a", "Plan");
     let workdir = served.workdir().to_owned();
@@ -26,7 +26,7 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
         .run(&workdir, &["comments", "a.board.json"], "")
         .await;
     assert_eq!(code, 0, "{stderr}");
-    assert_eq!(listed, "no comment threads on this board\n");
+    assert_eq!(listed, "no discussions on this board\n");
 
     let (code, started, stderr) = served
         .run(
@@ -42,29 +42,30 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
         )
         .await;
     assert_eq!(code, 0, "{stderr}");
-    let thread = started
-        .strip_prefix("started thread ")
+    let discussion = started
+        .strip_prefix("started discussion ")
         .and_then(|rest| rest.split_whitespace().next())
         .unwrap_or_else(|| panic!("{started}"))
         .to_owned();
     assert_eq!(
         started,
         format!(
-            "started thread {thread} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n\
+            "started discussion {discussion} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n\
              board: a.board.json\n\
              comment 1: Sync or async?\n"
         )
     );
 
     // A person answers, written straight to the store as the browser's
-    // endpoint would; `show` then counts the thread as awaiting the agent's reply.
+    // endpoint would; `show` then counts the discussion as awaiting the agent's
+    // reply.
     let answered = served
         .state
         .interactor()
         .store()
         .add_comment(
             &"b-a".into(),
-            &CommentThreadId::from(thread.as_str()),
+            &DiscussionId::from(discussion.as_str()),
             NewComment {
                 author: CommentAuthor::Person,
                 session_id: &"sess-cli".into(),
@@ -79,7 +80,7 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
     assert!(
         shown.starts_with(
             "board b-a  Plan\n\
-             1 comment thread awaits your reply; run delta-board comments\n"
+             1 discussion awaits your reply; run delta-board comments\n"
         ),
         "{shown}"
     );
@@ -90,7 +91,7 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
     assert_eq!(code, 0, "{stderr}");
     assert!(
         listed.starts_with(&format!(
-            "{thread}  edge e-1 \"API\" -> \"Queue\" \"enqueues\"  2 comments, last by person at "
+            "{discussion}  edge e-1 \"API\" -> \"Queue\" \"enqueues\"  2 comments, last by person at "
         )) && listed.ends_with(", awaiting your reply\n"),
         "{listed}"
     );
@@ -101,7 +102,7 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
             &[
                 "reply",
                 "a.board.json",
-                &thread,
+                &discussion,
                 "--body",
                 "Then a queue it is.",
             ],
@@ -112,7 +113,7 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
     assert_eq!(
         replied,
         format!(
-            "replied in thread {thread} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n\
+            "replied in discussion {discussion} on edge e-1 \"API\" -> \"Queue\" \"enqueues\"\n\
              board: a.board.json\n\
              comment 3: Then a queue it is.\n"
         )
@@ -121,7 +122,7 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
     // From its own last comment on, and the same however often it is read.
     for _ in 0..2 {
         let (code, read, stderr) = served
-            .run(&workdir, &["thread", "a.board.json", &thread], "")
+            .run(&workdir, &["discussion", "a.board.json", &discussion], "")
             .await;
         assert_eq!(code, 0, "{stderr}");
         let lines: Vec<&str> = read.lines().collect();
@@ -134,13 +135,17 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
     }
 
     let (code, read, stderr) = served
-        .run(&workdir, &["thread", "a.board.json", &thread, "--all"], "")
+        .run(
+            &workdir,
+            &["discussion", "a.board.json", &discussion, "--all"],
+            "",
+        )
         .await;
     assert_eq!(code, 0, "{stderr}");
     let lines: Vec<&str> = read.lines().collect();
     assert_eq!(
         lines[0],
-        format!("thread {thread}  edge e-1 \"API\" -> \"Queue\" \"enqueues\"")
+        format!("discussion {discussion}  edge e-1 \"API\" -> \"Queue\" \"enqueues\"")
     );
     assert!(lines[1].starts_with("you  "), "{read}");
     assert_eq!(lines[2..4], ["    Sync or", "    async?"]);
@@ -174,7 +179,7 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
     let (code, _, stderr) = served
         .run(
             &workdir,
-            &["reply", "a.board.json", &thread, "--body", " "],
+            &["reply", "a.board.json", &discussion, "--body", " "],
             "",
         )
         .await;
@@ -182,10 +187,10 @@ async fn the_command_holds_comment_threads_on_nodes_and_edges() {
     assert!(stderr.contains("the comment is empty"), "{stderr}");
 }
 
-/// A thread is new to a session whose agent has not written in it, whatever
+/// A discussion is new to a session whose agent has not written in it, whatever
 /// another session's agent has.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_thread_only_another_sessions_agent_wrote_in_is_read_whole() {
+async fn a_discussion_only_another_sessions_agent_wrote_in_is_read_whole() {
     let served = Served::start().await;
     board_file_at(served.workdir(), "a.board.json", "b-a", "Plan");
     let workdir = served.workdir().to_owned();
@@ -198,12 +203,12 @@ async fn a_thread_only_another_sessions_agent_wrote_in_is_read_whole() {
         .await;
     assert_eq!(code, 0, "{stderr}");
     let store = served.state.interactor().store();
-    let thread = CommentThreadId::from("t-other");
+    let discussion = DiscussionId::from("t-other");
     let other = "sess-other".into();
     let started = store
-        .start_comment_thread(
+        .start_discussion(
             &"b-a".into(),
-            &thread,
+            &discussion,
             &CommentTarget::Node("api".into()),
             NewComment {
                 author: CommentAuthor::Person,
@@ -217,7 +222,7 @@ async fn a_thread_only_another_sessions_agent_wrote_in_is_read_whole() {
     let answered = store
         .add_comment(
             &"b-a".into(),
-            &thread,
+            &discussion,
             NewComment {
                 author: CommentAuthor::Agent,
                 session_id: &other,
@@ -229,7 +234,7 @@ async fn a_thread_only_another_sessions_agent_wrote_in_is_read_whole() {
     assert!(answered);
 
     let (code, read, stderr) = served
-        .run(&workdir, &["thread", "a.board.json", "t-other"], "")
+        .run(&workdir, &["discussion", "a.board.json", "t-other"], "")
         .await;
     assert_eq!(code, 0, "{stderr}");
     assert!(read.contains("    Why?\n"), "{read}");
@@ -237,7 +242,7 @@ async fn a_thread_only_another_sessions_agent_wrote_in_is_read_whole() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_command_starts_a_thread_on_a_lane_and_asks_which_when_ids_are_shared() {
+async fn the_command_starts_a_discussion_on_a_lane_and_asks_which_when_ids_are_shared() {
     let served = Served::start().await;
     board_file_at(served.workdir(), "a.board.json", "b-a", "Plan");
     let workdir = served.workdir().to_owned();
@@ -277,7 +282,7 @@ async fn the_command_starts_a_thread_on_a_lane_and_asks_which_when_ids_are_share
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_command_starts_a_thread_on_a_group_and_asks_which_when_a_node_has_its_id() {
+async fn the_command_starts_a_discussion_on_a_group_and_asks_which_when_a_node_has_its_id() {
     let served = Served::start().await;
     board_file_at(served.workdir(), "a.board.json", "b-a", "Network");
     let workdir = served.workdir().to_owned();
@@ -317,10 +322,10 @@ async fn the_command_starts_a_thread_on_a_group_and_asks_which_when_a_node_has_i
     );
 }
 
-/// `comments` leaves out the threads the person resolved, and `--all` lists
-/// them, marked; `thread` says a thread is resolved.
+/// `comments` leaves out the discussions the person resolved, and `--all` lists
+/// them, marked; `discussion` says a discussion is resolved.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_command_leaves_out_resolved_threads_unless_asked_for_all() {
+async fn the_command_leaves_out_resolved_discussions_unless_asked_for_all() {
     let served = Served::start().await;
     board_file_at(served.workdir(), "a.board.json", "b-a", "Plan");
     let workdir = served.workdir().to_owned();
@@ -334,11 +339,11 @@ async fn the_command_leaves_out_resolved_threads_unless_asked_for_all() {
     assert_eq!(code, 0, "{stderr}");
     let store = served.state.interactor().store();
     let person = "sess-person".into();
-    for thread in ["t-open", "t-done"] {
+    for discussion in ["t-open", "t-done"] {
         let started = store
-            .start_comment_thread(
+            .start_discussion(
                 &"b-a".into(),
-                &CommentThreadId::from(thread),
+                &DiscussionId::from(discussion),
                 &CommentTarget::Node("api".into()),
                 NewComment {
                     author: CommentAuthor::Person,
@@ -352,7 +357,7 @@ async fn the_command_leaves_out_resolved_threads_unless_asked_for_all() {
     }
     // Resolved as the browser's endpoint resolves it.
     assert!(store
-        .set_comment_thread_resolved(&"b-a".into(), &CommentThreadId::from("t-done"), true)
+        .set_discussion_resolved(&"b-a".into(), &DiscussionId::from("t-done"), true)
         .await
         .unwrap());
 
@@ -377,8 +382,29 @@ async fn the_command_leaves_out_resolved_threads_unless_asked_for_all() {
     assert!(!lines[1].contains("awaiting"), "{listed}");
 
     let (code, read, stderr) = served
-        .run(&workdir, &["thread", "a.board.json", "t-done"], "")
+        .run(&workdir, &["discussion", "a.board.json", "t-done"], "")
         .await;
     assert_eq!(code, 0, "{stderr}");
     assert!(read.ends_with("    Why?\nresolved by the user\n"), "{read}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_old_name_of_the_discussion_command_is_refused_with_the_usage() {
+    let served = Served::start().await;
+    board_file_at(served.workdir(), "a.board.json", "b-a", "Plan");
+    let workdir = served.workdir().to_owned();
+
+    let (code, stdout, stderr) = served
+        .run(&workdir, &["thread", "a.board.json", "t-1"], "")
+        .await;
+    assert_ne!(code, 0);
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.starts_with("delta-board: unknown command: thread\nusage: delta-board list\n"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("delta-board discussion <board> <discussion-id> [--all]"),
+        "{stderr}"
+    );
 }

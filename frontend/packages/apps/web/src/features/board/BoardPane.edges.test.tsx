@@ -187,11 +187,11 @@ describe('BoardPane edge editing', () => {
 
       expect(arrow('e1')).toHaveAttribute('data-selected', 'true');
       const toolbar = screen.getByTestId('board-edge-toolbar');
-      expect(toolbarButtonNames(toolbar)).toEqual(['Threads', 'Remove']);
+      expect(toolbarButtonNames(toolbar)).toEqual(['Discussions', 'Remove']);
       expect(within(toolbar).queryByRole('button', { name: 'Label' })).not.toBeInTheDocument();
-      expect(within(toolbar).getByRole('button', { name: 'Threads' })).toHaveAttribute(
+      expect(within(toolbar).getByRole('button', { name: 'Discussions' })).toHaveAttribute(
         'title',
-        'Threads',
+        'Discussions',
       );
       expect(within(toolbar).getByRole('button', { name: 'Remove' })).toHaveClass('text-danger');
       expect(screen.getByTestId('board-view')).toHaveFocus();

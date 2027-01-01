@@ -13,7 +13,18 @@ use crate::migrations::UNDO_HELD_AT_RENAME;
 /// duplicate column, a table that already exists).
 pub(super) fn downgrade_sql(version: u32) -> String {
     let mut sql = String::new();
-    // v23 added when the person resolved each comment thread.
+    // v24 renamed the comment tables' threads to discussions.
+    if version < 24 {
+        sql.push_str(
+            "DROP INDEX ix_board_discussion_board;\n\
+             DROP INDEX ix_board_comment_discussion;\n\
+             ALTER TABLE board_discussion RENAME TO board_thread;\n\
+             ALTER TABLE board_comment RENAME COLUMN discussion_id TO thread_id;\n\
+             CREATE INDEX ix_board_thread_board ON board_thread (board_id);\n\
+             CREATE INDEX ix_board_comment_thread ON board_comment (thread_id, seq);\n",
+        );
+    }
+    // v23 added when the person resolved each discussion.
     if version < 23 {
         sql.push_str("ALTER TABLE board_thread DROP COLUMN resolved_at;\n");
     }
@@ -35,7 +46,7 @@ pub(super) fn downgrade_sql(version: u32) -> String {
     if version < 17 {
         sql.push_str("DROP TABLE created_board;\n");
     }
-    // v16 added what the person has read of each comment thread.
+    // v16 added what the person has read of each discussion.
     if version < 16 {
         sql.push_str("ALTER TABLE board_thread DROP COLUMN person_read_seq;\n");
     }

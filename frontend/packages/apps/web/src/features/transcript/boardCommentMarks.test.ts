@@ -11,12 +11,12 @@ function result(content: ToolResultBlock['content']): ToolResultBlock {
 }
 
 const REPLIED = [
-  'replied in thread t-1 on node api "API"',
+  'replied in discussion t-1 on node api "API"',
   'board: docs/a.board.json',
   'comment 3: Then a queue it is.',
 ].join('\n');
 const STARTED = [
-  'started thread t-2 on edge e-1 "API" -> "Queue" "enqueues"',
+  'started discussion t-2 on edge e-1 "API" -> "Queue" "enqueues"',
   'board: docs/b.board.json',
   'comment 1: Sync or async?',
 ].join('\n');
@@ -29,20 +29,35 @@ describe('boardCommentMarks', () => {
     );
     expect(marks).toEqual([
       {
-        threadId: 't-1',
+        discussionId: 't-1',
         path: 'docs/a.board.json',
         item: { kind: 'node', id: 'api' },
         index: 2,
         excerpt: 'Then a queue it is.',
       },
       {
-        threadId: 't-2',
+        discussionId: 't-2',
         path: 'docs/b.board.json',
         item: { kind: 'edge', id: 'e-1' },
         index: 0,
         excerpt: 'Sync or async?',
       },
     ]);
+  });
+
+  it('reads what the command printed when it called a discussion a thread', () => {
+    const recorded = [
+      'replied in thread t-1 on node api "API"',
+      'board: docs/a.board.json',
+      'comment 3: Then a queue it is.',
+      'started thread t-2 on edge e-1 "API" -> "Queue" "enqueues"',
+      'board: docs/b.board.json',
+      'comment 1: Sync or async?',
+    ].join('\n');
+    const call = use('delta-board reply … && delta-board comment …');
+    const marks = boardCommentMarks(call, result(recorded));
+    expect(marks.map((mark) => mark.discussionId)).toEqual(['t-1', 't-2']);
+    expect(marks).toEqual(boardCommentMarks(call, result(`${REPLIED}\n${STARTED}`)));
   });
 
   it.each(['lane', 'group'])('reads a comment about a %s', (kind) => {
@@ -59,7 +74,7 @@ describe('boardCommentMarks', () => {
     ).toHaveLength(1);
   });
 
-  it('reads a comment whose place in the thread the output does not say', () => {
+  it('reads a comment whose place in the discussion the output does not say', () => {
     const [mark] = boardCommentMarks(
       use('delta-board reply …'),
       result(REPLIED.replace('comment 3:', 'comment:')),
@@ -71,7 +86,7 @@ describe('boardCommentMarks', () => {
     expect(boardCommentMarks(use('cat log.txt'), result(REPLIED))).toEqual([]);
     expect(boardCommentMarks(use('delta-board reply …'), undefined)).toEqual([]);
     expect(
-      boardCommentMarks(use('delta-board reply …'), result('replied in thread t-1 on node api "API"')),
+      boardCommentMarks(use('delta-board reply …'), result('replied in discussion t-1 on node api "API"')),
     ).toEqual([]);
   });
 });

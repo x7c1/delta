@@ -15,7 +15,7 @@ import type { Board } from "./Board";
  * its changes (`GET /board/board/changes`), counted up to one more than
  * `FIRST_READ_BOARD_CHANGES` and no further, since a first read of the
  * changes shows no more than that;
- * `awaiting_replies` how many of the board's comment threads await the
+ * `awaiting_replies` how many of the board's discussions await the
  * agent's reply. The browser's read leaves both out.
  */
 export type BoardResponse = { board: Board, revision: string, unread_changes?: number, awaiting_replies?: number, };
