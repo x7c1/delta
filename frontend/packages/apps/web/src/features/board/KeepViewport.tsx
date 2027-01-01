@@ -3,6 +3,7 @@ import { useReactFlow, useViewportStore } from '@xyflow/react';
 import { FIT_VIEW } from './fitView';
 import type { BoardViewport } from './keptViews';
 import type { Rect } from './layout';
+import { useTrackMove } from './viewMotion';
 
 /**
  * Tells `onChange` where the drawing is panned and zoomed to, from the first
@@ -21,6 +22,7 @@ export function KeepViewport({
   onChange: (viewport: BoardViewport) => void;
 }) {
   const flow = useReactFlow();
+  const trackMove = useTrackMove();
   const [x, y, zoom] = useViewportStore((state) => state.transform);
   const paneWidth = useViewportStore((state) => state.width);
   const paneHeight = useViewportStore((state) => state.height);
@@ -38,11 +40,11 @@ export function KeepViewport({
         bounds.y * zoom + y < paneHeight &&
         (bounds.y + bounds.height) * zoom + y > 0;
       if (!inView) {
-        void flow.fitView(FIT_VIEW);
+        void trackMove(flow.fitView(FIT_VIEW));
         return;
       }
     }
     onChange({ x, y, zoom });
-  }, [sized, x, y, zoom, bounds, paneWidth, paneHeight, flow, onChange]);
+  }, [sized, x, y, zoom, bounds, paneWidth, paneHeight, flow, trackMove, onChange]);
   return null;
 }

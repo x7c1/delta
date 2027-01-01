@@ -2,6 +2,7 @@ import { ControlButton, Controls, useReactFlow, useViewportStore } from '@xyflow
 import { PlusIcon } from '@delta/ui-kit';
 import { FitIcon, MinusIcon } from './BoardIcons';
 import { FIT_VIEW } from './fitView';
+import { useTrackMove } from './viewMotion';
 import { stepZoom } from './zoomSteps';
 
 /** The size of the controls' icons. */
@@ -20,6 +21,7 @@ const ICON_SIZE = 20;
  */
 export function ZoomControls({ minZoom, maxZoom }: { minZoom: number; maxZoom: number }) {
   const flow = useReactFlow();
+  const trackMove = useTrackMove();
   const zoom = useViewportStore((state) => state.transform[2]);
   const percent = Math.round(zoom * 100);
   const buttons = [
@@ -28,7 +30,7 @@ export function ZoomControls({ minZoom, maxZoom }: { minZoom: number; maxZoom: n
       label: 'Zoom In',
       icon: <PlusIcon size={ICON_SIZE} />,
       disabled: zoom >= maxZoom,
-      onClick: () => void flow.zoomTo(Math.min(maxZoom, stepZoom(zoom, 'in'))),
+      onClick: () => void trackMove(flow.zoomTo(Math.min(maxZoom, stepZoom(zoom, 'in')))),
     },
     {
       id: 'zoom-to-100',
@@ -37,21 +39,21 @@ export function ZoomControls({ minZoom, maxZoom }: { minZoom: number; maxZoom: n
       name: `${percent}%, zoom to 100%`,
       icon: <span className="delta-board-zoom-percent">{percent}</span>,
       disabled: false,
-      onClick: () => void flow.zoomTo(1),
+      onClick: () => void trackMove(flow.zoomTo(1)),
     },
     {
       id: 'zoom-out',
       label: 'Zoom Out',
       icon: <MinusIcon size={ICON_SIZE} />,
       disabled: zoom <= minZoom,
-      onClick: () => void flow.zoomTo(Math.max(minZoom, stepZoom(zoom, 'out'))),
+      onClick: () => void trackMove(flow.zoomTo(Math.max(minZoom, stepZoom(zoom, 'out')))),
     },
     {
       id: 'fit-view',
       label: 'Fit View',
       icon: <FitIcon size={ICON_SIZE} />,
       disabled: false,
-      onClick: () => void flow.fitView(FIT_VIEW),
+      onClick: () => void trackMove(flow.fitView(FIT_VIEW)),
     },
   ];
   return (

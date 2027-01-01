@@ -8,6 +8,7 @@ import { GroupMenu, NodeContainerMenu } from './ContainerMenu';
 import type { Container } from './containers';
 import type { Rect, Size } from './layout';
 import { useIdleToolbar } from './useIdleToolbar';
+import { useTrackMove } from './viewMotion';
 
 /** The toolbar's distance from what it acts on, and the least from the pane's edge, px. */
 const TOOLBAR_GAP = 8;
@@ -402,19 +403,20 @@ export function RevealNode({
   keepZoom?: boolean;
 }) {
   const flow = useReactFlow();
+  const trackMove = useTrackMove();
   const marker = useRef<HTMLSpanElement>(null);
   const paneWidth = useViewportStore((state) => state.width);
   const paneHeight = useViewportStore((state) => state.height);
-  const latest = useRef({ flow, rect, extra, keepZoom, paneWidth, paneHeight });
+  const latest = useRef({ flow, trackMove, rect, extra, keepZoom, paneWidth, paneHeight });
   useLayoutEffect(() => {
-    latest.current = { flow, rect, extra, keepZoom, paneWidth, paneHeight };
+    latest.current = { flow, trackMove, rect, extra, keepZoom, paneWidth, paneHeight };
   });
   // Where the last reveal left the view, and when its movement ends.
   const left = useRef<{ view: Viewport; until: number } | null>(null);
   const sized = paneWidth > 0 && paneHeight > 0;
 
   const reveal = useCallback((from: Viewport, mayZoom: boolean) => {
-    const { flow, rect, extra, paneWidth, paneHeight } = latest.current;
+    const { flow, trackMove, rect, extra, paneWidth, paneHeight } = latest.current;
     const { x, y, zoom } = from;
     const width = Math.max(rect.width, extra.width);
     const height = rect.height + extra.height;
@@ -451,7 +453,7 @@ export function RevealNode({
     }
     left.current = { view, until: performance.now() + duration };
     // Straight there: the default zooms out and in again on the way.
-    void flow.setViewport(view, { duration, interpolate: 'linear' });
+    void trackMove(flow.setViewport(view, { duration, interpolate: 'linear' }));
   }, []);
 
   useEffect(() => {
@@ -468,11 +470,20 @@ export function RevealNode({
       return undefined;
     }
     // React Flow learns a new size from a resize observer, which reports
-    // after the next frame's layout: the frame after that one has it.
+    // after the next frame's layout: the frame after that one has it. The
+    // view counts as moving from now, while the reveal waits for it.
+    let waited = () => {};
+    void latest.current.trackMove(new Promise<void>((resolve) => (waited = resolve)));
     let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(first);
+      frame = requestAnimationFrame(() => {
+        first();
+        waited();
+      });
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      waited();
+    };
   }, [target, sized, beside, reveal]);
 
   useEffect(() => {

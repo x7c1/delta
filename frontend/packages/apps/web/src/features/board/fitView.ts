@@ -1,4 +1,5 @@
-import type { FitViewOptions } from '@xyflow/react';
+import { getViewportForBounds, type FitViewOptions, type Viewport } from '@xyflow/react';
+import type { Rect } from './layout';
 
 /**
  * How the whole drawing is brought into view, by the first view and by the fit
@@ -7,4 +8,13 @@ import type { FitViewOptions } from '@xyflow/react';
  * is left to the reader. The margin is a share of the pane on each side; React
  * Flow takes a bare number as pixels.
  */
-export const FIT_VIEW: FitViewOptions = { padding: '5%', maxZoom: 1 };
+export const FIT_VIEW = { padding: '5%', maxZoom: 1 } as const satisfies FitViewOptions;
+
+/**
+ * The view that brings the whole drawing, `bounds`, into a pane of `width` by
+ * `height` as {@link FIT_VIEW} says: the view React Flow's fit gives the
+ * drawing's bounds node.
+ */
+export function fittedView(bounds: Rect, width: number, height: number, minZoom: number): Viewport {
+  return getViewportForBounds(bounds, width, height, minZoom, FIT_VIEW.maxZoom, FIT_VIEW.padding);
+}

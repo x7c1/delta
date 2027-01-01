@@ -27,8 +27,9 @@ function boardPaneTimeout(): number {
 
 /**
  * Wait until the board pane has drawn its board: `BoardView` is `aria-busy`
- * until React Flow reports it ready, and it is rendered only once the board
- * is laid out.
+ * until React Flow reports it ready and the first view (the fit, or the view
+ * kept from an earlier visit) is in place, and it is rendered only once the
+ * board is laid out.
  */
 export async function waitForBoard(page: Page): Promise<void> {
   await expect(page.getByTestId('board-view')).toHaveAttribute('aria-busy', 'false', {
@@ -49,6 +50,16 @@ export async function waitForBoardNotice(notice: Locator, text?: string): Promis
   } else {
     await expect(notice).toContainText(text, { timeout });
   }
+}
+
+/**
+ * Wait until the board view is at rest: `BoardView` shows `data-view-moving`
+ * from when the pane asks for a move of its view (a fit, a zoom step, a
+ * reveal) until the move has ended and been drawn. Wait with it after what
+ * starts such a move, before reading or measuring the view.
+ */
+export async function waitForStillView(page: Page): Promise<void> {
+  await expect(page.getByTestId('board-view')).toHaveAttribute('data-view-moving', 'false');
 }
 
 /** Open the board pane from the header and wait until it has drawn its board. */

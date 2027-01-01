@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { useManualEventControl } from './support/app';
-import { openBoard } from './support/board';
+import { openBoard, waitForStillView } from './support/board';
 
 /**
  * A click on the board selects an item and opens its comments, and a double-click
@@ -148,7 +148,7 @@ test('a double-click edits only what was already selected', async ({ page }) => 
   await page.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 });
   await expect(last).toHaveAttribute('data-discussions-open', 'true');
   // The view has come to rest beside the drawer.
-  await page.waitForTimeout(500);
+  await waitForStillView(page);
   await expect(page.getByRole('textbox', { name: 'Node name' })).toHaveCount(0);
   await expect(nodes).toHaveCount(count);
 
@@ -178,7 +178,7 @@ test('the toolbar goes once the pointer has left it and what it acts on, and the
     await item.click();
     await expect(item).toHaveAttribute('data-discussions-open', 'true');
     // The view has come to rest beside the drawer.
-    await page.waitForTimeout(500);
+    await waitForStillView(page);
     await item.hover();
     await page.waitForTimeout(1200);
     await expect(toolbar).toHaveCSS('opacity', '1');
