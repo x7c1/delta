@@ -1,6 +1,6 @@
 import type { Board, BoardLane } from '@delta/wire-gen';
 import { backEdges } from './backEdges';
-import { labelBoxOf } from './edgeLabels';
+import { labelBoxOf, labelRoomOf } from './edgeLabels';
 import type { Point, Rect, Size } from './geometry';
 import type { Graph, GraphNode, PlacedGraph } from './graph';
 import { GROUP_HEADER, NAME_INSET, placeName } from './groupName';
@@ -46,8 +46,8 @@ const entryId = (edge: string) => `entry:${edge}`;
 
 /**
  * Lay out a board that has groups. `placeAround` lays the nested frames out
- * (see `groupWrap.ts`); it is also given the size of the largest label on the
- * edges it routes, to leave room for.
+ * (see `groupWrap.ts`); it is also given the largest room kept for a label on
+ * the edges it routes (see `labelRoomOf`), to leave room for.
  *
  * The lanes directly in one group, and those in no group, each make a grid (see
  * `layoutUncrossedGrid`), which `placeAround` sees as one node, with a fixed
@@ -116,7 +116,7 @@ export async function layoutWithGroups(
       ].map((node) => ({ ...node, parent: parents.get(node.id) })),
       edges: outer,
     },
-    largest(outer.flatMap(({ id }) => sizes.edgeLabels.get(id) ?? [])),
+    largest(outer.flatMap(({ id }) => labelRoomOf(sizes, id) ?? [])),
   );
   // An edge runs into the frames that hold something, so those do not block it.
   const solid = new Map([...placed.nodes].filter(([id]) => !holding.has(id)));

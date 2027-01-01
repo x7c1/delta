@@ -68,7 +68,7 @@ describe('the labels of a board with lanes', () => {
     expect(lines.map((route) => route.length)).toEqual([2, 2]);
     expect(lines[1][0].x - lines[0][0].x).toBeLessThan(120);
     const [first, second] = [of('a', 'b').label, of('a', 'c').label];
-    expect(second.x - (first.x + first.width)).toBeGreaterThanOrEqual(12);
+    expect(second.x - (first.x + first.width)).toBeGreaterThanOrEqual(21);
   });
 
   it('go on the middle of three edges below the turns of the outer two', async () => {
@@ -130,13 +130,13 @@ describe('the labels of a board with lanes', () => {
     // A label of `BRANCH` goes beside its line, so no gap is made higher for it.
     const { placed } = await labelled(BRANCH);
     expect(Object.fromEntries(placed.nodes)).toEqual({
-      a: { x: 87, y: 48, width: 70, height: 40 },
-      b: { x: 72, y: 136, width: 100, height: 40 },
-      c: { x: 244, y: 136, width: 130, height: 40 },
+      a: { x: 96, y: 48, width: 70, height: 40 },
+      b: { x: 81, y: 136, width: 100, height: 40 },
+      c: { x: 262, y: 136, width: 130, height: 40 },
     });
     expect([...placed.edges.values()]).toEqual([
-      [{ x: 115, y: 88 }, { x: 115, y: 136 }],
-      [{ x: 129, y: 88 }, { x: 129, y: 112 }, { x: 309, y: 112 }, { x: 309, y: 136 }],
+      [{ x: 124, y: 88 }, { x: 124, y: 136 }],
+      [{ x: 138, y: 88 }, { x: 138, y: 112 }, { x: 327, y: 112 }, { x: 327, y: 136 }],
     ]);
 
     const grids = SEEDS.map((seed) => {

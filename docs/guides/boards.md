@@ -115,7 +115,10 @@ the bottom-left corner to zoom or fit the whole board in view. The zoom goes in
 steps of 10%, and of 5% below 50%. The number among the buttons is the zoom in
 per cent; click it to go to 100%. An arrow's
 label sits on the arrow, near the node it leaves and clear of other arrows; Delta
-spreads the nodes to make room for it. Where other arrows or labels leave it no
+spreads the nodes to make room for it. Labels side by side keep room between
+them for the comment badge beside a label, whether it has comments or not, so
+that at 100% or closer the badge never covers the next label and adding a comment moves
+nothing. Where other arrows or labels leave it no
 place there, the label stands right beside its arrow instead, closer to it than
 to any other. An arrow from a node to
 itself is a small loop that comes back in above where it left, with its label

@@ -9,7 +9,8 @@ import {
 } from '@xyflow/react';
 import { CommentBadgeButton } from './CommentBadge';
 import type { CommentBadge } from './comments';
-import { halfway, lineStyle, midpoint, routeShape } from './drawing';
+import { lineStyle, midpoint, routeShape } from './drawing';
+import { edgeBadgePlace, type EdgeBadgeOrigin } from './edgeBadge';
 import { EditActionsContext } from './editActions';
 import { InlineText } from './InlineText';
 import { sideOfLine } from './labelPlaces';
@@ -23,22 +24,6 @@ import { EDGE_LABEL_PADDING_X, NOTE_FONT } from './measure';
 const EDGE_HIT_WIDTH = 18;
 /** The width of the input that opens on an edge with no label, px. */
 const EMPTY_LABEL_INPUT_WIDTH = 48;
-/**
- * How far an edge's comment badge reaches over its label's box, in screen px
- * like the badge itself: just enough to read as the label's.
- */
-const COMMENT_BADGE_OVERLAP = 7;
-/**
- * How far above the top of an edge's label the middle of its comment badge
- * sits, in screen px like the badge itself.
- */
-const COMMENT_BADGE_RISE = 4;
-/**
- * How far an edge's comment badge stands off its line when the edge has no
- * label, in screen px like the badge itself.
- */
-const COMMENT_BADGE_STANDOFF = 4;
-
 /** What an edge's label lies on, when not on the drawing itself: a lane's band, or a group's frame. */
 export type Ground = 'lane' | 'group';
 
@@ -108,54 +93,23 @@ function inputPlace(points: readonly Point[], box: Rect | undefined) {
     : { transform: `translate(-100%, -50%) translate(${box.x + box.width}px, ${y}px)` };
 }
 
-/**
- * Where an edge's comment badge goes: the style that puts it at its label's
- * top right, as a node's is at the node's top right corner, but mostly beside
- * the label rather than over it, since the label has no margin to spare: its
- * left reaches {@link COMMENT_BADGE_OVERLAP} screen px over the label's box at
- * `zoom`, and its middle is {@link COMMENT_BADGE_RISE} screen px above the
- * box's top. Where the edge's line runs just there, beside the label or above
- * it, the badge goes to the label's top left or bottom right instead, off the line. With
- * no label, it stands {@link COMMENT_BADGE_STANDOFF} screen px off the line at
- * the middle of the route, where the label would be, rather than over it: to
- * the right of a vertical segment, centred on that point down it, or above a
- * horizontal one, centred on it across. `origin` is the point of the badge
- * the style places.
- */
+/** The translation that puts each `origin` of the badge on the point given. */
+const BADGE_SHIFTS = {
+  left: 'translate(0, -50%)',
+  right: 'translate(-100%, -50%)',
+  bottom: 'translate(-50%, -100%)',
+} as const;
+
+/** The style that puts an edge's comment badge where `edgeBadgePlace` says, and its origin. */
 function badgePlace(
   points: readonly Point[],
   box: Rect | undefined,
   zoom: number,
-): { style: { transform: string }; origin: 'left' | 'right' | 'bottom' } {
-  if (box === undefined) {
-    const { point, horizontal } = halfway(points);
-    const off = COMMENT_BADGE_STANDOFF / zoom;
-    return horizontal
-      ? {
-          style: { transform: `translate(-50%, -100%) translate(${point.x}px, ${point.y - off}px)` },
-          origin: 'bottom',
-        }
-      : {
-          style: { transform: `translate(0, -50%) translate(${point.x + off}px, ${point.y}px)` },
-          origin: 'left',
-        };
-  }
-  const line = sideOfLine(box, points);
-  const y =
-    line === 'above'
-      ? box.y + box.height + COMMENT_BADGE_RISE / zoom
-      : box.y - COMMENT_BADGE_RISE / zoom;
-  if (line === 'right') {
-    const x = box.x + COMMENT_BADGE_OVERLAP / zoom;
-    return {
-      style: { transform: `translate(-100%, -50%) translate(${x}px, ${y}px)` },
-      origin: 'right',
-    };
-  }
-  const x = box.x + box.width - COMMENT_BADGE_OVERLAP / zoom;
+): { style: { transform: string }; origin: EdgeBadgeOrigin } {
+  const { point, origin } = edgeBadgePlace(points, box, zoom);
   return {
-    style: { transform: `translate(0, -50%) translate(${x}px, ${y}px)` },
-    origin: 'left',
+    style: { transform: `${BADGE_SHIFTS[origin]} translate(${point.x}px, ${point.y}px)` },
+    origin,
   };
 }
 

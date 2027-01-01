@@ -3,10 +3,10 @@ import type { Rect, Size } from './geometry';
 import type { BoardSizes } from './laneCells';
 import type { LaneGrid } from './laneGrid';
 import {
-  LABEL_APART,
   LABEL_CLEARANCE,
   LABEL_GAP,
   LABEL_LEAD,
+  LABEL_SIDE_BY_SIDE,
   LABEL_STEP,
   type LabelPlace,
 } from './labelPlaces';
@@ -131,7 +131,7 @@ function stretchesFor(
           .map(({ y, height }) => ({ top: y, bottom: y + height, clear }));
       const ends = [top, bottom].map((y) => ({ top: y, bottom: y, clear: LABEL_LEAD }));
       const lines = [...ends, ...inTheWay(across, LABEL_CLEARANCE, LABEL_CLEARANCE)];
-      const labels = inTheWay(boxes, LABEL_APART, LABEL_GAP);
+      const labels = inTheWay(boxes, LABEL_SIDE_BY_SIDE, LABEL_GAP);
       return [
         ...stretchesBetween(lines, size, gaps),
         ...(labels.length === 0 ? [] : stretchesBetween([...lines, ...labels], size, gaps)),

@@ -1,3 +1,4 @@
+import { COMMENT_BADGE_ABOVE, COMMENT_BADGE_REACH } from './badgeSize';
 import type { Point, Rect, Size } from './geometry';
 import { pieceLength, segmentsOf, unshared, type Piece } from './pieces';
 
@@ -17,12 +18,20 @@ export const LABEL_LEAD = 12;
 /** The least space between two labels' boxes one above the other, and between a label and a node, px. */
 export const LABEL_GAP = 2;
 /**
- * The least space between two labels side by side, px: any less, and they read
- * as one text. A label beside its line is also at least this far from the lines
- * of other edges and from other labels: clearly farther than from its own line
- * ({@link LABEL_CLEARANCE}), so that it is plain which edge it is of.
+ * The least space between a label beside its line and the lines of other
+ * edges, px: clearly farther than from its own line ({@link LABEL_CLEARANCE}),
+ * so that it is plain which edge it is of. Two labels one above the other, one
+ * of them beside its line, are kept as far apart.
  */
 export const LABEL_APART = 12;
+/**
+ * The least space between two labels side by side, px: room for the comment
+ * badge that reaches out past the side of a label ({@link COMMENT_BADGE_REACH}),
+ * and {@link LABEL_CLEARANCE} more, so that the badge never covers the label
+ * beside its own at 100 % zoom. {@link LABEL_APART} alone would keep the two
+ * from reading as one text.
+ */
+export const LABEL_SIDE_BY_SIDE = COMMENT_BADGE_REACH + LABEL_CLEARANCE;
 /** How far apart the places tried for a label along a piece lie, px. */
 export const LABEL_STEP = 4;
 /** The rounding of a place's arithmetic, which must not make it too near something, px. */
@@ -103,7 +112,8 @@ export function placesOnLine(
  * as in {@link placesOnLine}: left or right of a part that runs down, above or
  * below one that runs across. Only those where it stays plain which edge the
  * label is of: it covers nothing, its own line included, and every other edge
- * is {@link LABEL_APART} or more from it. (Labels are kept as far: see
+ * is {@link LABEL_APART} or more from it. (Other labels are kept as far above
+ * and below it, and {@link LABEL_SIDE_BY_SIDE} to either side: see
  * {@link areTooClose}.)
  */
 export function placesBesideLine(surroundings: LabelSurroundings): LabelPlace[] {
@@ -118,9 +128,23 @@ export function placesBesideLine(surroundings: LabelSurroundings): LabelPlace[] 
   return bestFirst(candidates, surroundings.grounds).map((box) => ({ box, isBeside: true }));
 }
 
-/** Whether two labels are too close to each other to be told apart, or to tell which edge each is of. */
+/**
+ * Whether two labels are too close to each other to be told apart, to tell
+ * which edge each is of, or for the comment badge of one to keep off the other.
+ * One above the other, they are kept {@link LABEL_GAP} apart, or
+ * {@link LABEL_APART} when either is beside its line. Side by side, they are
+ * kept {@link LABEL_SIDE_BY_SIDE} apart: also when one is a little above the
+ * other, as long as the badge, which reaches {@link COMMENT_BADGE_ABOVE} above
+ * its label's top, would reach the other's height. That asks for no more
+ * height between labels one above the other.
+ */
 export function areTooClose(a: LabelPlace, b: LabelPlace): boolean {
-  return isNear(a.box, b.box, LABEL_APART, a.isBeside || b.isBeside ? LABEL_APART : LABEL_GAP);
+  const down = a.isBeside || b.isBeside ? LABEL_APART : LABEL_GAP;
+  const isAbove =
+    a.box.x + ROUNDING < b.box.x + b.box.width && b.box.x + ROUNDING < a.box.x + a.box.width;
+  return isAbove
+    ? isNear(a.box, b.box, 0, down)
+    : isNear(a.box, b.box, LABEL_SIDE_BY_SIDE, Math.max(down, COMMENT_BADGE_ABOVE));
 }
 
 /**
@@ -257,7 +281,7 @@ function placesAlong(
 /**
  * `box`, centred on `piece`, moved off it to either side: to the right before
  * the left, and above before below, which leaves the top right of the label, where
- * its edge's comment badge goes, off the line (see `BoardEdgeView.tsx`). None for
+ * its edge's comment badge goes, off the line (see `edgeBadge.ts`). None for
  * a slanted piece, which has no such sides.
  */
 function toEitherSide(box: Rect, { from, to }: Piece): Rect[] {
