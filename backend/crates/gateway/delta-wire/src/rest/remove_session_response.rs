@@ -7,11 +7,12 @@ use ts_rs::TS;
 use super::{WireDiskItemKind, WireKeptItem, WireRemovedItem};
 
 /// Response for `DELETE /api/sessions/{id}`: what removing the session did to
-/// the worktree, branch and trust entries Delta created for it and to Delta's
-/// own clone it worked from.
+/// the worktree, branch and trust entries Delta created for it. The
+/// repository it worked from, Delta's own clone included, is never touched,
+/// so neither list names a clone.
 ///
-/// Both lists are empty for a session that ran in the user's own directory
-/// and worked from no clone of Delta's.
+/// Both lists are empty for a session that ran in the user's own directory or
+/// in a clone itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(rename = "RemoveSessionResponse")]
 pub struct WireRemoveSessionResponse {
@@ -56,8 +57,8 @@ mod tests {
                 DiskItem::Branch("delta-a".into()),
             ],
             kept: vec![KeptItem {
-                item: DiskItem::Clone("/h/repos/x7c1/delta".into()),
-                reason: KeepReason::Stash,
+                item: DiskItem::TrustEntry("/w/a".into()),
+                reason: KeepReason::Failed("config unreadable".into()),
             }],
         };
 
@@ -76,10 +77,10 @@ mod tests {
                 ],
                 "kept": [{
                     "session_id": "a",
-                    "kind": "clone",
-                    "target": "/h/repos/x7c1/delta",
-                    "reason": "stash",
-                    "detail": null,
+                    "kind": "trust_entry",
+                    "target": "/w/a",
+                    "reason": "failed",
+                    "detail": "config unreadable",
                 }],
             })
         );

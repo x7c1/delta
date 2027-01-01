@@ -23,8 +23,8 @@ fn make_clone(home: &std::path::Path, owner: &str, repo: &str) -> String {
 /// Once every session is gone, erasing everything removes each clone under
 /// Delta's home that holds no work, with its trust entry and the owner
 /// directory it empties, and reports the clones that hold work as kept with
-/// their reasons. A clone a removed session took with it is not considered
-/// twice, and the home that still holds a kept clone stays.
+/// their reasons — a clone a removed session worked from included, since the
+/// session's removal left it. The home that still holds a kept clone stays.
 #[tokio::test]
 async fn erase_everything_removes_clean_delta_clones_and_keeps_the_rest() {
     let home = tempfile::tempdir().unwrap();
@@ -58,13 +58,11 @@ async fn erase_everything_removes_clean_delta_clones_and_keeps_the_rest() {
 
     let report = ix.erase_everything(now(), Some(&home_path)).await.unwrap();
 
-    let removed_clones: Vec<_> = report.removed_clones().collect();
-    assert_eq!(removed_clones.len(), 2, "{:?}", report.removed);
-    assert_eq!(
-        removed_clones[0], used,
-        "the session's step removed it first"
-    );
-    assert_eq!(removed_clones[1], clean);
+    let mut removed_clones: Vec<_> = report.removed_clones().collect();
+    removed_clones.sort();
+    let mut expected_removed = vec![used.as_str(), clean.as_str()];
+    expected_removed.sort();
+    assert_eq!(removed_clones, expected_removed, "{:?}", report.removed);
     assert!(report
         .removed
         .contains(&DiskItem::TrustEntry(clean.clone())));

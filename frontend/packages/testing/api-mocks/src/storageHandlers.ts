@@ -4,14 +4,20 @@ import type {
   PruneSessionsRequest,
   PruneSessionsResponse,
   PruneStatus,
+  RemoveDeltaCloneRequest,
+  RemoveDeltaCloneResponse,
   RemoveWorktreeRequest,
   DeleteSnapshotRequest,
   EraseResponse,
+  StorageDeltaCloneSizesResponse,
   StorageDeltaClonesResponse,
   StorageWorktreesResponse,
 } from '@delta/wire-gen';
 import { MOCK_DELTA_HOME, mockStorage } from './storageFixtures';
 import type { HandlerContext } from './handlerContext';
+
+/** The size the mock reports for each of Delta's clones: 12.5 MiB. */
+const MOCK_CLONE_BYTES = 13_107_200;
 
 /** Both prune statuses: what a prune request that names none means. */
 const PRUNE_STATUSES: PruneStatus[] = ['ended', 'failed'];
@@ -30,6 +36,18 @@ export function storageHandlers({
   pruneMatches,
   emitServerEvent,
 }: HandlerContext): RequestHandler[] {
+  /** Where the mock's clone `owner/repo` lives under Delta's home. */
+  const clonePath = (key: string) => `${MOCK_DELTA_HOME}/repos/${key}`;
+  /** Whether a listed session works in the clone `key`, or waits for it. */
+  const cloneInUse = (key: string) =>
+    store.sessions.some(
+      (entry) =>
+        entry.session.cwd === clonePath(key) ||
+        entry.session.repo_root === clonePath(key) ||
+        (entry.awaitedRepository !== undefined &&
+          `${entry.awaitedRepository.owner}/${entry.awaitedRepository.name}`.toLowerCase() ===
+            key),
+    );
   return [
     http.get('*/api/storage', () =>
       HttpResponse.json({ ...mockStorage, snapshots: store.snapshots }),
@@ -42,17 +60,56 @@ export function storageHandlers({
       const body: StorageWorktreesResponse = { worktrees: store.storageWorktrees };
       return HttpResponse.json(body);
     }),
-    // Delta's clones under its home, as the erase would settle them. The
-    // mock's clones hold no work, so erasing would remove every one.
+    // Delta's clones under its home. The mock's clones hold no work, so each
+    // can be removed unless a listed session uses it (works in it, or waits
+    // for it), and erasing would remove every one.
     http.get('*/api/storage/delta-clones', () => {
       const body: StorageDeltaClonesResponse = {
         clones: [...store.deltaClones].sort().map((key) => ({
-          path: `${MOCK_DELTA_HOME}/repos/${key}`,
-          kept_reason: null,
-          detail: null,
+          path: clonePath(key),
+          repository: key,
+          removal_blocked_reason: cloneInUse(key) ? 'in_use_by_another_session' : null,
+          removal_blocked_detail: null,
+          has_ignored_files: false,
+          erase_kept_reason: null,
+          erase_detail: null,
         })),
       };
       return HttpResponse.json(body);
+    }),
+    // Their sizes, read separately from the list, as the server reads them.
+    http.get('*/api/storage/delta-clones/sizes', () => {
+      const body: StorageDeltaCloneSizesResponse = {
+        sizes: [...store.deltaClones].sort().map((key) => ({
+          path: clonePath(key),
+          bytes: MOCK_CLONE_BYTES,
+          error: null,
+        })),
+      };
+      return HttpResponse.json(body);
+    }),
+    // Removing one: refused for a path not listed, kept while a session uses
+    // it (checked again now, as the server does), removed otherwise.
+    http.delete('*/api/storage/delta-clones', async ({ request }) => {
+      const body = (await request.json()) as RemoveDeltaCloneRequest;
+      const key = store.deltaClones.find((candidate) => clonePath(candidate) === body.path);
+      if (key === undefined) {
+        return HttpResponse.json(
+          { error: `not one of Delta's clones: ${body.path}`, code: 'not_a_delta_clone' },
+          { status: 409 },
+        );
+      }
+      const inUse = cloneInUse(key);
+      if (!inUse) {
+        store.deltaClones = store.deltaClones.filter((candidate) => candidate !== key);
+      }
+      const response: RemoveDeltaCloneResponse = {
+        removed: !inUse,
+        kept_reason: inUse ? 'in_use_by_another_session' : null,
+        detail: null,
+        trust_entry_kept: null,
+      };
+      return HttpResponse.json(response);
     }),
     http.delete('*/api/storage/worktrees', async ({ request }) => {
       const body = (await request.json()) as RemoveWorktreeRequest;
@@ -201,7 +258,6 @@ export function storageHandlers({
         removed_ids: [],
         skipped: [],
         kept: [],
-        removed_clones: [],
       };
       for (const entry of pruneMatches(body.older_than_days, body.statuses ?? PRUNE_STATUSES)) {
         if (isLive(entry)) {

@@ -152,6 +152,12 @@ const OPEN_CWD_SPAWN_FAILED_CODE: &str = "open_cwd_spawn_failed";
 /// hand-crafted request.
 const WORKTREE_OUTSIDE_BASE_CODE: &str = "worktree_outside_base";
 
+/// Stable machine-readable code for a Storage clone removal aimed at a path
+/// that is not one of Delta's clones as the Storage list finds them. The list
+/// only offers what it listed, so a client meets this from a hand-crafted
+/// request, or from a stale list (the clone removed since).
+const NOT_A_DELTA_CLONE_CODE: &str = "not_a_delta_clone";
+
 /// Stable machine-readable code for a Storage worktree removal aimed at a
 /// worktree a listed session still works in. The list offers no control on
 /// such a row, so a client meets this from a stale list (a session started
@@ -555,6 +561,12 @@ impl IntoResponse for ApiError {
                     Error::WorktreeNotRegistered(_) => {
                         (StatusCode::CONFLICT, Some(WORKTREE_NOT_REGISTERED_CODE))
                     }
+                    // A Storage clone removal naming a path the list does not
+                    // hold: nothing was touched, and nothing the user can do
+                    // makes the same path removable.
+                    Error::NotADeltaClone(_) => {
+                        (StatusCode::CONFLICT, Some(NOT_A_DELTA_CLONE_CODE))
+                    }
                     // A launch directory that is gone. From a new launch it
                     // reaches the browser as a `spawn_failed` event (like the
                     // launch preparation failures below), but a resume
@@ -732,6 +744,7 @@ mod tests {
                 Error::WorktreeNotRegistered("/w/a".into()),
                 "worktree_not_registered",
             ),
+            (Error::NotADeltaClone("/x".into()), "not_a_delta_clone"),
         ] {
             let (status, code) = rendered(err).await;
             assert_eq!(status, StatusCode::CONFLICT);

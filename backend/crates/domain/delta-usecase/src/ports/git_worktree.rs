@@ -329,6 +329,13 @@ pub trait GitWorktree: Send + Sync {
         path: &str,
         disregarded: &[String],
     ) -> Result<Option<CloneWork>>;
+
+    /// Whether the clone at `path` holds files git ignores (`git ls-files
+    /// --others --ignored --exclude-standard --directory`): build output,
+    /// dependencies, local settings — files removing the clone deletes with
+    /// it although no check for work counts them. Changes nothing. Any git
+    /// failure is an error.
+    async fn has_ignored_files(&self, path: &str) -> Result<bool>;
 }
 
 #[async_trait]
@@ -477,5 +484,8 @@ impl GitWorktree for Box<dyn GitWorktree> {
         disregarded: &[String],
     ) -> Result<Option<CloneWork>> {
         (**self).clone_work_disregarding(path, disregarded).await
+    }
+    async fn has_ignored_files(&self, path: &str) -> Result<bool> {
+        (**self).has_ignored_files(path).await
     }
 }

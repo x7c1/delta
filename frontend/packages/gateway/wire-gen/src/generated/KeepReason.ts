@@ -2,6 +2,7 @@
 
 /**
  * Why removing a session, or erasing everything, left a worktree, branch,
- * trust entry or clone in place.
+ * trust entry or clone in place — or why one of Delta's clones cannot be
+ * removed from Settings → Storage.
  */
 export type KeepReason = "dirty" | "unmerged" | "not_created_by_delta" | "worktree_kept" | "in_use_by_another_session" | "unpushed_commits" | "stash" | "worktree_left" | "not_registered" | "failed";

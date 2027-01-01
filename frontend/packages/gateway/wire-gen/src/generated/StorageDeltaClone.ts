@@ -2,21 +2,43 @@
 import type { KeepReason } from "./KeepReason";
 
 /**
- * One of Delta's clones under its home, as erasing everything would settle
- * it.
+ * One of Delta's clones under its home: whether Settings → Storage can
+ * remove it now, and what erasing everything would do to it. Its size comes
+ * separately, from `GET /api/storage/delta-clones/sizes`.
  */
 export type StorageDeltaClone = { 
 /**
- * The clone's path, `<home>/repos/<owner>/<repo>` resolved, as the
- * erase reports it.
+ * The clone's path, `<home>/repos/<owner>/<repo>` resolved: what
+ * `DELETE /api/storage/delta-clones` names it by.
  */
 path: string, 
 /**
- * Why erasing would keep the clone (it holds work, or checking it
- * failed); `null` when erasing would remove it.
+ * The repository it is of, `<owner>/<repo>`.
  */
-kept_reason: KeepReason | null, 
+repository: string, 
 /**
- * The error, for `kept_reason: "failed"`; `null` otherwise.
+ * Why removing it now would keep it — a listed session uses it
+ * (`in_use_by_another_session`), a worktree is made from it
+ * (`worktree_left`), it holds work (`dirty`, `unpushed_commits`,
+ * `stash`), or checking it failed (`failed`); `null` when it can be
+ * removed.
  */
-detail: string | null, };
+removal_blocked_reason: KeepReason | null, 
+/**
+ * The error, for `removal_blocked_reason: "failed"`; `null` otherwise.
+ */
+removal_blocked_detail: string | null, 
+/**
+ * Whether it holds files git ignores, which removing it deletes too.
+ */
+has_ignored_files: boolean, 
+/**
+ * Why erasing everything would keep the clone (it holds work once the
+ * erase removed the clean worktrees, or checking it failed); `null` when
+ * erasing would remove it.
+ */
+erase_kept_reason: KeepReason | null, 
+/**
+ * The error, for `erase_kept_reason: "failed"`; `null` otherwise.
+ */
+erase_detail: string | null, };

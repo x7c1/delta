@@ -4,11 +4,13 @@
 //! trait wiring, `create_dir` the owner-only directory creation (the settings
 //! file's directory), `settings` the hardened settings-file write, `browse` the
 //! read-only directory queries the picker needs, `openable` what may be opened
-//! with its default application, and `remove_dir` the deletion
-//! of a leftover worktree directory.
+//! with its default application, `remove_dir` the deletion
+//! of a leftover worktree directory, and `dir_size` the size of a directory
+//! tree.
 
 mod browse;
 mod create_dir;
+mod dir_size;
 mod openable;
 mod remove_dir;
 mod settings;
@@ -86,5 +88,9 @@ impl Workspace for FsWorkspace {
         path: &str,
     ) -> std::result::Result<bool, delta_usecase::Error> {
         Ok(self.remove_empty(path).await?)
+    }
+
+    async fn dir_size(&self, path: &str) -> std::result::Result<u64, delta_usecase::Error> {
+        Ok(self.tree_size(path).await?)
     }
 }

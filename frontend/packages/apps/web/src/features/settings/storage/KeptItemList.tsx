@@ -31,7 +31,7 @@ export function withDetail(text: string, detail: string | null): string {
  * The worktrees, branches, trust entries and clones a removal kept on disk,
  * each with why — the `kept` list both the bulk session removal and the erase
  * answer with. A clone of Delta's is named by its repository, then its path
- * (as `keptCloneText` words it).
+ * and why it stays.
  */
 export function KeptItemList({ kept, testId }: { kept: KeptItem[]; testId: string }) {
   return (

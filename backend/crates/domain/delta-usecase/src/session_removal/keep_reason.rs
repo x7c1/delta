@@ -1,10 +1,11 @@
-//! Why removing a session left a piece of disk state in place.
+//! Why a removal left a piece of disk state in place.
 
 use std::fmt;
 
-/// Why a [`DiskItem`] was kept when its session was removed, or when erasing
+/// Why a [`DiskItem`] was kept when its session was removed, when erasing
 /// everything met it as a leftover under the worktree base or as one of
-/// Delta's clones.
+/// Delta's clones, or why one of Delta's clones cannot be removed from
+/// Settings → Storage.
 ///
 /// [`DiskItem`]: crate::DiskItem
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,7 +24,8 @@ pub enum KeepReason {
     /// The branch is still checked out in the worktree that was kept.
     WorktreeKept,
     /// Another session Delta still lists works in the same directory, or
-    /// (for Delta's clone) has it as its repository or working directory.
+    /// (for Delta's clone) a listed session has it as its repository or
+    /// working directory, or waits for Delta to clone its repository.
     InUseByAnotherSession,
     /// Delta's clone has commits on no remote
     /// (`git rev-list --branches --not --remotes` is not empty). A branch

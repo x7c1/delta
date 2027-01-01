@@ -68,17 +68,8 @@ impl DeltaHome {
 }
 
 /// `path`, resolved.
-pub(super) fn canonical(path: &std::path::Path) -> String {
+fn canonical(path: &std::path::Path) -> String {
     std::fs::canonicalize(path)
-        .unwrap()
-        .to_string_lossy()
-        .into_owned()
-}
-
-/// The parent directory of `path`.
-pub(super) fn parent_of(path: &str) -> String {
-    std::path::Path::new(path)
-        .parent()
         .unwrap()
         .to_string_lossy()
         .into_owned()

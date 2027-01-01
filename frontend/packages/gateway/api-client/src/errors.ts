@@ -114,6 +114,10 @@
  * knows it as a worktree. The last two are what the forced removal, confirmed
  * by the user, gets past.
  *
+ * `not_a_delta_clone` is the refusal of a Settings → Storage clone removal
+ * (`DELETE /api/storage/delta-clones`): the path is not one of Delta's clones
+ * as the list finds them — removed since, or never listed.
+ *
  * `update_cli_launcher`, `update_local_build`, `update_unavailable`,
  * `update_no_newer_release` and `update_unsupported` are the refusals of
  * `POST /api/latest-release/download`: the server is the CLI's, the desktop
@@ -169,6 +173,7 @@ export type ApiErrorCode =
   | 'worktree_in_use'
   | 'worktree_dirty'
   | 'worktree_not_registered'
+  | 'not_a_delta_clone'
   | 'erase_in_progress'
   | 'update_cli_launcher'
   | 'update_local_build'

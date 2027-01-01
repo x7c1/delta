@@ -513,7 +513,7 @@ in `FRONTEND_FILE_LENGTH_EXCLUDE` in the `Makefile`. The check needs no build;
 it is part of `make check`, and CI's frontend job runs it too.
 
 The `@delta/web` build fails when a JavaScript chunk exceeds its budget: the
-one given in `CHUNK_BUDGETS_KB` for a chunk listed there (ELK's), and 1200 kB
+one given in `CHUNK_BUDGETS_KB` for a chunk listed there (ELK's), and 1250 kB
 (`BUNDLE_BUDGET_KB`) for every other chunk; the error names the constant whose
 limit a chunk exceeded. Both live in `frontend/packages/apps/web/vite.config.ts`,
 whose comment explains why the main chunk is deliberately unsplit and only the

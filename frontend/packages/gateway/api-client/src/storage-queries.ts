@@ -11,7 +11,10 @@ import type {
   PrunePreviewResponse,
   PruneSessionsRequest,
   PruneSessionsResponse,
+  RemoveDeltaCloneRequest,
+  RemoveDeltaCloneResponse,
   RemoveWorktreeRequest,
+  StorageDeltaCloneSizesResponse,
   StorageDeltaClonesResponse,
   StorageResponse,
   StorageWorktreesResponse,
@@ -62,11 +65,12 @@ export function useStorageWorktreesQuery(
 }
 
 /**
- * Delta's clones under its home with what erasing everything would do to each
- * (`GET /api/storage/delta-clones`), for the Erase everything category's
- * preview. `enabled` gates the fetch to while it is shown. Each answer asks
- * `git` about every clone, so it is kept fresh as long as the worktree list
- * is.
+ * Delta's clones under its home (`GET /api/storage/delta-clones`), with
+ * whether each can be removed now and what erasing everything would do to
+ * it, for the Storage category's clone block and the Erase everything
+ * category's preview. `enabled` gates the fetch to while either is shown.
+ * Each answer asks `git` about every clone, so it is kept fresh as long as
+ * the worktree list is.
  */
 export function useStorageDeltaClonesQuery(
   client: ApiClient,
@@ -81,10 +85,49 @@ export function useStorageDeltaClonesQuery(
 }
 
 /**
+ * The size on disk of each of Delta's clones
+ * (`GET /api/storage/delta-clones/sizes`), fetched beside the clone list so a
+ * large clone does not hold the list back. `enabled` gates the fetch to while
+ * the Storage category is shown.
+ */
+export function useStorageDeltaCloneSizesQuery(
+  client: ApiClient,
+  enabled: boolean,
+): UseQueryResult<StorageDeltaCloneSizesResponse> {
+  return useQuery({
+    queryKey: queryKeys.storageDeltaCloneSizes,
+    queryFn: () => client.getStorageDeltaCloneSizes(),
+    enabled,
+    staleTime: STORAGE_STALE_TIME_MS,
+  });
+}
+
+/**
+ * Remove one of Delta's clones (`DELETE /api/storage/delta-clones`).
+ * Invalidates the clone list and the sizes, so a removed row goes — and a
+ * clone the server kept shows what it found (a session started on it, or
+ * work made in it, since the list was read).
+ */
+export function useRemoveStorageDeltaCloneMutation(
+  client: ApiClient,
+): UseMutationResult<RemoveDeltaCloneResponse, Error, RemoveDeltaCloneRequest> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RemoveDeltaCloneRequest) => client.removeStorageDeltaClone(body),
+    onSettled: () => {
+      for (const queryKey of [queryKeys.storageDeltaClones, queryKeys.storageDeltaCloneSizes]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
+
+/**
  * Remove one leftover worktree (`DELETE /api/storage/worktrees`). Invalidates
  * the worktree list, so the removed row goes — and, after a refusal, so the
  * row shows what the server found (a worktree that gained changes, or one a
- * session started in since).
+ * session started in since). The clone list is refreshed too: a clone the
+ * removed worktree was made from may now be removable.
  */
 export function useRemoveStorageWorktreeMutation(
   client: ApiClient,
@@ -93,7 +136,9 @@ export function useRemoveStorageWorktreeMutation(
   return useMutation({
     mutationFn: (body: RemoveWorktreeRequest) => client.removeStorageWorktree(body),
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.storageWorktrees });
+      for (const queryKey of [queryKeys.storageWorktrees, queryKeys.storageDeltaClones]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
     },
   });
 }

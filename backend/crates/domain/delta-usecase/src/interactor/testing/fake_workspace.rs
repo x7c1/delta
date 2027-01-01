@@ -37,6 +37,9 @@ pub(crate) struct FakeWorkspace {
     pub(crate) non_empty_dirs: Mutex<Vec<String>>,
     /// The directories `remove_empty_dir` removed, in order.
     pub(crate) removed_empty_dirs: Mutex<Vec<String>>,
+    /// Scripted `dir_size` answers, keyed by path. A path absent from it
+    /// fails, as a directory that cannot be read does.
+    pub(crate) sizes: Mutex<Vec<(String, u64)>>,
     /// Directories `is_existing_dir` reports missing. Every other path is
     /// taken to exist, so a launch into a worktree the fake git "built" (or a
     /// canonicalized workdir) proceeds without scripting it.
@@ -56,6 +59,7 @@ impl Default for FakeWorkspace {
             removed_trees: Mutex::default(),
             non_empty_dirs: Mutex::default(),
             removed_empty_dirs: Mutex::default(),
+            sizes: Mutex::default(),
             missing_dirs: Arc::default(),
         }
     }
@@ -192,5 +196,15 @@ impl Workspace for FakeWorkspace {
             .unwrap()
             .push(path.to_owned());
         Ok(true)
+    }
+
+    async fn dir_size(&self, path: &str) -> Result<u64> {
+        self.sizes
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(dir, _)| dir == path)
+            .map(|(_, bytes)| *bytes)
+            .ok_or_else(|| crate::error::Error::Workspace(format!("{path}: no size scripted")))
     }
 }

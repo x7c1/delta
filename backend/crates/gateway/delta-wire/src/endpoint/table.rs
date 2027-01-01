@@ -28,9 +28,10 @@ use crate::rest::{
     WirePermissionDecisionRequest, WirePromptTemplate, WirePromptTemplatesResponse,
     WireProvidersResponse, WirePrunePreviewResponse, WirePruneSessionsRequest,
     WirePruneSessionsResponse, WirePullRequestsResponse, WireQuestionAnswerRequest,
-    WireQuestionCancelRequest, WireRemoveSessionResponse, WireRemoveWorktreeRequest,
-    WireRepositoriesResponse, WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse,
-    WireSessionsResponse, WireStorageDeltaClonesResponse, WireStorageResponse,
+    WireQuestionCancelRequest, WireRemoveDeltaCloneRequest, WireRemoveDeltaCloneResponse,
+    WireRemoveSessionResponse, WireRemoveWorktreeRequest, WireRepositoriesResponse,
+    WireSaveBoardLayoutRequest, WireSendResponse, WireSendsResponse, WireSessionsResponse,
+    WireStorageDeltaCloneSizesResponse, WireStorageDeltaClonesResponse, WireStorageResponse,
     WireStorageWorktreesResponse, WireThreadsResponse, WireUpdateDownload, WireUpdateInstall,
     WireUpdateLaunchOptionRequest, WireUpdatePromptTemplateRequest, WireVersionResponse,
     WireWorkdirListResponse, WireWorkdirRecentResponse,
@@ -460,10 +461,27 @@ declare_endpoints! {
     /// has uncommitted or untracked changes.
     ListOrphanWorktrees: GET "/api/storage/worktrees", response = WireStorageWorktreesResponse;
 
-    /// Every clone under Delta's home, with what erasing everything would do
-    /// to it: remove it, or keep it because git finds work in it (or cannot
-    /// check). Asks git, changes nothing; the preview before the erase.
+    /// Every clone under Delta's home, with why removing it now would keep it
+    /// (a listed session uses it, a worktree is made from it, it holds work,
+    /// or git cannot check), whether it holds files git ignores, and what
+    /// erasing everything would do to it. Asks git, changes nothing; sizes
+    /// come separately from `ListDeltaCloneSizes`.
     ListDeltaClones: GET "/api/storage/delta-clones", response = WireStorageDeltaClonesResponse;
+
+    /// The size on disk of every clone under Delta's home. Separate from
+    /// `ListDeltaClones` because it walks every file, so a large clone does
+    /// not hold the list back. Changes nothing.
+    ListDeltaCloneSizes: GET "/api/storage/delta-clones/sizes",
+        response = WireStorageDeltaCloneSizesResponse;
+
+    /// Removes one of the clones `ListDeltaClones` lists, named by its path
+    /// as listed; any other path is refused with a `409`
+    /// (`not_a_delta_clone`) and nothing is touched. Checks every condition
+    /// again right before removing, and answers whether the clone went or
+    /// why it stays; a removed clone's trust entry is forgotten.
+    RemoveDeltaClone: DELETE "/api/storage/delta-clones",
+        request = WireRemoveDeltaCloneRequest,
+        response = WireRemoveDeltaCloneResponse;
 
     /// Removes one directory under the worktree base that no listed session
     /// works in. Refuses a dirty worktree, or one git no longer knows, unless

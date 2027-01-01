@@ -202,4 +202,8 @@ impl GitWorktree for NoopGitWorktree {
     ) -> delta_usecase::Result<Option<delta_usecase::CloneWork>> {
         self.clone_work(path).await
     }
+
+    async fn has_ignored_files(&self, _path: &str) -> delta_usecase::Result<bool> {
+        Ok(false)
+    }
 }

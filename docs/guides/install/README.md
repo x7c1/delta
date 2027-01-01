@@ -321,25 +321,34 @@ the repository again clones it again.
 
 A closed session's **Remove** (in its card's menu) takes it off the list for
 good; **Settings → Storage → Remove old sessions** does the same for every
-closed session older than the age you pick. Each removal also cleans up what
-Delta made for the session and holds none of your work:
+closed session older than the age you pick. Each removal also cleans up the
+worktree Delta created for the session, when it has no uncommitted or
+untracked changes, with its `~/.claude.json` trust entry, and its
+`delta-<session id>` branch once that is merged. The details are in
+[the API guide](../api/sessions.md#delete-apisessionsid).
 
-- the worktree Delta created for it, when it has no uncommitted or untracked
-  changes, with its `~/.claude.json` trust entry, and its `delta-<session id>`
-  branch once that is merged;
-- Delta's own clone of the repository, under `~/.delta/repos/<owner>/<repo>`,
-  once no listed session — closed ones included, since a closed session can be
-  resumed, and one still waiting for that repository's clone — uses it any
-  more and it holds no work: no worktree made from it,
-  no uncommitted changes, no unpushed commits, and no stash. A branch of a
-  pull request that was squash-merged, whose remote branch was deleted, still
-  counts as unpushed commits, so such a clone stays. Picking the same
-  repository again for a new session clones it again.
+The repository the session worked from stays — even Delta's own clone of it,
+under `~/.delta/repos/<owner>/<repo>`, when no other session uses it.
+Something outside Delta may refer to that clone: a symlink into it from your
+home directory, a path in a configuration file, a script or a scheduled job.
+Delta cannot find every such reference, so it never removes a clone on its
+own.
 
-A clone you made yourself — under a clone root you registered, or anywhere
-else — is never touched. The notice after **Remove**, and the result of
-**Remove old sessions**, say which clone was removed, or kept and why. The
-details are in [the API guide](../api/sessions.md#delete-apisessionsid).
+### Removing Delta's clones
+
+**Settings → Storage → Clones of repositories** lists every clone under
+`~/.delta/repos/`, with its path and its size, and removes one at a time. A
+clone cannot be removed, and the list says why, while a listed session uses
+it (closed ones included, since a closed session can be resumed, and one still
+waiting for that repository's clone), a worktree is still made from it, or it
+has uncommitted changes, unpushed commits or a stash. A branch of a pull
+request that was squash-merged, whose remote branch was deleted, still counts
+as unpushed commits. Removing one asks first: anything that refers to its
+path — symlinks, settings, scripts — will break, and files git ignores in it
+are deleted with it. Picking the same repository again for a new session
+clones it again. A clone you made yourself — under a clone root you
+registered, or anywhere else — is never listed. The details are in
+[the API guide](../api/settings.md#delete-apistoragedelta-clones).
 
 ## Removing everything
 
@@ -350,9 +359,9 @@ created on this machine and holds none of your work, then stops:
 - the clean worktrees under `~/.delta/worktrees/`, their `~/.claude.json`
   trust entries, and the merged `delta-<session id>` branches;
 - Delta's own clones under `~/.delta/repos/` that hold no work, as
-  [removing a session](#removing-sessions) judges it, with their trust
-  entries (then `~/.delta/worktrees/`, `~/.delta/repos/` and `~/.delta`
-  themselves, once they are empty);
+  [removing a clone](#removing-deltas-clones) judges it once every session is
+  gone, with their trust entries (then `~/.delta/worktrees/`,
+  `~/.delta/repos/` and `~/.delta` themselves, once they are empty);
 - Delta's files in the [data directory](#where-the-app-keeps-its-data), the
   [hook state file](#the-hook-state-file) included, then the directory itself
   once nothing else is left in it.
@@ -365,7 +374,8 @@ worktrees that will stay, each with the reason, and Delta's own clones under
 `~/.delta/repos/`: the ones it will remove (a clone whose only worktrees are
 clean ones it removes first is among them, unless it holds work of its own),
 the ones that will stay because they hold work, with the reason, and the ones
-that will stay because a worktree that stays is still made from them;
+that will stay because a worktree that stays is still made from them, with a
+warning that anything referring to a removed clone's path will break;
 afterwards a browser is left showing what was kept, with the reason.
 The desktop app closes its window, lists what was kept in a message dialog,
 and quits when you dismiss it. As it quits it removes its own files too — the

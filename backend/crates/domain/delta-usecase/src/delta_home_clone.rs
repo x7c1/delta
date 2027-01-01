@@ -1,15 +1,28 @@
-//! What erasing everything would do to one of Delta's clones under its home.
+//! One of Delta's clones under its home, as Settings → Storage lists it.
 
 use crate::session_removal::KeepReason;
 
-/// One of Delta's clones under its home, as erasing everything would settle
-/// it: removed, or kept with the reason. The preview the Storage settings
-/// show before the erase is confirmed.
+/// One of Delta's clones under its home (`<home>/repos/<owner>/<repo>`): what
+/// Settings → Storage lists, with whether it can be removed from there now
+/// and what erasing everything would do to it. Its size on disk is read
+/// separately ([`DeltaCloneSize`](crate::DeltaCloneSize)), so a large clone
+/// does not hold the list back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeltaHomeClone {
-    /// The clone's resolved path, as the erase reports it.
+    /// The clone's resolved path: what a removal names it by.
     pub path: String,
-    /// Why erasing would keep it — it holds work, or checking it failed —
-    /// or `None` when erasing would remove it.
-    pub kept: Option<KeepReason>,
+    /// The repository it is of, `<owner>/<repo>`, as its directories under
+    /// `repos/` name it.
+    pub repository: String,
+    /// Why removing it now would keep it — a listed session uses it, it
+    /// holds work, or checking it failed — or `None` when it can be removed.
+    pub removal_blocked: Option<KeepReason>,
+    /// Whether it holds files git ignores, which a removal deletes with it.
+    /// `false` when git could not be asked (logged).
+    pub has_ignored_files: bool,
+    /// Why erasing everything would keep it — it holds work once the erase
+    /// has removed the clean worktrees, or checking it failed — or `None`
+    /// when erasing would remove it. Sessions do not count: the erase
+    /// removes them first.
+    pub erase_kept: Option<KeepReason>,
 }

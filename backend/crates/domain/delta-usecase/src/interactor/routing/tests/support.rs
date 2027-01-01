@@ -68,3 +68,16 @@ pub(super) fn make_clone(home: &std::path::Path, owner: &str, repo: &str) -> Str
         .to_string_lossy()
         .into_owned()
 }
+
+/// What the Storage list says erasing everything would do to each of Delta's
+/// clones: its path and why the erase would keep it, sorted by path.
+pub(super) async fn erase_preview(ix: &TestInteractor) -> Vec<(String, Option<crate::KeepReason>)> {
+    let mut preview: Vec<_> = ix
+        .list_delta_home_clones()
+        .await
+        .into_iter()
+        .map(|clone| (clone.path, clone.erase_kept))
+        .collect();
+    preview.sort_by(|a, b| a.0.cmp(&b.0));
+    preview
+}
