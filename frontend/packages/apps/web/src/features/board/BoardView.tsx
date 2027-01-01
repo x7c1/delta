@@ -21,9 +21,9 @@ import {
   RevealNode,
 } from './BoardToolbar';
 import { boardChanges, type BoardChanges } from './changes';
-import { FIT_VIEW } from './fitView';
 import { GroupFrames } from './GroupFrames';
 import { nameInputRect } from './groupName';
+import { FirstView } from './FirstView';
 import { KeepViewport } from './KeepViewport';
 import { LANE_GAP } from './laneGrid';
 import { LaneBands, laneInputRect, laneNameRect } from './LaneBands';
@@ -39,6 +39,7 @@ import { ConnectionTarget } from './ConnectionTarget';
 import { containerOf, nestedGroups, type Container } from './containers';
 import { draftItem } from './draft';
 import { EditActionsContext } from './editActions';
+import { useViewMotion, ViewMotionContext } from './viewMotion';
 import {
   editedItem,
   isEdge,
@@ -70,7 +71,7 @@ const MAX_ZOOM = 2;
 
 type BoundsFlowNode = Node<Record<string, never>, 'bounds'>;
 
-/** Nothing: the bounds node only gives `fitView` the whole drawing. */
+/** Nothing: the bounds node only gives React Flow's `fitView` the whole drawing. */
 function BoundsNodeView() {
   return null;
 }
@@ -81,7 +82,9 @@ const BOUNDS_NODE_ID = '\u0000bounds';
 /**
  * An invisible node spanning the whole drawing. React Flow fits nodes only,
  * and an edge route, a label, a lane or a group can lie outside every node, so this node is what
- * makes the first view and the fit control show all of it. It cannot be
+ * makes a fit (the fit control, or `KeepViewport` when a kept view shows none
+ * of the drawing) show all of it, as the first view does from the same bounds
+ * (`FirstView`). It cannot be
  * selected, focused, dragged or clicked — a click on it is a click on the
  * empty space under it — is hidden from assistive technology,
  * and renders no `board-node`.
@@ -322,7 +325,9 @@ const NO_EXTRA = { width: 0, height: 0 };
  *
  * React Flow sets itself up in effects after the drawing is first committed:
  * until then edge labels are not drawn and a handle starts no connection. The
- * drawing is `aria-busy` until React Flow reports it ready (`onInit`).
+ * drawing is `aria-busy` until React Flow reports it ready (`onInit`) and the
+ * first view is in place: the one kept from an earlier visit, or the fit. It
+ * also shows whether its view is moving (see `viewMotion`).
  */
 export function BoardView({
   placed,
@@ -349,6 +354,9 @@ export function BoardView({
   const [ready, setReady] = useState(false);
   // Read once: later moves are React Flow's own.
   const [startAt] = useState(initialViewport);
+  // A kept view is where React Flow starts; a fit comes after (`FirstView`).
+  const [firstViewPlaced, setFirstViewPlaced] = useState(startAt !== null);
+  const onFirstViewPlaced = useCallback(() => setFirstViewPlaced(true), []);
   // The node under the pointer: it and the edges joined to it are marked.
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
   if (shown !== placed) {
@@ -378,6 +386,7 @@ export function BoardView({
 
   const { selected, editing } = editor;
   const drawing = useRef<HTMLDivElement>(null);
+  const trackMove = useViewMotion(drawing);
   const flow = useRef<ReactFlowInstance<BoardFlowNode | BoundsFlowNode, RouteFlowEdge>>(null);
   // An input that closes takes the focus with it: the drawing takes it back,
   // unless the person has moved it elsewhere (leaving a note field confirms).
@@ -651,237 +660,240 @@ export function BoardView({
 
   return (
     <EditActionsContext.Provider value={actions}>
-      <div
-        ref={drawing}
-        data-testid="board-view"
-        tabIndex={-1}
-        aria-label="Board drawing"
-        aria-busy={!ready}
-        className={`delta-board h-full w-full${moving ? ' delta-board--moving' : ''}`}
-        onKeyDown={onKeyDown}
-        // Clicking the drawing puts focus on it, so its keys work; a field or
-        // a button takes the focus itself.
-        onPointerDownCapture={(event) => {
-          const target = event.target;
-          if (
-            !(target instanceof HTMLElement) ||
-            !(isTextField(target) || target.closest('button') !== null)
-          ) {
-            drawing.current?.focus({ preventScroll: true });
-          }
-        }}
-        onDoubleClick={(event) => {
-          if (
-            event.target instanceof Element &&
-            event.target.classList.contains('react-flow__pane') &&
-            takesDoubleClick(null)
-          ) {
-            const at = flow.current?.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-            editor.addNode(at === undefined ? null : containerAt(placed, at));
-          }
-        }}
-      >
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={NODE_TYPES}
-          edgeTypes={EDGE_TYPES}
-          fitView={startAt === null}
-          defaultViewport={startAt ?? undefined}
-          fitViewOptions={FIT_VIEW}
-          minZoom={MIN_ZOOM}
-          maxZoom={MAX_ZOOM}
-          nodesDraggable={false}
-          // Connecting is by dragging a handle only, and adds the edge
-          // through the editor (`onConnectEnd`), never by itself.
-          nodesConnectable
-          connectOnClick={false}
-          elementsSelectable={false}
-          // The drawing itself holds the focus and its keys (see above).
-          nodesFocusable={false}
-          edgesFocusable={false}
-          disableKeyboardA11y
-          zoomOnDoubleClick={false}
-          deleteKeyCode={null}
-          selectionKeyCode={null}
-          multiSelectionKeyCode={null}
-          onNodeClick={(event, node) => {
-            if (node.type === 'board' && !placed.removing.nodes.has(node.id)) {
-              click({ kind: 'node', id: node.id }, event);
+      <ViewMotionContext.Provider value={trackMove}>
+        <div
+          ref={drawing}
+          data-testid="board-view"
+          tabIndex={-1}
+          aria-label="Board drawing"
+          aria-busy={!ready || !firstViewPlaced}
+          className={`delta-board h-full w-full${moving ? ' delta-board--moving' : ''}`}
+          onKeyDown={onKeyDown}
+          // Clicking the drawing puts focus on it, so its keys work; a field or
+          // a button takes the focus itself.
+          onPointerDownCapture={(event) => {
+            const target = event.target;
+            if (
+              !(target instanceof HTMLElement) ||
+              !(isTextField(target) || target.closest('button') !== null)
+            ) {
+              drawing.current?.focus({ preventScroll: true });
             }
           }}
-          onNodeMouseEnter={(_, node) => {
-            if (node.type === 'board') {
-              setHoveredNode(node.id);
+          onDoubleClick={(event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.classList.contains('react-flow__pane') &&
+              takesDoubleClick(null)
+            ) {
+              const at = flow.current?.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+              editor.addNode(at === undefined ? null : containerAt(placed, at));
             }
           }}
-          onNodeMouseLeave={(_, node) => {
-            setHoveredNode((id) => (id === node.id ? null : id));
-          }}
-          onNodeDoubleClick={(event, node) => {
-            if (node.type === 'board' && !placed.removing.nodes.has(node.id) && !posting) {
-              const onNote =
-                event.target instanceof Element &&
-                event.target.closest('[data-board-note]') !== null;
-              editByDoubleClick({ kind: onNote ? 'note' : 'label', id: node.id });
-            }
-          }}
-          onEdgeClick={(event, edge) => {
-            if (!placed.removing.edges.has(edge.id)) {
-              click({ kind: 'edge', id: edge.id }, event);
-            }
-          }}
-          onEdgeDoubleClick={(_, edge) => {
-            if (!placed.removing.edges.has(edge.id)) {
-              editByDoubleClick({ kind: 'edge-label', id: edge.id });
-            }
-          }}
-          onConnectEnd={(_, connection) => {
-            const from = connection.fromNode?.id;
-            const to =
-              from === undefined || connection.to === null
-                ? null
-                : connectTargetAt(placed, from, connection.to);
-            if (from !== undefined && to !== null) {
-              editor.connect(from, to);
-            }
-          }}
-          onPaneClick={(event) => click(null, event)}
-          onInit={(instance) => {
-            flow.current = instance;
-            setReady(true);
-          }}
-          proOptions={{ hideAttribution: true }}
         >
-          {ready && onViewport !== undefined && placed.bounds !== null && (
-            <KeepViewport
-              restored={startAt !== null}
-              bounds={placed.bounds}
-              onChange={onViewport}
-            />
-          )}
-          {placed.bounds !== null && (
-            <LabelGaps bounds={placed.bounds} labels={placed.labels} />
-          )}
-          <WheelZoom minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
-          <ZoomControls minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
-          <DrawingTools tools={tools} />
-          <GroupFrames
-            placed={placed}
-            selected={selected}
-            editing={editingGroup}
-            commentsShown={comments.shown}
-            badgeOf={(id) => badgeOf(comments, { kind: 'group', id })}
-          />
-          <LaneBands
-            placed={placed}
-            selected={selected}
-            editing={editingLane}
-            commentsShown={comments.shown}
-            badgeOf={(id) => badgeOf(comments, { kind: 'lane', id })}
-          />
-          <ConnectionTarget placed={placed} />
-          {selectedNode !== null && selectedRect !== undefined && toolbarShown && !posting && (
-            <NodeToolbar
-              key={selectedNode}
-              rect={selectedRect}
-              lanes={lanes}
-              groups={groups}
-              container={containerOfNode(selectedNode)}
-              onAddAfter={() => editor.addNodeAfter(selectedNode)}
-              onNote={() => editor.startEdit({ kind: 'note', id: selectedNode })}
-              onMove={(container) => editor.moveNode(selectedNode, container)}
-              onDiscussions={() => comments.open({ kind: 'node', id: selectedNode })}
-              onRemove={() => editor.remove({ kind: 'node', id: selectedNode })}
-              away={toolbarAway}
-            />
-          )}
-          {selectedEdge !== null && edgeAnchor !== undefined && toolbarShown && (
-            <EdgeToolbar
-              key={selectedEdge}
-              at={edgeAnchor}
-              onDiscussions={() => comments.open({ kind: 'edge', id: selectedEdge })}
-              onRemove={() => editor.remove({ kind: 'edge', id: selectedEdge })}
-              away={toolbarAway}
-            />
-          )}
-          {selectedLane !== undefined && laneName !== undefined && toolbarShown && !posting && (
-            <LaneToolbar
-              key={selectedLane.id}
-              rect={laneName}
-              lane={selectedLane}
-              groups={groups}
-              first={selectedSiblings[0]?.id === selectedLane.id}
-              last={selectedSiblings.at(-1)?.id === selectedLane.id}
-              onMove={(direction) => {
-                // The button may be disabled once the lane has moved.
-                drawing.current?.focus({ preventScroll: true });
-                editor.moveLane(selectedLane.id, direction);
-              }}
-              onGroup={(group) => editor.moveToGroup({ kind: 'lane', id: selectedLane.id }, group)}
-              onDiscussions={() => comments.open({ kind: 'lane', id: selectedLane.id })}
-              onRemove={() => editor.remove({ kind: 'lane', id: selectedLane.id })}
-              away={toolbarAway}
-            />
-          )}
-          {selectedGroup !== undefined && groupRects !== undefined && toolbarShown && !posting && (
-            <GroupToolbar
-              key={selectedGroup.id}
-              rect={groupRects.name}
-              group={selectedGroup}
-              groups={groups}
-              onAddLane={() => editor.addLane(selectedGroup.id)}
-              onGroup={(group) =>
-                editor.moveToGroup({ kind: 'group', id: selectedGroup.id }, group)
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={NODE_TYPES}
+            edgeTypes={EDGE_TYPES}
+            defaultViewport={startAt ?? undefined}
+            minZoom={MIN_ZOOM}
+            maxZoom={MAX_ZOOM}
+            nodesDraggable={false}
+            // Connecting is by dragging a handle only, and adds the edge
+            // through the editor (`onConnectEnd`), never by itself.
+            nodesConnectable
+            connectOnClick={false}
+            elementsSelectable={false}
+            // The drawing itself holds the focus and its keys (see above).
+            nodesFocusable={false}
+            edgesFocusable={false}
+            disableKeyboardA11y
+            zoomOnDoubleClick={false}
+            deleteKeyCode={null}
+            selectionKeyCode={null}
+            multiSelectionKeyCode={null}
+            onNodeClick={(event, node) => {
+              if (node.type === 'board' && !placed.removing.nodes.has(node.id)) {
+                click({ kind: 'node', id: node.id }, event);
               }
-              onDiscussions={() => comments.open({ kind: 'group', id: selectedGroup.id })}
-              onRemove={() => editor.remove({ kind: 'group', id: selectedGroup.id })}
-              away={toolbarAway}
+            }}
+            onNodeMouseEnter={(_, node) => {
+              if (node.type === 'board') {
+                setHoveredNode(node.id);
+              }
+            }}
+            onNodeMouseLeave={(_, node) => {
+              setHoveredNode((id) => (id === node.id ? null : id));
+            }}
+            onNodeDoubleClick={(event, node) => {
+              if (node.type === 'board' && !placed.removing.nodes.has(node.id) && !posting) {
+                const onNote =
+                  event.target instanceof Element &&
+                  event.target.closest('[data-board-note]') !== null;
+                editByDoubleClick({ kind: onNote ? 'note' : 'label', id: node.id });
+              }
+            }}
+            onEdgeClick={(event, edge) => {
+              if (!placed.removing.edges.has(edge.id)) {
+                click({ kind: 'edge', id: edge.id }, event);
+              }
+            }}
+            onEdgeDoubleClick={(_, edge) => {
+              if (!placed.removing.edges.has(edge.id)) {
+                editByDoubleClick({ kind: 'edge-label', id: edge.id });
+              }
+            }}
+            onConnectEnd={(_, connection) => {
+              const from = connection.fromNode?.id;
+              const to =
+                from === undefined || connection.to === null
+                  ? null
+                  : connectTargetAt(placed, from, connection.to);
+              if (from !== undefined && to !== null) {
+                editor.connect(from, to);
+              }
+            }}
+            onPaneClick={(event) => click(null, event)}
+            onInit={(instance) => {
+              flow.current = instance;
+              setReady(true);
+            }}
+            proOptions={{ hideAttribution: true }}
+          >
+            {ready && !firstViewPlaced && (
+              <FirstView bounds={placed.bounds} minZoom={MIN_ZOOM} onPlaced={onFirstViewPlaced} />
+            )}
+            {ready && onViewport !== undefined && placed.bounds !== null && (
+              <KeepViewport
+                restored={startAt !== null}
+                bounds={placed.bounds}
+                onChange={onViewport}
+              />
+            )}
+            {placed.bounds !== null && (
+              <LabelGaps bounds={placed.bounds} labels={placed.labels} />
+            )}
+            <WheelZoom minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
+            <ZoomControls minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} />
+            <DrawingTools tools={tools} />
+            <GroupFrames
+              placed={placed}
+              selected={selected}
+              editing={editingGroup}
+              commentsShown={comments.shown}
+              badgeOf={(id) => badgeOf(comments, { kind: 'group', id })}
             />
-          )}
-          {focus !== null && focusRect !== undefined && revealSelected && (
-            <RevealNode
-              // Its lane or group too, so a node that goes to another is followed.
-              target={[
-                editingNode?.kind ?? 'selected',
-                focus,
-                containerOfNode(focus)?.kind,
-                containerOfNode(focus)?.id,
-              ].join('\u0000')}
-              rect={focusRect}
-              extra={editingNode?.kind === 'note' ? NOTE_EDITOR_EXTRA : NO_EXTRA}
-              keepZoom={editingNode === null && commentsOnSelected}
+            <LaneBands
+              placed={placed}
+              selected={selected}
+              editing={editingLane}
+              commentsShown={comments.shown}
+              badgeOf={(id) => badgeOf(comments, { kind: 'lane', id })}
             />
-          )}
-          {selected !== null && nameInput !== undefined && revealSelected && (
-            <RevealNode
-              // Its place and its width too, so a lane or a group that moves is
-              // followed, and a new name is shown whole.
-              target={[
-                editingName ? 'name' : 'selected',
-                itemKey(selected),
-                ...namePlace,
-                nameInput.width,
-              ].join('\u0000')}
-              rect={nameInput}
-              extra={NO_EXTRA}
-              // Zooming in on a selected lane would hide the lanes it is moved
-              // among, and on a group what it holds; only a name being typed must
-              // be large enough to read.
-              keepZoom={!editingName}
-            />
-          )}
-          {ready && comments.reveal !== null && revealedRect !== undefined && (
-            <RevealNode
-              target={comments.reveal}
-              rect={revealedRect}
-              extra={NO_EXTRA}
-              beside
-              keepZoom={comments.reveal.keepZoom}
-            />
-          )}
-        </ReactFlow>
-      </div>
+            <ConnectionTarget placed={placed} />
+            {selectedNode !== null && selectedRect !== undefined && toolbarShown && !posting && (
+              <NodeToolbar
+                key={selectedNode}
+                rect={selectedRect}
+                lanes={lanes}
+                groups={groups}
+                container={containerOfNode(selectedNode)}
+                onAddAfter={() => editor.addNodeAfter(selectedNode)}
+                onNote={() => editor.startEdit({ kind: 'note', id: selectedNode })}
+                onMove={(container) => editor.moveNode(selectedNode, container)}
+                onDiscussions={() => comments.open({ kind: 'node', id: selectedNode })}
+                onRemove={() => editor.remove({ kind: 'node', id: selectedNode })}
+                away={toolbarAway}
+              />
+            )}
+            {selectedEdge !== null && edgeAnchor !== undefined && toolbarShown && (
+              <EdgeToolbar
+                key={selectedEdge}
+                at={edgeAnchor}
+                onDiscussions={() => comments.open({ kind: 'edge', id: selectedEdge })}
+                onRemove={() => editor.remove({ kind: 'edge', id: selectedEdge })}
+                away={toolbarAway}
+              />
+            )}
+            {selectedLane !== undefined && laneName !== undefined && toolbarShown && !posting && (
+              <LaneToolbar
+                key={selectedLane.id}
+                rect={laneName}
+                lane={selectedLane}
+                groups={groups}
+                first={selectedSiblings[0]?.id === selectedLane.id}
+                last={selectedSiblings.at(-1)?.id === selectedLane.id}
+                onMove={(direction) => {
+                  // The button may be disabled once the lane has moved.
+                  drawing.current?.focus({ preventScroll: true });
+                  editor.moveLane(selectedLane.id, direction);
+                }}
+                onGroup={(group) => editor.moveToGroup({ kind: 'lane', id: selectedLane.id }, group)}
+                onDiscussions={() => comments.open({ kind: 'lane', id: selectedLane.id })}
+                onRemove={() => editor.remove({ kind: 'lane', id: selectedLane.id })}
+                away={toolbarAway}
+              />
+            )}
+            {selectedGroup !== undefined && groupRects !== undefined && toolbarShown && !posting && (
+              <GroupToolbar
+                key={selectedGroup.id}
+                rect={groupRects.name}
+                group={selectedGroup}
+                groups={groups}
+                onAddLane={() => editor.addLane(selectedGroup.id)}
+                onGroup={(group) =>
+                  editor.moveToGroup({ kind: 'group', id: selectedGroup.id }, group)
+                }
+                onDiscussions={() => comments.open({ kind: 'group', id: selectedGroup.id })}
+                onRemove={() => editor.remove({ kind: 'group', id: selectedGroup.id })}
+                away={toolbarAway}
+              />
+            )}
+            {focus !== null && focusRect !== undefined && revealSelected && (
+              <RevealNode
+                // Its lane or group too, so a node that goes to another is followed.
+                target={[
+                  editingNode?.kind ?? 'selected',
+                  focus,
+                  containerOfNode(focus)?.kind,
+                  containerOfNode(focus)?.id,
+                ].join('\u0000')}
+                rect={focusRect}
+                extra={editingNode?.kind === 'note' ? NOTE_EDITOR_EXTRA : NO_EXTRA}
+                keepZoom={editingNode === null && commentsOnSelected}
+              />
+            )}
+            {selected !== null && nameInput !== undefined && revealSelected && (
+              <RevealNode
+                // Its place and its width too, so a lane or a group that moves is
+                // followed, and a new name is shown whole.
+                target={[
+                  editingName ? 'name' : 'selected',
+                  itemKey(selected),
+                  ...namePlace,
+                  nameInput.width,
+                ].join('\u0000')}
+                rect={nameInput}
+                extra={NO_EXTRA}
+                // Zooming in on a selected lane would hide the lanes it is moved
+                // among, and on a group what it holds; only a name being typed must
+                // be large enough to read.
+                keepZoom={!editingName}
+              />
+            )}
+            {ready && comments.reveal !== null && revealedRect !== undefined && (
+              <RevealNode
+                target={comments.reveal}
+                rect={revealedRect}
+                extra={NO_EXTRA}
+                beside
+                keepZoom={comments.reveal.keepZoom}
+              />
+            )}
+          </ReactFlow>
+        </div>
+      </ViewMotionContext.Provider>
     </EditActionsContext.Provider>
   );
 }

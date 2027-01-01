@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useReactFlow } from '@xyflow/react';
+import { useTrackMove } from './viewMotion';
 import { stepZoom, wheelSteps } from './zoomSteps';
 
 /**
@@ -11,6 +12,7 @@ import { stepZoom, wheelSteps } from './zoomSteps';
  */
 export function WheelZoom({ minZoom, maxZoom }: { minZoom: number; maxZoom: number }) {
   const flow = useReactFlow();
+  const trackMove = useTrackMove();
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const root = ref.current?.closest<HTMLElement>('.react-flow');
@@ -42,15 +44,17 @@ export function WheelZoom({ minZoom, maxZoom }: { minZoom: number; maxZoom: numb
       const pane = root.getBoundingClientRect();
       const at = { x: event.clientX - pane.left, y: event.clientY - pane.top };
       // What is under the pointer stays under it.
-      void flow.setViewport({
-        x: at.x - ((at.x - x) * next) / zoom,
-        y: at.y - ((at.y - y) * next) / zoom,
-        zoom: next,
-      });
+      void trackMove(
+        flow.setViewport({
+          x: at.x - ((at.x - x) * next) / zoom,
+          y: at.y - ((at.y - y) * next) / zoom,
+          zoom: next,
+        }),
+      );
     };
     root.addEventListener('wheel', onWheel, { capture: true, passive: false });
     return () => root.removeEventListener('wheel', onWheel, { capture: true });
-  }, [flow, minZoom, maxZoom]);
+  }, [flow, trackMove, minZoom, maxZoom]);
   // Only there to find React Flow's element from.
   return <span ref={ref} hidden />;
 }
