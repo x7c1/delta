@@ -13,7 +13,7 @@ import {
   recordDiscussionRequests,
   renderPane,
   stubBoardBrowser,
-  warmUpLayout,
+  warmUpPane,
 } from './BoardPane.testkit';
 import { forgetKeptReplies } from './keptReplies';
 import { forgetKeptViews } from './keptViews';
@@ -39,7 +39,7 @@ const discussionRequests = recordDiscussionRequests(server);
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' });
   stubBoardBrowser();
-  await warmUpLayout();
+  await warmUpPane(mockApi);
 });
 afterEach(() => {
   cleanup();

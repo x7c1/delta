@@ -13,7 +13,7 @@ import {
   recordDiscussionRequests,
   renderPane,
   stubBoardBrowser,
-  warmUpLayout,
+  warmUpPane,
 } from './BoardPane.testkit';
 import { forgetKeptReplies } from './keptReplies';
 import { forgetKeptViews } from './keptViews';
@@ -38,7 +38,7 @@ const discussionRequests = recordDiscussionRequests(server);
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' });
   stubBoardBrowser();
-  await warmUpLayout();
+  await warmUpPane(mockApi);
 });
 afterEach(() => {
   cleanup();
@@ -79,9 +79,17 @@ function commentInput(): HTMLTextAreaElement {
   return screen.getByTestId('board-comment-input') as HTMLTextAreaElement;
 }
 
-/** Type `text` into the drawer and send it, waiting for the `count`th request. */
+/**
+ * Put `text` in the drawer and send it with Ctrl+Enter, waiting for the
+ * `count`th request. Pasted rather than typed key by key: what is checked is
+ * the thread the send names, and typing each key costs more than the rest of
+ * the test on a busy machine.
+ */
 async function send(text: string, count: number): Promise<void> {
-  await userEvent.setup().type(commentInput(), `${text}{Control>}{Enter}{/Control}`);
+  const user = userEvent.setup();
+  await user.click(commentInput());
+  await user.paste(text);
+  await user.keyboard('{Control>}{Enter}{/Control}');
   await waitFor(() => expect(discussionRequests).toHaveLength(count));
   await waitFor(() => expect(commentInput()).toHaveValue(''));
 }

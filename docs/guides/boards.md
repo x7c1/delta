@@ -473,10 +473,13 @@ shows it and takes nothing more, but you can move to another discussion, or to
 **New discussion**, and write and send there meanwhile; what comes of each send
 shows in its own discussion alone. If you leave the input of a new discussion
 while its first comment is being sent, the drawer stays where you went, and keeps
-what you type there. While your last comment awaits the agent's reply, a
+what you type there. If a comment is refused, the drawer says why, and its text
+goes back to its input, after what you have typed there since and a blank line.
+While your last comment awaits the agent's reply, a
 mark stands beside its time: a check once the agent was notified of it, or a
 clock when this page cannot tell, as after a reload; point at the mark to read
-what it says. When the agent could not be notified, the drawer says so, and why.
+what it says. When the agent could not be notified, the drawer says so, and why,
+until you close the drawer or the agent replies in that discussion.
 Escape, in the drawer or on the drawing, or its `×` button closes the drawer,
 and so does a second click on the badge; each clears the selection too. The keys
 you type in the drawer stay there: Ctrl+Z undoes your typing, not an edit of the
