@@ -19,6 +19,7 @@ import {
   leaveReplyInput,
   replyInFlight,
   replyOutcome,
+  restoreRefusedReply,
   setReplyOutcome,
   staysAtReplyInput,
   useKeptReplies,
@@ -54,7 +55,12 @@ const OUTCOME_LOOK: Record<ReplyOutcome['kind'], string> = {
  * afresh, stays writable. Each answer acts on its own discussion alone,
  * whatever order the answers come in: it clears the input only when the input
  * has not moved since the send, and a refused text goes back to its own
- * discussion (unless a new discussion has taken new text since).
+ * discussion, after a blank line when that input has taken text since, so
+ * that every refused text is kept.
+ *
+ * The not-notified warning lasts until the drawer closes on `item` or the
+ * agent replies in the discussion (see `BoardCommentDrawer`); a refusal stays
+ * until the next send.
  *
  * A send names the conversation thread open in the transcript when it is
  * made, so the agent's notice of the comment lands where the person is
@@ -136,6 +142,7 @@ export function CommentReply({
         setReplyOutcome(sessionId, path, item, id, {
           kind: 'not-notified',
           text: noticeText(agent_notice),
+          comments: comments.length,
         });
       } else {
         onNotified(id, comments.length - 1, noticeText(agent_notice));
@@ -147,11 +154,7 @@ export function CommentReply({
         kind: 'refused',
         text: refusalText(error, item),
       });
-      // The text goes back to its discussion, unless that input has taken new
-      // text since (a new discussion left and started afresh).
-      if (keptReply(sessionId, path, item, sentTo) === '') {
-        keepReply(sessionId, path, item, sentTo, text);
-      }
+      restoreRefusedReply(sessionId, path, item, sentTo, text);
     };
     // `mutateAsync`, not `mutate`: `mutate`'s own callbacks are called for
     // the latest call alone, and sends in two discussions may overlap.

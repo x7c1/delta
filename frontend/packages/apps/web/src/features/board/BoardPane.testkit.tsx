@@ -10,6 +10,7 @@ import { applySessionEvent } from '../../data/applySessionEvent';
 import { useNavStore } from '../../store/navStore';
 import { BoardPane } from './BoardPane';
 import { forgetKeptViews } from './keptViews';
+import { useCommentsRequestStore } from './openBoardComments';
 import { LAYOUT_TIMEOUT_MS, layout } from './layout';
 import { forgetBoardLayouts } from './useBoardLayout';
 import { forgetBoardChoices } from './useSessionBoard';
@@ -97,24 +98,33 @@ export async function warmUpLayout(): Promise<void> {
 }
 
 /**
- * Draw a small board in the pane once, then forget it, so that the first test
- * in a module does not pay alone for loading ELK (see {@link warmUpLayout}) and
- * for the first render of the pane and React Flow, which take several times as
- * long as any later one: on a busy machine, enough to run that one test out of
- * time. Await in `beforeAll`, once the server listens and the browser is
- * stubbed; it leaves the mock's board files to the test that sets its own.
+ * Draw a small board in the pane once, with the comment drawer open on a node,
+ * then forget it, so that the first test in a module does not pay alone for
+ * loading ELK (see {@link warmUpLayout}) and for the first render of the pane,
+ * React Flow and the drawer, which take several times as long as any later
+ * one: on a busy machine, enough to run that one test out of time. Await in
+ * `beforeAll`, once the server listens and the browser is stubbed; it leaves
+ * the mock's board files to the test that sets its own.
  */
 export async function warmUpPane(mockApi: MockApi): Promise<void> {
   await warmUpLayout();
   const warm = board('warm-up', 'Warm-up', ['a', 'b']);
-  mockApi.setBoardFiles(SESSION_ID, [{ path: 'warm-up.board.json', board: warm }]);
+  const path = 'warm-up.board.json';
+  mockApi.setBoardFiles(SESSION_ID, [{ path, board: warm }]);
   useNavStore.setState({
     focusedSessionId: SESSION_ID,
     boardOpenBySession: { [SESSION_ID]: true },
   });
   renderPane();
   await drawingReady();
+  act(() =>
+    useCommentsRequestStore.setState({
+      request: { sessionId: SESSION_ID, path, item: { kind: 'node', id: 'n0' }, comment: null },
+    }),
+  );
+  await screen.findByTestId('board-comment-input', undefined, LAYOUT_WAIT);
   cleanup();
+  useCommentsRequestStore.setState({ request: null });
   forgetBoardLayouts();
   forgetBoardChoices();
   forgetKeptViews();
