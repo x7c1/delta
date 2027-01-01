@@ -32,5 +32,7 @@ async fn revisit_to_main_injects_switch_note_without_quote() {
     let note = additional.unwrap();
     assert!(note.contains("the main thread"));
     assert!(!note.contains('"'), "no quote is cited for main");
-    assert!(note.contains("not replying to the message immediately above"));
+    assert!(note.contains(
+        "They are continuing that earlier thread, not replying to the message immediately above."
+    ));
 }

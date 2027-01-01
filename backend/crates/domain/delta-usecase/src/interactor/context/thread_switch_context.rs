@@ -68,7 +68,7 @@ where
         // `latest_user_thread` at the resume boundary, since this runs before
         // `sync_transcript`). Asserting a switch there is false: injecting a
         // "switched to thread:N" note misleads the model into treating an
-        // ordinary continuation as a re-visit to an earlier discussion. So a
+        // ordinary continuation as a re-visit to an earlier thread. So a
         // switch is asserted only when `prev` is known and differs from `cur`
         // (Case 4 — same/unknown thread — falls through to no injection).
         let prev = self.store.latest_user_thread(session_id).await?;

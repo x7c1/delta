@@ -203,9 +203,11 @@ are in one.
 Select text in a message and press **Thread** in the menu that appears over the
 selection: the message box then shows *Branch from selected text* with the
 quote, and what you send there starts a sub-thread about that passage. The
-agent receives the whole quote with your message. A quote of more than three
-lines is folded to its first lines; *Show all N lines* unfolds it, before the
-send and in the sub-thread alike.
+agent receives the whole quote with your message. A quote taller than three
+lines of text, whether it has line breaks or one long line wraps, is folded to
+its first three lines; *Show all* unfolds it and *Show less* folds it again,
+before the send and in the sub-thread alike. Folding follows the width of the
+pane, so a quote that fits after you widen it is no longer folded.
 
 The sub-thread keeps the quote above its first message, scrolling with the
 conversation. *Go to the message* there takes you to the message the passage

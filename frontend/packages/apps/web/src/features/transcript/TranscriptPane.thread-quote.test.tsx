@@ -26,6 +26,7 @@ import { ApiClient } from '@delta/api-client';
 import type { Thread } from '@delta/wire-gen';
 import { ApiProvider } from '../../data/apiContext';
 import { useNavStore } from '../../store/navStore';
+import { installQuoteLayout } from './FoldableQuote.testkit';
 import { TranscriptPane } from './TranscriptPane';
 import {
   bodyEl,
@@ -39,6 +40,7 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 const LONG_QUOTE = ['one', 'two', 'three', 'four', 'five', 'six'].join('\n');
+const LONG_SINGLE_LINE_QUOTE = 'a passage that runs on without a break '.repeat(6).trim();
 
 /** The mock threads, the branch carrying `quote`. */
 function threadsWithQuote(quote: string | null): Thread[] {
@@ -109,21 +111,45 @@ describe('TranscriptPane thread quote', () => {
     expect(screen.queryByTestId('thread-quote')).toBeNull();
   });
 
-  it('folds a long quote with its line count and unfolds it to the full text', async () => {
-    renderPane(threadsWithQuote(LONG_QUOTE), BRANCH_THREAD_ID);
-    await screen.findByText('Where does the word delta come from?');
-    const text = screen.getByTestId('thread-quote-text');
-    expect(text.textContent).toBe('“one\ntwo\nthree…”');
+  it('folds a long quote and unfolds it, without naming a line count', async () => {
+    const layout = installQuoteLayout(['thread-quote-text']);
+    try {
+      renderPane(threadsWithQuote(LONG_QUOTE), BRANCH_THREAD_ID);
+      await screen.findByText('Where does the word delta come from?');
+      const text = screen.getByTestId('thread-quote-text');
+      expect(text).toHaveAttribute('data-folded', 'true');
+      expect(text.textContent).toBe(`“${LONG_QUOTE}”`);
 
-    const toggle = screen.getByRole('button', { name: 'Show all 6 lines' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(toggle);
+      const toggle = screen.getByRole('button', { name: 'Show all' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(toggle);
 
-    expect(text.textContent).toBe(`“${LONG_QUOTE}”`);
-    const fold = screen.getByRole('button', { name: 'Show fewer lines' });
-    expect(fold).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(fold);
-    expect(text.textContent).toBe('“one\ntwo\nthree…”');
+      expect(text).not.toHaveAttribute('data-folded');
+      const fold = screen.getByRole('button', { name: 'Show less' });
+      expect(fold).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.click(fold);
+      expect(text).toHaveAttribute('data-folded', 'true');
+    } finally {
+      layout.restore();
+    }
+  });
+
+  it('folds a long quote with no line break once it wraps past three lines', async () => {
+    const layout = installQuoteLayout(['thread-quote-text']);
+    try {
+      renderPane(threadsWithQuote(LONG_SINGLE_LINE_QUOTE), BRANCH_THREAD_ID);
+      await screen.findByText('Where does the word delta come from?');
+      const text = screen.getByTestId('thread-quote-text');
+      expect(text).toHaveAttribute('data-folded', 'true');
+      expect(screen.getByRole('button', { name: 'Show all' })).toBeInTheDocument();
+
+      // Wide enough for the whole line to fit in three lines.
+      layout.setWidth(2000);
+      expect(text).not.toHaveAttribute('data-folded');
+      expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull();
+    } finally {
+      layout.restore();
+    }
   });
 
   it('moves to the thread’s root message in the parent thread from the quote', async () => {
