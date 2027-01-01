@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { useViewportStore } from '@xyflow/react';
+import { BADGE_SIZE } from './badgeSize';
 import { DiscussionIcon } from './BoardIcons';
 import { badgeLabel, type CommentBadge } from './comments';
 
@@ -11,9 +12,6 @@ const ORIGINS = {
   bottom: 'center bottom',
   'bottom-right': 'right bottom',
 } as const;
-
-/** The badge's side, in screen px: it keeps this size at every zoom. */
-export const BADGE_SIZE = 24;
 
 /**
  * The small discussion icon of a node's, edge's, lane's or group's comments,

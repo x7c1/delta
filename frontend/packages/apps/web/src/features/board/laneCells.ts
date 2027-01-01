@@ -1,4 +1,5 @@
 import type { Board } from '@delta/wire-gen';
+import { LABEL_BADGE_ROOM } from './edgeLabels';
 import type { Size } from './geometry';
 import { stepsOf } from './laneSteps';
 import { loopsOf, reachOf, type Loop, type LoopSide } from './loops';
@@ -91,9 +92,14 @@ function loopSideOf(board: Board, id: string, laneOf: ReadonlyMap<string, number
   return rightward > 0 ? 'left' : 'right';
 }
 
-/** The room a label needs on either side of a line down, clear of the nodes. */
+/**
+ * The room a label needs on either side of a line down, clear of the nodes:
+ * half its width, and `LABEL_BADGE_ROOM` for the comment badge that reaches out
+ * past a label's side, whether it has comments or not. The room between two
+ * lines is that of one of their labels, so it holds the whole of the badge's.
+ */
 export function labelRoom(label: Size | undefined): number {
-  return label === undefined ? 0 : label.width / 2 + LANE_LABEL_CLEARANCE;
+  return label === undefined ? 0 : label.width / 2 + LABEL_BADGE_ROOM + LANE_LABEL_CLEARANCE;
 }
 
 /**
