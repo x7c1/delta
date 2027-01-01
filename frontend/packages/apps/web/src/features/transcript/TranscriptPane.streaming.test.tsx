@@ -23,6 +23,7 @@ import {
   mockThreads,
 } from '@delta/api-mocks';
 import { useLiveStore } from '../../store/liveStore';
+import { BOLD_FIRST_COLUMN_CLASS } from './boldFirstColumn';
 import {
   NO_METADATA,
   renderPane,
@@ -117,6 +118,54 @@ describe('TranscriptPane', () => {
     const bubble = screen.getByTestId('streaming-message');
     const strong = within(bubble).getByText('bold');
     expect(strong.tagName).toBe('STRONG');
+  });
+
+  it('renders the live bubble as a reply still being written until its final chunk', async () => {
+    renderPane(mockThreads, MAIN_THREAD_ID);
+    await waitFor(() =>
+      expect(screen.getByText('What is a delta?')).toBeInTheDocument(),
+    );
+
+    // A table whose next row is half typed. Only a reply rendered as streaming
+    // leaves that row out when deciding whether the first column is bold, so
+    // the first column's weight holds steady while the row is typed instead of
+    // flickering. Rendered as a finished message, the half-typed row counts and
+    // the first column is not bold.
+    const halfTyped = [
+      '| Name | Note |',
+      '| --- | --- |',
+      '| **alpha** | one |',
+      '| **beta** | two |',
+      '| **be',
+    ].join('\n');
+    act(() => {
+      useLiveStore.getState().applyEvent({
+        kind: 'assistant_streaming',
+        session_id: SESSION_ID,
+        thread_id: MAIN_THREAD_ID,
+        message_id: 'm1',
+        index: 0,
+        final: false,
+        delta: halfTyped,
+      });
+    });
+    const table = () =>
+      within(screen.getByTestId('streaming-message')).getByRole('table');
+    expect(table()).toHaveClass(BOLD_FIRST_COLUMN_CLASS);
+
+    // The final chunk ends the stream: the same text is now a finished reply.
+    act(() => {
+      useLiveStore.getState().applyEvent({
+        kind: 'assistant_streaming',
+        session_id: SESSION_ID,
+        thread_id: MAIN_THREAD_ID,
+        message_id: 'm1',
+        index: 1,
+        final: true,
+        delta: '',
+      });
+    });
+    expect(table()).not.toHaveClass(BOLD_FIRST_COLUMN_CLASS);
   });
 
   it('hides the live bubble once its text is persisted, even before turn end', async () => {
