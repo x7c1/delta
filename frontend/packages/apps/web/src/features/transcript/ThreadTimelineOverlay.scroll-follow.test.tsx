@@ -576,11 +576,12 @@ describe('ThreadTimelineOverlay horizontal scroll-follow', () => {
 
 /**
  * Vertical counterpart of the horizontal scroll-follow suite above: the
- * body wrapper (`thread-timeline-body`, `max-h-64 overflow-y-auto`) is the
+ * body wrapper (`thread-timeline-body`, `overflow-y-auto`, capped at
+ * `TIMELINE_BODY_MAX_HEIGHT_PX`, six and a half lane rows) is the
  * vertical viewport, and a navigation that lands the playhead on a lane
  * row outside that viewport must scroll the row into view — otherwise the
  * playhead moves onto a row the user cannot see (the original dogfooding
- * bug: enough lanes to overflow the 16 rem cap, wheel/keyboard step onto
+ * bug: enough lanes to overflow the height cap, wheel/keyboard step onto
  * an off-screen lane, timeline keeps showing the old rows).
  *
  * jsdom runs no layout, so the lane-row geometry is stubbed per element:

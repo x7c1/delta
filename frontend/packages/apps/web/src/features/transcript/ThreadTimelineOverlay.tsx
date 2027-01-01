@@ -31,7 +31,11 @@ import {
 } from './useTimelineStepNavigation';
 import { useTimelinePlayhead } from './useTimelinePlayhead';
 import { useTimelinePaneJump } from './useTimelinePaneJump';
-import { LANE_LEFT_PAD_PX, TimelineLaneRow } from './TimelineLaneRow';
+import {
+  LANE_HEIGHT_PX,
+  LANE_LEFT_PAD_PX,
+  TimelineLaneRow,
+} from './TimelineLaneRow';
 import { useTimelineScrollCatchUp } from './useTimelineScrollCatchUp';
 import { useTimelinePaneScrollFollow } from './useTimelinePaneScrollFollow';
 import { useTimelineAxisViewport } from './useTimelineAxisViewport';
@@ -48,6 +52,26 @@ export interface ThreadTimelineOverlayProps {
    */
   conversationBodyRef: RefObject<HTMLElement | null>;
 }
+
+/**
+ * How many lane rows the open Timeline shows before its lane area scrolls.
+ * The half row at the bottom edge says that more lanes follow.
+ */
+const VISIBLE_LANE_ROWS = 6.5;
+
+/**
+ * The maximum height (px) of the lane area (`thread-timeline-body`):
+ * {@link VISIBLE_LANE_ROWS} rows of {@link LANE_HEIGHT_PX}.
+ *
+ * The wrapper is `box-sizing: border-box` (Tailwind's preflight), so this
+ * height includes its `pb-1` bottom padding. The padding still takes no row
+ * space: the wrapper is its own scroll container, so the rows overflow into
+ * the padding area and the padding sits at the end of the scrolled content.
+ * Scrolled to the top, the last visible row is cut in half at the bottom edge
+ * with no space under it. With fewer lanes than the cap holds, the rows plus
+ * the padding stay under it, so the Timeline is as tall as its rows.
+ */
+export const TIMELINE_BODY_MAX_HEIGHT_PX = LANE_HEIGHT_PX * VISIBLE_LANE_ROWS;
 
 /** Minimum width (in px) the lane axis reserves so a single-dot session is still scrubbable. */
 const MIN_LANE_AXIS_PX = 240;
@@ -533,7 +557,8 @@ export function ThreadTimelineOverlay({
           // Outer wrapper: vertical scroll only. Horizontal scroll lives on
           // the axis-column wrapper below so the sticky label cells can pin
           // to the left edge as the user pans a wide axis.
-          className="max-h-64 overflow-y-auto px-2 pb-1"
+          className="overflow-y-auto px-2 pb-1"
+          style={{ maxHeight: TIMELINE_BODY_MAX_HEIGHT_PX }}
         >
           {lanes.length === 0 ? (
             <p className="px-1 py-1 text-caption text-fg-subtle">

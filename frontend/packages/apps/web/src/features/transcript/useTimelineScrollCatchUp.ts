@@ -220,8 +220,9 @@ export function useTimelineScrollCatchUp({
 
   // Vertical counterpart of the horizontal catch-up above: keep the ACTIVE
   // LANE ROW visible inside the body wrapper's vertical viewport (the
-  // `max-h-64 overflow-y-auto` outer wrapper). With enough lanes the lane
-  // grid overflows that cap, and a navigation that lands on a lane outside
+  // `overflow-y-auto` outer wrapper, capped at
+  // `TIMELINE_BODY_MAX_HEIGHT_PX`). With enough lanes the lane grid
+  // overflows that cap, and a navigation that lands on a lane outside
   // the visible band — a wheel/keyboard step across lanes, a Navigator
   // switch, a pane-scroll follow — would otherwise move the playhead onto a
   // row the user cannot see.
