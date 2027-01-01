@@ -11,7 +11,7 @@ import { TimelineClusterMark, TimelineDotMark } from './TimelineMarks';
 const PLAYHEAD_TRANSITION_MS = 100;
 
 /** Lane row height in pixels. */
-const LANE_HEIGHT_PX = 24;
+export const LANE_HEIGHT_PX = 24;
 
 /** Width reserved for the right-hand padding inside the lane area. */
 const LANE_RIGHT_PAD_PX = 16;

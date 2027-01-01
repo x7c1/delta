@@ -17,7 +17,8 @@ import {
   it,
 } from 'vitest';
 import { useNavStore } from '../../store/navStore';
-import { LANE_LEFT_PAD_PX } from './TimelineLaneRow';
+import { LANE_HEIGHT_PX, LANE_LEFT_PAD_PX } from './TimelineLaneRow';
+import { TIMELINE_BODY_MAX_HEIGHT_PX } from './ThreadTimelineOverlay';
 import {
   makeThread,
   makeUserText,
@@ -408,8 +409,7 @@ describe('ThreadTimelineOverlay grid lane layout', () => {
     // jsdom does not run CSS layout, so we cannot read the resolved
     // pixel height of each cell. The contract we CAN pin is the inline
     // and class declarations themselves: both cells expose `h-full` in
-    // their className and `minHeight: LANE_HEIGHT_PX` (== 24px) inline.
-    const LANE_HEIGHT_PX = 24;
+    // their className and `minHeight: LANE_HEIGHT_PX` inline.
     const threads = [
       makeThread(1, { created_at: '2026-01-01T00:00:00Z' }),
       makeThread(2, {
@@ -457,6 +457,32 @@ describe('ThreadTimelineOverlay grid lane layout', () => {
     ) as HTMLElement;
     expect(activeLabel.className).toMatch(/bg-surface-elevated/);
     expect(activeAxis.className).toMatch(/bg-surface-elevated/);
+  });
+
+  it('caps the lane area at six and a half lane rows so the half row shows that more lanes follow', async () => {
+    // The cap is derived from the lane height, so changing either the
+    // constant or the number of visible rows is caught here. jsdom runs no
+    // layout, so the contract pinned is the declared maximum height.
+    expect(TIMELINE_BODY_MAX_HEIGHT_PX).toBe(LANE_HEIGHT_PX * 6.5);
+    const threads = Array.from({ length: 8 }, (_, i) =>
+      makeThread(i + 1, {
+        parent_thread_id: i === 0 ? null : 1,
+        root_message_uuid: null,
+        created_at: `2026-01-01T00:0${i}:00Z`,
+      }),
+    );
+    renderOverlay({
+      threads,
+      messagesByThread: new Map(),
+      activeThreadId: 1,
+    });
+    expect(await screen.findAllByTestId('thread-timeline-lane')).toHaveLength(8);
+    const body = screen.getByTestId('thread-timeline-body');
+    expect(body.style.maxHeight).toBe(`${LANE_HEIGHT_PX * 6.5}px`);
+    // The wrapper scrolls vertically past the cap, and no Tailwind
+    // max-height class competes with the inline cap.
+    expect(body.className).toMatch(/(?:^|\s)overflow-y-auto(?:\s|$)/);
+    expect(body.className).not.toMatch(/(?:^|\s)max-h-/);
   });
 
   it('keeps row alignment stretched regardless of how many lanes accumulate', async () => {
