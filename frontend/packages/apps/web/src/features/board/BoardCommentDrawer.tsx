@@ -11,7 +11,7 @@ import { DiscussionList, ShowResolvedButton } from './DiscussionList';
 import { DiscussionView, type Notified } from './DiscussionView';
 import { isAbout, itemKey, itemName } from './comments';
 import { KIND_NAMES, type BoardItem } from './items';
-import { keptReplyPlaces } from './keptReplies';
+import { forgetNotNotified, forgetNotNotifiedAnswered, keptReplyPlaces } from './keptReplies';
 import type { CommentReveal } from './useBoardComments';
 
 /**
@@ -59,7 +59,10 @@ export const MIN_DRAWING_HEIGHT = 96;
  * dragged: it then has that height (`height`) whatever it shows. A double-click
  * on the edge gives it its own height again.
  *
- * Escape anywhere in it, or its close button, closes it (`onClose`).
+ * Escape anywhere in it, or its close button, closes it (`onClose`). Closing it,
+ * or moving it to another item, forgets the warnings that the agent was not
+ * notified of a comment on the item; a reply from the agent in the discussion
+ * forgets its warning too.
  *
  * When `item` has left the board while a comment about it was being written
  * (`gone`), it stays open with the name the item last had, says the item is
@@ -96,6 +99,7 @@ export function BoardCommentDrawer({
   onResize: (height: number | null) => void;
 }) {
   const onItem = discussions.filter((entry) => isAbout(entry, item));
+  useForgetNotNotified(sessionId, path, item, onItem);
   const about = onItem.filter((entry) => !entry.resolved);
   const resolved = onItem.filter((entry) => entry.resolved);
   // The comment each discussion last told the agent of from here, by discussion
@@ -308,6 +312,33 @@ export function BoardCommentDrawer({
       )}
     </section>
   );
+}
+
+/**
+ * Forget the not-notified warnings on `item` (see `keptReplies`) once the
+ * drawer closes on it, and, while it is open, that of each discussion in
+ * `onItem` the agent has replied in since.
+ */
+function useForgetNotNotified(
+  sessionId: SessionId,
+  path: string,
+  item: BoardItem,
+  onItem: readonly SessionDiscussionEntry[],
+) {
+  useEffect(() => {
+    forgetNotNotifiedAnswered(sessionId, path, item, onItem);
+  });
+  // By the item's key, so that a new object for the same item is not taken
+  // for a move to another item.
+  const latest = useRef(item);
+  useLayoutEffect(() => {
+    latest.current = item;
+  });
+  const key = itemKey(item);
+  useEffect(() => {
+    const closed = latest.current;
+    return () => forgetNotNotified(sessionId, path, closed);
+  }, [sessionId, path, key]);
 }
 
 function NavButton({

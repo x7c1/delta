@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { SessionId } from '@delta/model';
+import type { SessionDiscussionEntry } from '@delta/wire-gen';
 import { itemKey } from './comments';
 import type { BoardItem } from './items';
 
@@ -14,7 +15,8 @@ import type { BoardItem } from './items';
  * Kept the same way, below: the sends whose answers have not come, and the
  * outcome of the last send that went wrong, so that they outlast the input,
  * which the drawer unmounts while it shows the list of discussions or a
- * resolved one.
+ * resolved one. A not-notified outcome is forgotten sooner, as the drawer
+ * closes or the agent replies (see `forgetNotNotified`).
  */
 const replies = new Map<string, string>();
 
@@ -91,12 +93,12 @@ export function keepsReplyAbout(sessionId: SessionId, path: string, item: BoardI
 
 /**
  * What the comment drawer's input says over itself after a send that went
- * wrong: that the agent was not notified, or why the comment was refused.
+ * wrong: that the agent was not notified (with how many comments the
+ * discussion held once the comment was kept), or why the comment was refused.
  */
-export interface ReplyOutcome {
-  kind: 'not-notified' | 'refused';
-  text: string;
-}
+export type ReplyOutcome =
+  | { kind: 'not-notified'; text: string; comments: number }
+  | { kind: 'refused'; text: string };
 
 /**
  * A send whose answer has not come yet: the text sent, and the visit of the
@@ -226,6 +228,77 @@ export function setReplyOutcome(
     outcomes.set(key, outcome);
   }
   changed();
+}
+
+/**
+ * Put `text`, refused, back in the input at `discussionId` on `item`: in
+ * place of what is there when that is only white space, and otherwise after
+ * it, a blank line between, so that neither is lost (the input may have taken
+ * new text since the send, or another refused text).
+ */
+export function restoreRefusedReply(
+  sessionId: SessionId,
+  path: string,
+  item: BoardItem,
+  discussionId: string | null,
+  text: string,
+): void {
+  const kept = keptReply(sessionId, path, item, discussionId);
+  keepReply(
+    sessionId,
+    path,
+    item,
+    discussionId,
+    kept.trim() === '' ? text : `${kept.trimEnd()}\n\n${text}`,
+  );
+}
+
+/**
+ * Forget every not-notified outcome on `item`, as the comment drawer closes on
+ * it: the warning is for the moment of the send, and a refusal, which still
+ * holds its text to send again, stays.
+ */
+export function forgetNotNotified(sessionId: SessionId, path: string, item: BoardItem): void {
+  const prefix = itemPrefix(sessionId, path, item);
+  let forgot = false;
+  for (const [key, outcome] of outcomes) {
+    if (key.startsWith(prefix) && outcome.kind === 'not-notified') {
+      outcomes.delete(key);
+      forgot = true;
+    }
+  }
+  if (forgot) {
+    changed();
+  }
+}
+
+/**
+ * Forget the not-notified outcome of each discussion on `item` among
+ * `discussions` that the agent has replied in since: one that holds more
+ * comments than it did when the outcome was set, the newest by the agent.
+ */
+export function forgetNotNotifiedAnswered(
+  sessionId: SessionId,
+  path: string,
+  item: BoardItem,
+  discussions: readonly Pick<SessionDiscussionEntry, 'id' | 'comments' | 'last_author'>[],
+): void {
+  let forgot = false;
+  for (const discussion of discussions) {
+    const key = keyOf(sessionId, path, item, discussion.id);
+    const outcome = outcomes.get(key);
+    if (
+      outcome?.kind === 'not-notified' &&
+      discussion.comments > outcome.comments &&
+      discussion.last_author === 'agent'
+    ) {
+      outcomes.delete(key);
+      forgot = true;
+    }
+  }
+  if (forgot) {
+    changed();
+  }
 }
 
 let version = 0;
