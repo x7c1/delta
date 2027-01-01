@@ -39,7 +39,7 @@ pub(in crate::interactor) fn frame_thread_switch_context(
         _ => note.push_str(" (the main thread)"),
     }
     note.push_str(
-        ".\nThey are continuing that earlier discussion, not replying to the message immediately above.",
+        ".\nThey are continuing that earlier thread, not replying to the message immediately above.",
     );
     note
 }

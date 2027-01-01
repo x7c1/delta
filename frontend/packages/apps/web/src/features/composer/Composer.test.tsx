@@ -27,6 +27,7 @@ import { ApiProvider } from '../../data/apiContext';
 import { useNavStore } from '../../store/navStore';
 import { noticeOf, useLiveStore } from '../../store/liveStore';
 import { useComposerStore } from '../../store/composerStore';
+import { installQuoteLayout } from '../transcript/FoldableQuote.testkit';
 import { Composer } from './Composer';
 import {
   mainThread,
@@ -67,7 +68,7 @@ describe('Composer', () => {
     expect(useComposerStore.getState().branchOrigin).toBeNull();
   });
 
-  it('folds a long quote above the composer with its line count, unfolds it, and sends it whole', async () => {
+  it('folds a long quote above the composer, unfolds it, and sends it whole', async () => {
     const quote = ['one', 'two', 'three', 'four', 'five'].join('\n');
     useComposerStore.setState({
       branchOrigin: {
@@ -83,15 +84,17 @@ describe('Composer', () => {
       }
     };
     server.events.on('request:start', record);
+    const layout = installQuoteLayout(['composer-branch-quote']);
     try {
       renderComposer();
 
       const text = screen.getByTestId('composer-branch-quote');
-      expect(text.textContent).toBe('“one\ntwo\nthree…”');
-      fireEvent.click(screen.getByRole('button', { name: 'Show all 5 lines' }));
+      expect(text).toHaveAttribute('data-folded', 'true');
       expect(text.textContent).toBe(`“${quote}”`);
+      fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+      expect(text).not.toHaveAttribute('data-folded');
       expect(
-        screen.getByRole('button', { name: 'Show fewer lines' }),
+        screen.getByRole('button', { name: 'Show less' }),
       ).toHaveAttribute('aria-expanded', 'true');
 
       // Folding is display only: the quote sent is the whole selection.
@@ -106,6 +109,7 @@ describe('Composer', () => {
         locator_quote: quote,
       });
     } finally {
+      layout.restore();
       server.events.removeListener('request:start', record);
     }
   });
