@@ -205,12 +205,15 @@ where
     }
 
     /// Date the session's opening now ([`SessionRecordStore::record_session_opened`]),
-    /// once a resume has bound it, so the open head of the session list
-    /// places it after every session opened before it. Adopting a pane that
-    /// kept running is not an opening and does not call this.
+    /// once a resume — or the adoption of a remembered pane that the open runs
+    /// instead ([`Self::adopt_remembered_pane_if_alive`]) — has bound it, so
+    /// the open head of the session list places it after every session opened
+    /// before it. Re-adopting panes at boot is not an opening and does not
+    /// call this: those sessions were open before the restart and keep their
+    /// place.
     ///
     /// Like [`Self::remember_bound_pane`], a failed write does not undo the
-    /// resume: the session is open and works, and only its place in the list
+    /// open: the session is open and works, and only its place in the list
     /// is off (it keeps its previous opening's), so the failure is logged
     /// rather than handed to a caller that has already committed to the
     /// binding.
@@ -221,7 +224,7 @@ where
             tracing::warn!(
                 session_id = %self.id,
                 error = %crate::with_causes(&err),
-                "could not record when the resumed session was opened; it works, \
+                "could not record when the session was opened again; it works, \
                  but the session list keeps it at its previous place"
             );
         }

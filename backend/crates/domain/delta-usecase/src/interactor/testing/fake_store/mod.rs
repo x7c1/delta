@@ -118,6 +118,10 @@ pub(crate) struct FakeStoreInner {
     /// other), so a test can make one session's background tick fail outside
     /// its transcript read.
     pub(crate) fail_session_lookup_for: Option<SessionId>,
+    /// When set, [`SessionRecordStore::record_session_opened`](crate::ports::SessionRecordStore::record_session_opened)
+    /// fails with a store error, so a test can check that a failure to date an
+    /// opening does not fail the open.
+    pub(crate) fail_record_session_opened: bool,
     /// When set, [`MessageStore::set_transcript_lines_read`](crate::ports::MessageStore::set_transcript_lines_read)
     /// fails with a store error, so a test can make the line cursor stay put
     /// after a read.

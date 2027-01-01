@@ -27,7 +27,7 @@ pub struct WireSession {
     pub status: WireSessionStatus,
     /// ISO-8601 timestamp.
     pub created_at: String,
-    /// When the session was last opened — created, or resumed after it was
+    /// When the session was last opened — created, or opened again after it was
     /// closed — as ISO-8601 UTC with millisecond resolution. The open sessions
     /// of the session list are ordered by it, oldest first.
     pub opened_at: String,

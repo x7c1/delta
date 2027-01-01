@@ -24,9 +24,9 @@ where
     /// Every session that currently has a live pane leads the list, then every
     /// closed one. The live head is in the order its sessions were opened,
     /// oldest first (`opened_at` ASC, `id` ASC): `opened_at` is written when a
-    /// session is created and again when it is resumed, and never on new
+    /// session is created and again each time it is reopened, and never on new
     /// messages, so the open rows hold their places while agents work in
-    /// several of them at once, and a session just started or resumed is
+    /// several of them at once, and a session just started or reopened is
     /// listed below them all instead of shifting them down. The closed stream is
     /// most-recently-active first (`recency` DESC, `created_at` DESC, `id`
     /// DESC, where `recency` is `last_activity_at` falling back to
