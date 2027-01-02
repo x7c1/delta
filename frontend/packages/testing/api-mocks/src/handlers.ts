@@ -6,7 +6,6 @@ import type {
   PruneStatus,
   RunningSubagent,
   SessionEvent,
-  RepositoriesResponse,
 } from '@delta/wire-gen';
 import { nextOpenedAt, seedData, type MockStore } from './fixtures';
 import type { HandlerContext } from './handlerContext';
@@ -155,29 +154,6 @@ export function createMockApi(): MockApi {
     }
     return latest;
   };
-
-  /**
-   * Repository-tab entries for the clones made during this mock session, so a
-   * landed clone shows up in `GET /api/repositories` the way a real one would.
-   */
-  const clonedRepositoryEntries = (): RepositoriesResponse['repositories'] =>
-    store.clonedRepos.map((entry) => ({
-      identity_key: `github.com/${entry.key}`,
-      display_name: entry.key,
-      recently_used_clone_path: entry.path,
-      clones: [
-        {
-          path: entry.path,
-          // A just-cloned repository has never been launched in, which is
-          // exactly what a `null` last-opened means.
-          last_opened_at: null,
-          last_branch: null,
-          last_launch_option_ids: [],
-          last_worktree_enabled: false,
-          last_worktree_start_point: null,
-        },
-      ],
-    }));
 
   /** Whether a session is open or still starting: never removed. */
   const isLive = (entry: MockStore['sessions'][number]) =>
@@ -497,16 +473,6 @@ export function createMockApi(): MockApi {
         }
         break;
       }
-      case 'repository_clone_completed': {
-        // The clone landed. The real server would now find the working tree on
-        // disk; the mock records it so the PR and repository lists report it on
-        // the refetch the event triggers.
-        const key = `${event.repo_owner}/${event.repo_name}`;
-        if (!store.clonedRepos.some((entry) => entry.key === key)) {
-          store.clonedRepos.push({ key, path: event.destination_path });
-        }
-        break;
-      }
       default:
         break;
     }
@@ -542,7 +508,6 @@ export function createMockApi(): MockApi {
     store,
     findSessionByThread,
     lastActivityAt,
-    clonedRepositoryEntries,
     isLive,
     pruneMatches,
     emitServerEvent,

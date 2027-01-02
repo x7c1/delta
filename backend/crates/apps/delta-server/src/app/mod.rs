@@ -134,7 +134,6 @@ fn api_router(state: AppState) -> Router {
         .bind(endpoint::OpenablePath, api::openable_path)
         .bind(endpoint::OpenPath, api::open_path)
         .bind(endpoint::ListRepositories, api::list_repositories)
-        .bind(endpoint::CloneRepository, api::clone_repository)
         .bind(endpoint::ListCloneRoots, api::list_clone_roots)
         .bind(endpoint::CreateCloneRoot, api::create_clone_root)
         .bind(endpoint::DeleteCloneRoot, api::delete_clone_root)

@@ -208,9 +208,7 @@ The built frontend's files are not part of the API and
     body), or rejected by a handler for a structurally valid body whose target is
     ambiguous, contradictory, or names something the server will not act on (see
     [sends.md — `POST /api/sends`](sends.md#post-apisends) — JSON body). A few
-    carry a `code` too, e.g. `clone_root_not_registered` from
-    [`POST /api/repositories/clone`](workdirs.md#post-apirepositoriesclone), or
-    `permission_decision_unsupported` from
+    carry a `code` too, e.g. `permission_decision_unsupported` from
     [`POST /api/permissions/{id}/decision`](sends.md#post-apipermissionsiddecision)
     (a decision value this session's provider cannot express — nothing is
     mutated), or `launch_option_rejected` from
@@ -248,9 +246,7 @@ The built frontend's files are not part of the API and
     send again), `permission_not_pending`, `question_not_pending`,
     `question_blocked_by_permission`, `send_not_cancellable`, `send_not_releasable`,
     `turn_not_stoppable` (a turn stop aimed at a session with no in-flight turn
-    of a live pane), `clone_root_duplicate`,
-    `clone_dest_exists` (the one path a clone could land on is already taken —
-    there is no fallback naming), or `launch_option_builtin` (a delete aimed at
+    of a live pane), `clone_root_duplicate`, or `launch_option_builtin` (a delete aimed at
     a launch option Delta ships), or one of the `update_*` codes from
     [`POST /api/latest-release/download`](settings.md#post-apilatest-releasedownload),
     [`/install`](settings.md#post-apilatest-releaseinstall) and

@@ -30,8 +30,6 @@ export const EVENT_KINDS = [
   'board_changed',
   'board_deleted',
   'board_comments_changed',
-  'repository_clone_completed',
-  'repository_clone_failed',
 ] as const satisfies readonly SessionEvent['kind'][];
 
 export type SessionEventKind = (typeof EVENT_KINDS)[number];
