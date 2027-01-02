@@ -15,7 +15,7 @@ use crate::interactor::InteractorCore;
 use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
 use crate::repository_ref::is_github_name;
 
-use super::clone_repository::{is_clone_in_progress, LEGACY_TEMP_PREFIX};
+use super::clone_job::{is_clone_in_progress, LEGACY_TEMP_PREFIX};
 
 /// The directory under Delta's home that holds its clones.
 const REPOS_DIR: &str = "repos";

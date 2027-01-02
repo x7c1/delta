@@ -1,5 +1,5 @@
 //! One clone job: clone into a temporary sibling, rename it onto the
-//! destination, and tell whoever asked.
+//! destination, and tell the sessions that wait for it.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -21,15 +21,14 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 pub(super) struct CloneJob {
     pub(super) gh_cli: Arc<dyn GhCli>,
     pub(super) jobs: CloneJobs,
-    /// The seam the outcome and the progress are announced on. `None` in a
-    /// configuration that wired no sink (the domain tests that do not observe
-    /// events), where the clone still runs and the outcome is only logged.
+    /// The seam the progress is announced on. `None` in a configuration that
+    /// wired no sink (the domain tests that do not observe events), where the
+    /// clone still runs and no progress is announced.
     pub(super) event_sink: Option<AsyncEventSink>,
     pub(super) repo_owner: String,
     pub(super) repo_name: String,
-    /// The directory the destination sits in: a registered clone root, or
-    /// `<home>/repos/<owner>` for Delta's own clone.
-    pub(super) clone_root: String,
+    /// The directory the destination sits in: `<home>/repos/<owner>`.
+    pub(super) owner_dir: String,
     pub(super) destination: String,
     /// The temporary directory the job assembles the clone in.
     pub(super) temp: String,
@@ -37,20 +36,13 @@ pub(super) struct CloneJob {
     /// ([`super::LEGACY_TEMP_PREFIX`]): one its dead server left there is
     /// cleared with [`Self::temp`]'s leftovers.
     pub(super) legacy_temp: String,
-    /// Whether a clone already at the destination when the job starts counts
-    /// as the job's outcome. For Delta's own clone it does: a job that
-    /// finished just before this one was claimed put it there, and it is the
-    /// clone the waiting sessions want. A request to clone into a clone root
-    /// refuses an existing destination before any job starts, so for it the
-    /// rename below reports the conflict instead.
-    pub(super) accept_existing: bool,
 }
 
 /// Run one clone job to completion, or until nobody wants it any more, and
 /// announce the outcome.
 ///
-/// `stopped` fires when the last waiting session leaves a job no request
-/// asked for ([`CloneJobs::leave`]). The attempt is then dropped — which ends
+/// `stopped` fires when the last waiting session leaves the job
+/// ([`CloneJobs::leave`]). The attempt is then dropped — which ends
 /// the `gh` process — and its temporary directory removed; a session that
 /// joined meanwhile gets a fresh attempt.
 pub(super) async fn run(job: CloneJob, mut stopped: oneshot::Receiver<()>) {
@@ -102,13 +94,12 @@ async fn remove_temp(job: &CloneJob, why: &str) {
     }
 }
 
-/// Retire the job and tell everyone who asked: the requests on the event
-/// seam, the waiting sessions on their own mailboxes.
+/// Retire the job and tell the waiting sessions, each on its own mailbox.
 fn announce(job: CloneJob, outcome: Result<(), String>) {
-    // Retire the entry *before* announcing: a client that reacts to a failure
+    // Retire the entry *before* announcing: a session that reacts to a failure
     // by retrying immediately must start a new job, not silently join the dead
     // one and then wait forever for an outcome that will never come.
-    let (requested, waiters) = job.jobs.finish(&job.destination);
+    let waiters = job.jobs.finish(&job.destination);
 
     match &outcome {
         Ok(()) => tracing::info!(
@@ -135,32 +126,6 @@ fn announce(job: CloneJob, outcome: Result<(), String>) {
             outcome: outcome.clone(),
         });
     }
-
-    if !requested {
-        return;
-    }
-    let event = match outcome {
-        Ok(()) => SessionEvent::RepositoryCloneCompleted {
-            repo_owner: job.repo_owner,
-            repo_name: job.repo_name,
-            clone_root: job.clone_root,
-            destination_path: job.destination,
-        },
-        Err(message) => SessionEvent::RepositoryCloneFailed {
-            repo_owner: job.repo_owner,
-            repo_name: job.repo_name,
-            clone_root: job.clone_root,
-            destination_path: job.destination,
-            message,
-        },
-    };
-    match &job.event_sink {
-        Some(sink) => sink.emit(event),
-        None => tracing::debug!(
-            ?event,
-            "no event sink is wired; the clone outcome is not announced",
-        ),
-    }
 }
 
 /// Clone into the temporary directory and move it onto the destination.
@@ -168,7 +133,10 @@ fn announce(job: CloneJob, outcome: Result<(), String>) {
 /// The failure type is the message the user will be shown, so each step
 /// reports in terms the user can act on.
 async fn clone_into_place(job: &CloneJob) -> Result<(), String> {
-    if job.accept_existing && super::path_exists(&job.destination).await {
+    // A clone already at the destination is the job's outcome: a job that
+    // finished just before this one was claimed put it there, and it is the
+    // clone the waiting sessions want.
+    if super::path_exists(&job.destination).await {
         return Ok(());
     }
     // A temporary directory that already exists belongs to a job this process
@@ -182,12 +150,11 @@ async fn clone_into_place(job: &CloneJob) -> Result<(), String> {
             .await
             .map_err(|err| format!("could not clear the temporary clone directory: {err}"))?;
     }
-    // A registered clone root exists by definition; the owner's directory
-    // under Delta's home is made by the first clone of one of its
-    // repositories.
-    tokio::fs::create_dir_all(&job.clone_root)
+    // The owner's directory under Delta's home is made by the first clone of
+    // one of its repositories.
+    tokio::fs::create_dir_all(&job.owner_dir)
         .await
-        .map_err(|err| format!("could not create {}: {err}", job.clone_root))?;
+        .map_err(|err| format!("could not create {}: {err}", job.owner_dir))?;
 
     let progress = ProgressReporter::new(job);
     job.gh_cli

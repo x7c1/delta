@@ -33,8 +33,6 @@ fn event_kinds_lists_every_variant_in_declaration_order() {
             "board_changed",
             "board_deleted",
             "board_comments_changed",
-            "repository_clone_completed",
-            "repository_clone_failed",
         ],
     );
 }

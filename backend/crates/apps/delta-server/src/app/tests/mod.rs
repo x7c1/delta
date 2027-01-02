@@ -1,9 +1,8 @@
 //! HTTP-level tests against the assembled router, split by endpoint group.
 //!
 //! A fixture stays in its group's own file and moves here once a second group
-//! needs it — as the gh stub pair did: `clone_roots` calls
-//! `test_state_with_gh_stub`, and `pull_requests` and `github_repositories`
-//! call its `test_state_with_unavailable_gh` wrapper.
+//! needs it — as the gh stub did: `pull_requests` and `github_repositories`
+//! both call `test_state_with_unavailable_gh`.
 
 mod auth;
 mod auth_codes;
@@ -168,21 +167,9 @@ async fn test_state() -> AppState {
 /// "unavailable", so the PR-route smoke tests are independent of
 /// whether `gh` happens to be installed on the test host.
 async fn test_state_with_unavailable_gh() -> AppState {
-    test_state_with_gh_stub().await.0
-}
-
-/// Like [`test_state_with_unavailable_gh`], but also hands back the counter
-/// of `clone_repo` invocations the stub has seen.
-///
-/// The clone route's refusals are meant to start no job at all, and "no job"
-/// is only observable as "gh was never invoked" — this counter is that
-/// observation.
-async fn test_state_with_gh_stub() -> (AppState, Arc<AtomicUsize>) {
     // Start from the shared `test_config()`, then override the
     // wired Interactor's gh driver with a deterministic stub.
-    struct UnavailableGh {
-        clone_calls: Arc<AtomicUsize>,
-    }
+    struct UnavailableGh;
     #[async_trait::async_trait]
     impl delta_usecase::GhCli for UnavailableGh {
         async fn is_authenticated(&self) -> bool {
@@ -225,29 +212,20 @@ async fn test_state_with_gh_stub() -> (AppState, Arc<AtomicUsize>) {
             _destination: &str,
             _progress: &(dyn Fn(delta_usecase::CloneProgress) + Send + Sync),
         ) -> delta_usecase::Result<()> {
-            self.clone_calls.fetch_add(1, Ordering::SeqCst);
-            // The route tests only care that a job did (or did not) start;
-            // what the clone then does is the use case's own tests' subject.
             Err(delta_usecase::Error::Gh("stubbed clone".into()))
         }
     }
-    let clone_calls = Arc::new(AtomicUsize::new(0));
-    let gh = Arc::new(UnavailableGh {
-        clone_calls: Arc::clone(&clone_calls),
-    });
+    let gh = Arc::new(UnavailableGh);
     let config = test_config();
     let interactor = delta_bootstrap::build(&config, delta_usecase::NullCommsLog::arc())
         .await
         .unwrap()
         .with_gh_cli(gh as Arc<dyn delta_usecase::GhCli>);
-    (
-        AppState::from_interactor(
-            interactor,
-            &config.tmux_socket,
-            &config.auth_token,
-            &config.hook_secret,
-            crate::StorageInventory::from_config(&config),
-        ),
-        clone_calls,
+    AppState::from_interactor(
+        interactor,
+        &config.tmux_socket,
+        &config.auth_token,
+        &config.hook_secret,
+        crate::StorageInventory::from_config(&config),
     )
 }

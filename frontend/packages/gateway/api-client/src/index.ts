@@ -119,7 +119,6 @@ export {
   invalidateChangedBoardComments,
   invalidateChangedSessionBoard,
   invalidateDeletedSessionBoard,
-  invalidateRepositoriesAndPullRequests,
   invalidateSessions,
   invalidateSessionsCoalesced,
   invalidateSessionThreads,

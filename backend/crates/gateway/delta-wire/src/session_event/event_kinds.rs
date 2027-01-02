@@ -57,9 +57,7 @@ fn sample_events() -> Vec<WireSessionEvent> {
             | WireSessionEvent::StatusUpdated { .. }
             | WireSessionEvent::BoardChanged { .. }
             | WireSessionEvent::BoardDeleted { .. }
-            | WireSessionEvent::BoardCommentsChanged { .. }
-            | WireSessionEvent::RepositoryCloneCompleted { .. }
-            | WireSessionEvent::RepositoryCloneFailed { .. } => {}
+            | WireSessionEvent::BoardCommentsChanged { .. } => {}
         }
     }
 
@@ -214,19 +212,6 @@ fn sample_events() -> Vec<WireSessionEvent> {
             session_id: session_id(),
             path: "docs/orders.board.json".to_owned(),
             discussion_id: "t-9c0d1e2f".to_owned(),
-        },
-        WireSessionEvent::RepositoryCloneCompleted {
-            repo_owner: "x7c1".to_owned(),
-            repo_name: "delta".to_owned(),
-            clone_root: "/home/dev/projects".to_owned(),
-            destination_path: "/home/dev/projects/delta".to_owned(),
-        },
-        WireSessionEvent::RepositoryCloneFailed {
-            repo_owner: "x7c1".to_owned(),
-            repo_name: "delta".to_owned(),
-            clone_root: "/home/dev/projects".to_owned(),
-            destination_path: "/home/dev/projects/delta".to_owned(),
-            message: "could not resolve host github.com".to_owned(),
         },
     ];
     for event in &samples {
