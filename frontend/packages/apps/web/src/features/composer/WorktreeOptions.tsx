@@ -5,6 +5,7 @@ import { Spinner, cn } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import {
   type NewSessionPrWorkdirSource,
+  type WorktreeBranchMode,
   type WorktreeStartPointSelection,
   useComposerStore,
 } from '../../store/composerStore';
@@ -67,9 +68,9 @@ const SECTION_LABEL = 'Start in an isolated git worktree';
  *
  * The chosen toggle/start-point live in `composerStore`; the composer reads them
  * and attaches `worktree` to the new-session send. Once a branch is picked, the
- * start-point value itself encodes the use-vs-new mode via its `kind`, so the
- * store needs no separate mode field. The choice can also be made before a
- * branch is picked; the selector then holds it and applies it at the pick.
+ * start-point value itself encodes the use-vs-new mode via its `kind`. The
+ * choice can also be made before a branch is picked; the store then holds it
+ * (`newSessionWorktreeBranchMode`) and the selector applies it at the pick.
  */
 export function WorktreeOptions() {
   const client = useApiClient();
@@ -203,13 +204,6 @@ function classifyStartPoint(
 }
 
 /**
- * Whether a start-point names a branch (so the use-vs-new choice applies), and
- * which mode it currently is. `head` is new-branch-only — HEAD's branch is
- * checked out in the main tree, so it cannot be "used" in another worktree.
- */
-type BranchMode = 'remote_branch' | 'use_remote_branch';
-
-/**
  * The branch name a start-point carries, or `null` for `head` and the
  * `pending_remote_branch` sentinel — neither has committed to a branch name
  * yet.
@@ -239,25 +233,26 @@ function WorktreeStartPointSelector({
   // (fetching) branches query — it stays closed until the user picks "other".
   const [otherOpen, setOtherOpen] = useState(choice === 'other');
 
-  // The use-vs-new mode the person last chose, held here so it can be chosen
-  // before a branch is picked (`head` and `pending_remote_branch` carry no
-  // mode) and applied at the pick; `null` until they choose. Local state is
-  // enough: every store reset of the start point (toggle off, a new workdir)
-  // unmounts this selector, and a remount forgets an unapplied choice and shows
-  // the default, so the control always shows what a pick will apply.
-  const [chosenMode, setChosenMode] = useState<BranchMode | null>(null);
+  // The mode chosen before a branch is picked; see
+  // `ComposerState.newSessionWorktreeBranchMode`.
+  const chosenMode = useComposerStore(
+    (state) => state.newSessionWorktreeBranchMode,
+  );
+  const setChosenMode = useComposerStore(
+    (state) => state.setNewSessionWorktreeBranchMode,
+  );
 
   // Once a branch is picked, `startPoint.kind` carries the mode; before that it
   // is the person's choice, else the default (see `BranchModeChoice`).
   const pickedName = branchName(startPoint);
-  const mode: BranchMode =
+  const mode: WorktreeBranchMode =
     startPoint.kind === 'remote_branch' || startPoint.kind === 'use_remote_branch'
       ? startPoint.kind
       : (chosenMode ?? 'use_remote_branch');
 
   // Remember `nextMode`, and re-emit the currently-selected branch under it
   // when there is one; with no branch picked yet it applies at the pick.
-  const selectMode = (nextMode: BranchMode) => {
+  const selectMode = (nextMode: WorktreeBranchMode) => {
     setChosenMode(nextMode);
     if (pickedName !== null) {
       onChange({ kind: nextMode, name: pickedName });
@@ -370,8 +365,8 @@ function WorktreeStartPointSelector({
 }
 
 interface BranchModeChoiceProps {
-  mode: BranchMode;
-  onChange: (mode: BranchMode) => void;
+  mode: WorktreeBranchMode;
+  onChange: (mode: WorktreeBranchMode) => void;
 }
 
 /**
