@@ -116,7 +116,9 @@ describe('DeltaClonesBlock', () => {
       name: 'Remove the clone of x7c1/delta',
     });
     expect(usedRemove).toBeDisabled();
-    expect(usedRemove).toHaveAccessibleDescription('Cannot be removed: a listed session uses it.');
+    expect(usedRemove).toHaveAccessibleDescription(
+      'Cannot be removed: a listed session uses it. Used by fix-login.',
+    );
     expect(within(await rowOf('x7c1/broken')).getByTestId('storage-delta-clone-blocked'))
       .toHaveTextContent('Cannot be removed: checking it failed: git error: not a repository.');
     const freeRow = await rowOf('x7c1/dotfiles');
@@ -178,6 +180,34 @@ describe('DeltaClonesBlock', () => {
     );
     expect(within(row).getByTestId('storage-delta-clone-sessions-rest')).toHaveTextContent(
       'and 2 more sessions',
+    );
+  });
+
+  it("names every session that keeps a clone in its disabled Remove button's description", async () => {
+    const sessions = [
+      usingSession('fix-login', 'open'),
+      ...Array.from({ length: SHOWN_CLONE_SESSIONS }, (_, n) =>
+        usingSession(`topic-${n}`, 'closed'),
+      ),
+      { id: 'sess-waiting-123456', title: 'Port the parser', branch_at_launch: null, state: 'waiting' as const },
+    ];
+    answering([
+      deltaClone(`${REPOS}/x7c1/delta`, {
+        removal_blocked_reason: 'in_use_by_another_session',
+        sessions,
+      }),
+    ]);
+    renderWithApi(<DeltaClonesBlock active />);
+
+    const row = await rowOf('x7c1/delta');
+    expect(
+      within(row).getByRole('button', { name: 'Remove the clone of x7c1/delta' }),
+    ).toHaveAccessibleDescription(
+      'Cannot be removed: a listed session uses it. Used by fix-login, topic-0 (closed), ' +
+        'topic-1 (closed), topic-2 (closed), Port the parser (waiting for the clone).',
+    );
+    expect(within(row).getByTestId('storage-delta-clone-sessions-described')).toHaveClass(
+      'sr-only',
     );
   });
 

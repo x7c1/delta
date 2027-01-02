@@ -104,11 +104,11 @@ pub use ports::{
     ReleaseFeed, ReleaseFeedError, RememberedPane, RememberedPaneStore, RemoteBranches,
     RepositoryCloneRow, RunningSubagentLaunch, SeenBoardStore, SendStore, SessionEndHook,
     SessionEvent, SessionHistoryStore, SessionPageRow, SessionRecordStore, SessionStartHook,
-    SessionStore, SignedAsset, SpawningSession, StatusSnapshot, StopHook, StoredComment,
-    SubagentLaunchStore, ThreadStore, TmuxDriver, Transcript, TranscriptError, TranscriptMessage,
-    TranscriptRead, TranscriptRefusal, UnparsableTranscriptLine, UpdateInstaller,
-    UserPromptSubmitHook, Workspace, WorktreeInspection, WorktreeRemoval, WorktreeStartPoint,
-    FIRST_READ_BOARD_CHANGES, KEPT_BOARD_CHANGES, UNSEEN_BOARD_RETENTION_DAYS,
+    SessionStore, SessionUsingClone, SignedAsset, SpawningSession, StatusSnapshot, StopHook,
+    StoredComment, SubagentLaunchStore, ThreadStore, TmuxDriver, Transcript, TranscriptError,
+    TranscriptMessage, TranscriptRead, TranscriptRefusal, UnparsableTranscriptLine,
+    UpdateInstaller, UserPromptSubmitHook, Workspace, WorktreeInspection, WorktreeRemoval,
+    WorktreeStartPoint, FIRST_READ_BOARD_CHANGES, KEPT_BOARD_CHANGES, UNSEEN_BOARD_RETENTION_DAYS,
 };
 pub use pull_request::PullRequest;
 pub use pull_request_lens::PullRequestLens;

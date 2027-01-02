@@ -19,8 +19,8 @@ pub struct DeltaHomeClone {
     /// holds work, or checking it failed — or `None` when it can be removed.
     pub removal_blocked: Option<KeepReason>,
     /// The sessions that use it — those with it as their `repo_root` or
-    /// `cwd`, then those only waiting for it, each most recently active
-    /// first: exactly the ones the in-use check found, so it is non-empty
+    /// `cwd` and those waiting for it, most recently active first across
+    /// them all: exactly the ones the in-use check found, so it is non-empty
     /// exactly when `removal_blocked` is
     /// [`KeepReason::InUseByAnotherSession`]. Empty when no session uses it,
     /// and when that check failed.

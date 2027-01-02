@@ -957,8 +957,8 @@ stays here until the user removes it.
 - `removal_blocked_detail` — the error, for `removal_blocked_reason:
   "failed"`; `null` otherwise.
 - `sessions` — the sessions that use the clone: those with it as their
-  `repo_root` or `cwd`, most recently active first, then those that only wait
-  for it, most recently active first too. Exactly the ones the
+  `repo_root` or `cwd` and those that wait for it, most recently active first
+  across them all. Exactly the ones the
   `in_use_by_another_session` check above finds, so the list is non-empty
   exactly when `removal_blocked_reason` is `in_use_by_another_session`, and
   empty otherwise (a failed check included). A session that has the clone as

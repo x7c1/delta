@@ -31,8 +31,8 @@ removal_blocked_reason: KeepReason | null,
 removal_blocked_detail: string | null, 
 /**
  * The sessions that use it — those with it as their `repo_root` or
- * `cwd`, then those only waiting for it, each most recently active
- * first: exactly the ones that make `removal_blocked_reason`
+ * `cwd` and those waiting for it, most recently active first across
+ * them all: exactly the ones that make `removal_blocked_reason`
  * `in_use_by_another_session`, so the list is non-empty exactly then.
  */
 sessions: Array<StorageDeltaCloneSession>, 

@@ -85,8 +85,8 @@ pub use session_store::{
     MessageStore, NewComment, PermissionStore, PromptTemplateStore, RecentWorkdir,
     RecordedBoardChange, RememberedPaneStore, RepositoryCloneRow, RunningSubagentLaunch,
     SeenBoardStore, SendStore, SessionHistoryStore, SessionPageRow, SessionRecordStore,
-    SessionStore, StoredComment, SubagentLaunchStore, ThreadStore, FIRST_READ_BOARD_CHANGES,
-    KEPT_BOARD_CHANGES, UNSEEN_BOARD_RETENTION_DAYS,
+    SessionStore, SessionUsingClone, StoredComment, SubagentLaunchStore, ThreadStore,
+    FIRST_READ_BOARD_CHANGES, KEPT_BOARD_CHANGES, UNSEEN_BOARD_RETENTION_DAYS,
 };
 mod spawning_session;
 pub use spawning_session::SpawningSession;

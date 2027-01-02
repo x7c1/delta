@@ -8,9 +8,11 @@ use delta_model::SessionId;
 use crate::delta_home_clone::DeltaHomeClone;
 use crate::delta_home_clone_session::DeltaHomeCloneSession;
 use crate::delta_home_clone_session_state::DeltaHomeCloneSessionState;
-use crate::interactor::repository::{clone_keep_reason, DeltaCloneSession};
+use crate::interactor::repository::clone_keep_reason;
 use crate::interactor::{Interactor, InteractorCore};
-use crate::ports::{GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
+use crate::ports::{
+    GitWorktree, SessionStore, SessionUsingClone, TmuxDriver, Transcript, Workspace,
+};
 use crate::session_removal::KeepReason;
 
 impl<T, X, S, W, G> Interactor<T, X, S, W, G>
@@ -113,7 +115,7 @@ where
 
 /// How the Storage list names `used`, a session that uses a clone: waiting
 /// while it is preparing, else open when it is in `live`, else closed.
-fn listed_session(used: DeltaCloneSession, live: &HashSet<SessionId>) -> DeltaHomeCloneSession {
+fn listed_session(used: SessionUsingClone, live: &HashSet<SessionId>) -> DeltaHomeCloneSession {
     let state = if used.waiting {
         DeltaHomeCloneSessionState::Waiting
     } else if live.contains(&used.session.id) {

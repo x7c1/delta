@@ -22,7 +22,8 @@ use delta_usecase::{
     LaunchOptionStore, MessageStore, NewComment, NewSession, PermissionStore, PreparingSession,
     PromptTemplateStore, RecentWorkdir, RememberedPane, RememberedPaneStore, RepositoryCloneRow,
     RunningSubagentLaunch, SeenBoardStore, SendStore, SessionHistoryStore, SessionPageCursor,
-    SessionPageRow, SessionRecordStore, SpawningSession, SubagentLaunchStore, ThreadStore,
+    SessionPageRow, SessionRecordStore, SessionUsingClone, SpawningSession, SubagentLaunchStore,
+    ThreadStore,
 };
 
 use super::SqliteStore;
@@ -185,19 +186,13 @@ impl SessionHistoryStore for SqliteStore {
         self.cwd_exists(path).await
     }
 
-    async fn sessions_using_dir(
+    async fn sessions_using_clone(
         &self,
-        path: &str,
-    ) -> std::result::Result<Vec<Session>, delta_usecase::Error> {
-        self.sessions_using_dir(path).await
-    }
-
-    async fn sessions_awaiting_repository(
-        &self,
+        dirs: &[String],
         owner: &str,
         repo: &str,
-    ) -> std::result::Result<Vec<Session>, delta_usecase::Error> {
-        self.sessions_awaiting_repository(owner, repo).await
+    ) -> std::result::Result<Vec<SessionUsingClone>, delta_usecase::Error> {
+        self.sessions_using_clone(dirs, owner, repo).await
     }
 
     async fn repository_clone_rows(

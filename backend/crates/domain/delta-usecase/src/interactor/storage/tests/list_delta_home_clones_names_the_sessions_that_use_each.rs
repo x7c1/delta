@@ -114,3 +114,49 @@ async fn a_session_found_under_both_paths_of_a_clone_is_listed_once() {
     let ids: Vec<&str> = clones[0].sessions.iter().map(|s| s.id.as_str()).collect();
     assert_eq!(ids, vec!["sess-1", "sess-2"]);
 }
+
+/// A clone's sessions come most recently active first across all of them: a
+/// waiting session more recently active than those found by path comes first,
+/// and one that both names the clone and waits for it comes once, as waiting.
+#[tokio::test]
+async fn a_clones_sessions_come_most_recently_active_first_waiting_ones_included() {
+    let home = tempfile::tempdir().unwrap();
+    let clone = delta_clone(home.path(), "x7c1", "delta");
+    let ix = interactor_with_git(FakeGitWorktree::default()).with_delta_home(home_path(&home));
+    session_from(&ix, "sess-old", &clone, &clone).await;
+    session_from(&ix, "sess-mid", &clone, &clone).await;
+    // Found by the wait alone: its row names the clone by another path.
+    waiting_session(&ix, "sess-waiting", "x7c1", "delta", "/located/x7c1/delta").await;
+    // Found by its directory and by the wait.
+    waiting_session(&ix, "sess-both", "x7c1", "delta", &clone).await;
+    {
+        let mut g = ix.store().inner.lock().unwrap();
+        for (id, at) in [
+            ("sess-old", "2026-01-01T00:00:00Z"),
+            ("sess-mid", "2026-02-01T00:00:00Z"),
+            ("sess-both", "2026-03-01T00:00:00Z"),
+            ("sess-waiting", "2026-04-01T00:00:00Z"),
+        ] {
+            let row = g.sessions.iter_mut().find(|s| s.id.as_str() == id).unwrap();
+            row.created_at = at.into();
+        }
+    }
+
+    let clones = ix.list_delta_home_clones().await;
+
+    assert_eq!(clones.len(), 1);
+    let listed: Vec<(&str, DeltaHomeCloneSessionState)> = clones[0]
+        .sessions
+        .iter()
+        .map(|s| (s.id.as_str(), s.state))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            ("sess-waiting", DeltaHomeCloneSessionState::Waiting),
+            ("sess-both", DeltaHomeCloneSessionState::Waiting),
+            ("sess-mid", DeltaHomeCloneSessionState::Closed),
+            ("sess-old", DeltaHomeCloneSessionState::Closed),
+        ]
+    );
+}
