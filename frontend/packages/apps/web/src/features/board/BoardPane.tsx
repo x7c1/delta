@@ -339,8 +339,10 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
     });
   };
 
-  const header = (
-    <div className="flex min-w-0 items-center gap-2">
+  // Floats over the drawing (see `BOARD_TOP_ROOM`), which takes the pointer
+  // between the tabs and the close button.
+  const top = (
+    <div className="absolute inset-x-0 top-0 flex min-w-0 items-start gap-2 py-overlay-inset pr-2 pl-[calc(var(--delta-overlay-inset)-1px)]">
       {selectedPath !== null ? (
         <BoardTabs
           boards={boards}
@@ -352,7 +354,7 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
       ) : (
         <h2
           data-testid="board-title"
-          className="min-w-0 flex-1 truncate text-secondary font-medium text-fg"
+          className="flex h-[38px] min-w-0 items-center truncate text-secondary font-medium text-fg"
         >
           Board
         </h2>
@@ -362,7 +364,8 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
         onClick={() => setBoardOpen(false)}
         aria-label="Close board"
         title="Close board"
-        className="shrink-0 rounded-sm px-1.5 py-0.5 text-secondary leading-none text-fg-muted transition-colors hover:bg-surface-elevated-hover hover:text-fg"
+        // As far from the pane's corner as the terminal's, which may be beside it.
+        className="pointer-events-auto mt-[calc(0.5rem-var(--delta-overlay-inset))] ml-auto shrink-0 rounded-sm bg-surface/60 px-1.5 py-0.5 text-secondary leading-none text-fg-muted opacity-60 transition hover:bg-surface-elevated-hover hover:text-fg hover:opacity-100 focus-visible:opacity-100"
       >
         »
       </button>
@@ -428,7 +431,7 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
   }
 
   return (
-    <Panel className="border-l border-border-default" header={header}>
+    <Panel className="border-l border-border-default" overlay={top}>
       <div ref={pane} data-testid="board-pane" className="flex h-full flex-col">
         <div className="min-h-0 flex-1">{body}</div>
         {editor.error !== null && (

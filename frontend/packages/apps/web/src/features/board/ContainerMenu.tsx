@@ -6,6 +6,7 @@ import { GroupIcon, LanesIcon } from './BoardIcons';
 import { groupsOutside, nestedGroups, sameContainer, type Container } from './containers';
 import type { Rect } from './geometry';
 import { KIND_NAMES } from './items';
+import { BOARD_TOP_ROOM } from './fitView';
 import { placeMenu } from './placeMenu';
 
 /** The id of the item for no container, kept apart from the others' by its NUL. */
@@ -45,7 +46,14 @@ function ContainerMenu({
       };
       // Its height with nothing scrolled away, the border's two pixels included.
       const size = { width: panel.offsetWidth, height: panel.scrollHeight + 2 };
-      const place = placeMenu(size, trigger.getBoundingClientRect(), drawn, pane);
+      // Under the row at the pane's top, which would cover it.
+      const open = {
+        x: pane.x,
+        y: pane.y + BOARD_TOP_ROOM,
+        width: pane.width,
+        height: pane.height - BOARD_TOP_ROOM,
+      };
+      const place = placeMenu(size, trigger.getBoundingClientRect(), drawn, open);
       return { ...place, right: 'auto', margin: 0, overflowY: 'auto' };
     },
     [subject, x, y, zoom],

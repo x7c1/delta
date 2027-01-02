@@ -202,14 +202,14 @@ describe('BoardPane editing', () => {
       expect(input).toBeInTheDocument();
     });
 
-    it('adds an unconnected node from the drawing’s tool column, not the header', async () => {
+    it('adds an unconnected node from the drawing’s tool column, not the row at its top', async () => {
       await showBoard(['Start', 'End']);
       const user = userEvent.setup();
 
-      // The header holds the board tabs and the close button only.
-      const header = screen.getByRole('button', { name: 'Close board' }).parentElement as HTMLElement;
-      expect(header).toContainElement(screen.getByRole('tablist'));
-      expect(within(header).queryByRole('button', { name: /add/i })).not.toBeInTheDocument();
+      // The row holds the board tabs and the close button only.
+      const row = screen.getByRole('button', { name: 'Close board' }).parentElement as HTMLElement;
+      expect(row).toContainElement(screen.getByRole('tablist'));
+      expect(within(row).queryByRole('button', { name: /add/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Add node' })).not.toBeInTheDocument();
 
       const tools = screen.getByTestId('board-tools');
