@@ -311,7 +311,11 @@ function changed(): void {
   }
 }
 
-function subscribe(listener: () => void): () => void {
+/**
+ * Call `listener` as soon as something kept here changes, before anything
+ * renders again; returns the function that stops it.
+ */
+export function subscribeKeptReplies(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -323,7 +327,7 @@ function subscribe(listener: () => void): () => void {
  * begun or settled, an outcome set.
  */
 export function useKeptReplies(): number {
-  return useSyncExternalStore(subscribe, () => version);
+  return useSyncExternalStore(subscribeKeptReplies, () => version);
 }
 
 /** Forget every one. For tests, which share one module. */

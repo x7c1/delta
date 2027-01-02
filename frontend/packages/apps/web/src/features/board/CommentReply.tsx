@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import {
   useReplyToSessionDiscussionMutation,
   useStartSessionDiscussionMutation,
@@ -22,6 +29,7 @@ import {
   restoreRefusedReply,
   setReplyOutcome,
   staysAtReplyInput,
+  subscribeKeptReplies,
   useKeptReplies,
   type ReplyOutcome,
 } from './keptReplies';
@@ -56,7 +64,11 @@ const OUTCOME_LOOK: Record<ReplyOutcome['kind'], string> = {
  * whatever order the answers come in: it clears the input only when the input
  * has not moved since the send, and a refused text goes back to its own
  * discussion, after a blank line when that input has taken text since, so
- * that every refused text is kept.
+ * that every refused text is kept. When a refused text, or any other change
+ * not typed, comes into the input while it has the focus, the caret (the
+ * selection) stays where it was in the text around it, shifted by what went
+ * in before it, so that what the person types next lands where they were
+ * typing rather than at the end.
  *
  * The not-notified warning lasts until the drawer closes on `item` or the
  * agent replies in the discussion (see `BoardCommentDrawer`); a refusal stays
@@ -114,6 +126,7 @@ export function CommentReply({
       input.current?.focus();
     }
   }, [focus]);
+  useKeptCaret(input, visit);
   const text = keptReply(sessionId, path, item, discussionId);
   const write = (typed: string) => keepReply(sessionId, path, item, discussionId, typed);
   const outcome = replyOutcome(sessionId, path, item, discussionId);
@@ -230,6 +243,103 @@ export function CommentReply({
       </div>
     </div>
   );
+}
+
+/** The selection of an input, as it was before its value changed. */
+interface CaretBefore {
+  value: string;
+  start: number;
+  end: number;
+  direction: 'forward' | 'backward' | 'none';
+  visit: object;
+}
+
+/**
+ * Keep the caret of `input` where it is when its value changes from outside
+ * a keystroke while it has the focus: a controlled textarea whose value React
+ * sets moves the caret to the end. Each change kept in `keptReplies` notes the
+ * selection before React renders it, and once the new value is in, the
+ * selection goes back, shifted by what was put in before it (see
+ * `caretAfterChange`). A keystroke has changed the value itself by then, so
+ * it is left alone, as is a change that came with a move of the input to
+ * another discussion (another `visit`), which shows another text.
+ */
+function useKeptCaret(input: RefObject<HTMLTextAreaElement | null>, visit: object): void {
+  const before = useRef<CaretBefore | null>(null);
+  const visitNow = useRef(visit);
+  useEffect(
+    () =>
+      subscribeKeptReplies(() => {
+        const element = input.current;
+        if (element === null || before.current !== null || !hasFocus(element)) {
+          return;
+        }
+        before.current = {
+          value: element.value,
+          start: element.selectionStart,
+          end: element.selectionEnd,
+          direction: element.selectionDirection,
+          visit: visitNow.current,
+        };
+      }),
+    [input],
+  );
+  useLayoutEffect(() => {
+    const noted = before.current;
+    before.current = null;
+    visitNow.current = visit;
+    const element = input.current;
+    if (
+      noted === null ||
+      element === null ||
+      noted.visit !== visit ||
+      element.value === noted.value ||
+      !hasFocus(element)
+    ) {
+      return;
+    }
+    element.setSelectionRange(
+      caretAfterChange(noted.value, element.value, noted.start),
+      caretAfterChange(noted.value, element.value, noted.end),
+      noted.direction,
+    );
+  });
+}
+
+function hasFocus(element: HTMLElement): boolean {
+  return element.ownerDocument.activeElement === element;
+}
+
+/**
+ * Where a caret at `position` in `before` is in `after`: the two share a
+ * start and an end, and what lies between them in `before` was replaced by
+ * what lies between them in `after`. A caret in the shared start stays; one
+ * in the shared end shifts by how much longer the text grew; one in the
+ * replaced part, or at its end when no shared end follows it, goes to where
+ * the replacement begins. So a caret after trailing whitespace that the
+ * change trimmed, as `restoreRefusedReply` trims it, stays after the text
+ * typed rather than going to the end of the text put in.
+ */
+function caretAfterChange(before: string, after: string, position: number): number {
+  const shortest = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < shortest && before[start] === after[start]) {
+    start += 1;
+  }
+  let end = 0;
+  while (
+    end < shortest - start &&
+    before[before.length - 1 - end] === after[after.length - 1 - end]
+  ) {
+    end += 1;
+  }
+  if (position <= start) {
+    return position;
+  }
+  if (end > 0 && position >= before.length - end) {
+    return position + after.length - before.length;
+  }
+  return start;
 }
 
 /**
