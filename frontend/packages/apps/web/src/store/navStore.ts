@@ -31,16 +31,16 @@ export function clampTerminalWidth(
 export const DEFAULT_BOARD_WIDTH = 640;
 
 const MIN_BOARD_WIDTH = 320;
-const MAX_BOARD_WIDTH = 1600;
 
 /**
- * Clamp a requested board width to its fixed range. Unlike
- * {@link clampTerminalWidth} this does not look at the viewport: the stored
- * width is the user's choice, and the workspace fits the column to the window
- * when it lays it out, without overwriting it.
+ * Keep a requested board width from going under its minimum. It has no
+ * maximum: on an ultrawide screen a diagram may take all the room there is.
+ * Unlike {@link clampTerminalWidth} this does not look at the viewport either:
+ * the stored width is the user's choice, and the workspace fits the column to
+ * the window when it lays it out, without overwriting it.
  */
 export function clampBoardWidth(width: number): number {
-  return Math.min(Math.max(width, MIN_BOARD_WIDTH), MAX_BOARD_WIDTH);
+  return Math.max(width, MIN_BOARD_WIDTH);
 }
 
 /** A restored board width, clamped; the default when the stored state has
