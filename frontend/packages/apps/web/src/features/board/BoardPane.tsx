@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactN
 import type { SessionId } from '@delta/model';
 import type { BoardEntry, BoardResponse } from '@delta/wire-gen';
 import { useDeleteSessionBoardMutation } from '@delta/api-client';
-import { Panel } from '@delta/ui-kit';
+import { ChevronsRightIcon, Panel } from '@delta/ui-kit';
 import { useApiClient } from '../../data/apiContext';
 import { RegionFrame } from '../../reporting/RegionFrame';
 import { RegionNotice } from '../../reporting/RegionNotice';
@@ -365,9 +365,9 @@ export function BoardPane({ sessionId }: { sessionId: SessionId }) {
         aria-label="Close board"
         title="Close board"
         // As far from the pane's corner as the terminal's, which may be beside it.
-        className="pointer-events-auto mt-[calc(0.5rem-var(--delta-overlay-inset))] ml-auto shrink-0 rounded-sm bg-surface/60 px-1.5 py-0.5 text-secondary leading-none text-fg-muted opacity-60 transition hover:bg-surface-elevated-hover hover:text-fg hover:opacity-100 focus-visible:opacity-100"
+        className="pointer-events-auto mt-[calc(0.5rem-var(--delta-overlay-inset))] ml-auto shrink-0 rounded-sm bg-surface/60 p-1 text-fg-muted opacity-60 transition hover:bg-surface-elevated-hover hover:text-fg hover:opacity-100 focus-visible:opacity-100"
       >
-        »
+        <ChevronsRightIcon size={12} />
       </button>
     </div>
   );

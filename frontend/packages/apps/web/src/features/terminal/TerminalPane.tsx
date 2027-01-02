@@ -4,7 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { connectPty, type PtyConnection } from '@delta/api-client';
 import type { SessionId } from '@delta/model';
-import { Panel } from '@delta/ui-kit';
+import { ChevronsRightIcon, Panel } from '@delta/ui-kit';
 import '@xterm/xterm/css/xterm.css';
 import { isMockMode, wsUrl } from '../../config';
 import { useApiClient } from '../../data/apiContext';
@@ -341,9 +341,9 @@ export function TerminalPane({
           onClick={() => setTerminalOpen(false)}
           aria-label="Close terminal"
           title="Close terminal"
-          className="absolute right-2 top-2 z-10 rounded-sm bg-terminal-overlay/60 px-1.5 py-0.5 text-secondary leading-none text-terminal-fg opacity-60 transition hover:bg-terminal-overlay-hover hover:text-terminal-fg-strong hover:opacity-100 focus-visible:opacity-100"
+          className="absolute right-2 top-2 z-10 rounded-sm bg-terminal-overlay/60 p-1 text-terminal-fg opacity-60 transition hover:bg-terminal-overlay-hover hover:text-terminal-fg-strong hover:opacity-100 focus-visible:opacity-100"
         >
-          »
+          <ChevronsRightIcon size={12} />
         </button>
         {unavailableNote && (
           <p className="p-3 text-caption text-terminal-fg">{unavailableNote}</p>
