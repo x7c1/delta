@@ -113,22 +113,33 @@ fn query_session_by_id(conn: &Connection, id: &SessionId) -> Result<Option<Sessi
 
 /// The session rows matching `condition` (a SQL `WHERE` clause over the
 /// `session` columns, bound to `params`), most recently active first
-/// (`COALESCE(last_activity_at, created_at)` descending), then by `id`.
-pub(super) fn sessions_where(
+/// (`COALESCE(last_activity_at, created_at)` descending), then by `id`; each
+/// paired with `flag`, a SQL boolean expression over the same row, bound to
+/// the same `params` (`NULL`, as a comparison with a `NULL` column gives,
+/// reads `false`).
+pub(super) fn flagged_sessions_where(
     conn: &Connection,
+    flag: &str,
     condition: &str,
     params: impl rusqlite::Params,
-) -> Result<Vec<Session>> {
+) -> Result<Vec<(Session, bool)>> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT {SESSION_COLS} FROM session WHERE {condition} \
+            "SELECT {SESSION_COLS}, COALESCE(({flag}), 0) FROM session WHERE {condition} \
              ORDER BY COALESCE(last_activity_at, created_at) DESC, id ASC"
         ))
         .map_err(Error::from)?;
-    let rows = stmt.query_map(params, map_session).map_err(Error::from)?;
+    // The flag follows the `SESSION_COLS` block, so its positional index is
+    // that block's column count, as in `page_row_from_row`.
+    let rows = stmt
+        .query_map(params, |row| {
+            Ok((map_session(row)?, row.get::<_, bool>(17)?))
+        })
+        .map_err(Error::from)?;
     let mut out = Vec::new();
-    for parts in rows {
-        out.push(session_from_parts(parts.map_err(Error::from)?)?);
+    for row in rows {
+        let (parts, flag) = row.map_err(Error::from)?;
+        out.push((session_from_parts(parts)?, flag));
     }
     Ok(out)
 }
