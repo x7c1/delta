@@ -230,6 +230,51 @@ describe('BoardPane refused comments', () => {
     expect(outcome()).toHaveTextContent('the store is busy');
   });
 
+  it('keeps the caret where it is in the text typed when a refused text comes back into the input', async () => {
+    await showBoard();
+    refuseHeld();
+    const user = userEvent.setup();
+    await openOn('End');
+    await send(user, 'Is this the end?');
+    await waitFor(() => expect(held).toHaveLength(1));
+
+    await leaveEndAndReturn();
+    await user.click(input());
+    await user.paste('A second thought');
+    // The caret after "A second", in the middle of the text typed.
+    input().setSelectionRange(8, 8);
+    expect(input()).toHaveFocus();
+    await release();
+    await waitFor(() => expect(input()).toHaveValue('A second thought\n\nIs this the end?'));
+    expect(input().selectionStart).toBe(8);
+    expect(input().selectionEnd).toBe(8);
+
+    await user.keyboard('!');
+    expect(input()).toHaveValue('A second! thought\n\nIs this the end?');
+  });
+
+  it('keeps the caret after the text typed when the refused text comes back after trailing whitespace', async () => {
+    await showBoard();
+    refuseHeld();
+    const user = userEvent.setup();
+    await openOn('End');
+    await send(user, 'Is this the end?');
+    await waitFor(() => expect(held).toHaveLength(1));
+
+    await leaveEndAndReturn();
+    await user.click(input());
+    // The caret at the end, after a space that the restored text trims.
+    await user.paste('A second thought ');
+    expect(input()).toHaveFocus();
+    await release();
+    await waitFor(() => expect(input()).toHaveValue('A second thought\n\nIs this the end?'));
+    expect(input().selectionStart).toBe(16);
+    expect(input().selectionEnd).toBe(16);
+
+    await user.keyboard('!');
+    expect(input()).toHaveValue('A second thought!\n\nIs this the end?');
+  });
+
   it('keeps every text of sends refused in a row', async () => {
     await showBoard();
     refuseHeld();
