@@ -23,6 +23,19 @@ export function CrossIcon(props: IconProps) {
   );
 }
 
+/**
+ * Two chevrons to the right: close a pane at the window's right. Drawn rather
+ * than the character `»`, which sits low in its line, by how much depending on
+ * the font.
+ */
+export function ChevronsRightIcon(props: IconProps) {
+  return (
+    <Icon {...props} name="chevrons-right">
+      <path d="M5.5 6l6 6-6 6M12.5 6l6 6-6 6" />
+    </Icon>
+  );
+}
+
 /** A check: done, or the current choice. */
 export function CheckIcon(props: IconProps) {
   return (
