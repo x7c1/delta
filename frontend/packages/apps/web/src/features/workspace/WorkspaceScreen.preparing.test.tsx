@@ -6,6 +6,16 @@
  * Driven against a fresh mock backend per case (`createMockApi`), whose own
  * events — the clone's progress, a failure, a cancelled start — reach the
  * workspace the way `useSessionEvents` would deliver them.
+ *
+ * Every case starts its session through the real submit path and then follows
+ * it through several refetches of the paged session list, each re-rendering
+ * the whole workspace. Beside a `make -j4 -O check` a single step — Close,
+ * say, which shows its notice only after three refetches of the list — can
+ * take over 2 s, and the first case's setup several times that. So the setup
+ * is warmed up once and settled before each case goes on (see
+ * `warmUpWorkspace` and `startPreparingSession`), and the waits are allowed
+ * longer than the testing library's default second and the cases longer than
+ * vitest's default 5 s: on a busy machine the steps are slow, not wrong.
  */
 import {
   afterAll,
@@ -18,13 +28,21 @@ import {
   vi,
 } from 'vitest';
 import type { QueryClient } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { delay, http } from 'msw';
 import {
   createMockApi,
   mockSpawnSessionId,
   type MockApi,
 } from '@delta/api-mocks';
+import { hasPendingSessionsRefetch } from '@delta/api-client';
 import type { SendRequest } from '@delta/wire-gen';
 import { NEW_SESSION_FOCUS, useNavStore } from '../../store/navStore';
 import { useLiveStore } from '../../store/liveStore';
@@ -49,8 +67,20 @@ vi.mock('../comms/CommsLogPane', () => ({
   CommsLogPane: () => <div data-testid="comms-pane" />,
 }));
 
+// See the file's comment: a wait covers the workspace's refetches and
+// renders, which on a busy machine take longer than the default second.
+configure({ asyncUtilTimeout: 5_000 });
+
+/**
+ * The time each case is given, in place of vitest's default 5 s: a case waits
+ * for several steps (the setup's, then its own), each allowed the
+ * `asyncUtilTimeout` above.
+ */
+const CASE_TIMEOUT_MS = 20_000;
+
 beforeAll(stubMatchMedia);
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+beforeAll(warmUpWorkspace, CASE_TIMEOUT_MS);
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
@@ -81,10 +111,34 @@ function RepositorySender() {
   );
 }
 
+/** Reset what a case's workspace leaves in the stores. */
+function resetPreparingState(): void {
+  resetWorkspaceState();
+  useLiveStore.setState({ preparation: {}, sending: [], localSends: {} });
+}
+
+/**
+ * Start a preparing session once and forget it, so that the first case does
+ * not pay alone for the first render of the workspace, the new-session screen
+ * and the preparing session's screen, which take several times as long as
+ * any later one: on a busy machine, enough to run that case out of time.
+ */
+async function warmUpWorkspace(): Promise<void> {
+  resetPreparingState();
+  await startPreparingSession();
+  cleanup();
+  server.resetHandlers();
+  resetPreparingState();
+}
+
 /**
  * Serve a fresh mock backend, render the workspace on the new-session screen,
  * and start a session from the repository, which the mock has no clone of.
  * Every `POST /api/sends` body is recorded in `sent`.
+ *
+ * Returns once the workspace has settled: the notice shows before the
+ * session's sends and transcript have been fetched, and a fetch left running
+ * would otherwise be paid for inside the case's own first wait.
  */
 async function startPreparingSession(): Promise<{
   api: MockApi;
@@ -109,6 +163,11 @@ async function startPreparingSession(): Promise<{
     expect(useNavStore.getState().focusedSessionId).toBe(PREPARING_ID),
   );
   await screen.findByTestId('preparation-notice');
+  await waitFor(() => {
+    expect(queryClient.isFetching()).toBe(0);
+    expect(queryClient.isMutating()).toBe(0);
+    expect(hasPendingSessionsRefetch(queryClient)).toBe(false);
+  });
   return { api, queryClient, sent };
 }
 
@@ -125,11 +184,8 @@ function preparingCard(): HTMLElement {
   return card;
 }
 
-describe('WorkspaceScreen: a session preparing its repository', () => {
-  beforeEach(() => {
-    resetWorkspaceState();
-    useLiveStore.setState({ preparation: {}, sending: [], localSends: {} });
-  });
+describe('WorkspaceScreen: a session preparing its repository', { timeout: CASE_TIMEOUT_MS }, () => {
+  beforeEach(resetPreparingState);
 
   it('is listed as starting and shows "Preparing owner/repo", then the clone’s phase and percentage', async () => {
     const { api, sent } = await startPreparingSession();
