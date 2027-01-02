@@ -66,8 +66,10 @@ const SECTION_LABEL = 'Start in an isolated git worktree';
  *   per-session branch from it.
  *
  * The chosen toggle/start-point live in `composerStore`; the composer reads them
- * and attaches `worktree` to the new-session send. The start-point value itself
- * encodes the use-vs-new mode via its `kind`, so no separate mode field needed.
+ * and attaches `worktree` to the new-session send. Once a branch is picked, the
+ * start-point value itself encodes the use-vs-new mode via its `kind`, so the
+ * store needs no separate mode field. The choice can also be made before a
+ * branch is picked; the selector then holds it and applies it at the pick.
  */
 export function WorktreeOptions() {
   const client = useApiClient();
@@ -237,21 +239,28 @@ function WorktreeStartPointSelector({
   // (fetching) branches query — it stays closed until the user picks "other".
   const [otherOpen, setOtherOpen] = useState(choice === 'other');
 
-  // The current use-vs-new mode for a branch start-point, carried so switching
-  // which branch is selected preserves the user's choice. When no branch is
-  // picked yet (`head` or `pending_remote_branch`), default to
-  // `use_remote_branch` — dogfooding showed the typical case is to continue
-  // work on the selected branch directly. Once a branch is picked,
-  // `startPoint.kind` reflects the explicit choice.
-  const mode: BranchMode =
-    startPoint.kind === 'remote_branch' ? 'remote_branch' : 'use_remote_branch';
+  // The use-vs-new mode the person last chose, held here so it can be chosen
+  // before a branch is picked (`head` and `pending_remote_branch` carry no
+  // mode) and applied at the pick; `null` until they choose. Local state is
+  // enough: every store reset of the start point (toggle off, a new workdir)
+  // unmounts this selector, and a remount forgets an unapplied choice and shows
+  // the default, so the control always shows what a pick will apply.
+  const [chosenMode, setChosenMode] = useState<BranchMode | null>(null);
 
-  // Re-emit the currently-selected branch under `nextMode`. Only meaningful for
-  // a branch start-point (not `head` or pending), so a `null` name is a no-op.
+  // Once a branch is picked, `startPoint.kind` carries the mode; before that it
+  // is the person's choice, else the default (see `BranchModeChoice`).
+  const pickedName = branchName(startPoint);
+  const mode: BranchMode =
+    startPoint.kind === 'remote_branch' || startPoint.kind === 'use_remote_branch'
+      ? startPoint.kind
+      : (chosenMode ?? 'use_remote_branch');
+
+  // Remember `nextMode`, and re-emit the currently-selected branch under it
+  // when there is one; with no branch picked yet it applies at the pick.
   const selectMode = (nextMode: BranchMode) => {
-    const name = branchName(startPoint);
-    if (name !== null) {
-      onChange({ kind: nextMode, name });
+    setChosenMode(nextMode);
+    if (pickedName !== null) {
+      onChange({ kind: nextMode, name: pickedName });
     }
   };
 
@@ -346,13 +355,13 @@ function WorktreeStartPointSelector({
       {otherOpen && (
         <RemoteBranchPicker
           workdir={workdir}
-          selectedName={branchName(startPoint) ?? ''}
+          selectedName={pickedName ?? ''}
           onSelect={(name) => onChange({ kind: mode, name })}
         />
       )}
 
-      {/* The use-vs-new choice applies to any branch start-point (the
-          default-branch preset or an explicit branch), but never to HEAD. */}
+      {/* The use-vs-new choice applies to the default-branch preset and to
+          "Other" (before or after its branch is picked), but never to HEAD. */}
       {choice !== 'head' && (
         <BranchModeChoice mode={mode} onChange={selectMode} />
       )}
@@ -367,12 +376,12 @@ interface BranchModeChoiceProps {
 
 /**
  * The "use this branch" vs "new branch from it" choice shown for a branch
- * start-point. Defaults to "use this branch" — dogfooding showed the typical
- * case is to continue work on the selected branch directly, not to fork a
- * fresh delta-managed branch off it. "Use this branch" works on the branch
- * directly in the worktree — the backend reuses the worktree that already has
- * it checked out (including the main working tree), or creates one that checks
- * it out.
+ * start-point, and for "Other" before its branch is picked. Defaults to "use
+ * this branch" — dogfooding showed the typical case is to continue work on the
+ * selected branch directly, not to fork a fresh delta-managed branch off it.
+ * "Use this branch" works on the branch directly in the worktree — the backend
+ * reuses the worktree that already has it checked out (including the main
+ * working tree), or creates one that checks it out.
  */
 function BranchModeChoice({ mode, onChange }: BranchModeChoiceProps) {
   return (
