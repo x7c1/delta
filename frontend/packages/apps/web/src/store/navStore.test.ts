@@ -457,10 +457,10 @@ describe('navStore board width', () => {
     expect(DEFAULT_BOARD_WIDTH).toBeGreaterThan(DEFAULT_TERMINAL_WIDTH);
   });
 
-  it('clamps to its own range, whatever the viewport', () => {
+  it('has a minimum and no maximum, whatever the viewport', () => {
     expect(clampBoardWidth(800)).toBe(800);
     expect(clampBoardWidth(100)).toBe(320);
-    expect(clampBoardWidth(5000)).toBe(1600);
+    expect(clampBoardWidth(5000)).toBe(5000);
 
     vi.stubGlobal('window', { innerWidth: 1000 });
     useNavStore.getState().setBoardWidth(900);
@@ -479,11 +479,11 @@ describe('navStore board width', () => {
   it('restores a stored board width, clamped', async () => {
     localStorage.setItem(
       NAV_STORAGE_KEY,
-      JSON.stringify({ state: { boardWidth: 9000 }, version: 0 }),
+      JSON.stringify({ state: { boardWidth: 100 }, version: 0 }),
     );
     await useNavStore.persist.rehydrate();
 
-    expect(useNavStore.getState().boardWidth).toBe(1600);
+    expect(useNavStore.getState().boardWidth).toBe(320);
   });
 
   it('defaults the board width when the stored state has none or a bad one', async () => {
