@@ -18,8 +18,6 @@ mod board_layout;
 pub use board_layout::WireBoardLayout;
 mod board_layout_save_request;
 pub use board_layout_save_request::WireSaveBoardLayoutRequest;
-mod clone_repository_request;
-pub use clone_repository_request::WireCloneRepositoryRequest;
 mod clone_root_create_request;
 pub use clone_root_create_request::WireCreateCloneRootRequest;
 mod clone_root;

@@ -226,30 +226,6 @@ impl From<SessionEvent> for WireSessionEvent {
                 path,
                 discussion_id: discussion_id.as_str().to_owned(),
             },
-            SessionEvent::RepositoryCloneCompleted {
-                repo_owner,
-                repo_name,
-                clone_root,
-                destination_path,
-            } => Self::RepositoryCloneCompleted {
-                repo_owner,
-                repo_name,
-                clone_root,
-                destination_path,
-            },
-            SessionEvent::RepositoryCloneFailed {
-                repo_owner,
-                repo_name,
-                clone_root,
-                destination_path,
-                message,
-            } => Self::RepositoryCloneFailed {
-                repo_owner,
-                repo_name,
-                clone_root,
-                destination_path,
-                message,
-            },
         }
     }
 }

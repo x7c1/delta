@@ -292,6 +292,118 @@ describe('WorktreeOptions', () => {
     });
   });
 
+  it('lets "new branch from it" be chosen before a branch is picked', async () => {
+    useComposerStore.setState({
+      newSessionWorkdir: MOCK_GIT_REPO_ROOT,
+      newSessionWorktreeEnabled: true,
+    });
+    renderOptions();
+
+    // No branch picked yet: the choice is offered, defaulting to "use".
+    expect(await screen.findByTestId('branch-mode-use')).toBeChecked();
+    fireEvent.click(screen.getByTestId('branch-mode-new'));
+
+    // The choice reads as selected, and nothing is emitted until a pick.
+    expect(screen.getByTestId('branch-mode-new')).toBeChecked();
+    expect(screen.getByTestId('branch-mode-use')).not.toBeChecked();
+    expect(useComposerStore.getState().newSessionWorktreeStartPoint).toEqual({
+      kind: 'pending_remote_branch',
+    });
+
+    // Picking a branch from "Other"'s picker applies the chosen mode.
+    fireEvent.click(await screen.findByTestId('remote-branch-develop'));
+    expect(useComposerStore.getState().newSessionWorktreeStartPoint).toEqual({
+      kind: 'remote_branch',
+      name: 'develop',
+    });
+    expect(screen.getByTestId('branch-mode-new')).toBeChecked();
+  });
+
+  it('applies "new branch from it" chosen before a pick to the default branch', async () => {
+    useComposerStore.setState({
+      newSessionWorkdir: MOCK_GIT_REPO_ROOT,
+      newSessionWorktreeEnabled: true,
+    });
+    renderOptions();
+
+    fireEvent.click(await screen.findByTestId('branch-mode-new'));
+    fireEvent.click(screen.getByTestId('start-point-default-branch'));
+    expect(useComposerStore.getState().newSessionWorktreeStartPoint).toEqual({
+      kind: 'remote_branch',
+      name: 'main',
+    });
+  });
+
+  it('uses the branch when no mode was chosen before the pick', async () => {
+    useComposerStore.setState({
+      newSessionWorkdir: MOCK_GIT_REPO_ROOT,
+      newSessionWorktreeEnabled: true,
+    });
+    renderOptions();
+
+    fireEvent.click(await screen.findByTestId('remote-branch-develop'));
+    expect(useComposerStore.getState().newSessionWorktreeStartPoint).toEqual({
+      kind: 'use_remote_branch',
+      name: 'develop',
+    });
+    expect(screen.getByTestId('branch-mode-use')).toBeChecked();
+  });
+
+  it('keeps the mode chosen before a pick across the default branch and "Other"', async () => {
+    useComposerStore.setState({
+      newSessionWorkdir: MOCK_GIT_REPO_ROOT,
+      newSessionWorktreeEnabled: true,
+    });
+    renderOptions();
+
+    fireEvent.click(await screen.findByTestId('branch-mode-new'));
+
+    fireEvent.click(screen.getByTestId('start-point-default-branch'));
+    expect(useComposerStore.getState().newSessionWorktreeStartPoint).toEqual({
+      kind: 'remote_branch',
+      name: 'main',
+    });
+
+    fireEvent.click(screen.getByTestId('start-point-other'));
+    fireEvent.click(await screen.findByTestId('remote-branch-develop'));
+    expect(useComposerStore.getState().newSessionWorktreeStartPoint).toEqual({
+      kind: 'remote_branch',
+      name: 'develop',
+    });
+
+    fireEvent.click(screen.getByTestId('start-point-default-branch'));
+    expect(useComposerStore.getState().newSessionWorktreeStartPoint).toEqual({
+      kind: 'remote_branch',
+      name: 'main',
+    });
+    expect(screen.getByTestId('branch-mode-new')).toBeChecked();
+  });
+
+  it('keeps the mode chosen before a pick across HEAD, which stays new-branch only', async () => {
+    useComposerStore.setState({
+      newSessionWorkdir: MOCK_GIT_REPO_ROOT,
+      newSessionWorktreeEnabled: true,
+    });
+    renderOptions();
+
+    fireEvent.click(await screen.findByTestId('branch-mode-new'));
+
+    // HEAD offers no use-vs-new choice and emits the plain HEAD start point.
+    fireEvent.click(screen.getByTestId('start-point-head'));
+    expect(screen.queryByTestId('branch-mode')).not.toBeInTheDocument();
+    expect(useComposerStore.getState().newSessionWorktreeStartPoint).toEqual({
+      kind: 'head',
+    });
+
+    // Leaving HEAD for a branch brings the earlier choice back.
+    fireEvent.click(screen.getByTestId('start-point-default-branch'));
+    expect(screen.getByTestId('branch-mode-new')).toBeChecked();
+    expect(useComposerStore.getState().newSessionWorktreeStartPoint).toEqual({
+      kind: 'remote_branch',
+      name: 'main',
+    });
+  });
+
   it('shows an inline error when the branches fetch fails', async () => {
     server.use(
       http.get('*/api/workdir/git/branches', () =>

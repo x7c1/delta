@@ -62,7 +62,7 @@ pub(crate) use pull_requests::list_pull_requests;
 mod questions;
 pub(crate) use questions::{answer_question, cancel_question};
 mod repositories;
-pub(crate) use repositories::{clone_repository, list_repositories};
+pub(crate) use repositories::list_repositories;
 mod sends;
 pub(crate) use sends::{cancel_send, create_send, release_send};
 mod session_cursor;
