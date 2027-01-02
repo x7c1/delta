@@ -16,6 +16,7 @@ const RESET_STATE = {
   newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
   newSessionWorktreeEnabled: false,
   newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
+  newSessionWorktreeBranchMode: null,
   workdirDialogOpen: false,
   newSessionTab: DEFAULT_NEW_SESSION_TAB,
   newSessionProvider: DEFAULT_NEW_SESSION_PROVIDER,
@@ -129,6 +130,57 @@ describe('composerStore worktree selection', () => {
     expect(state.newSessionWorktreeStartPoint).toEqual({
       kind: 'pending_remote_branch',
     });
+  });
+
+  it('holds the mode chosen before a branch is picked', () => {
+    expect(useComposerStore.getState().newSessionWorktreeBranchMode).toBeNull();
+
+    useComposerStore.getState().setNewSessionWorktreeBranchMode('remote_branch');
+    const state = useComposerStore.getState();
+    expect(state.newSessionWorktreeBranchMode).toBe('remote_branch');
+    // Choosing a mode does not touch the start point: it applies at the pick.
+    expect(state.newSessionWorktreeStartPoint).toEqual(
+      DEFAULT_WORKTREE_START_POINT,
+    );
+  });
+
+  it('switching the toggle off resets the chosen mode', () => {
+    const store = useComposerStore.getState();
+    store.setNewSessionWorktreeEnabled(true);
+    store.setNewSessionWorktreeBranchMode('remote_branch');
+
+    useComposerStore.getState().setNewSessionWorktreeEnabled(false);
+    expect(useComposerStore.getState().newSessionWorktreeBranchMode).toBeNull();
+  });
+
+  it('switching the toggle on keeps the chosen mode', () => {
+    const store = useComposerStore.getState();
+    store.setNewSessionWorktreeBranchMode('remote_branch');
+    store.setNewSessionWorktreeEnabled(true);
+    expect(useComposerStore.getState().newSessionWorktreeBranchMode).toBe(
+      'remote_branch',
+    );
+  });
+
+  it('picking another directory, a repository, or a PR resets the chosen mode', () => {
+    const store = useComposerStore.getState();
+    store.setNewSessionWorkdir('/home/dev/repo');
+    store.setNewSessionWorktreeBranchMode('remote_branch');
+    useComposerStore.getState().setNewSessionWorkdir('/home/dev/other');
+    expect(useComposerStore.getState().newSessionWorktreeBranchMode).toBeNull();
+
+    useComposerStore.getState().setNewSessionWorktreeBranchMode('remote_branch');
+    useComposerStore.getState().setNewSessionRepository({
+      repository: { owner: 'x7c1', name: 'delta' },
+      diskUsageKb: 1,
+    });
+    expect(useComposerStore.getState().newSessionWorktreeBranchMode).toBeNull();
+
+    useComposerStore.getState().setNewSessionWorktreeBranchMode('remote_branch');
+    useComposerStore
+      .getState()
+      .setNewSessionWorkdirFromPr('/home/dev/projects/delta', PR);
+    expect(useComposerStore.getState().newSessionWorktreeBranchMode).toBeNull();
   });
 
   it('clearing the directory (leaving new-session / on send) resets worktree state', () => {

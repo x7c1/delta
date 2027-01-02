@@ -59,6 +59,7 @@ describe('WorktreeOptions', () => {
       newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
       newSessionWorktreeEnabled: false,
       newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
+      newSessionWorktreeBranchMode: null,
     });
   });
 
@@ -402,6 +403,48 @@ describe('WorktreeOptions', () => {
       kind: 'remote_branch',
       name: 'main',
     });
+  });
+
+  it('keeps "new branch from it" chosen before a pick across a remount', async () => {
+    useComposerStore.setState({
+      newSessionWorkdir: MOCK_GIT_REPO_ROOT,
+      newSessionWorktreeEnabled: true,
+    });
+    const first = renderOptions();
+    fireEvent.click(await screen.findByTestId('branch-mode-new'));
+    expect(screen.getByTestId('branch-mode-new')).toBeChecked();
+
+    // Leaving the composer and coming back unmounts and remounts the options.
+    first.unmount();
+    renderOptions();
+
+    expect(await screen.findByTestId('branch-mode-new')).toBeChecked();
+    expect(screen.getByTestId('branch-mode-use')).not.toBeChecked();
+    expect(useComposerStore.getState().newSessionWorktreeStartPoint).toEqual({
+      kind: 'pending_remote_branch',
+    });
+
+    // Picking a branch then applies the remembered choice.
+    fireEvent.click(await screen.findByTestId('remote-branch-develop'));
+    expect(useComposerStore.getState().newSessionWorktreeStartPoint).toEqual({
+      kind: 'remote_branch',
+      name: 'develop',
+    });
+  });
+
+  it('shows the default mode again once switching the toggle off resets the start point', async () => {
+    useComposerStore.setState({
+      newSessionWorkdir: MOCK_GIT_REPO_ROOT,
+      newSessionWorktreeEnabled: true,
+    });
+    renderOptions();
+    fireEvent.click(await screen.findByTestId('branch-mode-new'));
+
+    fireEvent.click(screen.getByTestId('worktree-toggle'));
+    fireEvent.click(screen.getByTestId('worktree-toggle'));
+
+    expect(await screen.findByTestId('branch-mode-use')).toBeChecked();
+    expect(screen.getByTestId('branch-mode-new')).not.toBeChecked();
   });
 
   it('shows an inline error when the branches fetch fails', async () => {

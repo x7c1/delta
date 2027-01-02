@@ -79,8 +79,9 @@ export interface ComposerState {
    * Where the worktree starts from when `newSessionWorktreeEnabled` is on, and
    * for a branch start-point whether the worktree cuts a fresh branch
    * (`remote_branch`) or works on the branch itself (`use_remote_branch`). The
-   * use-vs-new mode is encoded directly in the value's `kind`, so no separate
-   * field is needed.
+   * use-vs-new mode is encoded directly in the value's `kind` once a branch is
+   * picked; before that, {@link ComposerState.newSessionWorktreeBranchMode}
+   * holds the person's choice.
    *
    * Carries the wire {@link WorktreeStartPoint} union plus an extra
    * `pending_remote_branch` sentinel that records "the user toggled worktree
@@ -93,6 +94,15 @@ export interface ComposerState {
    * without a concrete branch) never sees it. Only read when the toggle is on.
    */
   newSessionWorktreeStartPoint: WorktreeStartPointSelection;
+  /**
+   * The use-vs-new mode the person chose before picking a branch (`head` and
+   * `pending_remote_branch` carry no mode), applied at the pick; `null` shows
+   * and applies the default. Held here rather than in the selector so the
+   * choice survives the selector remounting when the person leaves the
+   * composer and comes back. Reset with every reset of the start point to
+   * {@link DEFAULT_WORKTREE_START_POINT}.
+   */
+  newSessionWorktreeBranchMode: WorktreeBranchMode | null;
   /**
    * The ids of the registered launch options selected for the next new
    * session, in selection order. Empty means "apply no extra launch flags"
@@ -188,6 +198,7 @@ export interface ComposerState {
   setNewSessionRepositoryFromPr: (pr: PullRequest) => void;
   setNewSessionWorktreeEnabled: (enabled: boolean) => void;
   setNewSessionWorktreeStartPoint: (startPoint: WorktreeStartPointSelection) => void;
+  setNewSessionWorktreeBranchMode: (mode: WorktreeBranchMode) => void;
   /**
    * Set the selected launch-option ids from a user interaction in the picker.
    * Marks the selection as seeded, so the picker will not later overwrite an
@@ -270,6 +281,7 @@ function prPick(pr: PullRequest): Pick<
   | 'newSessionWorkdirSource'
   | 'newSessionWorktreeEnabled'
   | 'newSessionWorktreeStartPoint'
+  | 'newSessionWorktreeBranchMode'
 > {
   return {
     newSessionWorkdirSource: {
@@ -285,6 +297,9 @@ function prPick(pr: PullRequest): Pick<
       kind: 'use_remote_branch',
       name: pr.head_ref,
     },
+    // The start point above carries the mode; a mode chosen in the worktree
+    // options before this pick must not outlive it.
+    newSessionWorktreeBranchMode: null,
   };
 }
 
@@ -346,6 +361,13 @@ export type WorktreeStartPointSelection =
   | { kind: 'pending_remote_branch' };
 
 /**
+ * The worktree's branch mode for a branch start point: cut a fresh branch from
+ * it (`remote_branch`) or work on the branch itself (`use_remote_branch`). See
+ * {@link ComposerState.newSessionWorktreeBranchMode}.
+ */
+export type WorktreeBranchMode = 'remote_branch' | 'use_remote_branch';
+
+/**
  * The default worktree start-point when the toggle is first flipped on:
  * "Other remote branch" with no branch picked yet. Dogfooding showed the
  * typical case is to start from a specific remote branch, so the picker
@@ -372,6 +394,7 @@ export const useComposerStore = create<ComposerState>()(
       newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
       newSessionWorktreeEnabled: false,
       newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
+      newSessionWorktreeBranchMode: null,
       newSessionLaunchOptionIds: [],
       newSessionLaunchOptionsSeeded: false,
       workdirDialogOpen: false,
@@ -394,7 +417,8 @@ export const useComposerStore = create<ComposerState>()(
       setNewSessionWorkdir: (workdir) =>
         // A new directory selection invalidates any previous git/worktree choice
         // (the new directory may not be a git repo, and its branches differ), so
-        // reset the worktree state back to its defaults alongside the workdir.
+        // reset the worktree state (start point and chosen mode) back to its
+        // defaults alongside the workdir.
         // The provenance resets with it: this path is only ever a directory
         // pick (or a clear), so a stale `pr` provenance must not outlive it,
         // nor a repository picked from GitHub.
@@ -404,6 +428,7 @@ export const useComposerStore = create<ComposerState>()(
           newSessionWorkdirSource: DEFAULT_NEW_SESSION_WORKDIR_SOURCE,
           newSessionWorktreeEnabled: false,
           newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
+          newSessionWorktreeBranchMode: null,
         }),
 
       setNewSessionWorkdirFromPr: (workdir, pr) =>
@@ -430,22 +455,28 @@ export const useComposerStore = create<ComposerState>()(
           newSessionRepository: repository,
           newSessionWorktreeEnabled: false,
           newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
+          newSessionWorktreeBranchMode: null,
         }),
 
       setNewSessionWorktreeEnabled: (enabled) =>
-        // Switching the toggle off returns the start-point to the safe default so
-        // a later re-enable does not silently reuse a stale remote-branch pick.
+        // Switching the toggle off returns the start-point (and the mode chosen
+        // before a pick) to the defaults so a later re-enable does not silently
+        // reuse a stale remote-branch pick or mode.
         set(
           enabled
             ? { newSessionWorktreeEnabled: true }
             : {
                 newSessionWorktreeEnabled: false,
                 newSessionWorktreeStartPoint: DEFAULT_WORKTREE_START_POINT,
+                newSessionWorktreeBranchMode: null,
               },
         ),
 
       setNewSessionWorktreeStartPoint: (startPoint) =>
         set({ newSessionWorktreeStartPoint: startPoint }),
+
+      setNewSessionWorktreeBranchMode: (mode) =>
+        set({ newSessionWorktreeBranchMode: mode }),
 
       setNewSessionLaunchOptionIds: (ids) =>
         set({ newSessionLaunchOptionIds: ids, newSessionLaunchOptionsSeeded: true }),
