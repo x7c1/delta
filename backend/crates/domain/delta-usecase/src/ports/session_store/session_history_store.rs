@@ -1,16 +1,17 @@
 //! Aggregations over the session history: recent working directories, the
-//! `open cwd` allowlist, and the Repository tab's clone rows.
-
-use async_trait::async_trait;
-use delta_model::Session;
+//! `open cwd` allowlist, the sessions that use one of Delta's clones, and
+//! the Repository tab's clone rows.
 
 use super::recent_workdir::RecentWorkdir;
 use super::repository_clone_row::RepositoryCloneRow;
+use super::session_using_clone::SessionUsingClone;
 use super::SessionStore;
 use crate::error::Result;
+use async_trait::async_trait;
 
 /// Aggregations over the session history: the recent-workdir list, the
-/// `open cwd` allowlist, and the Repository tab's clone rows.
+/// `open cwd` allowlist, the sessions that use one of Delta's clones, and the
+/// Repository tab's clone rows.
 ///
 /// One of the concerns [`SessionStore`] gathers.
 #[async_trait]
@@ -42,23 +43,27 @@ pub trait SessionHistoryStore: Send + Sync {
     /// normalisation is needed at this layer).
     async fn cwd_exists(&self, path: &str) -> Result<bool>;
 
-    /// Every session Delta still lists — closed ones included — that has
-    /// `path` as its repository (`session.repo_root`) or its working
-    /// directory (`session.cwd`): the sessions that make one of Delta's
-    /// clones in use. Most recently active first
-    /// (`COALESCE(last_activity_at, created_at)` descending, then `id`).
+    /// Every session Delta still lists that uses one of Delta's clones, the
+    /// clone of the repository `owner/repo` found at any of `dirs`; each
+    /// once, the waiting ones marked ([`SessionUsingClone::waiting`]).
     ///
-    /// The path is compared verbatim; resolving it is the caller's job.
-    async fn sessions_using_dir(&self, path: &str) -> Result<Vec<Session>>;
-
-    /// Every session that still waits for Delta to clone the repository
-    /// `owner/repo`: it is `preparing`, its clone still running, or finished
-    /// with the launch not yet written into its row. What makes one of
-    /// Delta's clones in use before any row names it as a `repo_root`. In
-    /// the order [`Self::sessions_using_dir`] gives.
+    /// A session uses it when it has one of `dirs` as its repository
+    /// (`session.repo_root`) or its working directory (`session.cwd`) —
+    /// closed ones included, since a closed one can be resumed — or when it
+    /// still waits for Delta to clone `owner/repo`: it is `preparing`, its
+    /// clone still running, or finished with the launch not yet written into
+    /// its row.
     ///
-    /// Compared ignoring ASCII case, as GitHub names are.
-    async fn sessions_awaiting_repository(&self, owner: &str, repo: &str) -> Result<Vec<Session>>;
+    /// Most recently active first across them all
+    /// (`COALESCE(last_activity_at, created_at)` descending, then `id`). The
+    /// paths are compared verbatim (resolving them is the caller's job); the
+    /// repository ignoring ASCII case, as GitHub names are.
+    async fn sessions_using_clone(
+        &self,
+        dirs: &[String],
+        owner: &str,
+        repo: &str,
+    ) -> Result<Vec<SessionUsingClone>>;
 
     /// One row per `(repo_root, clone_path)` pair in the session history, for
     /// the Repository tab.
@@ -108,12 +113,13 @@ impl SessionHistoryStore for Box<dyn SessionStore> {
         (**self).cwd_exists(path).await
     }
 
-    async fn sessions_using_dir(&self, path: &str) -> Result<Vec<Session>> {
-        (**self).sessions_using_dir(path).await
-    }
-
-    async fn sessions_awaiting_repository(&self, owner: &str, repo: &str) -> Result<Vec<Session>> {
-        (**self).sessions_awaiting_repository(owner, repo).await
+    async fn sessions_using_clone(
+        &self,
+        dirs: &[String],
+        owner: &str,
+        repo: &str,
+    ) -> Result<Vec<SessionUsingClone>> {
+        (**self).sessions_using_clone(dirs, owner, repo).await
     }
 
     async fn repository_clone_rows(

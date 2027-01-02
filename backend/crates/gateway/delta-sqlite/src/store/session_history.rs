@@ -3,14 +3,13 @@
 //! Delta's clones, and the repository clone rows the
 //! Repository tab lists.
 
-use rusqlite::params;
+use rusqlite::{params, params_from_iter};
 
-use delta_model::Session;
-use delta_usecase::{RecentWorkdir, RepositoryCloneRow};
+use delta_usecase::{RecentWorkdir, RepositoryCloneRow, SessionUsingClone};
 
 use crate::error::Error;
 
-use super::sessions::sessions_where;
+use super::sessions::flagged_sessions_where;
 use super::SqliteStore;
 
 impl SqliteStore {
@@ -86,37 +85,41 @@ impl SqliteStore {
         Ok(hit != 0)
     }
 
-    pub(super) async fn sessions_using_dir(
+    pub(super) async fn sessions_using_clone(
         &self,
-        path: &str,
-    ) -> std::result::Result<Vec<Session>, delta_usecase::Error> {
-        let conn = self.conn.lock().await;
-        // Every listed session counts, closed ones included: a closed session
-        // can be resumed, in the same repository and directory. Compared
-        // byte-for-byte; the caller resolves the path.
-        Ok(sessions_where(
-            &conn,
-            "repo_root = ?1 OR cwd = ?1",
-            params![path],
-        )?)
-    }
-
-    pub(super) async fn sessions_awaiting_repository(
-        &self,
+        dirs: &[String],
         owner: &str,
         repo: &str,
-    ) -> std::result::Result<Vec<Session>, delta_usecase::Error> {
+    ) -> std::result::Result<Vec<SessionUsingClone>, delta_usecase::Error> {
         let conn = self.conn.lock().await;
-        // A preparing row (`'spawning'` with the awaited repository set): its
-        // clone is running, or finished with the launch not yet written. A
-        // failed row keeps its awaited repository as a record only, and names
-        // the clone by its `cwd` like any other row. `NOCASE` folds ASCII
-        // case, as GitHub names are compared.
-        Ok(sessions_where(
+        // One query, so the rows come in the store's recency order across
+        // both ways of using the clone, each row once.
+        //
+        // By path: every listed session counts, closed ones included — a
+        // closed session can be resumed, in the same repository and
+        // directory. Compared byte-for-byte; the caller resolves the paths.
+        //
+        // By the wait: a preparing row (`'spawning'` with the awaited
+        // repository set), its clone running, or finished with the launch not
+        // yet written. A failed row keeps its awaited repository as a record
+        // only, and names the clone by its `cwd` like any other row.
+        // `NOCASE` folds ASCII case, as GitHub names are compared.
+        let waiting = "status = 'spawning' AND awaited_repository = ?1 COLLATE NOCASE";
+        let dir_list = (0..dirs.len())
+            .map(|i| format!("?{}", i + 2))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let slug = format!("{owner}/{repo}");
+        let bound = std::iter::once(slug.as_str()).chain(dirs.iter().map(String::as_str));
+        Ok(flagged_sessions_where(
             &conn,
-            "status = 'spawning' AND awaited_repository = ?1 COLLATE NOCASE",
-            params![format!("{owner}/{repo}")],
-        )?)
+            waiting,
+            &format!("repo_root IN ({dir_list}) OR cwd IN ({dir_list}) OR ({waiting})"),
+            params_from_iter(bound),
+        )?
+        .into_iter()
+        .map(|(session, waiting)| SessionUsingClone { session, waiting })
+        .collect())
     }
 
     pub(super) async fn repository_clone_rows(

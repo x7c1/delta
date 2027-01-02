@@ -3,7 +3,7 @@
 //! previous process left it waiting.
 
 use delta_model::{AgentProvider, SessionId, SessionStatus};
-use delta_usecase::{PreparingSession, RepositoryRef, SpawningSession};
+use delta_usecase::{NewSession, PreparingSession, RepositoryRef, SpawningSession};
 
 use super::super::super::SqliteStore;
 
@@ -197,12 +197,13 @@ async fn a_repository_is_awaited_only_while_a_session_prepares_its_clone() {
     let awaited = |owner: &'static str, repo: &'static str| {
         let store = &store;
         async move {
-            store
-                .sessions_awaiting_repository(owner, repo)
+            super::sessions_using_clone(store, &[], owner, repo)
                 .await
-                .unwrap()
                 .into_iter()
-                .map(|session| session.id)
+                .map(|(id, waiting)| {
+                    assert!(waiting, "{id} is found by the wait alone");
+                    SessionId::from(id)
+                })
                 .collect::<Vec<_>>()
         }
     };
@@ -242,4 +243,66 @@ async fn a_repository_is_awaited_only_while_a_session_prepares_its_clone() {
         .await
         .unwrap();
     assert!(awaited("x7c1", "delta").await.is_empty());
+}
+
+/// The sessions using a clone come in one recency order across the paths and
+/// the wait: a waiting session more recently active than those found by path
+/// comes first, and a session found both ways comes once, marked waiting.
+#[tokio::test]
+async fn sessions_using_a_clone_come_most_recently_active_first_waiting_ones_included() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let resolved = "/resolved/repos/x7c1/delta";
+    for (id, at) in [
+        ("sess-old", "2026-01-01T00:00:00Z"),
+        ("sess-mid", "2026-02-01T00:00:00Z"),
+    ] {
+        let (session, main) = store
+            .register_session(NewSession {
+                cwd: resolved.into(),
+                ..super::super::new_session_with(id)
+            })
+            .await
+            .unwrap();
+        super::stamp_message(&store, &session.id, main, &format!("{id}-msg"), at).await;
+    }
+    let (waiting, main) = store
+        .insert_preparing_session(PreparingSession {
+            id: &SessionId::from("prep-new"),
+            clone_path: "/home/delta/repos/x7c1/delta",
+            repository: &repository(),
+            provider: AgentProvider::Claude,
+            pull_request_number: None,
+        })
+        .await
+        .unwrap();
+    super::stamp_message(
+        &store,
+        &waiting.id,
+        main,
+        "prep-new-msg",
+        "2026-03-01T00:00:00Z",
+    )
+    .await;
+
+    let expected = vec![
+        ("prep-new".to_owned(), true),
+        ("sess-mid".to_owned(), false),
+        ("sess-old".to_owned(), false),
+    ];
+    assert_eq!(
+        super::sessions_using_clone(&store, &[resolved], "x7c1", "delta").await,
+        expected,
+        "found by the wait alone, it still comes first"
+    );
+    assert_eq!(
+        super::sessions_using_clone(
+            &store,
+            &[resolved, "/home/delta/repos/x7c1/delta"],
+            "x7c1",
+            "delta"
+        )
+        .await,
+        expected,
+        "found by its directory and by the wait, it comes once"
+    );
 }

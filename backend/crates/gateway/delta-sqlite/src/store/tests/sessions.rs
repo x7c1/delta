@@ -290,7 +290,7 @@ async fn recent_workdirs_returns_requested_workdir_not_worktree_cwd() {
 }
 
 #[tokio::test]
-async fn sessions_using_dir_are_those_with_it_as_repo_root_or_cwd() {
+async fn sessions_using_a_clone_by_path_are_those_with_it_as_repo_root_or_cwd() {
     let store = SqliteStore::open_in_memory().unwrap();
     let id = SessionId::from("sess-worktree");
     store
@@ -319,19 +319,20 @@ async fn sessions_using_dir_are_those_with_it_as_repo_root_or_cwd() {
         ("/home/u/.delta/repos/x7c1", &[]),
         ("/home/u/.delta/repos/x7c1/delta/sub", &[]),
     ] {
-        let found: Vec<String> = store
-            .sessions_using_dir(path)
+        let found: Vec<String> = sessions_using_clone(&store, &[path], "x7c1", "delta")
             .await
-            .unwrap()
             .into_iter()
-            .map(|session| session.id.as_str().to_owned())
+            .map(|(id, waiting)| {
+                assert!(!waiting, "{id} waits for no clone");
+                id
+            })
             .collect();
         assert_eq!(found, expected, "{path}");
     }
 }
 
 #[tokio::test]
-async fn sessions_using_dir_come_most_recently_active_first() {
+async fn sessions_using_a_clone_come_most_recently_active_first() {
     let store = SqliteStore::open_in_memory().unwrap();
     for (id, at) in [
         ("sess-old", "2026-01-01T00:00:00Z"),
@@ -341,15 +342,32 @@ async fn sessions_using_dir_come_most_recently_active_first() {
         session_active_at(&store, id, at).await;
     }
 
-    let found: Vec<String> = store
-        .sessions_using_dir(&new_session_with("any").cwd)
+    let found: Vec<String> =
+        sessions_using_clone(&store, &[&new_session_with("any").cwd], "x7c1", "delta")
+            .await
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+
+    assert_eq!(found, vec!["sess-new", "sess-mid", "sess-old"]);
+}
+
+/// The sessions [`SqliteStore::sessions_using_clone`] finds for the clone of
+/// `owner/repo` at `dirs`, by id, each with whether it waits for the clone.
+async fn sessions_using_clone(
+    store: &SqliteStore,
+    dirs: &[&str],
+    owner: &str,
+    repo: &str,
+) -> Vec<(String, bool)> {
+    let dirs: Vec<String> = dirs.iter().map(|dir| (*dir).to_owned()).collect();
+    store
+        .sessions_using_clone(&dirs, owner, repo)
         .await
         .unwrap()
         .into_iter()
-        .map(|session| session.id.as_str().to_owned())
-        .collect();
-
-    assert_eq!(found, vec!["sess-new", "sess-mid", "sess-old"]);
+        .map(|used| (used.session.id.as_str().to_owned(), used.waiting))
+        .collect()
 }
 
 /// Register a session and stamp one message at `activity_at`, so its recency

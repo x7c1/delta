@@ -13,10 +13,10 @@
 
 use std::path::{Path, PathBuf};
 
-use delta_model::Session;
-
 use crate::interactor::InteractorCore;
-use crate::ports::{CloneWork, GitWorktree, SessionStore, TmuxDriver, Transcript, Workspace};
+use crate::ports::{
+    CloneWork, GitWorktree, SessionStore, SessionUsingClone, TmuxDriver, Transcript, Workspace,
+};
 use crate::session_removal::{DiskItem, KeepReason, SessionRemoval};
 
 use super::delta_clones::{is_owner_and_repo, repos_dir};
@@ -51,7 +51,7 @@ pub(in crate::interactor) struct DeltaCloneCheck {
     pub(in crate::interactor) blocker: Option<KeepReason>,
     /// The sessions that use it: non-empty exactly when `blocker` is
     /// [`KeepReason::InUseByAnotherSession`].
-    pub(in crate::interactor) sessions: Vec<DeltaCloneSession>,
+    pub(in crate::interactor) sessions: Vec<SessionUsingClone>,
 }
 
 impl DeltaCloneCheck {
@@ -62,16 +62,6 @@ impl DeltaCloneCheck {
             sessions: Vec::new(),
         }
     }
-}
-
-/// A listed session that uses one of Delta's clones.
-#[derive(Debug)]
-pub(in crate::interactor) struct DeltaCloneSession {
-    pub(in crate::interactor) session: Session,
-    /// Whether it waits for Delta's clone of the clone's repository (it is
-    /// preparing), rather than only having the clone as its `repo_root` or
-    /// `cwd`.
-    pub(in crate::interactor) waiting: bool,
 }
 
 impl<T, X, S, W, G> InteractorCore<T, X, S, W, G>
@@ -246,10 +236,10 @@ where
     /// The listed sessions that use `clone`, by its resolved path or by the
     /// path under Delta's home as configured (which differs when the home is
     /// reached through a symlink), or that wait for Delta's clone of its
-    /// repository; each once, the waiting ones marked. In the order found:
-    /// the sessions naming the resolved path, then those naming only the
-    /// configured one, then those only waiting, each group in the store's
-    /// order (most recently active first).
+    /// repository; each once, the waiting ones marked. Most recently active
+    /// first across them all, in the store's order
+    /// ([`crate::ports::SessionHistoryStore::sessions_using_clone`]), so the
+    /// first few named are the most recent whichever way they use it.
     ///
     /// The wait counts on its own because a preparing row names the clone by
     /// the path the clone was located at, not resolved, and only the launch
@@ -259,8 +249,8 @@ where
     async fn delta_clone_sessions(
         &self,
         clone: &DeltaCloneCandidate,
-    ) -> crate::Result<Vec<DeltaCloneSession>> {
-        let mut names = vec![clone.path.clone()];
+    ) -> crate::Result<Vec<SessionUsingClone>> {
+        let mut dirs = vec![clone.path.clone()];
         if let Some(home) = self.delta_home.as_deref() {
             let configured = Path::new(&repos_dir(home))
                 .join(&clone.owner)
@@ -268,37 +258,12 @@ where
                 .to_string_lossy()
                 .into_owned();
             if configured != clone.path {
-                names.push(configured);
+                dirs.push(configured);
             }
         }
-        let mut found: Vec<DeltaCloneSession> = Vec::new();
-        for name in &names {
-            for session in self.store.sessions_using_dir(name).await? {
-                if !found.iter().any(|known| known.session.id == session.id) {
-                    found.push(DeltaCloneSession {
-                        session,
-                        waiting: false,
-                    });
-                }
-            }
-        }
-        for session in self
-            .store
-            .sessions_awaiting_repository(&clone.owner, &clone.repo)
-            .await?
-        {
-            match found
-                .iter_mut()
-                .find(|known| known.session.id == session.id)
-            {
-                Some(known) => known.waiting = true,
-                None => found.push(DeltaCloneSession {
-                    session,
-                    waiting: true,
-                }),
-            }
-        }
-        Ok(found)
+        self.store
+            .sessions_using_clone(&dirs, &clone.owner, &clone.repo)
+            .await
     }
 
     /// Delta's home's `repos/`, resolved; `None` without a home, or when it

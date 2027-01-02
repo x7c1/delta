@@ -26,8 +26,8 @@ pub struct WireStorageDeltaClone {
     /// The error, for `removal_blocked_reason: "failed"`; `null` otherwise.
     pub removal_blocked_detail: Option<String>,
     /// The sessions that use it — those with it as their `repo_root` or
-    /// `cwd`, then those only waiting for it, each most recently active
-    /// first: exactly the ones that make `removal_blocked_reason`
+    /// `cwd` and those waiting for it, most recently active first across
+    /// them all: exactly the ones that make `removal_blocked_reason`
     /// `in_use_by_another_session`, so the list is non-empty exactly then.
     pub sessions: Vec<WireStorageDeltaCloneSession>,
     /// Whether it holds files git ignores, which removing it deletes too.

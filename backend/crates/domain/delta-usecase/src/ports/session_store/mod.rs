@@ -58,6 +58,8 @@ mod session_page_row;
 pub use session_page_row::SessionPageRow;
 mod session_record_store;
 pub use session_record_store::SessionRecordStore;
+mod session_using_clone;
+pub use session_using_clone::SessionUsingClone;
 mod stored_comment;
 pub use stored_comment::{NewComment, StoredComment};
 mod subagent_launch_store;

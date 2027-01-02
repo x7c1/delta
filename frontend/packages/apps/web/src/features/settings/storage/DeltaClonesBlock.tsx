@@ -162,6 +162,12 @@ const CLONE_SESSION_MARK: Record<StorageDeltaCloneSession['state'], string | nul
   waiting: 'waiting for the clone',
 };
 
+/** A session that uses a clone as the row names it: its name, then its mark. */
+function cloneSessionText(session: StorageDeltaCloneSession): string {
+  const mark = CLONE_SESSION_MARK[session.state];
+  return mark === null ? nameOfSession(session) : `${nameOfSession(session)} (${mark})`;
+}
+
 /**
  * The sessions that keep a clone, as the server found them in the same check
  * that blocks the removal: the first {@link SHOWN_CLONE_SESSIONS} by name,
@@ -248,6 +254,16 @@ function CloneRow({
   const openerRef = useRef<HTMLSpanElement>(null);
   const blocked = blockedText(clone);
   const reasonId = useId();
+  const sessionsId = useId();
+  // The row names only the first few sessions; the disabled Remove button's
+  // description names every one, so a screen reader hears who keeps the clone
+  // as it reaches the button.
+  const describedBy =
+    blocked === null
+      ? undefined
+      : clone.sessions.length > 0
+        ? `${reasonId} ${sessionsId}`
+        : reasonId;
 
   const cancel = () => {
     setConfirming(false);
@@ -300,7 +316,7 @@ function CloneRow({
               onClick={() => setConfirming(true)}
               disabled={blocked !== null}
               aria-label={`Remove the clone of ${clone.repository}`}
-              aria-describedby={blocked !== null ? reasonId : undefined}
+              aria-describedby={describedBy}
             >
               Remove
             </Button>
@@ -318,6 +334,11 @@ function CloneRow({
           data-testid="storage-delta-clone-blocked"
         >
           Cannot be removed: {blocked}.
+        </p>
+      )}
+      {blocked !== null && clone.sessions.length > 0 && (
+        <p id={sessionsId} className="sr-only" data-testid="storage-delta-clone-sessions-described">
+          {`Used by ${clone.sessions.map(cloneSessionText).join(', ')}.`}
         </p>
       )}
       {clone.sessions.length > 0 && (

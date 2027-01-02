@@ -146,16 +146,13 @@ impl SessionHistoryStore for FakeStore {
         self.cwd_exists(path).await
     }
 
-    async fn sessions_using_dir(&self, path: &str) -> Result<Vec<delta_model::Session>> {
-        self.sessions_using_dir(path).await
-    }
-
-    async fn sessions_awaiting_repository(
+    async fn sessions_using_clone(
         &self,
+        dirs: &[String],
         owner: &str,
         repo: &str,
-    ) -> Result<Vec<delta_model::Session>> {
-        self.sessions_awaiting_repository(owner, repo).await
+    ) -> Result<Vec<crate::ports::SessionUsingClone>> {
+        self.sessions_using_clone(dirs, owner, repo).await
     }
 
     async fn repository_clone_rows(

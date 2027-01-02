@@ -1,11 +1,12 @@
 //! History aggregations over the session rows: the recent-workdir list, the
-//! "has this cwd ever been seen" check, and the repository clone rows. Each
+//! "has this cwd ever been seen" check, the sessions that use one of Delta's
+//! clones, and the repository clone rows. Each
 //! mirrors its `SqliteStore` twin in `session_history`.
 
 use delta_model::{Session, SessionStatus};
 
 use crate::error::Result;
-use crate::ports::RepositoryCloneRow;
+use crate::ports::{RepositoryCloneRow, SessionUsingClone};
 
 use super::FakeStore;
 
@@ -64,28 +65,36 @@ impl FakeStore {
         Ok(hit_in_messages)
     }
 
-    pub(super) async fn sessions_using_dir(&self, path: &str) -> Result<Vec<Session>> {
-        // Mirror the SQLite query: every session whose repo_root or cwd is
-        // `path` (byte-for-byte), most recently active first.
-        Ok(self.sessions_by_recency(|s| s.cwd == path || s.repo_root.as_deref() == Some(path)))
-    }
-
-    pub(super) async fn sessions_awaiting_repository(
+    pub(super) async fn sessions_using_clone(
         &self,
+        dirs: &[String],
         owner: &str,
         repo: &str,
-    ) -> Result<Vec<Session>> {
-        // Mirror the SQLite query: every preparing row whose awaited
-        // repository is `owner/repo`, ignoring ASCII case. The fake keeps no
-        // awaited column; a preparing row's display name is the slug it
-        // awaits.
+    ) -> Result<Vec<SessionUsingClone>> {
+        // Mirror the SQLite query: every session whose repo_root or cwd is
+        // one of `dirs` (byte-for-byte), or that is preparing the clone of
+        // `owner/repo` (ignoring ASCII case), most recently active first. The
+        // fake keeps no awaited column; a preparing row's display name is the
+        // slug it awaits.
         let slug = format!("{owner}/{repo}");
-        Ok(self.sessions_by_recency(|s| {
+        let waiting = |s: &Session| {
             s.status == SessionStatus::Preparing
                 && s.repository_display_name
                     .as_deref()
                     .is_some_and(|name| name.eq_ignore_ascii_case(&slug))
-        }))
+        };
+        let by_dir = |s: &Session| {
+            dirs.iter()
+                .any(|dir| s.cwd == *dir || s.repo_root.as_deref() == Some(dir.as_str()))
+        };
+        Ok(self
+            .sessions_by_recency(|s| by_dir(s) || waiting(s))
+            .into_iter()
+            .map(|session| SessionUsingClone {
+                waiting: waiting(&session),
+                session,
+            })
+            .collect())
     }
 
     /// The sessions `matches` picks, most recently active first (the latest
