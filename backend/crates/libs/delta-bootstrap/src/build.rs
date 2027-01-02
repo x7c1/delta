@@ -210,6 +210,8 @@ mod tests {
 
     use super::testing::test_config;
 
+    mod retired_preset;
+
     /// The database file `config` opens.
     fn database(config: &Config) -> String {
         config

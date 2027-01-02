@@ -21,9 +21,12 @@ use delta_usecase::{AgentProvider, LaunchOptionPreset};
 /// `--model` ships the documented **aliases** (`opus`, `fable`, `sonnet`), which
 /// track the latest model of each family, so an entry cannot go stale; a
 /// concrete slug such as `claude-fable-5` would be a dated snapshot and is not
-/// shipped. `--permission-mode` ships only `auto`; the CLI also accepts
-/// `acceptEdits`, `bypassPermissions`, `manual`, `dontAsk` and `plan`, but
-/// listing values nobody selects would only make the picker longer.
+/// shipped. No `--permission-mode` value is shipped: `claude` already starts in
+/// `auto`, so a row for it would change nothing, and listing values nobody
+/// selects would only make the picker longer. A row dropped from this list is
+/// deleted from existing registries at startup by
+/// `reconcile_builtin_launch_options`, along with the `default_enabled` flag it
+/// carried.
 ///
 /// The three `--model` entries are **mutually exclusive** values of one
 /// setting. Shipping one row per alias is still the right shape — a single row
@@ -63,13 +66,6 @@ pub const CLAUDE_LAUNCH_OPTION_CATALOG: &[LaunchOptionPreset] = &[
         label: "Sonnet",
         name: "--model",
         value: Some("sonnet"),
-        provider: AgentProvider::Claude,
-    },
-    LaunchOptionPreset {
-        key: "claude:permission-mode-auto",
-        label: "Permission mode: auto",
-        name: "--permission-mode",
-        value: Some("auto"),
         provider: AgentProvider::Claude,
     },
 ];
