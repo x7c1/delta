@@ -313,31 +313,4 @@ pub enum WireSessionEvent {
         path: String,
         discussion_id: String,
     },
-    /// An asynchronous repository clone (`POST /api/repositories/clone`)
-    /// finished: the working tree now exists at `destination_path`.
-    ///
-    /// The one event family on this stream carrying **no `session_id`** —
-    /// cloning is a workspace-level command with no session behind it. Clients
-    /// key it by `repo_owner`/`repo_name` and refetch the PR and repository
-    /// lists, whose `has_local_clone` / clone rows it flips.
-    RepositoryCloneCompleted {
-        repo_owner: String,
-        repo_name: String,
-        clone_root: String,
-        /// `<clone_root>/<repo_name>`. The clone is renamed onto this path
-        /// atomically, so its existence means a finished clone, never a partial
-        /// one.
-        destination_path: String,
-    },
-    /// An asynchronous repository clone failed. `destination_path` does not
-    /// exist when this arrives (the clone is assembled in a temporary sibling
-    /// directory, removed on failure), so retrying is the same request again.
-    RepositoryCloneFailed {
-        repo_owner: String,
-        repo_name: String,
-        clone_root: String,
-        destination_path: String,
-        /// Why it failed, as `gh` reported it — shown to the user verbatim.
-        message: String,
-    },
 }

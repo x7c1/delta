@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use super::clone_repository::is_clone_in_progress;
+use super::clone_job::is_clone_in_progress;
 
 /// One clone discovered under a clone root.
 #[derive(Debug, Clone, PartialEq, Eq)]

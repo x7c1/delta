@@ -5,7 +5,6 @@ import {
   invalidateChangedBoardComments,
   invalidateChangedSessionBoard,
   invalidateDeletedSessionBoard,
-  invalidateRepositoriesAndPullRequests,
   invalidateSessions,
   invalidateSessionsCoalesced,
   invalidateSessionSends,
@@ -71,12 +70,6 @@ import { useNotificationStore } from '../store/notificationStore';
  * every session — each discussion list and every discussion held — since the
  * same board may be shown in another session than the one it names. A
  * `board_deleted` refetches the session's board list alone.
- *
- * The repository-clone events are the one family naming no session at all: they
- * report a workspace-level job, so they are routed by repository rather than by
- * focus — refreshing the repository and PR lists, and leaving it to the live
- * store to decide (from the active clone intent) whether this browser is the one
- * that was waiting for it.
  */
 export function applySessionEvent(
   event: SessionEvent,
@@ -103,12 +96,8 @@ export function applySessionEvent(
   // below under a guard.
   store.applyEvent(event);
 
-  // Almost every event names the session it concerns; the repository-clone pair
-  // does not (cloning is a workspace-level job with no session behind it), so
-  // the field is read through a presence check rather than off the bare union.
-  const eventSessionId = 'session_id' in event ? event.session_id : null;
   const isFocused =
-    focusedSessionId !== null && eventSessionId === focusedSessionId;
+    focusedSessionId !== null && event.session_id === focusedSessionId;
 
   const refreshFocusedThreads = () => {
     if (focusedSessionId !== null) {
@@ -439,14 +428,6 @@ export function applySessionEvent(
       // a discussion was marked read, resolved or reopened. Why every board's
       // comments refetch: see `invalidateChangedBoardComments`.
       invalidateChangedBoardComments(queryClient);
-      break;
-    case 'repository_clone_completed':
-    case 'repository_clone_failed':
-      // A clone job reported. Refetch the repository list and both PR lenses
-      // unconditionally — even for a failure, and even when this browser never
-      // asked for the clone: `has_local_clone` is a fact about the filesystem,
-      // and another tab (or another window) may have been the one to change it.
-      invalidateRepositoriesAndPullRequests(queryClient);
       break;
   }
 }

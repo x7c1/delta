@@ -5,7 +5,6 @@ mod event_kinds;
 mod lifecycle;
 mod permissions;
 mod questions;
-mod repository_clone;
 mod sends;
 mod spawn_failed;
 mod status;

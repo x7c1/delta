@@ -180,16 +180,6 @@ export interface MockStore {
    */
   cloneRoots: { path: string; created_at: string }[];
   /**
-   * Repositories cloned during this mock session, keyed `<owner>/<repo>`.
-   *
-   * The real server learns that a clone exists by looking at the filesystem;
-   * the mock has none, so a `repository_clone_completed` event records the
-   * clone here and both `GET /api/prs` and `GET /api/repositories` read it —
-   * which is what makes a PR row's `has_local_clone` actually flip on the
-   * refetch that event triggers.
-   */
-  clonedRepos: { key: string; path: string }[];
-  /**
    * The repositories Delta holds its own clone of in its home, as lowercased
    * `owner/repo` keys (GitHub names match whatever their case). A
    * `repository` new-session send for one of them launches at once
@@ -438,7 +428,6 @@ export function seedData(): MockStore {
     // needs a registered root creates it the way the UI does: through the
     // mock's own `POST /api/clone-roots` handler.
     cloneRoots: [],
-    clonedRepos: [],
     deltaClones: [],
     storageWorktrees: structuredClone(mockStorageWorktrees),
     snapshots: structuredClone(mockStorage.snapshots),

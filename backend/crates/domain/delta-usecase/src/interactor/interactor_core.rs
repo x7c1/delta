@@ -200,15 +200,15 @@ pub struct InteractorCore<T, X, S, W, G> {
     /// event pump — which allocates the permission row inside the actor — seeds
     /// it there through the actor's [`Deref`](std::ops::Deref) to the core.
     pub(in crate::interactor) permission_index: std::sync::Mutex<HashMap<i64, SessionId>>,
-    /// The repository clones in flight in this process, keyed by destination
-    /// path, so a second request for a destination already being cloned joins
-    /// the running job instead of starting a second `gh` process on the same
-    /// directory.
+    /// The clones into Delta's home in flight in this process, keyed by
+    /// destination path, so a second session started from a repository already
+    /// being cloned joins the running job instead of starting a second `gh`
+    /// process on the same directory.
     ///
-    /// Deliberately in-memory, and deliberately unrelated to sessions: no
-    /// session path reads it, so a clone in flight can never delay a spawn, and
-    /// a restart simply forgets the job (see the `clone_repository` module for
-    /// what that costs and how the leftovers are cleaned up).
+    /// Deliberately in-memory, and holding no session lock, so a clone in
+    /// flight never delays a spawn; a restart simply forgets the job (see the
+    /// `clone_job` module for what that costs and how the leftovers are
+    /// cleaned up).
     pub(in crate::interactor) clone_jobs: CloneJobs,
     /// Test seam: how many background launch preparations are still running.
     ///

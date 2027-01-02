@@ -235,25 +235,6 @@ export function nextFocusedSessionId(
 }
 
 /**
- * Mark the repository list, both PR lenses and the GitHub repository answers
- * stale so they refetch.
- *
- * Used when a repository clone lands: whether a clone exists is exactly what
- * `has_local_clone` on a PR row or a GitHub repository row and the clone rows
- * of the repository list report, so all are wrong until they re-read. Both
- * lenses are invalidated because a newly-cloned repository can own PRs under
- * either; the GitHub key is the prefix of its searches and lookups too.
- */
-export function invalidateRepositoriesAndPullRequests(
-  queryClient: QueryClient,
-): void {
-  invalidateDiscardingInFlight(queryClient, queryKeys.repositories);
-  invalidateDiscardingInFlight(queryClient, queryKeys.pullRequests('reviewer'));
-  invalidateDiscardingInFlight(queryClient, queryKeys.pullRequests('author'));
-  invalidateDiscardingInFlight(queryClient, queryKeys.githubRepositories);
-}
-
-/**
  * Write every listed session's threads (`SessionListItem.threads`) into its
  * `sessionThreads(sessionId)` cache entry, so the navigator rows and the focused
  * workspace read one copy of each tree and the list costs no request per row.

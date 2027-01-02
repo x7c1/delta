@@ -85,19 +85,6 @@
  * path. The Settings dialog shows an inline "already registered" hint on this
  * code instead of a generic failure toast.
  *
- * `clone_root_not_registered` means a clone was requested into a directory that
- * is not one of the registered clone roots — the root must be spelled exactly as
- * `GET /api/clone-roots` returns it, so a path that was only just typed has to
- * be registered first and cloned under the spelling that registration returned.
- *
- * `clone_dest_exists` means `<clone_root>/<repo_name>` already exists, so the
- * clone was refused with no job started (there is no fallback naming, so the way
- * past it is a different clone root).
- *
- * Both surface inline on the PR row that asked for the clone, showing the
- * server's own message; the codes keep the two cases apart from a generic
- * failure.
- *
  * `launch_option_rejected` means a launch option selected for a new session is
  * one the provider's adapter will not apply: it names a field Delta fills in
  * itself, it names the same field twice, or two selected Codex `config` rows
@@ -161,8 +148,6 @@ export type ApiErrorCode =
   | 'send_not_releasable'
   | 'turn_not_stoppable'
   | 'clone_root_duplicate'
-  | 'clone_root_not_registered'
-  | 'clone_dest_exists'
   | 'open_cwd_path_not_allowed'
   | 'open_cwd_unknown_handler'
   | 'open_cwd_command_not_found'

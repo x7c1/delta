@@ -1,6 +1,5 @@
 import type {
   PruneStatus,
-  RepositoriesResponse,
   SessionEvent,
 } from '@delta/wire-gen';
 import type { MockStore } from './fixtures';
@@ -15,7 +14,6 @@ export interface HandlerContext {
     threadId: number,
   ) => MockStore['sessions'][number] | undefined;
   lastActivityAt: (threadIds: number[]) => string | null;
-  clonedRepositoryEntries: () => RepositoriesResponse['repositories'];
   isLive: (entry: MockStore['sessions'][number]) => boolean;
   pruneMatches: (
     olderThanDays: number,

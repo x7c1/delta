@@ -1,6 +1,5 @@
 import { http, HttpResponse, type RequestHandler } from 'msw';
 import type {
-  CloneRepositoryRequest,
   CreateCloneRootRequest,
   CloneRoot,
   CloneRootsResponse,
@@ -12,7 +11,6 @@ import {
   mockRepositories,
   mockReviewerPullRequests,
 } from './repositoryFixtures';
-import { workdirListing } from './workdirFixtures';
 import type { HandlerContext } from './handlerContext';
 
 /**
@@ -39,32 +37,9 @@ function decodeBase64Url(token: string): string | null {
 }
 
 /**
- * Where a clone lands: `<clone_root>/<repo_name>`, the server's one rule with
- * no fallback naming.
+ * The repository routes: the Repository and PR tabs, and the clone roots.
  */
-function cloneDestination(cloneRoot: string, repoName: string): string {
-  // Trailing slashes go, so a bare `/` root yields `/<name>` — the same join
-  // the server does, and the same one the PR tab predicts.
-  return `${cloneRoot.replace(/\/+$/, '')}/${repoName}`;
-}
-
-/**
- * Whether the mock filesystem already has a directory at `path`. Standing in
- * for the real server's destination-exists check, using the same little tree the
- * workdir picker browses.
- */
-function mockDirectoryExists(path: string): boolean {
-  return workdirListing(path) !== null;
-}
-
-/**
- * The repository routes: the Repository and PR tabs, cloning, and the clone
- * roots.
- */
-export function repositoryHandlers({
-  store,
-  clonedRepositoryEntries,
-}: HandlerContext): RequestHandler[] {
+export function repositoryHandlers({ store }: HandlerContext): RequestHandler[] {
   return [
     // Registered repositories for the Repository tab. Mirrors the real
     // endpoint's shape; the default list seeds two entries (one
@@ -73,44 +48,9 @@ export function repositoryHandlers({
     // exercisable.
     http.get('*/api/repositories', () => {
       const responseBody: RepositoriesResponse = {
-        repositories: [...mockRepositories(), ...clonedRepositoryEntries()],
+        repositories: mockRepositories(),
       };
       return HttpResponse.json(responseBody);
-    }),
-
-    // Clone a repository into a registered clone root. Reproduces the real
-    // server's refusals (an unregistered root, an occupied destination) and
-    // otherwise answers 202 having done nothing: the mock has no filesystem, so
-    // a clone "lands" only when a scripted `repository_clone_completed` event is
-    // applied — see `applyEvent`.
-    http.post('*/api/repositories/clone', async ({ request }) => {
-      const payload = (await request.json()) as CloneRepositoryRequest;
-      const cloneRoot = payload?.clone_root ?? '';
-      if (!store.cloneRoots.some((root) => root.path === cloneRoot)) {
-        return HttpResponse.json(
-          {
-            error: `not a registered clone root: ${cloneRoot}`,
-            code: 'clone_root_not_registered',
-          },
-          { status: 400 },
-        );
-      }
-      const destination = cloneDestination(cloneRoot, payload.repo_name);
-      // The mock's stand-in for the filesystem: the workdir tree plus whatever
-      // this session has already cloned. Either counts as "already there".
-      const occupied =
-        mockDirectoryExists(destination) ||
-        store.clonedRepos.some((entry) => entry.path === destination);
-      if (occupied) {
-        return HttpResponse.json(
-          {
-            error: `clone destination already exists: ${destination}`,
-            code: 'clone_dest_exists',
-          },
-          { status: 409 },
-        );
-      }
-      return new HttpResponse(null, { status: 202 });
     }),
 
     // Pull requests for the PR tab. Each lens carries its own canned
@@ -135,16 +75,7 @@ export function repositoryHandlers({
       }
       const responseBody: PullRequestsResponse = {
         gh_available: true,
-        // A repository cloned during this session has a local clone from here
-        // on, exactly as the real endpoint would report after the clone landed.
-        pull_requests: pull_requests.map((pr) => ({
-          ...pr,
-          has_local_clone:
-            pr.has_local_clone ||
-            store.clonedRepos.some(
-              (entry) => entry.key === `${pr.repo_owner}/${pr.repo_name}`,
-            ),
-        })),
+        pull_requests,
       };
       return HttpResponse.json(responseBody);
     }),
