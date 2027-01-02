@@ -56,7 +56,7 @@ the command.
 ## Opening the board
 
 Press **Board** at the top right of the conversation, and close the board
-with the `»` button in the pane's header. Whether the board is open is
+with the `»` button at the pane's top right. Whether the board is open is
 remembered per session, across reloads.
 
 On a wide window the board is a column of its own, between the conversation
@@ -70,17 +70,17 @@ On a narrow window there is room for one pane at a time: the board covers the
 terminal or comms log, and that window comes back when you close the board.
 The terminal stays attached while the board covers it.
 
-When the session has no board yet, the pane says so. Otherwise the header
-shows a tab for each board, even when there is only one, in the order of their
-paths. A tab names its board by title, with the file's path beside any title
+When the session has no board yet, the pane says so. Otherwise a row
+of tabs floats over the drawing's top left, one for each board, even when there
+is only one, in the order of their paths. A tab names its board by title, with the file's path beside any title
 two boards share; a long title is cut short, and pointing at the tab shows it
 in full with the board's path. Click a tab to show that board, and
 double-click it to change the board's title in place, the way a node is
 renamed: Enter, or leaving the input, saves the title; Escape cancels; an
 empty or unchanged title changes nothing. The board keeps its id and its
 file, and Ctrl+Z undoes the change like any other edit. When the tabs
-do not fit, the row scrolls sideways, with the mouse wheel too, and keeps the
-chosen tab in view. The board you choose stays chosen for that session, across page reloads too, until
+do not fit, the row fades out at the end with more of them, scrolls sideways,
+with the mouse wheel too, and keeps the chosen tab in view. The board you choose stays chosen for that session, across page reloads too, until
 it is no longer listed: then the pane shows the first board again.
 
 A board file Delta cannot read — invalid JSON, or a board written by a newer

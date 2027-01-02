@@ -10,6 +10,7 @@ import { CommentReply } from './CommentReply';
 import { DiscussionList, ShowResolvedButton } from './DiscussionList';
 import { DiscussionView, type Notified } from './DiscussionView';
 import { isAbout, itemKey, itemName } from './comments';
+import { BOARD_TOP_ROOM } from './fitView';
 import { KIND_NAMES, type BoardItem } from './items';
 import { forgetNotNotified, forgetNotNotifiedAnswered, keptReplyPlaces } from './keptReplies';
 import type { CommentReveal } from './useBoardComments';
@@ -19,8 +20,8 @@ import type { CommentReveal } from './useBoardComments';
  * and a line or so of comments.
  */
 export const MIN_DRAWER_HEIGHT = 168;
-/** What a drawer made taller leaves of the drawing, px. */
-export const MIN_DRAWING_HEIGHT = 96;
+/** What a drawer made taller leaves of the drawing, under the row at its top, px. */
+export const MIN_DRAWING_HEIGHT = BOARD_TOP_ROOM + 96;
 
 /**
  * The comment drawer at the bottom of the board column, open on one node,

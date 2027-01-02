@@ -169,6 +169,32 @@ describe('BoardPane tabs', () => {
     expect(scrollIntoView.mock.contexts.at(-1)).toBe(billing);
   });
 
+  it('fades the row out at the ends with more tabs past them', async () => {
+    setBoards(TWO_BOARDS);
+    renderPane();
+    expect(await screen.findByText('Cart')).toBeInTheDocument();
+    const tablist = screen.getByRole('tablist');
+    expect(tablist.style.maskImage).toBe('');
+
+    // jsdom lays nothing out: a row of 500px in 200px.
+    Object.defineProperty(tablist, 'scrollWidth', { value: 500 });
+    Object.defineProperty(tablist, 'clientWidth', { value: 200 });
+    const scrollTo = (left: number) => {
+      tablist.scrollLeft = left;
+      fireEvent.scroll(tablist);
+    };
+    const faded = () => [
+      tablist.style.maskImage.includes('right, transparent'),
+      tablist.style.maskImage.endsWith('transparent)'),
+    ];
+    scrollTo(0);
+    expect(faded()).toEqual([false, true]);
+    scrollTo(100);
+    expect(faded()).toEqual([true, true]);
+    scrollTo(300);
+    expect(faded()).toEqual([true, false]);
+  });
+
   it('shows the chosen board again after a reload', async () => {
     setBoards(TWO_BOARDS);
     renderPane();

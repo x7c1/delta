@@ -4,6 +4,7 @@ import type { BoardGroup, BoardLane } from '@delta/wire-gen';
 import { CrossIcon, PlusIcon } from '@delta/ui-kit';
 import { AddLaneIcon, ArrowLeftIcon, ArrowRightIcon, PencilIcon, DiscussionIcon } from './BoardIcons';
 import { buttonColumns, leftClearOf } from './buttonColumns';
+import { BOARD_TOP_ROOM } from './fitView';
 import { GroupMenu, NodeContainerMenu } from './ContainerMenu';
 import type { Container } from './containers';
 import type { Rect, Size } from './layout';
@@ -72,7 +73,7 @@ function FloatingToolbar({
 
   const top = rect.y * zoom + y;
   const bottom = (rect.y + rect.height) * zoom + y;
-  const above = top - TOOLBAR_GAP - size.height >= PANE_MARGIN;
+  const above = top - TOOLBAR_GAP - size.height >= BOARD_TOP_ROOM + PANE_MARGIN;
   const placedTop = clamp(
     above ? top - TOOLBAR_GAP - size.height : bottom + TOOLBAR_GAP,
     paneHeight - PANE_MARGIN - size.height,
@@ -379,7 +380,8 @@ const CENTRE_MS = 300;
  * just within it, no further, so the drawing does not jump; one already
  * within the pane stays put. Below a readable zoom, it is centred and zoomed
  * in on, unless `keepZoom`. Either way it ends beside the columns of buttons at
- * the pane's left, not under them (see `buttonColumns`). `extra` widens and lengthens what must be in view (an
+ * the pane's left, not under them (see `buttonColumns`), and below the row at
+ * its top (see `BOARD_TOP_ROOM`). `extra` widens and lengthens what must be in view (an
  * input opened under the node). Rendered inside React Flow. Waits while the
  * pane has no size yet.
  *
@@ -424,14 +426,19 @@ export function RevealNode({
     let duration = NUDGE_MS;
     if (zoom >= READABLE_ZOOM || !mayZoom) {
       const dx = nudge(rect.x * zoom + x, (rect.x + width) * zoom + x, paneWidth);
-      const dy = nudge(rect.y * zoom + y, (rect.y + height) * zoom + y, paneHeight);
+      // Down the pane, what is in view starts under the row at its top.
+      const dy = nudge(
+        rect.y * zoom + y - BOARD_TOP_ROOM,
+        (rect.y + height) * zoom + y - BOARD_TOP_ROOM,
+        paneHeight - BOARD_TOP_ROOM,
+      );
       if (dx !== 0 || dy !== 0) {
         view = { x: x + dx, y: y + dy, zoom };
       }
     } else {
       view = {
         x: paneWidth / 2 - (rect.x + width / 2),
-        y: paneHeight / 2 - (rect.y + height / 2),
+        y: (paneHeight + BOARD_TOP_ROOM) / 2 - (rect.y + height / 2),
         zoom: 1,
       };
       duration = CENTRE_MS;

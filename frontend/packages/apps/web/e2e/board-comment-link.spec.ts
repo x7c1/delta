@@ -128,7 +128,9 @@ async function expectInDrawing(page: Page, label: string): Promise<void> {
     const box = (await node.boundingBox())!;
     const drawing = (await page.getByTestId('board-view').boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(drawing.x);
-    expect(box.y).toBeGreaterThanOrEqual(drawing.y);
+    // The tabs float over the drawing's top.
+    const tabs = (await page.getByTestId('board-tabs').boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(tabs.y + tabs.height);
     expect(box.x + box.width).toBeLessThanOrEqual(drawing.x + drawing.width);
     expect(box.y + box.height).toBeLessThanOrEqual(drawing.y + drawing.height);
   }).toPass({ timeout: 5_000 });
@@ -205,9 +207,10 @@ test('the drawer opened by a badge leaves its node in view as it grows', async (
 
   // Once the reader has moved the drawing, a resize leaves it where it is.
   const drawing = (await page.getByTestId('board-view').boundingBox())!;
-  await page.mouse.move(drawing.x + drawing.width - 15, drawing.y + 15);
+  // From under the row of tabs, which takes the pointer.
+  await page.mouse.move(drawing.x + drawing.width - 15, drawing.y + 60);
   await page.mouse.down();
-  await page.mouse.move(drawing.x + drawing.width - 15, drawing.y + 215, { steps: 5 });
+  await page.mouse.move(drawing.x + drawing.width - 15, drawing.y + 260, { steps: 5 });
   await page.mouse.up();
   const moved = (await node.boundingBox())!;
   expect(moved.y).toBeGreaterThan(drawer.y);

@@ -9,15 +9,14 @@
   --xy-background-color: rgb(var(--delta-color-surface-sunken));
   --xy-edge-stroke: rgb(var(--delta-color-fg-subtle));
   /* The controls and the drawing tools have the colours of the selected item's
-   * toolbar, so they stand out from the drawing and the lanes' bands. Their
-   * shadow is stronger than that toolbar's, which hardly shows in the dark
-   * theme and has a border beside it. */
+   * toolbar, so they stand out from the drawing and the lanes' bands, and
+   * the shadow of the cards over the conversation. */
   --xy-controls-button-background-color: rgb(var(--delta-color-surface));
   --xy-controls-button-background-color-hover: rgb(var(--delta-color-surface-elevated-hover));
   --xy-controls-button-color: rgb(var(--delta-color-fg));
   --xy-controls-button-color-hover: rgb(var(--delta-color-fg));
   --xy-controls-button-border-color: rgb(var(--delta-color-border));
-  --xy-controls-box-shadow: 0 1px 3px rgb(0 0 0 / 0.25), 0 3px 8px rgb(0 0 0 / 0.2);
+  --xy-controls-box-shadow: var(--delta-card-shadow);
   /* The line that follows the pointer while connecting two nodes. */
   --xy-connectionline-stroke: rgb(var(--delta-color-accent));
   --xy-connectionline-stroke-width: 2;
@@ -614,23 +613,40 @@
  * the top left (see DrawingTools) and its zoom at the bottom left (see
  * ZoomControls). The buttons of a column are joined into one card, with a line
  * between them. The columns look as far from the pane's edges as what floats
- * over the conversation: the lines at the pane's left and under its header have
- * the drawing's own colour and read as part of the margin, so it is less by
- * their 1px on those sides. */
+ * over the conversation: the line at the pane's left has the drawing's own
+ * colour and reads as part of the margin, so it is less by its 1px there. */
 .delta-board .delta-board-tools,
 .delta-board .delta-board-zoom {
   display: flex;
   flex-direction: column;
   margin: var(--delta-overlay-inset);
-  margin-top: calc(var(--delta-overlay-inset) - 1px);
   margin-left: calc(var(--delta-overlay-inset) - 1px);
   border-radius: 6px;
   box-shadow: var(--xy-controls-box-shadow);
 }
 
+/* The border of the cards floating over the drawing: on the dark drawing a
+ * shadow alone does not tell a card from what is around it. It is a node's,
+ * lighter, and blends with the drawing rather than with the card's own
+ * background. */
+.delta-board .delta-board-tools,
+.delta-board .delta-board-zoom,
+.delta-board-tabs {
+  border: 1px solid rgb(var(--delta-color-border-strong) / 0.6);
+  background-clip: padding-box;
+}
+
+/* The board tabs, floating at the pane's top (see BoardPane): a card like the
+ * columns, outside the drawing. */
+.delta-board-tabs {
+  box-shadow: var(--delta-card-shadow);
+}
+
 /* Over the nodes, edges, badges and the selected item's toolbar, so the tools
- * stay usable when one of them comes near. */
+ * stay usable when one of them comes near. Below the row of board tabs, 38px
+ * tall. */
 .delta-board .delta-board-tools {
+  margin-top: calc(var(--delta-overlay-inset) * 2 + 38px);
   z-index: 11;
 }
 
@@ -650,13 +666,13 @@
 }
 
 .delta-board .delta-board-tool:first-child {
-  border-top-left-radius: 6px;
-  border-top-right-radius: 6px;
+  border-top-left-radius: 5px;
+  border-top-right-radius: 5px;
 }
 
 .delta-board .delta-board-tool:last-child {
-  border-bottom-left-radius: 6px;
-  border-bottom-right-radius: 6px;
+  border-bottom-left-radius: 5px;
+  border-bottom-right-radius: 5px;
 }
 
 /* A focused button's outline is over its neighbours. */
